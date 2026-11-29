@@ -268,6 +268,26 @@ MIX_LAWS.update({
 # keeps its own rank-3 sum on t = Freq / 1000 and its curves. Bitcrusher: below 8 bits its level moves with BitDepth
 # (Freq Off, Mix 100 %: up to +3.9 LU at Gain 0, -16 LU at Gain 48), so its wet also takes
 # sum_j E_HATS[j](g) * bits.e[j](BitDepth / 8) below 8 bits (D was measured at 8), uncapped like D.
+# Mix balance (muetze 2026-11-29, from playing: Xover is set near 50 % and wants a fine middle, its ends matter little;
+# Full wants a fine middle and fine ends below 10 %, a little drive under the clean signal being easy to hear, while
+# above 90 % a little dry under the drive is hard to hear, so there the dry comes in faster). The exponent p tied the
+# feel of the knob to the loudness (the middle's steepness was 0.27 p dB per %), so the balance R = wet - dry takes a
+# curve of its own per Mode, the same for every Freq: R(Mix) = k(Mix) (dB(Mix) - dB(1 - Mix)), k on the nine points
+# (MIX_BAL_K; Freq Off takes Full's). Wet and dry are the power-complementary pair of that balance, wet = k dB(Mix) + A,
+# dry = k dB(1 - Mix) + A, A = N(Mix) + K s, N = -10 lg(Mix^2k + (1 - Mix)^2k), s = 2 w0 d0 (1 at 50 %, 0 at the
+# ends), and K = 3.0103 (1 - p) the measured p's loudness term: at Mix 50 % both are p * -3.01 dB as before, at the ends
+# the plain wet and dry; in between the sum stays within 0.25 dB for rho -0.3..1 (offline). s comes from x = dB(s) on a
+# 6 dB grid (MIX_BAL_SX), on the Mix grid it was 1 dB off near 95 %. K is built from p's own curves (3.0103 (1 - p)
+# on each), 2 N + 6.02 and its scaled form as curves of their own: fewer flat constants (Entry 4).
+MIX_BALANCE = set(MIX_DELTAS)                         # every auto-gain model (muetze 2026-11-29)
+MIX_BAL_K = {'full': [1.2, 1.2, 1.05, 0.9, 0.7, 0.55, 0.42, 0.38, 0.45],
+             'xover': [1.0, 1.0, 0.9, 0.8, 0.7, 0.8, 0.9, 1.0, 1.0]}
+MIX_BAL_SX = [0.0] + [round(10 ** ((-48 + 6 * j) / 20), 6) for j in range(1, 9)]   # s at dB(s) = -48, -42 .. 0
+
+
+def mix_bal_n(k):
+    """N on the Mix grid for the balance curve k: -10 lg(Mix^2k + (1 - Mix)^2k), k taken on the grid."""
+    return [round(-10 * math.log10((j / 8) ** (2 * k[j]) + (1 - j / 8) ** (2 * k[j])), 4) + 0.0 for j in range(9)]
 MIX_FREQ_CAP = 6.0
 E_HATS = ([1.0, 0.75, 0.5, 0.25, 0.0, 0.0, 0.0, 0.0, 0.0], [0.0, 0.25, 0.5, 0.75, 1.0, 0.75, 0.5, 0.25, 0.0],
           [0.0, 0.0, 0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0])
@@ -506,6 +526,7 @@ def plan_model(fw, m):
         plan['auto'] = True                                # auto gain: the wet signal lowered by D (mix_exprs)
         plan['gain_default'] = g['default'] / g['max']    # the mixer's init values (mix_init), on the 0..1 scale
         plan['freq'] = MIX_FREQ.get(m['name'])            # E and p with Freq on (mix_exprs)
+        plan['balance'] = m['name'] in MIX_BALANCE
         bits = (plan['freq'] or {}).get('bits')
         if bits:                                           # Bitcrusher: E over BitDepth, read by the mixer
             b = next(p for p in r['params'] if p['name'] == bits['knob'])
@@ -943,7 +964,10 @@ def mix_exprs(plan):
         if plan['gain_max'] != 1.0:                        # the curves take 0..1: the knob times 1 / max, the
             g = ('mul', g, ('curve', [1.0 / plan['gain_max']] * 9, m))   # constant as a flat curve (see floor)
         z = lambda v: [x + 0.0 for x in v]                 # no -0.0 (the sign bit alone reads as an int in pmap)
-        p = ('curve', z(law if isinstance(law, list) else [float(law)] * 9), g)    # the exponent at Freq Off
+        kk = lambda v: z([round(3.0103 * (1.0 - x), 6) for x in v])   # K = 3.0103 (1 - p) on p's own points
+        pv = law if isinstance(law, list) else [float(law)] * 9
+        p = ('curve', z(pv), g)                            # the exponent at Freq Off
+        kp = ('curve', kk(pv), g)
         e = None
         fc = plan.get('freq')
         if fc:
@@ -954,18 +978,36 @@ def mix_exprs(plan):
                 u = ('curve', MIX_WARP, t)
                 pairs, x, pf = zip(E_HATS, fc['e']), u, ('curve', z(fc['p_full']), u)
                 px = ('curve', MIX_P_XOVER, t)
+                kf_, kx_ = ('curve', kk(fc['p_full']), u), ('curve', kk(MIX_P_XOVER), t)
             else:                                          # Teemah!: its rank-3 sum and curves on t
                 pairs, x, pf = zip(fc['e_gain'], fc['e_freq']), t, ('curve', z(fc['p_full']), t)
                 px = ('curve', fc['p_xover'], t)
+                kf_, kx_ = ('curve', kk(fc['p_full']), t), ('curve', kk(fc['p_xover']), t)
             e = _sum([('mul', ('curve', z(a), g), ('curve', z(b), x)) for a, b in pairs if any(b)])
             # Mode (an int, 0 Full, 1 Xover) as the select's condition, as its own writes take it
             p = ('sel', on, p, ('sel', ('knob', plan['slots']['mode']), pf, px))
-        # exponent p: dB(sin^p) = p * dB(sin); the far end's -120 dB times p would be -60 dB at p = 0.5, so the ends
-        # are set to -120 by Mix itself (the floor as a flat curve, not a data word: pmap reads a select's data words
-        # as integers)
+            kp = ('sel', on, kp, ('sel', ('knob', plan['slots']['mode']), kf_, kx_))
         floor = ('curve', [MIX_FLOOR] * 9, m)
-        wdb = ('sel', ('gt', m, MIX_END), floor, ('mul', ('todb', ('curve', wcur, m)), p))
-        ddb = ('sel', ('gt', m, 1.0 - MIX_END), ('mul', ('todb', ('curve', dcur, m)), p), floor)
+        if plan.get('balance'):                            # the balance curve per Mode, p only in K (MIX_BALANCE)
+            kn = (lambda a, b: a if not fc else ('sel', on, a, ('sel', ('knob', plan['slots']['mode']), a, b)))
+            bf, bx = MIX_BAL_K['full'], MIX_BAL_K['xover']
+            k = kn(('curve', z(bf), m), ('curve', z(bx), m))
+            nf, nx = mix_bal_n(bf), mix_bal_n(bx)
+            nn = kn(('curve', nf, m), ('curve', nx, m))
+            mc = lambda n: z([round((2 * v + 6.0206) / 48 + 1.0, 6) for v in n])        # (2 N + dB 4) / 48 + 1
+            wk = ('mul', k, ('todb', ('curve', [j / 8 for j in range(9)], m)))          # k dB(Mix)
+            dk = ('mul', k, ('todb', ('curve', [1.0 - j / 8 for j in range(9)], m)))    # k dB(1 - Mix)
+            us = ('add', ('mul', ('add', wk, dk), ('curve', [1.0 / 48] * 9, m)), kn(('curve', mc(nf), m), ('curve', mc(nx), m)))
+            us = ('sel', ('gt', us, 0.0), ('const', 0.0), us)                           # dB(s) / 48 + 1, 0 at the ends
+            a = ('add', nn, ('mul', ('curve', MIX_BAL_SX, us), kp))                     # N + K s
+            wdb = ('sel', ('gt', m, MIX_END), floor, ('add', wk, a))
+            ddb = ('sel', ('gt', m, 1.0 - MIX_END), ('add', dk, a), floor)
+        else:
+            # exponent p: dB(sin^p) = p * dB(sin); the far end's -120 dB times p would be -60 dB at p = 0.5, so the
+            # ends are set to -120 by Mix itself (the floor as a flat curve, not a data word: pmap reads a select's
+            # data words as integers)
+            wdb = ('sel', ('gt', m, MIX_END), floor, ('mul', ('todb', ('curve', wcur, m)), p))
+            ddb = ('sel', ('gt', m, 1.0 - MIX_END), ('mul', ('todb', ('curve', dcur, m)), p), floor)
         wet = ('add', wdb, ('curve', z([0.0 - d for d in plan['delta']]), g))
         if e is not None:
             wet = ('add', wet, ('sel', on, ('const', 0.0), e))

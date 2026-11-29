@@ -823,7 +823,8 @@ def test_patch_dist_gives_back_the_entry3_tables_add_model_left_dead():
 
 def test_measured_mix_delta_is_auto_gain(full):
     """Each model with a table measured with a bass riff in LUFS (MIX_DELTAS) has auto gain: the wet signal lowered
-    by the table on its gain knob at every Mix along its own law (MIX_LAWS), the dry one D above it at 50 %; the
+    by the table on its gain knob at every Mix along its own law (MIX_LAWS; MIX_BALANCE: at 50 % and 100 %), the dry one D
+    above it at 50 %; the
     other models keep the constant MIX_DELTA and MIX_LAW."""
     import pmap
     _, _, plans, reports = full
@@ -840,7 +841,7 @@ def test_measured_mix_delta_is_auto_gain(full):
         wet, dry = mix[((pdist.MIX,), 1)]['expr'], mix[((pdist.MIX,), 2)]['expr']
         knobs = {q['slot']: q['default'] for q in rn['params']}
         for k, d in enumerate(table):
-            for m in (0.5, 0.75, 1.0):
+            for m in ((0.5, 1.0) if name in pdist.MIX_BALANCE else (0.5, 0.75, 1.0)):   # balance: its own test
                 kn = {**knobs, mixn['slot']: m, p['gain']: k / 8 * p.get('gain_max', 1.0)}
                 law = p['law'][k] if isinstance(p['law'], list) else p['law']
                 want = 20 * math.log10(math.sin(math.pi * m / 2) ** law) - d
@@ -918,6 +919,47 @@ def test_freq_on_raises_the_wet_signal_by_e_and_takes_the_exponent_of_freq_and_m
             assert ev(dry, f, 0.5, 0) == pytest.approx(pf * c45, abs=1e-3), (k, f)
             assert ev(dry, f, 0.5, 1) == pytest.approx(px * c45, abs=1e-3), (k, f)
             assert ev(wet, f, 0.5, 0) - ev(wet, f, 1.0, 0) == pytest.approx(pf * c45, abs=1e-3), (k, f)
+
+
+def test_balance_constants():
+    """MIX_BAL_K: nine points per Mode within 0.3..1.5; N 0 at the ends and 3.01 (1 - 2 k) at 50 %; MIX_BAL_SX 10^(x/20)
+    on x = -48 .. 0 with 0 below."""
+    for kt in pdist.MIX_BAL_K.values():
+        n = pdist.mix_bal_n(kt)
+        assert len(kt) == 9 and all(0.3 <= v <= 1.5 for v in kt) and n[0] == n[-1] == 0.0
+        assert n[4] == pytest.approx(-10 * math.log10(2) + 20 * kt[4] * math.log10(2), abs=1e-3)
+    sx = pdist.MIX_BAL_SX
+    assert len(sx) == 9 and sx[0] == 0.0 and sx[-1] == 1.0 and all(a < b for a, b in zip(sx, sx[1:]))
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('name', sorted(pdist.MIX_BALANCE))
+def test_mix_balance_is_the_curve_of_its_mode_and_keeps_the_loudness(full, name):
+    """MIX_BALANCE models (muetze 2026-11-29): wet - dry is R = k(Mix) (dB(Mix) - dB(1 - Mix)) with Full's k at Freq
+    Off and in Full, Xover's in Xover, at every Freq; Mix 50 % keeps p * -3.01 dB, Mix 100 % -D + E; the sum with the rho
+    of p (K = 3.0103 (1 - p) = -10 lg(1 + rho)) within 0.3 dB of the input. Other models keep their exponent."""
+    import pmap
+    _, _, plans, reports = full
+    p, (ro, rn) = plans[name], reports[name]
+    wet, dry, knobs, sl = _mixer(p, ro, rn)
+    base = {**knobs, p['gain']: 0.5 * p.get('gain_max', 1.0)}
+    ev = lambda e, f, m, md: pmap.evaluate(e, {**base, sl['freq']: f, sl['mix']: m, sl['mode']: md})
+    c45 = 20 * math.log10(math.cos(math.pi / 4))
+    for f in (pdist.FREQ_OFF, 50.0, 200.0, 500.0):
+        for md in (0, 1):
+            top = ev(wet, f, 1.0, md)
+            p50 = (ev(wet, f, 0.5, md) - top) / c45
+            assert ev(dry, f, 0.5, md) == pytest.approx(p50 * c45, abs=1e-3)
+            if name not in pdist.MIX_BALANCE:
+                continue
+            kt = pdist.MIX_BAL_K['xover' if md and f > pdist.FREQ_ON else 'full']
+            rho = 10 ** (-3.0103 * (1 - p50) / 10) - 1
+            for m in (0.01, 0.05, 0.1, 0.25, 0.4, 0.6, 0.75, 0.9, 0.95, 0.99):
+                w, d = ev(wet, f, m, md) - top, ev(dry, f, m, md)
+                r = pt.curve_at(kt, m) * 20 * math.log10(m / (1 - m))
+                assert w - d == pytest.approx(r, abs=0.02), (f, md, m)
+                lw, ld = 10 ** (w / 20), 10 ** (d / 20)
+                assert 10 * math.log10(lw * lw + ld * ld + 2 * rho * lw * ld) == pytest.approx(0.0, abs=0.3), (f, md, m)
 
 
 @pytest.mark.firmware
