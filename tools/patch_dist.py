@@ -276,11 +276,11 @@ MIX_LAWS.update({
 # (MIX_BAL_K; Freq Off takes Full's). Wet and dry are the power-complementary pair of that balance, wet = k dB(Mix) + A,
 # dry = k dB(1 - Mix) + A, A = N(Mix) + K s, N = -10 lg(Mix^2k + (1 - Mix)^2k), s = 2 w0 d0 (1 at 50 %, 0 at the
 # ends), and K = 3.0103 (1 - p) the measured p's loudness term: at Mix 50 % both are p * -3.01 dB as before, at the ends
-# the plain wet and dry; in between the sum stays within 0.25 dB for rho -0.3..1 (offline). s comes from x = dB(s) on a
+# the plain wet and dry; in between the sum stays within 0.4 dB for p 0.1..2 (0.36 at p 0.1, rho -0.48). s comes from x = dB(s) on a
 # 6 dB grid (MIX_BAL_SX), on the Mix grid it was 1 dB off near 95 %. K is built from p's own curves (3.0103 (1 - p)
 # on each), 2 N + 6.02 and its scaled form as curves of their own: fewer flat constants (Entry 4).
 MIX_BALANCE = set(MIX_DELTAS)                         # every auto-gain model (muetze 2026-11-29)
-MIX_BAL_K = {'full': [1.2, 1.2, 1.05, 0.9, 0.7, 0.55, 0.42, 0.38, 0.45],
+MIX_BAL_K = {'full': [1.2, 1.2, 1.05, 0.9, 0.7, 0.86, 0.85, 0.7, 0.5],
              'xover': [1.0, 1.0, 0.9, 0.8, 0.7, 0.8, 0.9, 1.0, 1.0]}
 MIX_BAL_SX = [0.0] + [round(10 ** ((-48 + 6 * j) / 20), 6) for j in range(1, 9)]   # s at dB(s) = -48, -42 .. 0
 

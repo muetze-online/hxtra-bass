@@ -937,7 +937,7 @@ def test_balance_constants():
 def test_mix_balance_is_the_curve_of_its_mode_and_keeps_the_loudness(full, name):
     """MIX_BALANCE models (muetze 2026-11-29): wet - dry is R = k(Mix) (dB(Mix) - dB(1 - Mix)) with Full's k at Freq
     Off and in Full, Xover's in Xover, at every Freq; Mix 50 % keeps p * -3.01 dB, Mix 100 % -D + E; the sum with the rho
-    of p (K = 3.0103 (1 - p) = -10 lg(1 + rho)) within 0.3 dB of the input. Other models keep their exponent."""
+    of p (K = 3.0103 (1 - p) = -10 lg(1 + rho)) within 0.4 dB of the input. Other models keep their exponent."""
     import pmap
     _, _, plans, reports = full
     p, (ro, rn) = plans[name], reports[name]
@@ -959,7 +959,7 @@ def test_mix_balance_is_the_curve_of_its_mode_and_keeps_the_loudness(full, name)
                 r = pt.curve_at(kt, m) * 20 * math.log10(m / (1 - m))
                 assert w - d == pytest.approx(r, abs=0.02), (f, md, m)
                 lw, ld = 10 ** (w / 20), 10 ** (d / 20)
-                assert 10 * math.log10(lw * lw + ld * ld + 2 * rho * lw * ld) == pytest.approx(0.0, abs=0.3), (f, md, m)
+                assert 10 * math.log10(lw * lw + ld * ld + 2 * rho * lw * ld) == pytest.approx(0.0, abs=0.4), (f, md, m)   # K s for -10 lg(1 + rho s): 0.36 dB at p 0.1
 
 
 @pytest.mark.firmware
