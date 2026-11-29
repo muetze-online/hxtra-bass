@@ -328,6 +328,7 @@ class Blob:
         et.append([inp, ne, ne, 0])
         for s, _, _ in outs:
             self.slot_path(s)
+        memo = {}                                                    # 'expr' subtrees built so far (repr: node)
         for s, pid, how in outs:
             src = inp
             if how is not None and how[0] == 'curve':
@@ -363,8 +364,15 @@ class Blob:
                 # a tree of ('in',) this knob, ('knob', slot) another knob's input node, ('curve', 9 values, t)
                 # op 0x3, ('add', a, b) op 0x14, ('mul', a, b) op 0x18 (stock's 676 nodes: 3 state words, data 0, 0),
                 # ('todb', t) op 0x28, linear to dB, -120 for 0 (stock's 170 nodes: 2 state words, no data), ('gt', t, x)
-                # op 0x40, ('sel', cond, a, b) op 0x2a
+                # op 0x40, ('sel', cond, a, b) op 0x2a. Equal subtrees become one node feeding all its users (memo, per
+                # parameter: its outputs share them), as stock maps feed one computed node into several
                 def build(t):
+                    key = repr(t)
+                    if key not in memo:
+                        memo[key] = build1(t)
+                    return memo[key]
+
+                def build1(t):
                     if t[0] == 'in':
                         return inp
                     if t[0] == 'knob':

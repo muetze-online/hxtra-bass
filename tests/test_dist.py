@@ -133,9 +133,9 @@ def test_teemah_parameters_are_test_build_d3s(built):
     assert f[3] == dict(want[k][3], valueMinString='Off')
     assert (round(f[4], 3), f[5], round(f[6], 3)) == (19.9, 1000.0, 19.9)
     assert repr(got[:k]) == repr(want[:k]) and len(got) == len(want) - 1
-    assert repr(got[k + 2:]) == repr([q[:2] + (q[2] - 1,) + q[3:] for q in want[k + 3:]])   # Mode one slot down
+    assert repr(got[k + 1:k + 2]) == repr([q[:2] + (q[2] - 2,) + q[3:] for q in want[k + 3:]])   # Mode two slots down
     mix = next(p for p in _params(stock, pt.MIX_SRC[0]) if p[0] == pt.MIX_SRC[1])
-    assert got[k + 1] == ('Mix', mix[1], f[2] + 1, mix[3], mix[4], mix[5], 1.0)
+    assert got[k + 2:] == [('Mix', mix[1], f[2] + 2, mix[3], mix[4], mix[5], 1.0)]   # last: it reads Mode
 
 
 @pytest.mark.firmware
@@ -151,9 +151,9 @@ def test_scream_808_gets_the_three_knobs_after_its_own(built):
     stock, new, _ = built
     old, ps = _params(stock, SCREAM), _params(new, SCREAM)
     assert ps[:len(old)] == old
-    assert [(p[0], p[2]) for p in ps[len(old):]] == [('Frequency', 4), ('Mix', 5), ('Mode', 6)]
-    assert [round(p[6], 3) for p in ps[len(old):]] == [pdist.FREQ_OFF, 1.0, 0]
-    assert (ps[len(old) + 1][4], ps[len(old) + 1][5]) == (0.0, 1.0) and ps[len(old) + 1][3]['displayType'] == 'percent'
+    assert [(p[0], p[2]) for p in ps[len(old):]] == [('Frequency', 4), ('Mode', 5), ('Mix', 6)]
+    assert [round(p[6], 3) for p in ps[len(old):]] == [pdist.FREQ_OFF, 0, 1.0]
+    assert (ps[len(old) + 2][4], ps[len(old) + 2][5]) == (0.0, 1.0) and ps[len(old) + 2][3]['displayType'] == 'percent'
 
 
 @pytest.mark.firmware
@@ -163,11 +163,12 @@ def test_scream_808_knobs_write_filters_mixer_and_types(built):
     fw = pdist.Fw(kp.get_entry_swapped(new, 3), _w4(new))
     r = pmap.model_report(fw, kp.find_model(fw.e3, SCREAM))
     writes = {(tuple(w['path']), w['pid']): pdist._knobs(w['expr'], set()) for w in r['writes']}
+    mixer = {((pdist.MIX,), 1), ((pdist.MIX,), 2)}             # auto gain: E and the exponent follow Freq and Mode
     assert {k for k, v in writes.items() if 'Frequency' in v} == ({((s,), 2) for s in pdist.HP + pdist.LP} |
-                                                                 {((s,), 1) for s in pdist.HP})   # Off: type 0
-    assert {k for k, v in writes.items() if 'Mix' in v} == {((pdist.MIX,), 1), ((pdist.MIX,), 2)}
+                                                                 {((s,), 1) for s in pdist.HP} | mixer)   # Off: type 0
+    assert {k for k, v in writes.items() if 'Mix' in v} == mixer
     assert ((pdist.MIX,), 2) in {k for k, v in writes.items() if 'Gain' in v}   # the delta follows Gain
-    assert {k for k, v in writes.items() if 'Mode' in v} == {((s,), 1) for s in pdist.LP}
+    assert {k for k, v in writes.items() if 'Mode' in v} == {((s,), 1) for s in pdist.LP} | mixer
     assert {k for k, v in writes.items() if 'Level' in v} == {((pdist.S, 6), 1), ((pdist.MIX,), 2)}   # dry follows
 
 
@@ -366,7 +367,8 @@ def test_each_model_gets_its_knobs_after_its_own(full, name):
     mine = ps[at: at + len(knobs)]
     mode = 'Xover' if 'Mode' in [p[0] for p in old] else 'Mode'
     mixn = pdist.mix_name_of(_model(stock, name))
-    assert [p[0] for p in mine] == [mixn if k == 'mix' else NAMES[k] for k in knobs[:-1]] + [mode]
+    assert knobs[:2] == ('freq', 'mode') and knobs[2:] in ((), ('mix',))     # Mode before Mix: the mixer reads it
+    assert [p[0] for p in mine] == [mixn if k == 'mix' else mode if k == 'mode' else NAMES[k] for k in knobs]
     assert [p[2] for p in mine] == list(range(old[at - 1][2] + 1, old[at - 1][2] + 1 + len(knobs)))
     assert [round(p[6], 3) for p in mine] == [{'freq': pdist.FREQ_OFF, 'mix': 1.0, 'mode': 0}[k] for k in knobs]
 
@@ -378,6 +380,10 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     _, _, plans, reports = full
     p, (ro, rn) = plans[name], reports[name]
     freq, mode = _writes(rn, 'Frequency'), _writes(rn, _mode_disp(ro))
+    mixer = {((pdist.MIX,), 1), ((pdist.MIX,), 2)}             # auto gain: its writes read Freq and Mode too
+    assert not p.get('auto') or mixer <= set(freq) & set(mode)
+    freq = {k: e for k, e in freq.items() if k not in mixer or p['group'] == 'xover'}
+    mode = {k: e for k, e in mode.items() if k not in mixer or p['group'] == 'xover'}
     off = {k: e for k, e in freq.items() if k[1] == 1}          # the "Off" end: the high-passes' type (Rollout D9)
     freq = {k: e for k, e in freq.items() if k[1] == 2}
     n = _n_new(p)
@@ -417,9 +423,11 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     assert d5 - w5 == pytest.approx(dg, abs=1e-3)
     assert (d5 if auto else w5) == pytest.approx(law, abs=0.01)
     gains = set() if p['gain'] is None else {p['gain']}             # the delta's gain knob, if any
-    assert _slots(wet, set()) - {mixn['slot']} == (gains if auto else set())
+    fm = {q['slot'] for q in rn['params'] if q['disp'] in ('Frequency', _mode_disp(ro))} - {r['slot'] for r in ro['params']}
+    extra = fm | ({p['bits']} if p.get('bits') else set())        # E, the exponent (Freq, Mode); Bitcrusher's BitDepth
+    assert _slots(wet, set()) - {mixn['slot']} == (gains | extra if auto else set())
     slots = _slots(dry, set()) - {mixn['slot']} - ({p['level'][0]} if p['level'] else set())
-    assert slots == (gains if not auto or isinstance(p['law'], list) else set())   # law per gain: dry on gain too
+    assert slots == (gains | fm if auto else gains)   # auto: the exponent on gain, Freq and Mode
     if p['level'] is None:                               # no single Level knob: Mix (and the gain knob) alone
         return
     # Level reaches the dry signal, 0 dB at its default: dry dB = mix part + L(Level) - L(default)
@@ -545,7 +553,7 @@ def test_knobs_go_before_a_hidden_smart(full, name):
     slots = [p[2] for p in old[:-1]]
     k = pdist.N_KNOBS
     want = slots + list(range(slots[-1] + 1, slots[-1] + 1 + k)) + [pdist.HIDDEN_SLOT]
-    assert [p[0] for p in _params(new, name)] == [p[0] for p in old[:-1]] + ['Frequency', 'Mix', 'Mode', 'Smart']
+    assert [p[0] for p in _params(new, name)] == [p[0] for p in old[:-1]] + ['Frequency', 'Mode', 'Mix', 'Smart']
     assert [p[2] for p in _params(new, name)] == want
     ms, m = _model(stock, name), _model(new, name)
     assert _row(stock, ms['words'][2]) == (len(old) - 1, len(old) - 1, len(old))
@@ -760,7 +768,7 @@ def test_freq_off_passes_the_drive_path_through(full, name):
     import pmap
     _, _, plans, reports = full
     rn = reports[name][1]
-    off = {k: e for k, e in _writes(rn, 'Frequency').items() if k[1] == 1}
+    off = {k: e for k, e in _writes(rn, 'Frequency').items() if k[1] == 1 and k[0] != (pdist.MIX,)}   # not the mixer
     assert len(off) == 2
     for e in off.values():
         slot = e['expr']['ins']['0']['ins']['0']['slot']
@@ -778,7 +786,7 @@ def test_freq_off_opens_the_clean_low_passes(full, name):
     _, _, plans, reports = full
     rn = reports[name][1]
     fr = _writes(rn, 'Frequency')
-    lp = {k[0] for k in _writes(rn, _mode_disp(reports[name][0]))}
+    lp = {k[0] for k in _writes(rn, _mode_disp(reports[name][0]))} - {(pdist.MIX,)}   # not the mixer
     w = {k: e for k, e in fr.items() if k[1] == 2 and k[0] in lp}
     assert len(w) == len(lp) >= 2
     slot = next(q['slot'] for q in rn['params'] if q['name'] == 'Frequency')
@@ -839,3 +847,91 @@ def test_measured_mix_delta_is_auto_gain(full):
                 assert pmap.evaluate(wet, kn) == pytest.approx(want, abs=0.02), (name, k, m)
             kn = {**knobs, mixn['slot']: 0.5, p['gain']: k / 8 * p.get('gain_max', 1.0)}
             assert pmap.evaluate(dry, kn) - pmap.evaluate(wet, kn) == pytest.approx(d, abs=1e-3), (name, k)
+
+
+def _e_want(fc, g, f):
+    """E from the constants, computed apart from mix_exprs: the gain hats (or Teemah!'s rank-3 sum) times the curves on
+    u = MIX_WARP(f / 1000) (Teemah!: t = f / 1000)."""
+    t = f / 1000
+    if 'e' in fc:
+        u = pt.curve_at(pdist.MIX_WARP, t)
+        return sum(pt.curve_at(h, g) * pt.curve_at(r, u) for h, r in zip(pdist.E_HATS, fc['e']))
+    return sum(pt.curve_at(a, g) * pt.curve_at(b, t) for a, b in zip(fc['e_gain'], fc['e_freq']))
+
+
+def test_freq_constants_are_capped_and_on_the_grids():
+    """M2 (2026-11-29): a table per auto-gain model, E at most MIX_FREQ_CAP (6 dB, muetze 2026-11-28) on its grid,
+    exponents within 0.1..2, the warp rising from 0 to 1; Bitcrusher's BitDepth table 0 at 8 bits."""
+    assert set(pdist.MIX_FREQ) == set(pdist.MIX_DELTAS) and pdist.MIX_FREQ_CAP == 6.0
+    w = pdist.MIX_WARP
+    assert len(w) == 9 and w[0] == 0.0 and w[-1] == 1.0 and all(a < b for a, b in zip(w, w[1:]))
+    for name, fc in pdist.MIX_FREQ.items():
+        curves = [fc['p_full']] + ([fc['p_xover']] if 'p_xover' in fc else [])
+        assert all(len(c) == 9 and all(0.1 - 1e-9 <= x <= 2.0 for x in c) for c in curves), name
+        if 'e' in fc:
+            assert len(fc['e']) == 3 and all(len(r) == 9 and max(r) <= pdist.MIX_FREQ_CAP for r in fc['e']), name
+        for g in (k / 8 for k in range(9)):
+            for f in (100.0, 150.0, 200.0, 300.0, 500.0, 1000.0):
+                assert _e_want(fc, g, f) <= pdist.MIX_FREQ_CAP + 0.05, (name, g, f)
+    bits = pdist.MIX_FREQ['HD2_DistBitcrusherMono']['bits']
+    assert bits['knob'] == 'BitDepth' and all(len(r) == 9 and r[-1] == 0.0 for r in bits['e'])
+    assert [n for n, fc in pdist.MIX_FREQ.items() if 'bits' in fc] == ['HD2_DistBitcrusherMono']
+
+
+def _mixer(p, ro, rn):
+    """(wet, dry, knobs, slots) of a mix model: the mixer's expressions, the knob defaults, the new knobs' slots."""
+    mine = [q for q in rn['params'] if q['slot'] not in {r['slot'] for r in ro['params']}]
+    sl = dict(zip(p['knobs'], [q['slot'] for q in mine]))
+    mix = _writes(rn, mine[2]['disp'])
+    return (mix[((pdist.MIX,), 1)]['expr'], mix[((pdist.MIX,), 2)]['expr'],
+            {q['slot']: q['default'] for q in rn['params']}, sl)
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('name', sorted(pdist.MIX_FREQ))
+def test_freq_on_raises_the_wet_signal_by_e_and_takes_the_exponent_of_freq_and_mode(full, name):
+    """With Freq on the wet signal is E(g, f) louder than at Off, in both Modes; at Freq Off as before (-D); the
+    exponent at Mix 50 % follows p_full (Full) and the Xover curve (Mode 1) instead of the gain curve."""
+    import pmap
+    _, _, plans, reports = full
+    if name not in plans:                                   # Xenomorph Fuzz: only in a build without NAM
+        pytest.skip('not in this build')
+    p, (ro, rn) = plans[name], reports[name]
+    wet, dry, knobs, sl = _mixer(p, ro, rn)
+    fc = pdist.MIX_FREQ[name]
+    c45 = 20 * math.log10(math.cos(math.pi / 4))
+    for k in (0, 2, 4, 6, 8):
+        g = k / 8
+        base = {**knobs, p['gain']: g * p.get('gain_max', 1.0)}
+        ev = lambda e, f, m, md: pmap.evaluate(e, {**base, sl['freq']: f, sl['mix']: m, sl['mode']: md})
+        d = pdist.pt.curve_at(p['delta'], g)
+        assert ev(wet, pdist.FREQ_OFF, 1.0, 0) == pytest.approx(-d, abs=1e-3)
+        law = pdist.pt.curve_at(p['law'], g) if isinstance(p['law'], list) else p['law']
+        assert ev(dry, pdist.FREQ_OFF, 0.5, 1) == pytest.approx(law * c45, abs=1e-3)    # Off: Mode changes nothing
+        for f in (100.0, 200.0, 300.0, 500.0, 1000.0):
+            e = _e_want(fc, g, f)
+            for md in (0, 1):
+                assert ev(wet, f, 1.0, md) + d == pytest.approx(e, abs=0.01), (k, f, md)
+            u = pt.curve_at(pdist.MIX_WARP, f / 1000) if 'e' in fc else f / 1000
+            pf = pt.curve_at(fc['p_full'], u)
+            px = pt.curve_at(fc.get('p_xover', pdist.MIX_P_XOVER), f / 1000)
+            assert ev(dry, f, 0.5, 0) == pytest.approx(pf * c45, abs=1e-3), (k, f)
+            assert ev(dry, f, 0.5, 1) == pytest.approx(px * c45, abs=1e-3), (k, f)
+            assert ev(wet, f, 0.5, 0) - ev(wet, f, 1.0, 0) == pytest.approx(pf * c45, abs=1e-3), (k, f)
+
+
+@pytest.mark.firmware
+def test_bitcrusher_wet_follows_bitdepth_below_8_bits(full):
+    """Bitcrusher: below 8 bits the wet signal takes the BitDepth table on top of D (Freq Off), from 8 bits on none."""
+    import pmap
+    _, _, plans, reports = full
+    name = 'HD2_DistBitcrusherMono'
+    p, (ro, rn) = plans[name], reports[name]
+    wet, _, knobs, sl = _mixer(p, ro, rn)
+    bits = pdist.MIX_FREQ[name]['bits']
+    for k in (0, 3, 4, 8):
+        g = k / 8
+        for bd in (1.0, 2.0, 4.0, 5.0, 6.0, 8.0, 12.0, 24.0):
+            kn = {**knobs, p['gain']: g * 48.0, p['bits']: bd, sl['freq']: pdist.FREQ_OFF, sl['mix']: 1.0}
+            want = sum(pt.curve_at(h, g) * pt.curve_at(r, bd / 8) for h, r in zip(pdist.E_HATS, bits['e'])) if bd <= 8 else 0.0
+            assert pmap.evaluate(wet, kn) + pdist.pt.curve_at(p['delta'], g) == pytest.approx(want, abs=0.01), (k, bd)
