@@ -87,6 +87,11 @@ GAIN = {'0x80': 'db', '0x225': 'lin'}                 # members whose pid 1 the 
 # paths into buffers of their own, then the drive path (the one with the clipper 0x832) in place, nested composites
 # all, so the mix group's nesting would put them three levels deep (silent on the unit, 2026-11-22)
 XOVER = {'HD2_DistObsidian7000Mono': 'split', 'HD2_DistMinotaurMono': 'parallel'}
+# group xover models that get a Mix as well (muetze 2026-11-29, Mix 0 the plain input as on every other block): two
+# LR4 low-passes from the in-port's buffer into one buffer more than stock (before the high-pass) are the dry and follow
+# Mode, the wet is copied to the buffer below it and a 0x84 mixer [wet copy, dry] feeds the out-port; nothing nested,
+# so the composites stay two levels deep
+XOVER_MIX = {'HD2_DistMinotaurMono'}
 # in slot order: Mode before Mix, so the mixer's expressions can read Mode (an expression reads only knobs on lower
 # slots, Blob.add_param; muetze 2026-11-29: Frequency, Mode, Mix)
 ALL_KNOBS, XOVER_KNOBS = ('freq', 'mode', 'mix'), ('freq', 'mode')
@@ -254,6 +259,10 @@ MIX_LAWS.update({
     'HD2_DistBitcrusherMono': [1.75, 1.75, 1.75, 1.75, 1.75, 1.75, 1.7, 1.7, 1.65],
     'HD2_DistXenomorphFuzzMono': [1.4, 1.45, 1.45, 1.45, 1.5, 1.45, 1.45, 1.45, 1.45],
 })
+# Minotaur (XOVER_MIX, 2026-11-29, mino3: dry 0.00 LU at gains 0, 1/2, 1): its wet keeps much of the clean bass, rho
+# 0.46..1.00 at Mix 50 %, so p near 2 below gain 1
+MIX_DELTAS['HD2_DistMinotaurMono'] = [-0.9, 2.8, 3.4, 3.4, 4.2, 5.1, 7.2, 9.8, 14.8]
+MIX_LAWS['HD2_DistMinotaurMono'] = [2.0, 1.95, 1.95, 1.95, 1.9, 1.9, 1.85, 1.8, 1.55]
 # Auto gain with Freq on (M2, 2026-11-29): above the high-pass at Freq the drive gets less of the bass and the block
 # turns quieter (Mix 100 %, Riff, Mode Full: median over the models 5 dB at gain 0 / 200 Hz, 19 dB at 500 Hz). With Freq
 # on the wet signal is raised by E(g, f) on top of D, at most MIX_FREQ_CAP (muetze 2026-11-28: 6 dB, above it the highs
@@ -410,6 +419,15 @@ MIX_FREQ = {
         'p_full': [0.759, 0.75, 0.859, 0.931, 0.826, 0.713, 0.586, 0.784, 0.984],
         'bits': {'knob': 'BitDepth', 'e': [[-3.93, -3.93, -3.82, -3.58, -3.34, -1.68, -0.02, -0.01, 0.0], [11.96, 11.96, 12.07, 10.98, 9.88, 6.33, 2.78, 1.39, 0.0], [15.77, 15.77, 15.88, 13.08, 10.29, 6.57, 2.84, 1.42, 0.0]]}},
 }
+# Minotaur (2026-11-29, mino3, b: gains 0, 1/2, 1 x 100..1000 Hz): at gain 0 its clean paths carry the bass, E under
+# 0.7 dB; gain 1/2 capped from 200 Hz. The silent take at gain 0 / 300 Hz (-186.6 dBFS between audible neighbours) is
+# log-f interpolated, not capped. p_xover from its own Xover takes at gain 1/2 (c: 100..500 Hz, its dry the low-passed
+# input at Mix 0), log-f between them, p(100) below and p(500) above
+MIX_FREQ['HD2_DistMinotaurMono'] = {
+    'e': [[-0.11, 0.62, 0.57, 0.53, 0.49, 0.44, 0.38, 0.38, 0.38], [-0.73, 4.5, 5.5, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0],
+          [-0.07, 0.49, 1.08, 1.45, 2.61, 4.0, 5.95, 6.0, 5.99]],
+    'p_full': [1.589, 1.607, 1.399, 1.264, 1.463, 1.674, 1.92, 1.952, 1.971],
+    'p_xover': [2.0, 1.898, 1.8, 1.924, 1.96, 1.96, 1.96, 1.96, 1.96]}
 MIX_RISE = [math.sin(math.pi * min(k / 8, 0.5)) for k in range(9)]
 MIX_NAMES = ('Mix', 'Blend')                           # Entry 3 name: Blend where the model has a Mix of its own
 GAIN_KNOBS = ('Gain', 'Drive', 'Fuzz', 'Sustain', 'Grit', 'Dist')   # D's knob: the first of these the model has
@@ -507,17 +525,23 @@ def plan_model(fw, m):
             split = [c for c in top[1:-1] if c['in'] == wet_in and c['out'] != wet_in]
             if not split or len(split[0]['out']) != 1:
                 raise SystemExit(f"{m['name']}: no member splits a drive path off the in-port's buffer")
-            return dict(plan, at=split[0]['path'][0], drive=split[0]['out'], clean=wet_in)
-        par = [c for c in top[1:-1] if c['in'] == wet_in]
-        k = next((i for i, c in enumerate(par) if c['out'] == wet_in), None)
-        clean = [b for c in par[:k] for b in c['out']] if k else []
-        if (not k or par[k]['path'][0] != par[k - 1]['path'][0] + 1 or [c['path'][0] for c in par[:k]] !=
-                list(range(2, 2 + k)) or len(clean) != k or len(set(clean) | {wet_in[0]}) != k + 1):
-            raise SystemExit(f"{m['name']}: not clean paths off the in-port's buffer and then a drive path in place")
-        return dict(plan, at=par[k]['path'][0] - 1, drive=wet_in, clean=clean)
+            xp = dict(plan, at=split[0]['path'][0], drive=split[0]['out'], clean=wet_in)
+        else:
+            par = [c for c in top[1:-1] if c['in'] == wet_in]
+            k = next((i for i, c in enumerate(par) if c['out'] == wet_in), None)
+            clean = [b for c in par[:k] for b in c['out']] if k else []
+            if (not k or par[k]['path'][0] != par[k - 1]['path'][0] + 1 or [c['path'][0] for c in par[:k]] !=
+                    list(range(2, 2 + k)) or len(clean) != k or len(set(clean) | {wet_in[0]}) != k + 1):
+                raise SystemExit(f"{m['name']}: not clean paths off the in-port's buffer and then a drive path in place")
+            xp = dict(plan, at=par[k]['path'][0] - 1, drive=wet_in, clean=clean)
+        if m['name'] not in XOVER_MIX:
+            return xp
+        base = dict(xp, knobs=ALL_KNOBS)
+    else:
+        base = {'group': 'mix', 'root': root, 'knobs': ALL_KNOBS, 'level': None, 'at': None}
     names = {p['name']: p['slot'] for p in m['params']}
     gname = GAIN_KNOB.get(m['name'], next((n for n in GAIN_KNOBS if n in names), None))
-    plan = {'group': 'mix', 'root': root, 'knobs': ALL_KNOBS, 'level': None, 'at': None,
+    plan = {**base,
             'gain': None if gname is None else names[gname], 'delta': MIX_DELTAS.get(m['name'], [MIX_DELTA] * 9), 'law': MIX_LAWS.get(m['name'], MIX_LAW)}
     if m['name'] in MIX_DELTAS:
         g = next(p for p in r['params'] if p['name'] == gname)
@@ -617,13 +641,37 @@ def build_xover(b0, root, plan):
         assert drive == [wet_in] and old[L][1] == old[L][2] == drive, f'{root:#x}: drive path {old[L][1:3]}'
     assert len(drive) == 1 and drive[0] not in clean and len(set(clean)) == len(clean), f'{root:#x}: {drive} {clean}'
     assert all(b < h[1] for b in drive + clean), f'{root:#x}: a buffer beyond its {h[1]}'
-    new = [biquad(HP_TYPE, drive[0]) for _ in (0, 1)] + [biquad(lp_t, b, True) for b in clean for _ in (0, 1)]
-    n = len(new)
-    members = old[:L] + new + old[L:]
-    smap = {s: s if s <= L else s + n for s in range(1, len(old) + 1)}
-    slots = {'hp': (L + 1, L + 2), 'lp': tuple(range(L + 3, L + 1 + n)), 'mix': None, 'buffers': h[1],
-             'head': h[0], 'list': (h[4], h[5])}
-    assert len(members) == len(old) + n and all(members[s - 1][0][6] == 0x102 for s in slots['hp'] + slots['lp'])
+    mixed = 'mix' in plan['knobs']                         # XOVER_MIX: a dry path in buffer h[1] and a mixer
+    dry = [h[1]] if mixed else []
+    # the dry path starts with a low-pass from the in-port's buffer, not a copy: a tap of a buffer that a member then
+    # works on in place carried its final, driven content on the unit (Rollout D3, Clawthorn Drive, 2026-11-20);
+    # first in record order, before the high-passes work on that buffer
+    lp_dry = []
+    if mixed:
+        a = biquad(lp_t, wet_in, True)
+        lp_dry = [(a[0], [wet_in], dry, a[3], None), biquad(lp_t, dry[0], True)]
+    new = lp_dry + [biquad(HP_TYPE, drive[0]) for _ in (0, 1)] + [biquad(lp_t, b, True) for b in clean for _ in (0, 1)]
+    n, t = len(new), len(lp_dry)
+    tail, port = [], old[-1:]
+    if mixed:
+        # a member with several inputs reads them as consecutive buffers from its first (every stock one does:
+        # Minotaur's tap [0, 1] -> [3, 4], its mixer [2, 3, 4]): a mixer [2, 5] read buffer 3 on the unit, the driven
+        # copy (mino1, mino2 2026-11-29: Mix 0 silent at Gain 0). So the wet output is copied to the buffer just below
+        # the dry one (free after the stock members), and the 0x84 mixer and out-port take that one
+        out = old[-1][1]
+        w = h[1] - 1
+        assert len(out) == 1 and out[0] != w, f'{root:#x}: out-port reads {out}'
+        cp = prim(tmpl[0][0], [out[0]], [w], [], typ=0, flags=1)
+        mix = prim(tmpl[5][0], [w, h[1]], [w], [(1, f2u(WET)), (2, f2u(DRY))], typ=0x84)
+        mix[0][13], mix[0][14] = 2, 2                      # 0x84: DM 2, PM 2 (registry row 0x200340)
+        tail = [cp, mix]
+        port = [(old[-1][0], [w], [], old[-1][3], old[-1][4])]
+    members = old[:L] + new + old[L:-1] + tail + port
+    smap = {s: s if s <= L else s + n + (len(tail) if s == len(old) else 0) for s in range(1, len(old) + 1)}
+    slots = {'hp': (L + 1 + t, L + 2 + t), 'lp': tuple(range(L + 1, L + 1 + t)) + tuple(range(L + 3 + t, L + 1 + n)),
+             'mix': len(old) + n + 1 if mixed else None, 'buffers': h[1] + len(dry), 'head': h[0], 'list': (h[4], h[5])}
+    assert len(members) == len(old) + n + len(tail) and all(members[s - 1][0][6] == 0x102 for s in slots['hp'] + slots['lp'])
+    assert not mixed or (members[slots['mix'] - 1][0][6] == 0x84 and members[L][1:3] == ([wet_in], dry))
     return members, smap, slots
 
 
@@ -977,8 +1025,9 @@ def mix_exprs(plan):
             if 'e' in fc:                                  # E on the gain points 0, 1/2, 1 over u = MIX_WARP(t)
                 u = ('curve', MIX_WARP, t)
                 pairs, x, pf = zip(E_HATS, fc['e']), u, ('curve', z(fc['p_full']), u)
-                px = ('curve', MIX_P_XOVER, t)
-                kf_, kx_ = ('curve', kk(fc['p_full']), u), ('curve', kk(MIX_P_XOVER), t)
+                pxv = fc.get('p_xover', MIX_P_XOVER)          # M3: the model's own Xover exponent where measured
+                px = ('curve', z(pxv), t)
+                kf_, kx_ = ('curve', kk(fc['p_full']), u), ('curve', kk(pxv), t)
             else:                                          # Teemah!: its rank-3 sum and curves on t
                 pairs, x, pf = zip(fc['e_gain'], fc['e_freq']), t, ('curve', z(fc['p_full']), t)
                 px = ('curve', fc['p_xover'], t)
@@ -1162,8 +1211,8 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
         e3 = e3_show_all(e3, m['name'], len(p['knobs']), sm)
         e0 = patch_comp.e0_set_param_counts(e0, m['words'][2], n, n + len(p['knobs']), hidden_ok=True)
         e0, old_cost = patch_gate.e0_add_cost(e0, m['words'][2], cost)
-        where = (f"crossover after slot {p['at']}" if sl['mix'] is None
-                 else f"stock root nested at slot {S}" + (', dry follows Level' if p['level'] else ''))
+        where = ((f"crossover after slot {p['at']}" + (f", tap and mixer at slot {sl['mix']}" if sl['mix'] else ''))
+                 if p['group'] == 'xover' else f"stock root nested at slot {S}") + (', dry follows Level' if p['level'] else '')
         log(f"[+] {m['displayName']} ({p['group']}): composite {new_comp[root]:#x} on {root:#x} ({len(members)} "
             f"members), {where}; {len(p['knobs'])} knobs on slots {first}..{first + len(p['knobs']) - 1}; "
             f"DSP cost {old_cost} -> {old_cost + cost}")

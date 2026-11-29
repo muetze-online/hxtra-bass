@@ -274,15 +274,25 @@ def test_the_candidates_are_the_core_ones_and_the_17_legacy_ones():
 def test_minotaur_filters_its_clean_paths_and_its_drive_path_in_place():
     """Minotaur (group xover, form parallel): three nested composites read the in-port's buffer 0; the first two
     (no clipper, Gain fading the first) write buffers 1 and 2, the third (with the clipper 0x832) works in place.
-    HP on 0 and LP on 1 and 2 go between the second and the third; its composites stay two levels deep, as stock."""
+    HP on 0 and LP on 1 and 2 go between the second and the third; its composites stay two levels deep, as stock.
+    XOVER_MIX: the dry path starts there too, a low-pass from buffer 0 into buffer 5 (one more than stock, not a copy
+    member) and a second on 5; before the out-port a copy of the wet buffer 2 into 4, the buffer just below the dry
+    one (a member reads its inputs as consecutive buffers), and a 0x84 mixer [wet 4, dry 5] -> [4], which the
+    out-port then reads."""
     stock = firmware.stock()
     fw = pdist.Fw(kp.get_entry_swapped(stock, 3), _w4(stock))
     p = pdist.plan_model(fw, kp.find_model(fw.e3, 'HD2_DistMinotaurMono'))
     assert (p['group'], p['form'], p['at'], p['drive'], p['clean']) == ('xover', 'parallel', 3, [0], [1, 2])
+    assert p['knobs'] == pdist.ALL_KNOBS and p['auto'] and p['level'][0] == 3
     members, smap, sl = pdist.build_xover(fw.b0, p['root'], p)
-    assert sl['hp'] == (4, 5) and sl['lp'] == (6, 7, 8, 9) and smap[4] == 10
-    assert [(m[1], m[2]) for m in members[3:9]] == [([0], [0])] * 2 + [([1], [1])] * 2 + [([2], [2])] * 2
-    assert all(0x600000 <= members[s - 1][0][6] < 0x700000 for s in (2, 3, 10))
+    assert sl['hp'] == (6, 7) and sl['lp'] == (4, 5, 8, 9, 10, 11) and smap[4] == 12 and smap[10] == 20
+    assert sl['mix'] == 19 and sl['buffers'] == 6 and len(members) == 20
+    assert [(m[1], m[2]) for m in members[3:11]] == [([0], [5]), ([5], [5])] + [([0], [0])] * 2 + \
+        [([1], [1])] * 2 + [([2], [2])] * 2
+    assert (members[17][0][6], members[17][0][4], members[17][1], members[17][2]) == (0, 1, [2], [4])
+    assert members[18][0][6] == 0x84 and (members[18][1], members[18][2]) == ([4, 5], [4]) and members[19][1] == [4]
+    assert members[16][0][6] == 0x80 and members[16][2] == [2], 'the stock wet chain still ends on buffer 2'
+    assert all(0x600000 <= members[s - 1][0][6] < 0x700000 for s in (2, 3, 12))
     o = kp.find_model(fw.e3, 'HD2_DistObsidian7000Mono')
     q = pdist.plan_model(fw, o)
     assert q['form'] == 'split' and q['clean'] == [0] and len(q['drive']) == 1
@@ -336,7 +346,7 @@ def _mode_disp(r_stock):
 
 def _n_new(p):
     """The filters a plan adds: two HP, two LP (group mix), two HP and two LP per clean buffer (group xover)."""
-    return 2 + 2 * len(p['clean']) if p['group'] == 'xover' else 4
+    return 2 + 2 * (len(p['clean']) + ('mix' in p['knobs'])) if p['group'] == 'xover' else 4   # XOVER_MIX: + dry
 
 
 def _writes(r, knob):
@@ -354,6 +364,12 @@ def _slots(e, acc):
 
 def _type(r, path):
     return next(c['type'] for c in r['chain'] if tuple(c['path']) == path)
+
+
+def _mix_path(r):
+    """Path of the model's mixer (the 0x84 on the top level): slot MIX in group mix, before the out-port in XOVER_MIX
+    (Minotaur); None without one."""
+    return next((tuple(c['path']) for c in r['chain'] if len(c['path']) == 1 and c['type'] == '0x84'), None)
 
 
 @pytest.mark.firmware
@@ -380,10 +396,11 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     _, _, plans, reports = full
     p, (ro, rn) = plans[name], reports[name]
     freq, mode = _writes(rn, 'Frequency'), _writes(rn, _mode_disp(ro))
-    mixer = {((pdist.MIX,), 1), ((pdist.MIX,), 2)}             # auto gain: its writes read Freq and Mode too
-    assert not p.get('auto') or mixer <= set(freq) & set(mode)
-    freq = {k: e for k, e in freq.items() if k not in mixer or p['group'] == 'xover'}
-    mode = {k: e for k, e in mode.items() if k not in mixer or p['group'] == 'xover'}
+    mx = _mix_path(rn)
+    mixer = {(mx, 1), (mx, 2)}                                  # auto gain: its writes read Freq and Mode too
+    assert not p.get('auto') or (p.get('freq') is None and p['group'] == 'xover') or mixer <= set(freq) & set(mode)
+    freq = {k: e for k, e in freq.items() if k not in mixer}
+    mode = {k: e for k, e in mode.items() if k not in mixer}
     off = {k: e for k, e in freq.items() if k[1] == 1}          # the "Off" end: the high-passes' type (Rollout D9)
     freq = {k: e for k, e in freq.items() if k[1] == 2}
     n = _n_new(p)
@@ -393,13 +410,14 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     assert len(mode) == n - 2 and {pid for _, pid in mode} == {1} and {k[0] for k in mode} < {k[0] for k in freq}
     mixn = next((q for q in rn['params'] if q['name'] in MIXES and q['slot'] not in {r['slot'] for r in ro['params']}),
                 None)
-    if p['group'] == 'xover':
-        assert mixn is None
+    if 'mix' not in p['knobs']:
+        assert mixn is None                                 # Obsidian 7000: its own stock 0x84 (Blend)
         return
     mix = _writes(rn, mixn['name'])
-    assert {k[0] for k in freq} == {(s,) for s in pdist.HP + pdist.LP} and {k[0] for k in mode} == {(s,) for s in pdist.LP}
-    assert set(mix) == {((pdist.MIX,), 1), ((pdist.MIX,), 2)} and _type(rn, (pdist.MIX,)) == '0x84'
-    wet, dry = mix[((pdist.MIX,), 1)]['expr'], mix[((pdist.MIX,), 2)]['expr']
+    if p['group'] == 'mix':
+        assert {k[0] for k in freq} == {(s,) for s in pdist.HP + pdist.LP} and {k[0] for k in mode} == {(s,) for s in pdist.LP}
+    assert set(mix) == {(mx, 1), (mx, 2)} and _type(rn, mx) == '0x84'
+    wet, dry = mix[(mx, 1)]['expr'], mix[(mx, 2)]['expr']
     knobs = {q['slot']: q['default'] for q in rn['params']}
 
     def at(m, over=None):
@@ -414,7 +432,7 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     assert at(0.0)[0] < -100 and at(0.0)[1] == pytest.approx(0.0, abs=1e-3)
     assert at(1.0)[0] == pytest.approx(-dg if auto else 0.0, abs=1e-3) and at(1.0)[1] < -100
     if auto:   # a block inserted on the unit starts from the mixer's init values: those of the defaults (mix_init)
-        mixer = next(c for c in rn['chain'] if tuple(c['path']) == (pdist.MIX,))
+        mixer = next(c for c in rn['chain'] if tuple(c['path']) == mx)
         w0, d0 = at(pdist.MIX_DEFAULT)
         assert mixer['init'][1] == pytest.approx(w0, abs=1e-3) and mixer['init'][2] == pytest.approx(d0, abs=1e-3)
     w5, d5 = at(0.5)
@@ -444,7 +462,10 @@ def test_each_models_stock_writes_survive_renumbered(full, name):
     p = plans[name]
     n = _n_new(p)
     # path [0]: the root itself; group mix moves its switch writers (Clawthorn Drive, Bitcrusher) to the stock root
-    shift = (lambda path: (path[0] if path[0] <= p['at'] else path[0] + n,) + tuple(path[1:])) \
+    last = len(ro['chain'] and [c for c in ro['chain'] if len(c['path']) == 1])   # the stock out-port's slot
+    tail = 2 * ('mix' in p['knobs'])                       # XOVER_MIX: wet copy and mixer before the out-port
+    shift = (lambda path: (path[0] if path[0] <= p['at'] else path[0] + n + (tail if path[0] == last else 0),) +
+             tuple(path[1:])) \
         if p['group'] == 'xover' else (lambda path: (pdist.S,) + (tuple(path) if list(path) != [0] else ()))
     stock = sorted((shift(w['path']), w['pid'], repr(w['expr'])) for w in ro['writes'])
     mine = {'Frequency', _mode_disp(ro)} | {q['name'] for q in rn['params'] if q['name'] in MIXES and
@@ -470,13 +491,14 @@ def test_each_models_composite_keeps_its_connections(full, name):
         assert pdist._composite(bn, p['root']) == (ho, old)
         _outer_ok(bn, outer, p['root'])
         return
-    shift = lambda s: s if s <= p['at'] else s + _n_new(p)
+    shift = lambda s: s if s <= p['at'] else s + _n_new(p) + 2 * ('mix' in p['knobs'] and s == len(old))
     hn, mem = pdist._composite(bn, outer)                 # asserts the form of every connection
     assert hn[0] == ho[0]
     assert [mem[shift(k + 1) - 1][4] for k in range(len(old))] == [o[4] for o in old]
     kept = {shift(k + 1) - 1 for k in range(len(old))}
     assert all(m[4] is None and m[0][1] == 0 for k, m in enumerate(mem) if k not in kept)
-    assert all(m[0][4] != 1 for k, m in enumerate(mem) if k not in kept), 'a new copy member (tap)'
+    wet_copy = {len(mem) - 3} if 'mix' in p['knobs'] else set()   # XOVER_MIX: the copy of the wet output (mixer input)
+    assert all(m[0][4] != 1 for k, m in enumerate(mem) if k not in kept | wet_copy), 'a new copy member (tap)'
 
 
 @pytest.mark.firmware
@@ -768,7 +790,7 @@ def test_freq_off_passes_the_drive_path_through(full, name):
     import pmap
     _, _, plans, reports = full
     rn = reports[name][1]
-    off = {k: e for k, e in _writes(rn, 'Frequency').items() if k[1] == 1 and k[0] != (pdist.MIX,)}   # not the mixer
+    off = {k: e for k, e in _writes(rn, 'Frequency').items() if k[1] == 1 and k[0] != _mix_path(rn)}   # not the mixer
     assert len(off) == 2
     for e in off.values():
         slot = e['expr']['ins']['0']['ins']['0']['slot']
@@ -786,7 +808,7 @@ def test_freq_off_opens_the_clean_low_passes(full, name):
     _, _, plans, reports = full
     rn = reports[name][1]
     fr = _writes(rn, 'Frequency')
-    lp = {k[0] for k in _writes(rn, _mode_disp(reports[name][0]))} - {(pdist.MIX,)}   # not the mixer
+    lp = {k[0] for k in _writes(rn, _mode_disp(reports[name][0]))} - {_mix_path(rn)}   # not the mixer
     w = {k: e for k, e in fr.items() if k[1] == 2 and k[0] in lp}
     assert len(w) == len(lp) >= 2
     slot = next(q['slot'] for q in rn['params'] if q['name'] == 'Frequency')
@@ -834,11 +856,11 @@ def test_measured_mix_delta_is_auto_gain(full):
                if q['group'] == 'mix' and n not in pdist.MIX_DELTAS)
     for name, table in pdist.MIX_DELTAS.items():
         p, (ro, rn) = plans[name], reports[name]
-        assert p['group'] == 'mix' and p['auto'] and len(table) == 9
+        assert (p['group'] == 'mix' or name in pdist.XOVER_MIX) and p['auto'] and len(table) == 9
         assert p['delta'] == table and p['law'] == pdist.MIX_LAWS[name]
         mixn = next(q for q in rn['params'] if q['name'] in MIXES and q['slot'] not in {r['slot'] for r in ro['params']})
         mix = _writes(rn, mixn['name'])
-        wet, dry = mix[((pdist.MIX,), 1)]['expr'], mix[((pdist.MIX,), 2)]['expr']
+        wet, dry = mix[(_mix_path(rn), 1)]['expr'], mix[(_mix_path(rn), 2)]['expr']
         knobs = {q['slot']: q['default'] for q in rn['params']}
         for k, d in enumerate(table):
             for m in ((0.5, 1.0) if name in pdist.MIX_BALANCE else (0.5, 0.75, 1.0)):   # balance: its own test
@@ -884,7 +906,7 @@ def _mixer(p, ro, rn):
     mine = [q for q in rn['params'] if q['slot'] not in {r['slot'] for r in ro['params']}]
     sl = dict(zip(p['knobs'], [q['slot'] for q in mine]))
     mix = _writes(rn, mine[2]['disp'])
-    return (mix[((pdist.MIX,), 1)]['expr'], mix[((pdist.MIX,), 2)]['expr'],
+    return (mix[(_mix_path(rn), 1)]['expr'], mix[(_mix_path(rn), 2)]['expr'],
             {q['slot']: q['default'] for q in rn['params']}, sl)
 
 
