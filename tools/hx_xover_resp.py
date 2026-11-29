@@ -123,6 +123,14 @@ def usb_input(tmp, gate_off=False):
     return "verified" in ctl("load-preset", j).stdout
 
 
+def input_state(tmp):
+    """(USB input set, noise gate on) of the edit buffer's input block, read back from the unit (a read, no write)."""
+    j = os.path.join(tmp, "edit_check.json")
+    ctl("get-preset", "-o", j)
+    b = json.load(open(j))["preset"]["0"]["22"][0]["20"]
+    return b["5"] == 6, bool(b["7"]["4"][0])
+
+
 def take(wav, secs, level_db):
     play = subprocess.Popen([NOISE, "HX Stomp", str(secs + 2), "5,6", str(level_db)], stderr=subprocess.DEVNULL)
     time.sleep(1.0)
@@ -213,7 +221,7 @@ def main():
     ap.add_argument("--tag", default="", help="appended to each take's key (and wav name), so takes with other "
                     "--set values keep their own")
     ap.add_argument("--gate-off", action="store_true", help="the input block's noise gate off (on at -60 dB in the "
-                    "edit buffer: it cuts the tails of a quiet recording)")
+                    "edit buffer: it cuts the tails of a quiet recording), read back before every take; a take with the gate on is skipped")
     ap.add_argument("--signal", help="a recording (WAV, 48 kHz; first channel) played instead of the noise; takes only")
     a = ap.parse_args()
     try:
@@ -299,6 +307,11 @@ def main():
                 if not ok:
                     print(f"{key:12} not placed:\n{log}", flush=True)
                     continue
+                if a.gate_off:                         # checked before every take: a write that lost it would
+                    usb_ok, gate_on = input_state(a.outdir)   # measure the gate's level-dependent cut, unseen
+                    if not usb_ok or gate_on:
+                        print(f"{key:12} not placed: input block USB {usb_ok}, gate on {gate_on}", flush=True)
+                        continue
                 time.sleep(0.5)
                 wav = os.path.join(wavdir, key + ".wav")
                 if a.signal:
