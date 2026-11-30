@@ -2,6 +2,10 @@
 
 Major changes, newest first. The repository has no version numbers, so each entry is dated and names its commit. Status labels follow the README: "ran on" means a person ran that build on that unit.
 
+## 2026-11-30
+
+- **HX Edit shows NAM A2 Lite by name.** `hxedit_patch.py` gives the copy's Xenomorph Fuzz Mono entry NAM's name and knob names (edit view and block browser), and keeps Xenomorph Fuzz under Stereo as it was. Values and `.hlx` files stay as before ([docs/hx-edit.md](docs/hx-edit.md)).
+
 ## 2026-11-27
 
 - **HX Edit with HXtra knobs** ([docs/hx-edit.md](docs/hx-edit.md)). `tools/hxedit_patch.py` teaches a copy of HX Edit the knobs your build adds (Distortion Crossover, GR meter, FX Loop gate, Input Sidechain), so it shows them and its `.hlx` and `.hls` exports keep them. It reads the knobs from your `.hxf` and holds no Line 6 data; `probe` checks on the unit that the copy fits the running build. Ran on an HX Stomp with v1.2.1-bass.2 from RAM and HX Edit 3.82 on macOS.
