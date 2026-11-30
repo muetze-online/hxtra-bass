@@ -288,6 +288,74 @@ MIX_LAWS['HD2_DistMinotaurMono'] = [2.0, 1.95, 1.95, 1.95, 1.9, 1.9, 1.85, 1.8, 
 # the plain wet and dry; in between the sum stays within 0.4 dB for p 0.1..2 (0.36 at p 0.1, rho -0.48). s comes from x = dB(s) on a
 # 6 dB grid (MIX_BAL_SX), on the Mix grid it was 1 dB off near 95 %. K is built from p's own curves (3.0103 (1 - p)
 # on each), 2 N + 6.02 and its scaled form as curves of their own: fewer flat constants (Entry 4).
+# Loudness by ear (2026-11-30, stage A: Mix 100 %, Freq Off, Full, the riff at 85 dB SPL): c in dB by which the wet
+# sounds louder than the dry signal at equal LUFS, mean of ISO 532-1 N5 and ISO 532-3 (long-term loudness maximum),
+# on D's 9 gain points; silent takes at gain 0 take their neighbour's value. D rises by k c; k = 2/3 by muetze's
+# listening test 2026-11-30 (k 1 and 3/4: distortion a bit too quiet at Mix 100 %, 1/2: too loud). HX_MIX_SONE = k
+# overrides it, 0 gives D by LUFS alone
+MIX_SONE = {
+    'HD2_DM4BuzzSaw': [7.7, 8.0, 8.4, 8.8, 8.9, 9.1, 9.3, 9.3, 10.7],
+    'HD2_DM4ClassicDistortion': [7.2, 7.2, 6.8, 7.5, 8.8, 9.7, 8.9, 8.9, 8.6],
+    'HD2_DM4ColorDrive': [1.1, 1.1, 1.1, 1.1, 1.1, 2.0, 4.7, 8.5, 9.9],
+    'HD2_DM4FacialFuzz': [-1.3, -1.3, -1.0, -0.7, -0.2, 0.3, 1.8, 3.2, 4.7],
+    'HD2_DM4FuzzPi': [-1.3, 0.1, 2.3, 4.3, 6.2, 7.4, 9.0, 10.4, 11.2],
+    'HD2_DM4HeavyDistortion': [-1.3, -0.1, 1.4, 3.5, 4.8, 5.6, 6.3, 6.5, 6.6],
+    'HD2_DM4JetFuzz': [2.3, 3.4, 4.0, 4.4, 4.8, 5.0, 5.3, 5.5, 5.6],
+    'HD2_DM4JumboFuzz': [0.6, 1.5, 2.5, 4.0, 5.3, 6.9, 8.6, 9.6, 10.3],
+    'HD2_DM4Line6Distortion': [2.6, 3.3, 5.0, 6.2, 6.7, 7.0, 7.0, 7.0, 6.9],
+    'HD2_DM4Line6Drive': [-0.6, -0.6, -0.6, -0.4, 0.0, 1.8, 3.5, 5.5, 6.2],
+    'HD2_DM4OctaveFuzz': [5.9, 7.0, 8.1, 8.8, 9.0, 9.1, 9.7, 10.1, 10.4],
+    'HD2_DM4Overdrive': [-1.1, -0.8, -0.3, 1.5, 2.5, 4.8, 7.3, 8.9, 9.2],
+    'HD2_DM4Screamer': [2.9, 3.0, 3.3, 3.5, 4.0, 4.5, 5.2, 5.6, 5.9],
+    'HD2_DM4SubOctFuzz': [-3.1, -3.1, -3.2, -1.7, 0.5, 2.2, 3.0, 3.6, 4.3],
+    'HD2_DM4TubeDrive': [1.1, 1.1, 1.0, 1.6, 1.9, 2.5, 4.2, 5.3, 5.4],
+    'HD2_DistAlpacaRougeMono': [-1.9, -1.8, -1.4, -0.9, -0.5, -0.2, 0.0, 0.1, 0.2],
+    'HD2_DistAmpegScramblerODMono': [-1.4, -1.3, -1.1, -1.0, -0.9, -0.8, 0.1, 1.6, 2.3],
+    'HD2_DistArbitratorFuzzMono': [6.8, 7.0, 7.2, 7.3, 7.5, 7.8, 8.2, 8.4, 8.6],
+    'HD2_DistBallisticFuzzMono': [-1.7, 4.0, 7.2, 7.6, 7.9, 8.0, 8.0, 8.2, 8.2],
+    'HD2_DistBitcrusherMono': [5.9, 3.9, 2.9, 3.0, 3.4, 4.2, 5.3, 6.4, 7.2],
+    'HD2_DistClawthornDriveMono': [0.6, 1.8, 2.5, 3.1, 3.5, 4.1, 4.5, 4.5, 4.6],
+    'HD2_DistCompulsiveDriveMono': [2.9, 4.8, 5.6, 6.0, 6.2, 6.4, 6.4, 6.4, 6.4],
+    'HD2_DistDarkDoveFuzzMono': [1.3, 3.7, 4.3, 4.3, 4.5, 4.8, 5.3, 5.8, 6.3],
+    'HD2_DistDeezOneModMono': [6.1, 6.3, 6.8, 7.2, 7.8, 8.6, 9.3, 10.7, 11.4],
+    'HD2_DistDeezOneVintageMono': [4.3, 4.4, 4.9, 5.3, 5.7, 6.2, 7.1, 8.6, 9.1],
+    'HD2_DistDerangedMasterMono': [5.8, 5.8, 5.9, 5.9, 5.9, 5.9, 5.9, 5.9, 5.9],
+    'HD2_DistDhyanaDriveMono': [-1.4, 0.6, 3.0, 3.3, 3.7, 3.9, 4.0, 4.2, 4.2],
+    'HD2_DistHedgehogD9Mono': [3.2, 3.7, 4.3, 4.7, 5.0, 5.2, 5.3, 5.3, 5.4],
+    'HD2_DistHeirApparentMono': [1.3, 1.4, 1.7, 1.7, 1.8, 2.1, 2.6, 3.5, 4.9],
+    'HD2_DistHorizonDriveMono': [2.2, 4.0, 5.3, 6.0, 6.4, 6.6, 6.7, 6.7, 6.8],
+    'HD2_DistIndustrialFuzzMono': [11.8, 11.6, 11.5, 11.2, 11.0, 10.9, 10.6, 10.4, 9.8],
+    'HD2_DistKWBMono': [-0.1, -0.1, -0.0, 0.1, 0.8, 1.8, 3.3, 6.7, 8.8],
+    'HD2_DistLegendaryDriveMono': [2.6, 2.6, 4.6, 5.2, 5.5, 5.7, 6.2, 6.9, 7.3],
+    'HD2_DistMegaphoneMono': [9.7, 9.8, 10.0, 10.0, 10.1, 10.1, 10.2, 10.3, 10.4],
+    'HD2_DistMinotaurMono': [0.4, 2.1, 2.0, 2.1, 2.4, 2.7, 3.3, 4.0, 5.8],
+    'HD2_DistPillarsMono': [2.9, 3.0, 3.1, 3.6, 4.2, 5.7, 6.7, 7.1, 7.2],
+    'HD2_DistPocketFuzzMono': [4.3, 4.3, 6.2, 7.8, 8.3, 8.7, 9.0, 9.2, 9.3],
+    'HD2_DistPrizeDriveMono': [-1.0, -0.6, 0.4, 1.1, 1.5, 1.7, 3.1, 3.5, 3.5],
+    'HD2_DistRamsHeadMono': [2.4, 5.0, 4.9, 4.8, 5.0, 5.0, 5.3, 5.9, 6.7],
+    'HD2_DistRatatouilleDistMono': [-0.0, 0.9, 5.2, 7.1, 8.2, 8.9, 9.3, 8.7, 8.5],
+    'HD2_DistScream808Mono': [2.0, 2.1, 2.3, 2.7, 3.0, 3.6, 4.3, 4.8, 5.1],
+    'HD2_DistStuporODMono': [2.4, 3.4, 4.4, 4.9, 5.3, 5.3, 5.5, 5.6, 5.6],
+    'HD2_DistSwedishChainsawMono': [5.4, 10.3, 10.6, 10.7, 10.7, 11.0, 11.3, 11.6, 11.7],
+    'HD2_DistTeemahMono': [-0.8, 0.4, 1.8, 2.8, 3.8, 4.5, 5.1, 5.5, 5.5],
+    'HD2_DistThrifterFuzzMono': [4.0, 5.1, 6.1, 7.2, 8.0, 8.5, 9.0, 9.3, 9.3],
+    'HD2_DistToneSovereignMono': [1.5, 1.6, 1.8, 1.8, 1.9, 1.9, 2.3, 3.0, 4.5],
+    'HD2_DistTopSecretODMono': [0.4, 0.7, 1.3, 2.1, 3.2, 4.4, 6.3, 8.8, 10.2],
+    'HD2_DistTriangleFuzzMono': [-0.8, 2.3, 2.7, 3.2, 3.4, 3.9, 4.5, 5.5, 7.6],
+    'HD2_DistTycoctaviaFuzzMono': [5.4, 5.5, 5.7, 6.0, 6.4, 7.4, 8.9, 10.1, 11.3],
+    'HD2_DistValveDriverMono': [2.9, 2.9, 3.1, 4.4, 5.0, 5.5, 6.0, 5.9, 5.9],
+    'HD2_DistVerminDistMono': [2.4, 2.8, 5.3, 6.5, 7.4, 8.2, 8.3, 8.0, 7.7],
+    'HD2_DistVitalDistMono': [4.2, 10.1, 6.8, 6.2, 6.3, 6.2, 6.8, 7.1, 7.2],
+    'HD2_DistWringerFuzzMono': [5.9, 6.4, 6.8, 7.1, 7.6, 7.9, 8.3, 8.6, 8.8],
+    'HD2_DistXenomorphFuzzMono': [9.5, 9.1, 9.1, 9.2, 9.4, 9.8, 10.1, 10.5, 11.1],
+    'HD2_DistZeroAmpBassDIMono': [-3.7, -3.8, -3.8, -3.8, -4.0, -4.1, -4.1, -3.5, -3.1],
+    'KillerZ': [0.2, 1.6, 2.9, 6.5, 7.6, 8.3, 8.8, 9.1, 9.0],
+    'Line6BronzeMaster': [-0.6, 1.5, 6.6, 9.3, 10.4, 10.7, 10.6, 10.4, 10.4],
+}
+MIX_SONE_K = float(os.environ.get('HX_MIX_SONE', '0.6667'))
+if MIX_SONE_K:
+    for _n, _c in MIX_SONE.items():
+        MIX_DELTAS[_n] = [round(d + MIX_SONE_K * x, 2) for d, x in zip(MIX_DELTAS[_n], _c)]
 MIX_BALANCE = set(MIX_DELTAS)                         # every auto-gain model (muetze 2026-11-29)
 MIX_BAL_K = {'full': [1.2, 1.2, 1.05, 0.9, 0.7, 0.86, 0.85, 0.7, 0.5],
              'xover': [1.0, 1.0, 0.9, 0.8, 0.7, 0.8, 0.9, 1.0, 1.0]}
