@@ -93,6 +93,9 @@ def test_lines_are_in_screen_pixels_and_found_by_text_pattern_and_region():
 
 def test_home_is_the_large_preset_number_without_the_menu():
     assert unit(HOME).at_home()
+    for top in ([('120', 0, 5, 20, 21), ('• 01C', 95, 3, 90, 36)], [('120 • O1C', 0, 3, 190, 36)]):
+        assert unit(top + [('Nachtschicht', 47, 44, 220, 36)]).at_home(), f'Bank/Preset numbering: {top}'
+    assert not unit([('LO .', 0, 6, 30, 29)]).at_home()
     assert not unit(EDIT).at_home() and not unit(MENU).at_home()
 
 

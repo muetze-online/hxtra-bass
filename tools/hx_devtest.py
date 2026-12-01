@@ -172,9 +172,10 @@ class Unit:
     # -- where the UI is
 
     def at_home(self, lines=None):
-        """The Home screen: the preset number large at the top, the Menu's panel not over the bottom half."""
+        """The Home screen: the preset number large at the top (007, or 01C under Bank/Preset numbering, its 0 read as O at
+        times; the tempo and the dot before it may join the line), the Menu's panel not over the bottom half."""
         lines = self.read() if lines is None else lines
-        big = any(re.fullmatch(r'\d{3}', norm(ln.text)) and ln.h > 24 and ln.y < 40 for ln in lines)
+        big = any(re.search(r'(^|\W)[\do]{2}[\da-d]$', norm(ln.text)) and ln.h > 24 and ln.y < 40 for ln in lines)
         return big and not self.find('menu', (0, 120, 160, 30), lines)
 
     def home(self):
