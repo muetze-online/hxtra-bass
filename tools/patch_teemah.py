@@ -364,7 +364,7 @@ class Blob:
                 # a tree of ('in',) this knob, ('knob', slot) another knob's input node, ('curve', 9 values, t)
                 # op 0x3, ('add', a, b) op 0x14, ('mul', a, b) op 0x18 (stock's 676 nodes: 3 state words, data 0, 0),
                 # ('todb', t) op 0x28, linear to dB, -120 for 0 (stock's 170 nodes: 2 state words, no data), ('gt', t, x)
-                # op 0x40, ('sel', cond, a, b) op 0x2a. Equal subtrees become one node feeding all its users (memo, per
+                # op 0x40, ('sel', cond, a, b) op 0x2a, ('recv', key) op 0x2. Equal subtrees become one node feeding all its users (memo, per
                 # parameter: its outputs share them), as stock maps feed one computed node into several
                 def build(t):
                     key = repr(t)
@@ -388,6 +388,14 @@ class Blob:
                         nodes.append([nodes[0][0], 0, n, 0x3, 1, 11, 0, 0, 0, 0])
                         bt.append([data, 0, n, 0, 9, 0])
                         ct.append([x, n, 0, 0])
+                        return n
+                    if t[0] == 'recv':
+                        # ('recv', key): op 0x2, the value last posted on a 3-word message key (stock's 118 nodes in
+                        # the top maps: 4 state words, the key as 3 int data words, no input; 0 until a post)
+                        data = len(pm)
+                        pm.extend(t[1])
+                        n = len(nodes)
+                        nodes.append([data, 0, n, 0x2, 1, 4, 3, 3, 0, 0])
                         return n
                     if t[0] == 'todb':
                         x = build(t[1])

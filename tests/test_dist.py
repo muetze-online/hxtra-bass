@@ -872,6 +872,38 @@ def test_measured_mix_delta_is_auto_gain(full):
             assert pmap.evaluate(dry, kn) - pmap.evaluate(wet, kn) == pytest.approx(d, abs=1e-3), (name, k)
 
 
+def _recv(e, acc):
+    if isinstance(e, dict):
+        if e.get('op') == '0x2':
+            acc.append(tuple(e.get('data') or []))
+        for v in e.values():
+            _recv(v, acc)
+    return acc
+
+
+def test_auto_gain_switch_takes_out_d(full, monkeypatch):
+    """Global Setting Auto-Gain: each auto mixer's wet gain reads AG_KEY in an op 0x2 node; with 1.0 posted (Off) wet
+    has no -D (and no E) left, with 0.0 (On) it is the auto gain law. Dry never reads the key."""
+    import pmap
+    _, _, plans, reports = full
+    for name, table in pdist.MIX_DELTAS.items():
+        p, (ro, rn) = plans[name], reports[name]
+        mixn = next(q for q in rn['params'] if q['name'] in MIXES and q['slot'] not in {r['slot'] for r in ro['params']})
+        mix = _writes(rn, mixn['name'])
+        wet, dry = mix[(_mix_path(rn), 1)]['expr'], mix[(_mix_path(rn), 2)]['expr']
+        assert _recv(wet, []) == [pdist.AG_KEY] and _recv(dry, []) == [], name
+        knobs = {q['slot']: q['default'] for q in rn['params']}
+        for k, d in enumerate(table):
+            kn = {**knobs, mixn['slot']: 1.0, p['gain']: k / 8 * p.get('gain_max', 1.0)}
+            monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 0.0)
+            on = pmap.evaluate(wet, kn)
+            monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 1.0)
+            off = pmap.evaluate(wet, kn)
+            assert off == pytest.approx(0.0, abs=0.02), (name, k)          # Mix 100 %: C_w = 0 dB
+            if name not in pdist.MIX_SONE_FREQ:
+                assert off - on == pytest.approx(d, abs=0.02), (name, k)
+
+
 def _e_want(fc, g, f):
     """E from the constants, computed apart from mix_exprs: the gain hats (or Teemah!'s rank-3 sum) times the curves on
     u = MIX_WARP(f / 1000) (Teemah!: t = f / 1000)."""

@@ -1319,6 +1319,12 @@ def _sum(terms):
     return out
 
 
+# Global Setting Auto-Gain (src/m4/auto_gain.s, src/sharc/auto_gain.asm): the DSP posts 1.0 on this message key while it
+# is Off, 0 while On; every auto mixer's wet gain takes it in an op 0x2 node and leaves out -D and E while it is 1.
+# Stock keys are (1, odd 13..111, 0 or 1) (docs/research/sharc/model-blobs.md, Messages)
+AG_KEY = (1, 201, 1)
+
+
 def mix_exprs(plan):
     """('expr', tree) for the mixer's wet gain (pid 1) and dry gain (pid 2) from the Mix knob (mix_curves of plan['law'],
     plan['delta'] on the gain knob); the dry signal follows Level as Dry Level did (plan['level']). plan['auto'] (a
@@ -1380,9 +1386,10 @@ def mix_exprs(plan):
             # data words as integers)
             wdb = ('sel', ('gt', m, MIX_END), floor, ('mul', ('todb', ('curve', wcur, m)), p))
             ddb = ('sel', ('gt', m, 1.0 - MIX_END), ('mul', ('todb', ('curve', dcur, m)), p), floor)
-        wet = ('add', wdb, ('curve', z([0.0 - d for d in plan['delta']]), g))
+        ag = ('curve', z([0.0 - d for d in plan['delta']]), g)      # Auto-Gain: -D, and with Freq on its E
         if e is not None:
-            wet = ('add', wet, ('sel', on, ('const', 0.0), e))
+            ag = ('add', ag, ('sel', on, ('const', 0.0), e))
+        wet = ('add', wdb, ('sel', ('recv', AG_KEY), ag, ('const', 0.0)))   # Global Setting Auto-Gain Off: none
         if plan.get('bits') is not None:                   # Bitcrusher below 8 bits (MIX_BITS_TOP), else 0
             kb = ('knob', plan['bits'])
             b = ('mul', kb, ('curve', [1.0 / MIX_BITS_TOP] * 9, m))
