@@ -8,8 +8,9 @@ Level gains [99] and [105] (0x80, pid 1) unchanged: trim + 10000 * (1 + off), ab
 (tools/patch_usbmon.py), so the two stay apart. The auto mixers of tools/patch_dist.py read the setting in a map node op 0x2 on
 the message key patch_dist.AG_KEY (docs/research/sharc/model-blobs.md, Messages between DSP code and parameter maps).
   Entry 2: src/sharc/auto_gain.asm in Block 3 where tools/block3.py places it; 0x80's control function, outermost (after
-           tools/patch_usbmon.py, whose wrapper it then calls), takes the band off, posts 1.0 (Off) or 0 (On) on the key when it
-           changes and hands the rest on; map op 0x2's init gives a new reader of the key the value at once.
+           tools/patch_usbmon.py, whose wrapper it then calls), takes the band off, posts 1.0 (Off) or 0 (On) on the key each
+           time and hands the rest on; map op 0x2's init posts the value again for a new reader
+           while Off (delivered after the map is built).
 Run it after tools/patch_usbmon.py: it wraps whatever control function 0x80 has by then.
 """
 import argparse

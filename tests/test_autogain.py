@@ -15,7 +15,7 @@ import sasm
 import ssim
 
 QUIET = dict(log=lambda *_: None)
-NEXT, POST, PUSH, INIT = 0x90100, 0x90200, 0x90300, 0x90400   # stand-ins: next control function, post, push, op 0x2's init
+NEXT, POST, INIT = 0x90100, 0x90200, 0x90400            # stand-ins: next control function, post, op 0x2's init
 VALUE, STATE, DATA, NODE = 0x5000, 0x6000, 0x5100, 0x5200
 STACK = 0x6800
 SEEN = 0x6f00                                           # what the stand-ins saw: 8 words each
@@ -26,7 +26,7 @@ RET = '    I12 = DM(M7, I6);\n    JUMP (M14, I12) (DB);\n    NOP;\n    RFRAME;'
 
 def dsp():
     src = pg.dsp_asm(0xe7a00, 0xe5200, NEXT)
-    for k, v in (('ORIG_INIT_2', INIT), ('POST', POST), ('PUSH', PUSH)):
+    for k, v in (('ORIG_INIT_2', INIT), ('POST', POST)):
         src, n = re.subn(r'(\.equ %s,\s*)0x[0-9a-fA-F]+' % k, r'\g<1>%#x' % v, src)
         assert n == 1, k
     src += f"""
@@ -68,19 +68,6 @@ h2: RTS;
     R0 = R0 OR R1;
     DM({SEEN + 12:#x}) = R0;
     R0 = 0x55;
-    R1 = R0; R2 = R0; R4 = R0; R8 = R0; R12 = R0; I4 = R0;
-    R0 = 0;
-{RET}
-.section pm {PUSH:#x}
-    R0 = DM({SEEN + 16:#x});
-    R0 = R0 + 1;
-    DM({SEEN + 16:#x}) = R0;
-    DM({SEEN + 17:#x}) = R4;
-    DM({SEEN + 18:#x}) = R8;
-    I4 = R12;
-    R0 = DM(0, I4);
-    DM({SEEN + 19:#x}) = R0;
-    R0 = 0x66;
     R1 = R0; R2 = R0; R4 = R0; R8 = R0; R12 = R0; I4 = R0;
     R0 = 0;
 {RET}
@@ -175,7 +162,7 @@ def test_everything_else_reaches_the_next_control_function_unchanged(pid, word):
 
 
 def init(s, syms, key, ret=4):
-    """Op 0x2's init as the map calls it (node R4, 3 R8, data R12) -> (R0, inits, pushes)."""
+    """Op 0x2's init as the map calls it (node R4, 3 R8, data R12) -> (R0, inits, posts)."""
     frame(s)
     for k, v in enumerate(key):
         s.wr(DATA + k, v)
@@ -184,24 +171,34 @@ def init(s, syms, key, ret=4):
     s.call(syms['H_INIT'])
     kept(s)
     assert (s.rd(SEEN + 25), s.rd(SEEN + 26)) == (NODE, DATA), 'the stock init gets the node and the data'
-    return s.u[0], s.rd(SEEN + 24), s.rd(SEEN + 16)
+    return s.u[0], s.rd(SEEN + 24), s.rd(SEEN + 8)
 
 
-def test_a_new_reader_gets_off_at_once():
+def test_a_new_reader_gets_off_posted():
+    """Posted, not pushed: a push runs the readers' handlers, which the map has not set up during its init (RAM test 1:
+    re-adding the block while Off crashed the unit)."""
     s, syms = dsp()
     s.wr(syms['AG_VAL'], f2u(1.0))
-    r0, inits, pushes = init(s, syms, patch_dist.AG_KEY)
-    assert (r0, inits, pushes) == (4, 1, 1), 'the stock init\'s result'
-    assert (s.rd(SEEN + 17), s.rd(SEEN + 18), s.rd(SEEN + 19)) == (NODE, 0, f2u(1.0)), 'output 0 of this node, 1.0'
+    r0, inits, posts = init(s, syms, patch_dist.AG_KEY)
+    assert (r0, inits, posts) == (4, 1, 1), 'the stock init\'s result'
+    assert (s.rd(SEEN + 9), s.rd(SEEN + 10), s.rd(SEEN + 11)) == (patch_dist.AG_KEY[1], patch_dist.AG_KEY[2], f2u(1.0))
+    assert s.rd(SEEN + 12) == 0, 'its three stack words 0'
+
+
+def test_the_init_calls_no_push():
+    src = pg.dsp_asm(0xe7a00, 0xe5200)
+    calls = re.findall(r'^\s*CJUMP\s+(\w+)', src, re.M)
+    assert sorted(calls) == ['ORIG_INIT_2', 'POST', 'POST'], calls
+    assert '.equ PUSH' not in src
 
 
 @pytest.mark.parametrize('key, val, ret', [(patch_dist.AG_KEY, 0, 4), ((1, 33, 1), 1.0, 4), ((1, 201, 0), 1.0, 4),
                                            ((2, 201, 1), 1.0, 4), (patch_dist.AG_KEY, 1.0, -1)])
-def test_other_readers_on_or_a_failed_init_push_nothing(key, val, ret):
+def test_other_readers_on_or_a_failed_init_post_nothing(key, val, ret):
     s, syms = dsp()
     s.wr(syms['AG_VAL'], f2u(val) if val else 0)
-    r0, inits, pushes = init(s, syms, key, ret)
-    assert (r0, inits, pushes) == (ret & 0xffffffff, 1, 0)
+    r0, inits, posts = init(s, syms, key, ret)
+    assert (r0, inits, posts) == (ret & 0xffffffff, 1, 0)
 
 
 def test_dsp_is_last_in_block3():

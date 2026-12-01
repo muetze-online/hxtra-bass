@@ -5,14 +5,14 @@
 //   src/sharc/usb_monitor.asm), so a value above BAND_MIN carries the setting; it hands the rest on to the next control
 //   function (USB Monitor's wrapper, or the stock one). Each time it posts AG_VAL (1.0 Off, 0 On) on the
 //   message key (1, KEY_ID, 1): every map node op 0x2 with that key (each auto mixer's wet gain) puts it on its output.
-//   Map op 0x2's init: a reader of that key gets AG_VAL at once, so a block loaded or added later starts right.
-// Calls into the stock C functions (post, push, init) follow the compiled callers: CJUMP, old I6 and return - 1 pushed;
+//   Map op 0x2's init: while Off, a new reader of that key gets AG_VAL posted, so a block loaded or added later starts right
+//   once the message task delivers it (not pushed during the init: the readers behind the node are not set up yet).
+// Calls into the stock C functions (post, init) follow the compiled callers: CJUMP, old I6 and return - 1 pushed;
 // docs/research/sharc/model-blobs.md, Messages between DSP code and parameter maps.
 // tools/patch_autogain.py places it in Block 3 (AG_DM_BASE, AG_PM_BASE) and sets NEXT_CTRL_80.
 .equ NEXT_CTRL_80, 0x60f3e2             // the control function before ours: USB Monitor's wrapper or the stock one
 .equ ORIG_INIT_2, 0x617242              // map op 0x2's stock init (node R4, 3 R8, data R12): subscribes to its key
 .equ POST, 0x1786ca                     // post(id R4, R8, word R12, 3 stack words): a message on key (1, R4, R8)
-.equ PUSH, 0x178ef2                     // (node R4, output R8, pointer to the value R12): a node's output on to its readers
 .equ GAIN_PID, 1
 .equ BAND_MIN, 0x459C4000               // 5000.0: above USB Monitor's codes (4000 + trim at most)
 .equ TEN_THOUSANDTH, 0x38D1B717         // 0.0001
@@ -107,14 +107,20 @@ i_back:
     R2 = DM(AG_VAL);
     R2 = PASS R2;
     IF EQ JUMP i_out;                   // On: the reader's 0 stands
-    DM(-3, I6) = R0;
-    R4 = DM(-2, I6);
-    R8 = 0;
-    R12 = AG_VAL;
-    CJUMP PUSH (DB);
+    DM(-3, I6) = R0;                    // Off: post it, as the control function does. Not a push (0x178ef2): it runs the readers' handlers,
+    R12 = PASS R2;                      // and during the map's init they are not set up yet (crashed the unit, RAM test 1)
+    R4 = KEY_ID;
+    R8 = KEY2;
+    R2 = 0;
+    MODIFY(I7, M7);
+    DM(I7, M7) = R2;
+    DM(I7, M7) = R2;
+    DM(I7, M7) = R2;
+    CJUMP POST (DB);
     DM(I7, M7) = R2;
     DM(I7, M7) = p_back - 1;
 p_back:
+    MODIFY(I7, 4);
     R0 = DM(-3, I6);
 i_out:
     I12 = DM(M7, I6);
