@@ -2,6 +2,13 @@
 
 Major changes, newest first. The repository has no version numbers, so each entry is dated and names its commit. Status labels follow the README: "ran on" means a person ran that build on that unit.
 
+## 2026-12-01
+
+- **The patched copy is HXtra bass Edit.** `hxedit_patch.py` names the copy HXtra bass Edit (menu bar, Dock, app menu; `--name` for another) and gives it HX Edit's icon with an orange "bass" band, drawn on your Mac from your own HX Edit. It keeps HX Edit's bundle ID, so the two never run at the same time.
+- **HX Edit counts DSP as the build does.** The copy takes each block's DSP cost from your `.hxf` and raises HX Edit's figure by what the build adds: NAM A2 Lite 22.75 % instead of Xenomorph Fuzz's 10 %, Distortion Crossover 1 % per distortion, the FX Loop gate and Input Sidechain their few tenths. So HX Edit no longer lets through a preset the unit refuses.
+- **NAM A2 Lite under Amp > NAM** in the copy's block browser, where the HX Stomp lists it, instead of Distortion > Mono. `.hlx` files stay as before.
+- Checked against the files and HX Edit 3.82's catalog with an upstream HXtra build and v1.2.1-bass.2; not yet run on the unit.
+
 ## 2026-11-30
 
 - **HX Edit shows NAM A2 Lite by name.** `hxedit_patch.py` gives the copy's Xenomorph Fuzz Mono entry NAM's name and knob names (edit view and block browser), and keeps Xenomorph Fuzz under Stereo as it was. Values and `.hlx` files stay as before ([docs/hx-edit.md](docs/hx-edit.md)).

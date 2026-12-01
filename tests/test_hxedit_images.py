@@ -112,3 +112,32 @@ def test_installed_hx_edit_untouched(copy, image, stock, hxedit):
     before = {n: hp.md5(os.path.join(res, n)) for n in FILES}
     patched(copy, image, stock)
     assert {n: hp.md5(os.path.join(res, n)) for n in FILES} == before
+
+
+def loads(app):
+    """{(defs id, key): load in %} of an app's HelixModelDefs.bin."""
+    cat = hp.Catalog(hp.resources(str(app)))
+    return {(did, k): d[hp.z(k)] for did, d in cat.defs_by_id.items() for k in ('load', 'load_stereo') if hp.z(k) in d}
+
+
+def test_dsp_load_follows_the_image(copy, image, stock, hxedit):
+    """HX Edit counts DSP from its loads; the patched copy's loads differ from stock HX Edit's exactly by what the
+    image's Table 1 adds per model (moved by the difference, a model the image adds at its cost), nothing else moves."""
+    before = loads(hxedit)
+    plan = patched(copy, image, stock)
+    after = loads(copy)
+    sc, ic = hp.dsp_costs(stock), hp.dsp_costs(image)
+    cat = hp.Catalog(hp.resources(hxedit))
+    entries = hp.sym_entries(cat)
+    added = {a['pid'] for a in plan['add'].values()}
+    want = {}
+    for pid, cost in ic.items():
+        if sc.get(pid) == cost or pid in added or pid >= len(entries):
+            continue
+        did, key = hp.load_key(cat, entries[pid][0])
+        if (did, key) in before:
+            want[(did, key)] = round(before[(did, key)] + (cost - sc[pid]) / 100, 2)
+    moved = {k: round(v, 2) for k, v in after.items() if k in before and abs(v - before[k]) > 1e-6}
+    assert moved == want
+    for a in plan['add'].values():
+        assert round(after[(a['did'], 'load')], 2) == round(ic[a['pid']] / 100, 2)
