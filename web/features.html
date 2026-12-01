@@ -389,6 +389,7 @@
   <li data-i18n="distortion-crossover.li3"><strong>−60 dB is not quite off:</strong> at Wet Level −60 dB a high-gain block can stay faintly audible.</li>
   <li data-i18n="distortion-crossover.li4"><strong>DSP:</strong> each of these blocks counts 1% more toward the DSP limit, whatever its knobs are set to. A preset already at the limit with such a block may not load.</li>
   <li data-i18n="distortion-crossover.li5"><strong>Presets</strong> saved before sound as they did: the new knobs start at their defaults. HX Edit doesn't show the new knobs, as it has its own list of each block's knobs; opening a preset saved with them on stock firmware is not tested yet.</li>
+  <li data-i18n="distortion-crossover.li7"><strong>Auto-Gain</strong> (Global Settings &gt; Distortion, On or Off, a DSP feature of its own on the download page): On turns the drive down by as much as it adds, so the Mix knob keeps an even loudness. Off leaves the drive at the block's own level, so Mix 100% sounds as loud as on stock firmware. The setting applies to every preset at once.</li>
   </ul>
       <div class="settings">
         <h3 data-i18n="settings">Settings</h3>
@@ -933,6 +934,7 @@ var LANGS = {
     "distortion-crossover.li3": "<strong>−60 dB no es del todo apagado:</strong> con Wet Level a −60 dB, un bloque de mucha ganancia puede seguir oyéndose levemente.",
     "distortion-crossover.li4": "<strong>DSP:</strong> cada uno de estos bloques cuenta un 1 % más para el límite de DSP, sea cual sea el ajuste de sus controles. Un preset que ya esté en el límite con uno de estos bloques puede no cargar.",
     "distortion-crossover.li5": "<strong>Los presets</strong> guardados antes suenan como antes: los nuevos controles empiezan en sus valores por defecto. HX Edit no muestra los nuevos controles, ya que tiene su propia lista de los controles de cada bloque; abrir con el firmware original un preset guardado con ellos aún no se ha probado.",
+    "distortion-crossover.li7": "<strong>Auto-Gain</strong> (Global Settings &gt; Distortion, On u Off, una función DSP propia en la página de descarga): On baja la distorsión tanto como sube, así el control Mix mantiene una sonoridad uniforme. Off la deja en el nivel propio del bloque, así que Mix 100 % suena tan fuerte como con el firmware de fábrica. El ajuste se aplica a todos los presets a la vez.",
     "distortion-crossover.what1": "La frecuencia de cruce: la distorsión oye la entrada por encima de ella. En Off la oye entera, igual que con el firmware original.",
     "distortion-crossover.what2": "La entrada limpia en la mezcla: en todo el rango con Mode en Full, por debajo de Frequency en Xover.",
     "distortion-crossover.what3": "La distorsión en la mezcla.",
@@ -1164,6 +1166,7 @@ var LANGS = {
     "distortion-crossover.li3": "<strong>−60 dB não é totalmente desligado:</strong> com Wet Level em −60 dB, um bloco de alto ganho pode continuar levemente audível.",
     "distortion-crossover.li4": "<strong>DSP:</strong> cada um desses blocos conta 1% a mais para o limite de DSP, seja qual for o ajuste dos controles. Um preset que já está no limite com um desses blocos pode não carregar.",
     "distortion-crossover.li5": "<strong>Presets</strong> salvos antes soam como antes: os novos controles começam nos valores padrão. O HX Edit não mostra os novos controles, pois tem sua própria lista dos controles de cada bloco; abrir no firmware original um preset salvo com eles ainda não foi testado.",
+    "distortion-crossover.li7": "<strong>Auto-Gain</strong> (Global Settings &gt; Distortion, On ou Off, um recurso DSP próprio na página de download): On abaixa a distorção tanto quanto ela acrescenta, então o controle Mix mantém um volume percebido uniforme. Off a deixa no nível próprio do bloco, então Mix 100% soa tão alto quanto no firmware de fábrica. O ajuste vale para todos os presets de uma vez.",
     "distortion-crossover.what1": "A frequência de corte: a distorção ouve a entrada acima dela. Em Off ouve tudo, exatamente como no firmware original.",
     "distortion-crossover.what2": "A entrada limpa na mixagem: em toda a faixa com Mode em Full, abaixo de Frequency em Xover.",
     "distortion-crossover.what3": "A distorção na mixagem.",
@@ -1395,6 +1398,7 @@ var LANGS = {
     "distortion-crossover.li3": "<strong>−60 dB n'est pas tout à fait coupé :</strong> avec Wet Level à −60 dB, un bloc à fort gain peut rester faiblement audible.",
     "distortion-crossover.li4": "<strong>DSP :</strong> chacun de ces blocs compte 1 % de plus dans la limite de DSP, quels que soient ses réglages. Un preset déjà à la limite avec un tel bloc risque de ne pas se charger.",
     "distortion-crossover.li5": "<strong>Les presets</strong> enregistrés avant sonnent comme avant : les nouveaux réglages démarrent à leurs valeurs par défaut. HX Edit n'affiche pas les nouveaux réglages, car il a sa propre liste des réglages de chaque bloc ; ouvrir avec le firmware d'origine un preset enregistré avec eux n'est pas encore testé.",
+    "distortion-crossover.li7": "<strong>Auto-Gain</strong> (Global Settings &gt; Distortion, On ou Off, une fonction DSP à part sur la page de téléchargement) : On baisse la saturation d’autant qu’elle ajoute, le réglage Mix garde donc une sonie égale. Off la laisse au niveau propre du bloc, Mix 100 % sonne donc aussi fort qu’avec le firmware d’origine. Le paramètre s’applique à tous les presets à la fois.",
     "distortion-crossover.what1": "La fréquence de coupure : la distorsion entend l'entrée au-dessus. Sur Off, elle l'entend en entier, exactement comme avec le firmware d'origine.",
     "distortion-crossover.what2": "L'entrée claire dans le mélange : sur toute la bande avec Mode sur Full, sous Frequency sur Xover.",
     "distortion-crossover.what3": "La distorsion dans le mélange.",
@@ -1626,6 +1630,7 @@ var LANGS = {
     "distortion-crossover.li3": "<strong>−60 dB ist nicht ganz aus:</strong> Mit Wet Level auf −60 dB kann ein High-Gain-Block leise hörbar bleiben.",
     "distortion-crossover.li4": "<strong>DSP:</strong> Jeder dieser Blöcke kostet 1 % mehr, egal wie seine Regler stehen. Ein Preset, das mit einem solchen Block schon am Limit ist, lädt dann vielleicht nicht.",
     "distortion-crossover.li5": "<strong>Presets</strong>, die vorher gespeichert wurden, klingen wie vorher: Die neuen Regler beginnen auf ihren Startwerten. HX Edit zeigt die neuen Regler nicht an, da es eine eigene Liste der Regler jedes Blocks hat; ein Preset, das mit ihnen gespeichert ist, mit der Original-Firmware zu öffnen, ist noch nicht getestet.",
+    "distortion-crossover.li7": "<strong>Auto-Gain</strong> (Global Settings &gt; Distortion, On oder Off, eine eigene DSP-Funktion auf der Download-Seite): On senkt die Verzerrung um so viel, wie sie hinzufügt, der Mix-Regler hält also die Lautheit gleich. Off lässt sie auf dem eigenen Pegel des Blocks, Mix 100 % klingt also so laut wie mit der Original-Firmware. Die Einstellung gilt für alle Presets zugleich.",
     "distortion-crossover.what1": "Die Trennfrequenz: Die Verzerrung hört den Eingang oberhalb davon. Bei Off hört sie alles, genau wie mit der Original-Firmware.",
     "distortion-crossover.what2": "Der cleane Eingang in der Mischung: im vollen Bereich mit Mode auf Full, unterhalb von Frequency auf Xover.",
     "distortion-crossover.what3": "Die Verzerrung in der Mischung.",
@@ -1857,6 +1862,7 @@ var LANGS = {
     "distortion-crossover.li3": "<strong>−60 dB non è del tutto spento:</strong> con Wet Level a −60 dB un blocco ad alto guadagno può restare appena udibile.",
     "distortion-crossover.li4": "<strong>DSP:</strong> ognuno di questi blocchi conta l'1% in più verso il limite di DSP, comunque siano regolati i controlli. Un preset già al limite con uno di questi blocchi potrebbe non caricarsi.",
     "distortion-crossover.li5": "<strong>I preset</strong> salvati prima suonano come prima: i nuovi controlli partono dai valori predefiniti. HX Edit non mostra i nuovi controlli, perché ha un proprio elenco dei controlli di ogni blocco; aprire con il firmware originale un preset salvato con essi non è ancora stato provato.",
+    "distortion-crossover.li7": "<strong>Auto-Gain</strong> (Global Settings &gt; Distortion, On o Off, una funzione DSP a sé nella pagina di download): On abbassa la distorsione quanto aggiunge, così il controllo Mix mantiene uniforme il volume percepito. Off la lascia al livello proprio del blocco, quindi Mix 100% suona forte come con il firmware originale. L'impostazione vale per tutti i preset insieme.",
     "distortion-crossover.what1": "La frequenza di crossover: la distorsione sente l'ingresso sopra di essa. Su Off lo sente tutto, esattamente come con il firmware originale.",
     "distortion-crossover.what2": "L'ingresso pulito nel mix: a banda intera con Mode su Full, sotto Frequency su Xover.",
     "distortion-crossover.what3": "La distorsione nel mix.",
@@ -2088,6 +2094,7 @@ var LANGS = {
     "distortion-crossover.li3": "<strong>−60 dB は完全なオフではありません：</strong>Wet Level が −60 dB でも、ハイゲインのブロックはかすかに聞こえることがあります。",
     "distortion-crossover.li4": "<strong>DSP：</strong>これらのブロックはノブの設定にかかわらず、それぞれ DSP の上限に対して 1% 多く数えられます。こうしたブロックを含みすでに上限に達しているプリセットは、読み込めないことがあります。",
     "distortion-crossover.li5": "以前に保存した<strong>プリセット</strong>は以前と同じ音です。新しいノブは初期値から始まります。HX Edit は各ブロックのノブの一覧を独自に持っているため、新しいノブは表示されません。新しいノブ付きで保存したプリセットを純正ファームウェアで開くことは、まだテストしていません。",
+    "distortion-crossover.li7": "<strong>Auto-Gain</strong>（Global Settings &gt; Distortion、On / Off、ダウンロードページでは独立した DSP 機能）：On では歪みが加える分だけ歪みを下げるので、Mix ノブで音量感が揃います。Off ではブロック本来のレベルのままなので、Mix 100% は純正ファームウェアと同じ音量です。設定はすべてのプリセットに一度に適用されます。",
     "distortion-crossover.what1": "クロスオーバー周波数：歪みはこれより上の入力を受けます。Off ではすべてを受け、純正ファームウェアとまったく同じです。",
     "distortion-crossover.what2": "ミックス内のクリーンな入力：Mode が Full なら全帯域、Xover なら Frequency より下。",
     "distortion-crossover.what3": "ミックス内の歪み。",
@@ -2319,6 +2326,7 @@ var LANGS = {
     "distortion-crossover.li3": "<strong>−60 dB 并非完全关闭：</strong>Wet Level 为 −60 dB 时，高增益模块仍可能隐约可闻。",
     "distortion-crossover.li4": "<strong>DSP：</strong>无论旋钮如何设置，这些模块每个都会多计入 1% 的 DSP 上限。已经接近上限且含有这类模块的预设可能无法加载。",
     "distortion-crossover.li5": "之前保存的<strong>预设</strong>声音不变：新旋钮从默认值开始。HX Edit 有自己的模块旋钮列表，因此不显示新旋钮；在原厂固件中打开带有它们保存的预设尚未测试。",
+    "distortion-crossover.li7": "<strong>Auto-Gain</strong>（Global Settings &gt; Distortion，On 或 Off，下载页上的一项独立 DSP 功能）：On 时失真增加多少就降低多少，因此 Mix 旋钮保持响度一致。Off 时保持模块自身的电平，因此 Mix 100% 与原厂固件一样响。此设置同时作用于所有预设。",
     "distortion-crossover.what1": "分频频率：失真听到它以上的输入。Off 时听到全部，与原厂固件完全相同。",
     "distortion-crossover.what2": "混音中的干净输入：Mode 为 Full 时是全频段，为 Xover 时在 Frequency 以下。",
     "distortion-crossover.what3": "混音中的失真。",
@@ -2550,6 +2558,7 @@ var LANGS = {
     "distortion-crossover.li3": "<strong>−60 dB는 완전히 꺼진 것이 아닙니다:</strong> Wet Level이 −60 dB여도 하이 게인 블록은 희미하게 들릴 수 있습니다.",
     "distortion-crossover.li4": "<strong>DSP:</strong> 이 블록들은 노브 설정과 상관없이 각각 DSP 한도에 1% 더 계산됩니다. 이런 블록이 있고 이미 한도에 다다른 프리셋은 불러오지 못할 수 있습니다.",
     "distortion-crossover.li5": "이전에 저장한 <strong>프리셋</strong>은 이전과 같은 소리를 냅니다. 새 노브는 기본값에서 시작합니다. HX Edit는 블록마다 자체 노브 목록을 갖고 있어 새 노브를 표시하지 않습니다. 새 노브와 함께 저장한 프리셋을 순정 펌웨어에서 여는 것은 아직 테스트하지 않았습니다.",
+    "distortion-crossover.li7": "<strong>Auto-Gain</strong>(Global Settings &gt; Distortion, On 또는 Off, 다운로드 페이지에서 별도의 DSP 기능): On이면 디스토션이 더하는 만큼 디스토션을 낮추므로 Mix 노브에서 음량감이 고르게 유지됩니다. Off이면 블록 자체 레벨 그대로이므로 Mix 100%는 순정 펌웨어와 같은 음량입니다. 설정은 모든 프리셋에 한꺼번에 적용됩니다.",
     "distortion-crossover.what1": "크로스오버 주파수: 디스토션은 이보다 위의 입력을 듣습니다. Off에서는 전부 듣고, 순정 펌웨어와 똑같습니다.",
     "distortion-crossover.what2": "믹스 속 클린 입력: Mode가 Full이면 전 대역, Xover면 Frequency 아래.",
     "distortion-crossover.what3": "믹스 속 디스토션.",
@@ -2781,6 +2790,7 @@ var LANGS = {
     "distortion-crossover.li3": "<strong>−60 dB — это не полное выключение:</strong> при Wet Level −60 dB блок с большим гейном может оставаться едва слышным.",
     "distortion-crossover.li4": "<strong>DSP:</strong> каждый такой блок считается на 1% больше к пределу DSP, как бы ни стояли его регуляторы. Пресет, который уже на пределе и содержит такой блок, может не загрузиться.",
     "distortion-crossover.li5": "<strong>Пресеты</strong>, сохранённые раньше, звучат как раньше: новые регуляторы начинают со значений по умолчанию. HX Edit не показывает новые регуляторы, так как у него свой список регуляторов каждого блока; открытие пресета, сохранённого с ними, на заводской прошивке ещё не проверено.",
+    "distortion-crossover.li7": "<strong>Auto-Gain</strong> (Global Settings &gt; Distortion, On или Off, отдельная DSP-функция на странице загрузки): On приглушает искажение настолько, насколько оно добавляет, так что регулятор Mix держит громкость ровной. Off оставляет его на собственном уровне блока, так что Mix 100 % звучит так же громко, как на заводской прошивке. Настройка действует сразу на все пресеты.",
     "distortion-crossover.what1": "Частота разделения: искажение слышит вход выше неё. При Off — весь, точно как на заводской прошивке.",
     "distortion-crossover.what2": "Чистый вход в миксе: во всём диапазоне при Mode Full, ниже Frequency при Xover.",
     "distortion-crossover.what3": "Искажение в миксе.",
