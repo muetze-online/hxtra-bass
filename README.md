@@ -200,14 +200,21 @@ The meter also shows while you edit the compressor, so you can dial in Threshold
 
 ### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Crossover
 
-*Frequency, Dry Level, Wet Level and Mode knobs on the mono distortions*
+*Frequency, Mode and Mix knobs on the mono distortions*
 
 - Clean lows under a driven top, for bass and for parallel drive: only the input above Frequency goes into the drive, and the clean input is mixed back in after the block.
 - **Frequency** (Off, 20–1000 Hz) sets where the drive starts. **Mode** sets what the clean signal carries: the full range (Full) or only what lies below Frequency (Xover, a 4th-order Linkwitz-Riley crossover), so the clean lows and the driven top meet at Frequency.
-- **Dry Level** (−60 to +18 dB) and **Wet Level** (−60 to +9 dB) set the balance; the block's own Level still sets the volume of the whole block.
-- At the defaults (Frequency Off, Dry −60 dB, Wet 0 dB, Full) a block sounds as on stock firmware, so presets saved before sound as they did.
-- Every mono distortion, the 17 legacy ones included. Obsidian 7000 and Minotaur, which mix clean paths of their own, get Frequency and Mode only; Pillars names the new Mode knob Crossover. Kinky Boost, Vital Boost, Regal Bass DI and the stereo distortions stay stock; Xenomorph Fuzz gets the knobs only in a build without NAM A2 Lite.
+- **Mix** (0–100 %) sets the balance: 0 % is the clean input alone, 100 % the drive alone. The block's own Level still sets the volume of the whole block.
+- **Auto-Gain:** a drive sounds louder than the clean input, and more so the higher its Gain. Mix lowers the drive by that much, measured on each block over its Gain knob and weighted by ear, so the block stays about as loud as its input at every Mix and Gain, and turning Mix or Gain changes the sound more than the volume. How far depends on the block (second graph); with Frequency on, the drive's share is raised again for the lows it no longer gets.
+- At the defaults (Frequency Off, Mix 100 %, Full) a block sounds as on stock firmware, at the volume of its clean input: for the stock volume, turn its Level up by the drop in the second graph.
+- Every mono distortion, the 17 legacy ones included. Obsidian 7000, which mixes a clean path of its own, gets Frequency and Mode only; Minotaur gets Mix as well. Pillars names the new Mode knob Crossover. Kinky Boost, Vital Boost, Regal Bass DI and the stereo distortions stay stock; Xenomorph Fuzz gets the knobs only in a build without NAM A2 Lite.
 - Each of these blocks then counts 1% more toward the DSP limit. It goes with every choice on the setup page, 3 NAM A2 Lite blocks included.
+
+<img src="docs/assets/dist-mix-levels.svg" width="760" alt="Wet and dry level over Mix with Auto-Gain, Teemah! at Gain 0, 5 and 10">
+
+<img src="docs/assets/dist-autogain.svg" width="760" alt="Auto-Gain: wet level at Mix 100 % over Gain for every block with Mix, median and Teemah!">
+
+The graphs are drawn from the same curves the firmware writes (`tools/patch_dist.py`), not from a recording.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
@@ -427,7 +434,7 @@ Planned for later versions of this fork (not built yet):
 - With the breathing line on, the BPM beat dot sometimes draws half lit.
 - Tapping the tempo doesn't yet move the Metronome's beat onto your taps.
 - A preset made before 1.2 (on stock firmware or an earlier HXtra) that is close to the DSP limit may open empty. With FX Loop Noise Gate in your build, each FX Loop and Return block counts 0.2% more (0.4% stereo); with Input Sidechain, each Noise Gate block counts 0.1% more (0.2% stereo). To fix it, remove a block from the preset on stock firmware, or untick those features on the setup page.
-- Distortion Crossover: HX Edit doesn't show the four new knobs (it has its own list of each block's knobs).
+- Distortion Crossover: HX Edit doesn't show the new knobs (it has its own list of each block's knobs).
 - Distortion Crossover: at Wet Level −60 dB a high-gain block can stay faintly audible.
 - Distortion Crossover: a preset close to the DSP limit may not load once its distortions count 1% more each; remove a block or leave the feature out of your build.
 
