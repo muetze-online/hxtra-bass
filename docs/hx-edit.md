@@ -4,7 +4,7 @@ HX Edit knows each block's knobs from its own catalog. Knobs HXtra adds (Distort
 
 `tools/hxedit_patch.py` adds the knobs your build has to a **copy** of HX Edit, called **HXtra bass Edit**. The copy shows them, exports them and imports them again, and it counts DSP as your build does. The installed HX Edit stays as it is.
 
-**Status:** ran on an HX Stomp with HX Edit 3.82 on macOS. With v1.2.1-bass.2 (every feature ticked, run from RAM): the probe accepted every block, and HX Edit showed the new knobs with the values set on the unit. With a development build that has Distortion Crossover's Mix knob: the same, plus a preset exported, changed, imported and read back on the unit, exported again with the same values, and a setlist export (`.hls`) with the knobs. With v1.2.1-bass.2 from RAM, the copy's name, NAM A2 Lite under Amp > NAM and NAM's values ran on the unit too. Not yet tried on the unit: the icon and the DSP count (checked against the files only).
+**Status:** ran on an HX Stomp with HX Edit 3.82 on macOS. With v1.2.1-bass.2 (every feature ticked, run from RAM): the probe accepted every block, and HX Edit showed the new knobs with the values set on the unit. With a development build that has Distortion Crossover's Mix knob: the same, plus a preset exported, changed, imported and read back on the unit, exported again with the same values, and a setlist export (`.hls`) with the knobs. With v1.2.1-bass.2 from RAM, the copy's name, NAM A2 Lite under Amp > NAM and NAM's values ran on the unit too, and a copy patched with `--keep-xenomorph` showed NAM A2 Lite and Xenomorph Fuzz Stereo blocks both as Xenomorph Fuzz with Xenomorph's values. Not yet tried on the unit: the icon and the DSP count (checked against the files only).
 
 ## What you need
 
