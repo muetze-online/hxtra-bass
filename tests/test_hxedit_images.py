@@ -141,3 +141,20 @@ def test_dsp_load_follows_the_image(copy, image, stock, hxedit):
     assert moved == want
     for a in plan['add'].values():
         assert round(after[(a['did'], 'load')], 2) == round(ic[a['pid']] / 100, 2)
+
+
+def test_shared_model(copy, image, stock):
+    """--shared model: the donor's definition (Xenomorph Fuzz, both variants) takes the display types of the model the
+    image puts on its preset id (NAM A2 Lite: Polarity, Q, Model); the copy fits the image, keys and ranges unchanged."""
+    before = hp.Catalog(hp.resources(str(copy)))
+    plan = hp.patch_app(str(copy), image, stock, sign=False, log=lambda *a: None, shared='model')
+    if not plan['relabel']:
+        pytest.skip('the image puts no model on a stock preset id')
+    assert hp.check(str(copy), image, stock) == []
+    after = hp.Catalog(hp.resources(str(copy)))
+    for r in plan['relabel'].values():
+        assert r['types'], r
+        have = hp.def_types(after, r['did'])
+        assert all(have[k] == new for k, (old, new) in r['types'].items())
+        strip = lambda cat: [{k: v for k, v in q.items() if k != hp.z('displayType')} for q in cat.def_params(r['did'])]
+        assert strip(after) == strip(before)

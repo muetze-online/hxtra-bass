@@ -155,9 +155,10 @@ def files(app):
     return {p.name: p.read_bytes() for p in r.iterdir()}
 
 
-def patch(app, image='image.hxf', labels='own'):
+def patch(app, image='image.hxf', labels='own', shared='donor'):
     d = app.parent
-    return hp.patch_app(str(app), str(d / image), str(d / 'stock.hxf'), labels, sign=False, log=lambda *a: None)
+    return hp.patch_app(str(app), str(d / image), str(d / 'stock.hxf'), labels, sign=False, log=lambda *a: None,
+                        shared=shared)
 
 
 def test_round_trip_byte_equal():
@@ -500,6 +501,80 @@ def test_donor_stereo_variant(app, monkeypatch):
     assert cat.bin_occ('HD2_Don') == [('Mono', zcat(DON_CAT)), ('Stereo', zcat(relabeled))]
     bad = hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'))
     assert not any('HD2_Nam' in b for b in bad), bad
+
+
+# --shared: the donor's definition serves both variants; model gives it the image model's display types
+NAM_LISTS = lambda: [knob('Drive', displayName='Input', displayType='knob'),
+                     knob('Pol', t=2, lo=0, hi=1, de=0, displayName='Polarity', **{'0': 'Normal', '1': 'Inverted'}),
+                     knob('Model', lo=0, hi=1000, de=0, displayType='dynamicList')]
+
+
+def check_nam(app):
+    return [b for b in hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'))
+            if b.startswith('HD2_Nam')]
+
+
+def test_shared_model(donor_app, monkeypatch):
+    set_donor_image(monkeypatch, NAM_LISTS())
+    plan = patch(donor_app, shared='model')
+    r = plan['relabel']['HD2_Nam']
+    assert r['types'] == {'Clip': ['soft_hard', 'hxtra_normal_inverted'], 'MinF': ['hz', 'hxtra_index']}
+    assert r['shared_with'] == ['HD2_DonStereo']
+    res = donor_app / 'Contents' / 'Resources'
+    cat = hp.Catalog(str(res))
+    assert hp.def_types(cat, 'HD2_Don') == {'Gain': 'generic_knob', 'Clip': 'hxtra_normal_inverted',
+                                            'MinF': 'hxtra_index', '@enabled': None}
+    assert cat.controls['hxtra_normal_inverted']['format'] == ['Normal', 'Inverted']
+    assert cat.controls['hxtra_index'] == {'format': '%.0f', 'step': {'fine': 1, 'coarse': 10}}
+    # keys, ranges and value types stay the donor's: .hlx files unchanged
+    strip = lambda d: [{k: v for k, v in q.items() if k != z('displayType')} for q in d[z('params')]]
+    assert strip(cat.defs_by_id['HD2_Don']) == strip(DON_DEF)
+    note = json.loads((res / 'hxtra-knobs.json').read_text())
+    assert note['shared'] == 'model' and note['relabeled']['HD2_Nam']['display_types'] == r['types']
+    assert check_nam(donor_app) == []
+    lines = []
+    hp.report(plan, log=lines.append)
+    assert any('HD2_DonStereo shares the definition' in ln for ln in lines), lines
+    assert patch(donor_app, shared='model') is None                     # idempotent
+    with pytest.raises(hp.PatchError, match='--shared model'):
+        patch(donor_app, shared='donor')
+
+
+def test_shared_donor_keeps_types(donor_app, monkeypatch):
+    set_donor_image(monkeypatch, NAM_LISTS())
+    plan = patch(donor_app)
+    assert 'types' not in plan['relabel']['HD2_Nam']
+    assert hp.Catalog(str(donor_app / 'Contents' / 'Resources')).defs_by_id['HD2_Don'] == DON_DEF
+    assert check_nam(donor_app) == []
+
+
+def test_shared_model_with_stock_labels(donor_app, monkeypatch):
+    """--labels stock: a stock list type with as many labels; no number type, so Model keeps the donor's."""
+    set_donor_image(monkeypatch, NAM_LISTS())
+    plan = patch(donor_app, labels='stock', shared='model')
+    assert plan['relabel']['HD2_Nam']['types'] == {'Clip': ['soft_hard', 'off_on']}
+    assert check_nam(donor_app) == []
+
+
+def test_check_finds_shared_types_undone(donor_app, monkeypatch):
+    set_donor_image(monkeypatch, NAM_LISTS())
+    patch(donor_app, shared='model')
+    res = donor_app / 'Contents' / 'Resources'
+    defs = hp.unpack((res / 'HelixModelDefs.bin').read_bytes())
+    don = next(d for d in defs if d[z('symbolicID')] == z('HD2_Don'))
+    don[z('params')][1][z('displayType')] = z('soft_hard')
+    (res / 'HelixModelDefs.bin').write_bytes(hp.pack(defs))
+    assert any("'Clip': ('soft_hard', 'hxtra_normal_inverted')" in b for b in check_nam(donor_app)), check_nam(donor_app)
+
+
+def test_patch_without_shared_in_note_is_donor(donor_app, monkeypatch):
+    """A copy patched before --shared existed counts as --shared donor: patching it again changes nothing."""
+    patch(donor_app)
+    mk = donor_app / 'Contents' / 'Resources' / 'hxtra-knobs.json'
+    note = json.loads(mk.read_text())
+    del note['shared']
+    mk.write_text(json.dumps(note))
+    assert patch(donor_app) is None
 
 
 # DSP load: Table 1 costs in 1/100 %, HX Edit's load in %. HD2_Foo: load 1.5 (stock cost 150 for both variants,

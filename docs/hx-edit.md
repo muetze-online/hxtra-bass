@@ -26,6 +26,8 @@ python3 tools/hxedit_patch.py plan path/to/HXtra_v1.2.1.hxf --app "/Applications
 
 # copy HX Edit and patch the copy
 python3 tools/hxedit_patch.py patch "$HOME/Applications/HXtra bass Edit.app" path/to/HXtra_v1.2.1.hxf --from "/Applications/HX Edit.app"
+# for NAM users: show NAM's value names (see Limits)
+# ... --from "/Applications/HX Edit.app" --shared model
 
 # check the copy against the build (reads only)
 python3 tools/hxedit_patch.py check "$HOME/Applications/HXtra bass Edit.app" path/to/HXtra_v1.2.1.hxf
@@ -62,7 +64,8 @@ Only data files of the copy change: in `Contents/Resources` `Helix.sym`, `HelixM
 ## Limits
 
 - Tap command footswitches need no patch: HX Edit exports and imports them as they are (tested with the Command Center on FS1 and FS2).
-- NAM A2 Lite in exports: `.hlx` files name it `HD2_DistXenomorphFuzz` with Xenomorph's knob keys, as stock HX Edit does. Its list knobs (Polarity, Q) show Xenomorph's value names, and Model shows a frequency, because the copy keeps Xenomorph's definition (HX Edit's catalog sets knob names only, not value names). Stock HX Edit shows NAM blocks as Xenomorph Fuzz.
+- NAM A2 Lite in exports: `.hlx` files name it `HD2_DistXenomorphFuzz` with Xenomorph's knob keys, as stock HX Edit does. Stock HX Edit shows NAM blocks as Xenomorph Fuzz.
+- NAM A2 Lite and Xenomorph Fuzz Stereo share one definition in HX Edit, which sets how values read, so only one of them can show its own. By default (`--shared donor`) Xenomorph Fuzz Stereo does, and NAM's Polarity and Q show Xenomorph's value names and Model a frequency. With `--shared model`, NAM shows Polarity Normal/Inverted, Q 0.7/1.4/2.8 and Model as a number, and Xenomorph Fuzz Stereo shows those for Clipping, WaveShape and Min Freq. Either way the values and `.hlx` files are the same; only what HX Edit writes beside the knobs differs. Builds without NAM aren't affected.
 - Bank B (snapshots 4–6) and the preset colour travel only in the unit's own preset files. HX Edit never sees them: exports lose them, and HX Edit's Save or Import writes the preset without them.
 - A stereo block shows the mono block's new knobs at their defaults, because HX Edit has one list for both. That's harmless: the unit gets the stereo block's own knobs only.
 - HX Edit rounds percent knobs to whole percent (Blend 30 % can come back as 29 %) and writes that value when it saves.

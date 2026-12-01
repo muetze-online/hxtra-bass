@@ -7,7 +7,8 @@ catalog knows. This tool adds the knobs that an HXtra image gives a model (Entry
 the stock .hxf) to a COPY of HX Edit, and nothing else:
 
     plan   <image.hxf> --app <HX Edit.app>             what would be patched, per model (writes nothing)
-    patch  <copy.app> <image.hxf> [--from <HX Edit.app>] [--labels own|stock] [--name "HXtra bass Edit"]
+    patch  <copy.app> <image.hxf> [--from <HX Edit.app>] [--labels own|stock] [--shared donor|model]
+                                                       [--name "HXtra bass Edit"]
     check  <copy.app> <image.hxf>                      check a patched copy against an image (reads only)
     probe  <image.hxf> [--slot 0:2] [--all] [--kind PID=K]  check on the unit that it runs this build (edit buffer only)
 
@@ -33,6 +34,10 @@ everything is read from the user's own files at patch time):
                         A2 Lite on Xenomorph Fuzz Mono): that variant's browser entry gets the model's name and knob
                         labels (keys, types and ranges stay the donor's, .hlx files unchanged); lists that point to
                         the entry (Stereo > use_subcategory) get a copy of the original
+  HelixModelDefs.bin    --shared model: the donor's definition takes the display types of the image's model (NAM's
+                        Polarity Normal/Inverted, Q 0.7/1.4/2.8, Model as a number); the donor's other variant
+                        (Xenomorph Fuzz Stereo) shares that definition and shows them too. --shared donor (default)
+                        keeps the donor's types: right for the other variant, its value names on the image's model
   HelixModelDefs.bin    the DSP load (load, load_stereo in %) of each model whose cost in the image's Table 1 differs
                         from stock: moved by the difference (HXtra's extra costs, NAM's 22.75 on Xenomorph's id),
                         so HX Edit counts DSP as the unit does and refuses what the unit would refuse
@@ -323,6 +328,10 @@ def learn_display(stock, cat):
     return table
 
 
+INDEX_TYPE = 'hxtra_index'       # a float knob the firmware shows as a list it fills itself (NAM's Model: a slot)
+SHARED_MODES = ('donor', 'model')
+
+
 def own_type_name(labels):
     return 'hxtra_' + '_'.join(re.sub(r'[^0-9a-z]+', '', x.lower()) or 'x' for x in labels)
 
@@ -352,6 +361,9 @@ def display_type(p, learned, cat, labels_mode, new_types):
         c = learned.get((lv, e3_sig(p, lv)))
         if c:
             return max(c, key=lambda k: (c[k], k is not None, k or ''))
+    if p['type'] == 3 and p['meta'].get('displayType') == 'dynamicList' and labels_mode == 'own':
+        new_types[INDEX_TYPE] = {'format': '%.0f', 'step': {'fine': 1, 'coarse': 10}}     # the number the unit steps
+        return INDEX_TYPE
     return {1: 'off_on', 3: 'generic_knob'}.get(p['type'])
 
 
@@ -549,6 +561,19 @@ def donor_plan(m, pid, donor, entries, cat):
             'labels': labels, 'where': where, 'warn': warn, 'place': place}, None
 
 
+def def_types(cat, did):
+    """{knob key: display type} of a HelixModelDefs entry."""
+    return {s_(q[z('symbolicID')]): s_(q.get(z('displayType'))) for q in cat.def_params(did)}
+
+
+def shared_types(m, names, cat, learned, labels_mode, new_types):
+    """{donor knob key: display type of the image model's knob there} (--shared model): what HX Edit shows for each
+    value of the donor's definition, taken from the model the image puts on the donor's preset id."""
+    return {names[i]: display_type(p, learned, cat, labels_mode, new_types) for i, p in enumerate(m['params'])
+            if labels_mode == 'own' or not (p['type'] == 3 and p['meta'].get('displayType') == 'dynamicList')}
+            # --labels stock has no number type for Model: the donor's stays (a generic knob would show 10x)
+
+
 def _subcategories(o, cname, binary):
     """The subcategory list of category cname in a catalog object, or None."""
     K = z if binary else (lambda k: k)
@@ -612,11 +637,12 @@ def plan_loads(plan, cat, stock_costs, image_costs):
 
 # ---------------------------------------------------------------- the plan
 
-def make_plan(stock, image, cat, labels_mode='own', pids=None, costs=None):
+def make_plan(stock, image, cat, labels_mode='own', pids=None, costs=None, shared='donor'):
     """What to change, as a dict: per Helix.sym symbol its new list, per HelixModelDefs id the knobs to insert and
     where, per catalog id and occurrence the knob names to insert and where; skipped models with the reason.
     pids: (stock preset ids, {image model name: preset id}) to add the models only the image has (NEW_MODEL_PLACES).
-    costs: (stock, image) {preset id: DSP cost} to set HX Edit's DSP loads (plan_loads)."""
+    costs: (stock, image) {preset id: DSP cost} to set HX Edit's DSP loads (plan_loads).
+    shared: 'model' gives a relabeled model's definition the image model's display types (shared_types)."""
     add = added_knobs(stock, image)
     learned = learn_display(stock, cat)
     plan = {'sym': {}, 'defs': {}, 'cat': {}, 'types': {}, 'skipped': {}, 'new_models': add.pop(None), 'models': {},
@@ -704,6 +730,14 @@ def make_plan(stock, image, cat, labels_mode='own', pids=None, costs=None):
         if r['did'] in plan['cat'] or r['did'] in plan['defs']:
             plan['skipped'][name] = f'{r["did"]} also gets new knobs: relabel and knob insert in one entry'
             del plan['relabel'][name]
+    if shared not in SHARED_MODES:
+        raise PatchError(f'--shared {shared}: one of {", ".join(SHARED_MODES)}')
+    for name, r in plan['relabel'].items():
+        r['shared_with'] = sorted(s for s in cat.sym if cat.defs_id(s) == r['did'] and s != r['symbol'])
+        if shared == 'model':
+            have = def_types(cat, r['did'])
+            want = shared_types(by_name[name], entries[r['pid']][1], cat, learned, labels_mode, plan['types'])
+            r['types'] = {k: [have.get(k), v] for k, v in want.items() if v and v != have.get(k)}
     if costs is not None:
         plan_loads(plan, cat, *costs)
     return plan
@@ -745,6 +779,11 @@ def apply_plan(plan, cat):
     for did, d in plan['defs'].items():
         cat.def_params(did)[d['at']:d['at']] = [{z(k): (z(v) if isinstance(v, str) else v) for k, v in e.items()}
                                                 for e in d['knobs']]
+    for r in plan.get('relabel', {}).values():
+        for q in cat.def_params(r['did']):
+            k = s_(q[z('symbolicID')])
+            if k in r.get('types', {}):
+                q[z('displayType')] = z(r['types'][k][1])
     for did, keys in plan.get('load', {}).items():
         for key, (_, new) in keys.items():
             cat.defs_by_id[did][z(key)] = float(new)
@@ -1064,21 +1103,22 @@ def plan_inputs(stock, image):
     return sm, im, (model_pids(stock, sm), model_pids(image, im))
 
 
-def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME):
+def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME, shared='donor'):
     """Patch the copy APP for IMAGE and name it NAME (brand_app). Returns the plan; a second call for the same image
     changes nothing."""
     res = resources(app)
-    note = {'image': os.path.basename(image), 'image_md5': md5(image), 'labels': labels_mode}
+    note = {'image': os.path.basename(image), 'image_md5': md5(image), 'labels': labels_mode, 'shared': shared}
     mk = os.path.join(res, MARKER)
     if os.path.exists(mk):
         old = json.load(open(mk))
-        if all(old.get(k) == v for k, v in note.items()):
+        if all(old.get(k, 'donor' if k == 'shared' else None) == v for k, v in note.items()):
             log(f'{app}: already patched for this image; nothing to do')
             return None
-        raise PatchError(f'{app} is patched for {old.get("image")} ({old.get("labels")}): start from an unpatched copy')
+        raise PatchError(f'{app} is patched for {old.get("image")} (--labels {old.get("labels")}, --shared '
+                         f'{old.get("shared", "donor")}): start from an unpatched copy')
     cat = Catalog(res)
     sm, im, pids = plan_inputs(stock, image)
-    plan = make_plan(sm, im, cat, labels_mode, pids, (dsp_costs(stock), dsp_costs(image)))
+    plan = make_plan(sm, im, cat, labels_mode, pids, (dsp_costs(stock), dsp_costs(image)), shared)
     files = apply_plan(plan, cat)
     for n, data in files.items():
         with open(os.path.join(res, n), 'wb' if isinstance(data, bytes) else 'w',
@@ -1089,7 +1129,8 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
                      for n, a in plan['add'].items()}
     note['relabeled'] = {n: {'preset_id': r['pid'], 'shown_on': r['symbol'], 'name': r['name'], 'labels': r['labels'],
                              'copies': len(r['where']['json']['stubs']),
-                             'browser': ' > '.join(map(str, r['place'][:2])) if r.get('place') else None}
+                             'browser': ' > '.join(map(str, r['place'][:2])) if r.get('place') else None,
+                             'display_types': r.get('types', {}), 'shared_with': r['shared_with']}
                          for n, r in plan['relabel'].items()}
     note['skipped'] = plan['skipped']
     note['dsp_load'] = {f'{did} {key}': v for did, keys in plan['load'].items() for key, v in keys.items()}
@@ -1188,6 +1229,12 @@ def report(plan, log=print):
         log(f'~ model {name} on {r["donor"]}\'s preset id {r["pid"]} ({r["symbol"]}): shown as "{r["name"]}" '
             f'({r["sub"] or "its entry"}{", moved to " + " > ".join(map(str, r["place"][:2])) if r.get("place") else ""}), knobs ' + ', '.join(f'{k} "{v}"' for k, v in r['labels'].items())
             + (f'; {len(r["where"]["json"]["stubs"])} other list(s) keep {r["did"]}' if r['where']['json']['stubs'] else ''))
+        if r.get('types'):
+            log(f'~ {r["did"]} shows {name}\'s values (--shared model): '
+                + ', '.join(f'{r["labels"].get(k, k)} {a} -> {b}' for k, (a, b) in r['types'].items())
+                + (f'; {", ".join(r["shared_with"])} shares the definition and shows them too' if r['shared_with'] else ''))
+        elif r.get('shared_with'):
+            log(f'~ {name}\'s values shown as {r["donor"]}\'s (--shared donor), right for {", ".join(r["shared_with"])}')
         for w in r['warn']:
             log(f'! {name}: {w}')
     if plan['new_models']:
@@ -1282,6 +1329,23 @@ def check(app, image, stock):
             if any('params' in s['m'] or z('params') in s['m'] for k, s in enumerate(slots)
                    if k != r['where'][which]['full'] and s_(s['m'].get(K('name'))) == r['name']):
                 bad.append(f'{name} ({which}): another entry of {r["did"]} shows "{r["name"]}" too')
+    # --shared model: the donor's definition shows the image model's values
+    mk = os.path.join(resources(app), MARKER)
+    note = json.load(open(mk)) if os.path.exists(mk) else {}
+    if note.get('shared') == 'model':
+        learned = learn_display(list(st.values()), cat)
+        for name, m in image_models.items():
+            if name in st or name in NEW_MODEL_PLACES or pids.get(name) not in donor_at:
+                continue
+            sym, names = entries[pids[name]]
+            did = cat.defs_id(sym)
+            if did is None:
+                continue
+            have = def_types(cat, did)
+            want = shared_types(m, names, cat, learned, note.get('labels', 'own'), {})
+            off = {k: (have.get(k), v) for k, v in want.items() if v and have.get(k) != v}
+            if off:
+                bad.append(f'{name}: {did} display types (copy, image) {off}')
     info = os.path.join(app, 'Contents', 'Info.plist')
     if os.path.exists(info):
         with open(info, 'rb') as f:
@@ -1477,6 +1541,11 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
 
 # ---------------------------------------------------------------- CLI
 
+SHARED_HELP = ('a model the build puts on a stock model\'s preset id shares that model\'s definition with its other '
+               'variant: donor (default) keeps the stock value names (Xenomorph Fuzz Stereo right, NAM A2 Lite shows '
+               'Xenomorph\'s), model shows the build\'s (NAM A2 Lite right, Xenomorph Fuzz Stereo shows NAM\'s)')
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--stock', default=os.environ.get('HX_STOMP_HXF'), help='stock 3.80 .hxf of the unit')
@@ -1485,11 +1554,13 @@ def main(argv=None):
     a.add_argument('image')
     a.add_argument('--app', required=True, help='an HX Edit app (read only)')
     a.add_argument('--labels', choices=('own', 'stock'), default='own')
+    a.add_argument('--shared', choices=SHARED_MODES, default='donor', help=SHARED_HELP)
     a = sp.add_parser('patch', help='patch a copy of HX Edit')
     a.add_argument('app', help='the copy to patch (made from --from if it does not exist)')
     a.add_argument('image')
     a.add_argument('--from', dest='src', help='HX Edit app to copy first')
     a.add_argument('--labels', choices=('own', 'stock'), default='own')
+    a.add_argument('--shared', choices=SHARED_MODES, default='donor', help=SHARED_HELP)
     a.add_argument('--no-sign', action='store_true')
     a.add_argument('--name', default=APP_NAME, help=f'the copy\'s name in menu bar, Dock and window title '
                                                     f'(default: {APP_NAME})')
@@ -1509,7 +1580,7 @@ def main(argv=None):
         if args.cmd == 'plan':
             cat = Catalog(resources(args.app))
             sm, im, pids = plan_inputs(args.stock, args.image)
-            plan = make_plan(sm, im, cat, args.labels, pids, (dsp_costs(args.stock), dsp_costs(args.image)))
+            plan = make_plan(sm, im, cat, args.labels, pids, (dsp_costs(args.stock), dsp_costs(args.image)), args.shared)
             report(plan)
         elif args.cmd == 'patch':
             if args.src:
@@ -1518,7 +1589,8 @@ def main(argv=None):
                 subprocess.run(['ditto', args.src, args.app], check=True)
             elif os.path.realpath(args.app) == '/Applications/HX Edit.app':
                 raise PatchError('that is the installed HX Edit: patch a copy (--from)')
-            plan = patch_app(args.app, args.image, args.stock, args.labels, sign=not args.no_sign, name=args.name)
+            plan = patch_app(args.app, args.image, args.stock, args.labels, sign=not args.no_sign, name=args.name,
+                             shared=args.shared)
             if plan:
                 report(plan)
                 print(f'patched{"" if args.no_sign else " and signed"}: {args.app}')
