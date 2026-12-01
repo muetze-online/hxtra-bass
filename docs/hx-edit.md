@@ -4,7 +4,7 @@ HX Edit knows each block's knobs from its own catalog. Knobs HXtra adds (Distort
 
 `tools/hxedit_patch.py` adds the knobs your build has to a **copy** of HX Edit, called **HXtra bass Edit**. The copy shows them, exports them and imports them again, and it counts DSP as your build does. The installed HX Edit stays as it is.
 
-**Status:** ran on an HX Stomp with HX Edit 3.82 on macOS. With v1.2.1-bass.2 (every feature ticked, run from RAM): the probe accepted every block, and HX Edit showed the new knobs with the values set on the unit. With a development build that has Distortion Crossover's Mix knob: the same, plus a preset exported, changed, imported and read back on the unit, exported again with the same values, and a setlist export (`.hls`) with the knobs. Not yet tried on the unit: the copy's name and icon, its DSP count, and NAM A2 Lite under Amp > NAM (checked against the files only).
+**Status:** ran on an HX Stomp with HX Edit 3.82 on macOS. With v1.2.1-bass.2 (every feature ticked, run from RAM): the probe accepted every block, and HX Edit showed the new knobs with the values set on the unit. With a development build that has Distortion Crossover's Mix knob: the same, plus a preset exported, changed, imported and read back on the unit, exported again with the same values, and a setlist export (`.hls`) with the knobs. With v1.2.1-bass.2 from RAM, the copy's name, NAM A2 Lite under Amp > NAM and NAM's values ran on the unit too. Not yet tried on the unit: the icon and the DSP count (checked against the files only).
 
 ## What you need
 
@@ -26,8 +26,8 @@ python3 tools/hxedit_patch.py plan path/to/HXtra_v1.2.1.hxf --app "/Applications
 
 # copy HX Edit and patch the copy
 python3 tools/hxedit_patch.py patch "$HOME/Applications/HXtra bass Edit.app" path/to/HXtra_v1.2.1.hxf --from "/Applications/HX Edit.app"
-# for NAM users: show NAM's value names (see Limits)
-# ... --from "/Applications/HX Edit.app" --shared model
+# to leave Xenomorph Fuzz as it is (see Limits)
+# ... --from "/Applications/HX Edit.app" --keep-xenomorph
 
 # check the copy against the build (reads only)
 python3 tools/hxedit_patch.py check "$HOME/Applications/HXtra bass Edit.app" path/to/HXtra_v1.2.1.hxf
@@ -55,7 +55,7 @@ It writes one block for each kind of change and reads it back. "N of N accepted"
 
 If your build has the Metronome block, the copy also gets it: HX Edit lists it under Looper > Mono and its exports and imports keep its values. It takes preset ID 181, which HX Edit uses for an output block of the Helix Floor, so the copy no longer knows that one.
 
-NAM A2 Lite sits on Xenomorph Fuzz Mono's preset ID with Xenomorph's value types, so HX Edit keeps its blocks without a patch but shows them as Xenomorph Fuzz. The copy shows them as NAM A2 Lite with NAM's knob names (Input, Treble, Output, Polarity, Bass, Mid, Model, Mid Freq, Q, High Cut), in the edit view and in the block browser under **Amp > NAM**, where the unit lists it too. Distortion > Mono no longer lists Xenomorph Fuzz, as the unit no longer has it; Xenomorph Fuzz under Distortion > Stereo stays as it was. Only that list entry changes: the knob keys, ranges and value types stay Xenomorph's, so `.hlx` files are the same as from stock HX Edit. The same works for any build model that takes over a stock model's preset ID with its value types.
+NAM A2 Lite sits on Xenomorph Fuzz Mono's preset ID with Xenomorph's value types, so HX Edit keeps its blocks without a patch but shows them as Xenomorph Fuzz. The copy shows them as NAM A2 Lite with NAM's knob names (Input, Treble, Output, Polarity, Bass, Mid, Model, Mid Freq, Q, High Cut), in the edit view and in the block browser under **Amp > NAM**, where the unit lists it too. NAM's values read as NAM's: Polarity Normal/Inverted, Q 0.7/1.4/2.8, Model as a number. Distortion > Mono no longer lists Xenomorph Fuzz, as the unit no longer has it; the browser still lists Xenomorph Fuzz under Distortion > Stereo. The knob keys, ranges and value types stay Xenomorph's, so `.hlx` files are the same as from stock HX Edit. The same works for any build model that takes over a stock model's preset ID with its value types.
 
 HX Edit adds up each block's DSP load from its own table and greys out what doesn't fit. Your build reserves more for some blocks than stock: NAM A2 Lite 22.75 % (Xenomorph Fuzz 10 %), Distortion Crossover 1 % more on each distortion, the FX Loop gate 0.2 % (stereo 0.4 %), Input Sidechain on the Noise Gate 0.1 % (stereo 0.2 %). The copy takes each block's cost from your `.hxf` and raises HX Edit's figure by the difference, so it never lets through a preset the unit would refuse. `plan` lists every change.
 
@@ -65,7 +65,7 @@ Only data files of the copy change: in `Contents/Resources` `Helix.sym`, `HelixM
 
 - Tap command footswitches need no patch: HX Edit exports and imports them as they are (tested with the Command Center on FS1 and FS2).
 - NAM A2 Lite in exports: `.hlx` files name it `HD2_DistXenomorphFuzz` with Xenomorph's knob keys, as stock HX Edit does. Stock HX Edit shows NAM blocks as Xenomorph Fuzz.
-- NAM A2 Lite and Xenomorph Fuzz Stereo share one definition in HX Edit, which sets how values read, so only one of them can show its own. By default (`--shared donor`) Xenomorph Fuzz Stereo does, and NAM's Polarity and Q show Xenomorph's value names and Model a frequency. With `--shared model`, NAM shows Polarity Normal/Inverted, Q 0.7/1.4/2.8 and Model as a number, and Xenomorph Fuzz Stereo shows those for Clipping, WaveShape and Min Freq. Either way the values and `.hlx` files are the same; only what HX Edit writes beside the knobs differs. Builds without NAM aren't affected.
+- HX Edit shows Xenomorph Fuzz Mono and Stereo through one entry, so the copy shows a Xenomorph Fuzz Stereo block as NAM A2 Lite, with NAM's knob names and value names (tested on the unit). Its values and `.hlx` files stay right; only the labels are NAM's. If you use Xenomorph Fuzz Stereo, patch with `--keep-xenomorph`: the copy then leaves Xenomorph Fuzz as it is, and NAM A2 Lite shows as Xenomorph Fuzz under Distortion > Mono, as in stock HX Edit. Builds without NAM aren't affected.
 - Bank B (snapshots 4–6) and the preset colour travel only in the unit's own preset files. HX Edit never sees them: exports lose them, and HX Edit's Save or Import writes the preset without them.
 - A stereo block shows the mono block's new knobs at their defaults, because HX Edit has one list for both. That's harmless: the unit gets the stereo block's own knobs only.
 - HX Edit rounds percent knobs to whole percent (Blend 30 % can come back as 29 %) and writes that value when it saves.

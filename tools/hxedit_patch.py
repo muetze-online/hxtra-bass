@@ -7,7 +7,7 @@ catalog knows. This tool adds the knobs that an HXtra image gives a model (Entry
 the stock .hxf) to a COPY of HX Edit, and nothing else:
 
     plan   <image.hxf> --app <HX Edit.app>             what would be patched, per model (writes nothing)
-    patch  <copy.app> <image.hxf> [--from <HX Edit.app>] [--labels own|stock] [--shared donor|model]
+    patch  <copy.app> <image.hxf> [--from <HX Edit.app>] [--labels own|stock] [--keep-xenomorph]
                                                        [--name "HXtra bass Edit"]
     check  <copy.app> <image.hxf>                      check a patched copy against an image (reads only)
     probe  <image.hxf> [--slot 0:2] [--all] [--kind PID=K]  check on the unit that it runs this build (edit buffer only)
@@ -34,10 +34,12 @@ everything is read from the user's own files at patch time):
                         A2 Lite on Xenomorph Fuzz Mono): that variant's browser entry gets the model's name and knob
                         labels (keys, types and ranges stay the donor's, .hlx files unchanged); lists that point to
                         the entry (Stereo > use_subcategory) get a copy of the original
-  HelixModelDefs.bin    --shared model: the donor's definition takes the display types of the image's model (NAM's
-                        Polarity Normal/Inverted, Q 0.7/1.4/2.8, Model as a number); the donor's other variant
-                        (Xenomorph Fuzz Stereo) shares that definition and shows them too. --shared donor (default)
-                        keeps the donor's types: right for the other variant, its value names on the image's model
+  HelixModelDefs.bin    with that relabel the donor's definition takes the display types of the image's model (NAM's
+                        Polarity Normal/Inverted, Q 0.7/1.4/2.8, Model as a number). HX Edit shows every variant of a
+                        definition (…Mono, …Stereo) through its one catalog entry, so the donor's other variant
+                        (Xenomorph Fuzz Stereo) is shown as the image's model too (tested on the unit 2026-12-01).
+                        --keep-xenomorph leaves the donor as it is (no relabel, no types): HX Edit shows the image's
+                        model as the donor, as stock HX Edit does
   HelixModelDefs.bin    the DSP load (load, load_stereo in %) of each model whose cost in the image's Table 1 differs
                         from stock: moved by the difference (HXtra's extra costs, NAM's 22.75 on Xenomorph's id),
                         so HX Edit counts DSP as the unit does and refuses what the unit would refuse
@@ -329,7 +331,9 @@ def learn_display(stock, cat):
 
 
 INDEX_TYPE = 'hxtra_index'       # a float knob the firmware shows as a list it fills itself (NAM's Model: a slot)
-SHARED_MODES = ('donor', 'model')
+SHARED_MODES = ('model', 'keep', 'donor')  # model: relabel with the image model's display types (default); keep:
+                                           # no relabel (--keep-xenomorph); donor: relabel, donor's types (only
+                                           # copies patched before 2026-12-02, whose note has no or this mode)
 
 
 def own_type_name(labels):
@@ -567,7 +571,7 @@ def def_types(cat, did):
 
 
 def shared_types(m, names, cat, learned, labels_mode, new_types):
-    """{donor knob key: display type of the image model's knob there} (--shared model): what HX Edit shows for each
+    """{donor knob key: display type of the image model's knob there} (the default relabel): what HX Edit shows for each
     value of the donor's definition, taken from the model the image puts on the donor's preset id."""
     return {names[i]: display_type(p, learned, cat, labels_mode, new_types) for i, p in enumerate(m['params'])
             if labels_mode == 'own' or not (p['type'] == 3 and p['meta'].get('displayType') == 'dynamicList')}
@@ -637,16 +641,17 @@ def plan_loads(plan, cat, stock_costs, image_costs):
 
 # ---------------------------------------------------------------- the plan
 
-def make_plan(stock, image, cat, labels_mode='own', pids=None, costs=None, shared='donor'):
+def make_plan(stock, image, cat, labels_mode='own', pids=None, costs=None, shared='model'):
     """What to change, as a dict: per Helix.sym symbol its new list, per HelixModelDefs id the knobs to insert and
     where, per catalog id and occurrence the knob names to insert and where; skipped models with the reason.
     pids: (stock preset ids, {image model name: preset id}) to add the models only the image has (NEW_MODEL_PLACES).
     costs: (stock, image) {preset id: DSP cost} to set HX Edit's DSP loads (plan_loads).
-    shared: 'model' gives a relabeled model's definition the image model's display types (shared_types)."""
+    shared: 'model' gives a relabeled model's definition the image model's display types (shared_types), 'keep'
+    relabels nothing (plan['kept']: the image's model shown as its donor), 'donor' relabels with the donor's types."""
     add = added_knobs(stock, image)
     learned = learn_display(stock, cat)
     plan = {'sym': {}, 'defs': {}, 'cat': {}, 'types': {}, 'skipped': {}, 'new_models': add.pop(None), 'models': {},
-            'add': {}, 'relabel': {}, 'load': {}, 'load_skipped': {}}
+            'add': {}, 'relabel': {}, 'kept': {}, 'load': {}, 'load_skipped': {}}
     if pids is not None:
         stock_pids, image_pids = pids
         entries = sym_entries(cat)
@@ -731,7 +736,10 @@ def make_plan(stock, image, cat, labels_mode='own', pids=None, costs=None, share
             plan['skipped'][name] = f'{r["did"]} also gets new knobs: relabel and knob insert in one entry'
             del plan['relabel'][name]
     if shared not in SHARED_MODES:
-        raise PatchError(f'--shared {shared}: one of {", ".join(SHARED_MODES)}')
+        raise PatchError(f'shared mode {shared}: one of {", ".join(SHARED_MODES)}')
+    if shared == 'keep':
+        plan['kept'] = {name: r['donor'] for name, r in plan['relabel'].items()}
+        plan['relabel'] = {}
     for name, r in plan['relabel'].items():
         r['shared_with'] = sorted(s for s in cat.sym if cat.defs_id(s) == r['did'] and s != r['symbol'])
         if shared == 'model':
@@ -1103,7 +1111,7 @@ def plan_inputs(stock, image):
     return sm, im, (model_pids(stock, sm), model_pids(image, im))
 
 
-def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME, shared='donor'):
+def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME, shared='model'):
     """Patch the copy APP for IMAGE and name it NAME (brand_app). Returns the plan; a second call for the same image
     changes nothing."""
     res = resources(app)
@@ -1114,7 +1122,7 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
         if all(old.get(k, 'donor' if k == 'shared' else None) == v for k, v in note.items()):
             log(f'{app}: already patched for this image; nothing to do')
             return None
-        raise PatchError(f'{app} is patched for {old.get("image")} (--labels {old.get("labels")}, --shared '
+        raise PatchError(f'{app} is patched for {old.get("image")} (--labels {old.get("labels")}, shared mode '
                          f'{old.get("shared", "donor")}): start from an unpatched copy')
     cat = Catalog(res)
     sm, im, pids = plan_inputs(stock, image)
@@ -1132,6 +1140,7 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
                              'browser': ' > '.join(map(str, r['place'][:2])) if r.get('place') else None,
                              'display_types': r.get('types', {}), 'shared_with': r['shared_with']}
                          for n, r in plan['relabel'].items()}
+    note['kept'] = plan['kept']
     note['skipped'] = plan['skipped']
     note['dsp_load'] = {f'{did} {key}': v for did, keys in plan['load'].items() for key, v in keys.items()}
     note['dsp_load_skipped'] = plan['load_skipped']
@@ -1230,13 +1239,18 @@ def report(plan, log=print):
             f'({r["sub"] or "its entry"}{", moved to " + " > ".join(map(str, r["place"][:2])) if r.get("place") else ""}), knobs ' + ', '.join(f'{k} "{v}"' for k, v in r['labels'].items())
             + (f'; {len(r["where"]["json"]["stubs"])} other list(s) keep {r["did"]}' if r['where']['json']['stubs'] else ''))
         if r.get('types'):
-            log(f'~ {r["did"]} shows {name}\'s values (--shared model): '
+            log(f'~ {r["did"]} shows {name}\'s values: '
                 + ', '.join(f'{r["labels"].get(k, k)} {a} -> {b}' for k, (a, b) in r['types'].items())
-                + (f'; {", ".join(r["shared_with"])} shares the definition and shows them too' if r['shared_with'] else ''))
+                )
         elif r.get('shared_with'):
-            log(f'~ {name}\'s values shown as {r["donor"]}\'s (--shared donor), right for {", ".join(r["shared_with"])}')
+            log(f'~ {name}\'s values shown as {r["donor"]}\'s')
+        if r.get('shared_with'):
+            log(f'~ {", ".join(r["shared_with"])} share(s) the definition: HX Edit shows such blocks as "{r["name"]}" '
+                f'too (--keep-xenomorph keeps {r["donor"]})')
         for w in r['warn']:
             log(f'! {name}: {w}')
+    for name, donor in plan.get('kept', {}).items():
+        log(f'= model {name} on {donor}\'s preset id: shown as {donor} (--keep-xenomorph), as stock HX Edit does')
     if plan['new_models']:
         log(f'! models HX Edit has no entry for (not patched): {", ".join(plan["new_models"])}')
     moves = {}
@@ -1305,8 +1319,18 @@ def check(app, image, stock):
     # Xenomorph Fuzz Mono): the donor's entry relabeled, no other list pointing to it
     stock_pids = model_pids(stock, list(st.values()))
     donor_at = {pid: st[n] for n, pid in stock_pids.items() if n in st and pids.get(n) != pid}
+    mk = os.path.join(resources(app), MARKER)
+    note = json.load(open(mk)) if os.path.exists(mk) else {}
+    mode = note.get('shared', 'donor')
     for name, m in image_models.items():
         if name in st or name in NEW_MODEL_PLACES or pids.get(name) not in donor_at:
+            continue
+        if mode == 'keep':                       # --keep-xenomorph: no catalog entry shows the image's model
+            shown = m.get('displayName') or name
+            if any(s_(s['m'].get(K('name'))) == shown for which, K in (('json', lambda k: k), ('bin', z))
+                   for s in model_slots(cat.cat_bin if which == 'bin' else cat.cat_json,
+                                        cat.defs_id(entries[pids[name]][0]) or '', which == 'bin')):
+                bad.append(f'{name}: shown as "{shown}" although the copy keeps {donor_at[pids[name]]["name"]}')
             continue
         if name in DONOR_PLACES:
             bad += _check_moved(cat, m, pids[name], entries, DONOR_PLACES[name])
@@ -1329,10 +1353,8 @@ def check(app, image, stock):
             if any('params' in s['m'] or z('params') in s['m'] for k, s in enumerate(slots)
                    if k != r['where'][which]['full'] and s_(s['m'].get(K('name'))) == r['name']):
                 bad.append(f'{name} ({which}): another entry of {r["did"]} shows "{r["name"]}" too')
-    # --shared model: the donor's definition shows the image model's values
-    mk = os.path.join(resources(app), MARKER)
-    note = json.load(open(mk)) if os.path.exists(mk) else {}
-    if note.get('shared') == 'model':
+    # the relabeled model's values on the donor's definition (default; copies patched before 2026-12-02: donor's)
+    if mode == 'model':
         learned = learn_display(list(st.values()), cat)
         for name, m in image_models.items():
             if name in st or name in NEW_MODEL_PLACES or pids.get(name) not in donor_at:
@@ -1541,9 +1563,10 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
 
 # ---------------------------------------------------------------- CLI
 
-SHARED_HELP = ('a model the build puts on a stock model\'s preset id shares that model\'s definition with its other '
-               'variant: donor (default) keeps the stock value names (Xenomorph Fuzz Stereo right, NAM A2 Lite shows '
-               'Xenomorph\'s), model shows the build\'s (NAM A2 Lite right, Xenomorph Fuzz Stereo shows NAM\'s)')
+KEEP_HELP = ('leave the stock model whose preset id the build gives its own model as it is: NAM A2 Lite shows as '
+             'Xenomorph Fuzz with its knob names and values, as in stock HX Edit, and Xenomorph Fuzz Stereo stays '
+             'right. Default: NAM A2 Lite shows by name and values, and HX Edit shows Xenomorph Fuzz Stereo blocks '
+             'as NAM A2 Lite too (one definition for both)')
 
 
 def main(argv=None):
@@ -1554,13 +1577,13 @@ def main(argv=None):
     a.add_argument('image')
     a.add_argument('--app', required=True, help='an HX Edit app (read only)')
     a.add_argument('--labels', choices=('own', 'stock'), default='own')
-    a.add_argument('--shared', choices=SHARED_MODES, default='donor', help=SHARED_HELP)
+    a.add_argument('--keep-xenomorph', action='store_true', help=KEEP_HELP)
     a = sp.add_parser('patch', help='patch a copy of HX Edit')
     a.add_argument('app', help='the copy to patch (made from --from if it does not exist)')
     a.add_argument('image')
     a.add_argument('--from', dest='src', help='HX Edit app to copy first')
     a.add_argument('--labels', choices=('own', 'stock'), default='own')
-    a.add_argument('--shared', choices=SHARED_MODES, default='donor', help=SHARED_HELP)
+    a.add_argument('--keep-xenomorph', action='store_true', help=KEEP_HELP)
     a.add_argument('--no-sign', action='store_true')
     a.add_argument('--name', default=APP_NAME, help=f'the copy\'s name in menu bar, Dock and window title '
                                                     f'(default: {APP_NAME})')
@@ -1580,7 +1603,8 @@ def main(argv=None):
         if args.cmd == 'plan':
             cat = Catalog(resources(args.app))
             sm, im, pids = plan_inputs(args.stock, args.image)
-            plan = make_plan(sm, im, cat, args.labels, pids, (dsp_costs(args.stock), dsp_costs(args.image)), args.shared)
+            plan = make_plan(sm, im, cat, args.labels, pids, (dsp_costs(args.stock), dsp_costs(args.image)),
+                             'keep' if args.keep_xenomorph else 'model')
             report(plan)
         elif args.cmd == 'patch':
             if args.src:
@@ -1590,7 +1614,7 @@ def main(argv=None):
             elif os.path.realpath(args.app) == '/Applications/HX Edit.app':
                 raise PatchError('that is the installed HX Edit: patch a copy (--from)')
             plan = patch_app(args.app, args.image, args.stock, args.labels, sign=not args.no_sign, name=args.name,
-                             shared=args.shared)
+                             shared='keep' if args.keep_xenomorph else 'model')
             if plan:
                 report(plan)
                 print(f'patched{"" if args.no_sign else " and signed"}: {args.app}')

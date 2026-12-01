@@ -144,10 +144,10 @@ def test_dsp_load_follows_the_image(copy, image, stock, hxedit):
 
 
 def test_shared_model(copy, image, stock):
-    """--shared model: the donor's definition (Xenomorph Fuzz, both variants) takes the display types of the model the
-    image puts on its preset id (NAM A2 Lite: Polarity, Q, Model); the copy fits the image, keys and ranges unchanged."""
+    """Default: the donor's definition (Xenomorph Fuzz, both variants) takes the display types of the model the image
+    puts on its preset id (NAM A2 Lite: Polarity, Q, Model); the copy fits the image, keys and ranges unchanged."""
     before = hp.Catalog(hp.resources(str(copy)))
-    plan = hp.patch_app(str(copy), image, stock, sign=False, log=lambda *a: None, shared='model')
+    plan = hp.patch_app(str(copy), image, stock, sign=False, log=lambda *a: None)
     if not plan['relabel']:
         pytest.skip('the image puts no model on a stock preset id')
     assert hp.check(str(copy), image, stock) == []
@@ -158,3 +158,17 @@ def test_shared_model(copy, image, stock):
         assert all(have[k] == new for k, (old, new) in r['types'].items())
         strip = lambda cat: [{k: v for k, v in q.items() if k != hp.z('displayType')} for q in cat.def_params(r['did'])]
         assert strip(after) == strip(before)
+
+
+def test_keep_xenomorph(copy, image, stock, hxedit):
+    """--keep-xenomorph: the donor's definition and catalog entries stay HX Edit's own, the copy fits the image."""
+    plan = hp.patch_app(str(copy), image, stock, sign=False, log=lambda *a: None, shared='keep')
+    if not plan['kept']:
+        pytest.skip('the image puts no model on a stock preset id')
+    assert plan['relabel'] == {}
+    assert hp.check(str(copy), image, stock) == []
+    orig, after = hp.Catalog(hp.resources(hxedit)), hp.Catalog(hp.resources(str(copy)))
+    for name, donor in plan['kept'].items():
+        did = orig.defs_id(donor)
+        assert hp.def_types(after, did) == hp.def_types(orig, did)
+        assert after.json_occ(did) == orig.json_occ(did) and after.bin_occ(did) == orig.bin_occ(did)

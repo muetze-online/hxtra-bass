@@ -155,7 +155,7 @@ def files(app):
     return {p.name: p.read_bytes() for p in r.iterdir()}
 
 
-def patch(app, image='image.hxf', labels='own', shared='donor'):
+def patch(app, image='image.hxf', labels='own', shared='model'):
     d = app.parent
     return hp.patch_app(str(app), str(d / image), str(d / 'stock.hxf'), labels, sign=False, log=lambda *a: None,
                         shared=shared)
@@ -503,7 +503,9 @@ def test_donor_stereo_variant(app, monkeypatch):
     assert not any('HD2_Nam' in b for b in bad), bad
 
 
-# --shared: the donor's definition serves both variants; model gives it the image model's display types
+# the donor's definition serves both variants: by default it takes the image model's display types (HX Edit then
+# shows the other variant as the image's model too); keep (--keep-xenomorph) relabels nothing; donor: copies
+# patched before 2026-12-02 (relabel, donor's types)
 NAM_LISTS = lambda: [knob('Drive', displayName='Input', displayType='knob'),
                      knob('Pol', t=2, lo=0, hi=1, de=0, displayName='Polarity', **{'0': 'Normal', '1': 'Inverted'}),
                      knob('Model', lo=0, hi=1000, de=0, displayType='dynamicList')]
@@ -534,15 +536,49 @@ def test_shared_model(donor_app, monkeypatch):
     assert check_nam(donor_app) == []
     lines = []
     hp.report(plan, log=lines.append)
-    assert any('HD2_DonStereo shares the definition' in ln for ln in lines), lines
-    assert patch(donor_app, shared='model') is None                     # idempotent
-    with pytest.raises(hp.PatchError, match='--shared model'):
-        patch(donor_app, shared='donor')
+    assert any('HD2_DonStereo share(s) the definition' in ln and '"NAM Lite" too' in ln for ln in lines), lines
+    assert patch(donor_app) is None                                     # idempotent
+    with pytest.raises(hp.PatchError, match='shared mode model'):
+        patch(donor_app, shared='keep')
+
+
+def test_keep_xenomorph(donor_app, monkeypatch):
+    """--keep-xenomorph: no relabel and no types, the catalog stays the donor's; DSP and knobs as without it."""
+    set_donor_image(monkeypatch, NAM_LISTS())
+    res = donor_app / 'Contents' / 'Resources'
+    before = hp.Catalog(str(res))
+    hp.main(['--stock', str(donor_app.parent / 'stock.hxf'), 'patch', str(donor_app),
+                    str(donor_app.parent / 'image.hxf'), '--keep-xenomorph', '--no-sign'])
+    cat = hp.Catalog(str(res))
+    assert cat.defs_by_id['HD2_Don'] == DON_DEF
+    assert cat.json_occ('HD2_Don') == before.json_occ('HD2_Don') and cat.bin_occ('HD2_Don') == before.bin_occ('HD2_Don')
+    note = json.loads((res / 'hxtra-knobs.json').read_text())
+    assert note['shared'] == 'keep' and note['relabeled'] == {} and note['kept'] == {'HD2_Nam': 'HD2_DonMono'}
+    assert check_nam(donor_app) == []
+    assert patch(donor_app, shared='keep') is None                      # idempotent
+    lines = []
+    sm, im, pids = hp.plan_inputs(str(donor_app.parent / 'stock.hxf'), str(donor_app.parent / 'image.hxf'))
+    kept = hp.make_plan(sm, im, hp.Catalog(hp.resources(str(donor_app))), 'own', pids, shared='keep')
+    assert kept['relabel'] == {} and kept['kept'] == {'HD2_Nam': 'HD2_DonMono'} and 'HD2_Nam' not in kept['new_models']
+    hp.report(kept, log=lines.append)
+    assert any(ln.startswith('= model HD2_Nam') for ln in lines) and not any('NAM Lite' in ln for ln in lines), lines
+
+
+def test_check_finds_relabel_under_keep(donor_app, monkeypatch):
+    """A copy whose note says keep but whose catalog shows the image's model fails the check."""
+    set_donor_image(monkeypatch, NAM_LISTS())
+    patch(donor_app)
+    mk = donor_app / 'Contents' / 'Resources' / 'hxtra-knobs.json'
+    note = json.loads(mk.read_text())
+    note['shared'] = 'keep'
+    mk.write_text(json.dumps(note))
+    assert any('shown as "NAM Lite" although the copy keeps' in b for b in check_nam(donor_app)), check_nam(donor_app)
 
 
 def test_shared_donor_keeps_types(donor_app, monkeypatch):
+    """Copies patched before 2026-12-02 (mode donor): relabeled, the donor's display types."""
     set_donor_image(monkeypatch, NAM_LISTS())
-    plan = patch(donor_app)
+    plan = patch(donor_app, shared='donor')
     assert 'types' not in plan['relabel']['HD2_Nam']
     assert hp.Catalog(str(donor_app / 'Contents' / 'Resources')).defs_by_id['HD2_Don'] == DON_DEF
     assert check_nam(donor_app) == []
@@ -568,13 +604,16 @@ def test_check_finds_shared_types_undone(donor_app, monkeypatch):
 
 
 def test_patch_without_shared_in_note_is_donor(donor_app, monkeypatch):
-    """A copy patched before --shared existed counts as --shared donor: patching it again changes nothing."""
-    patch(donor_app)
+    """A copy patched before the mode was noted counts as donor: patching it again in that mode changes nothing,
+    the default (model) is refused."""
+    patch(donor_app, shared='donor')
     mk = donor_app / 'Contents' / 'Resources' / 'hxtra-knobs.json'
     note = json.loads(mk.read_text())
     del note['shared']
     mk.write_text(json.dumps(note))
-    assert patch(donor_app) is None
+    assert patch(donor_app, shared='donor') is None
+    with pytest.raises(hp.PatchError, match='shared mode donor'):
+        patch(donor_app)
 
 
 # DSP load: Table 1 costs in 1/100 %, HX Edit's load in %. HD2_Foo: load 1.5 (stock cost 150 for both variants,
