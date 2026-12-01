@@ -58,7 +58,7 @@ Only files in `Contents/Resources` of the copy: `Helix.sym`, `HelixModelDefs.bin
 ## Limits
 
 - Tap command footswitches need no patch: HX Edit exports and imports them as they are (tested with the Command Center on FS1 and FS2).
-- NAM A2 Lite in exports: `.hlx` files name it `HD2_DistXenomorphFuzzMono` with Xenomorph's knob keys, as stock HX Edit does. Its list knobs (Polarity, Q) show Xenomorph's value names, because the copy keeps Xenomorph's definition. Stock HX Edit shows NAM blocks as Xenomorph Fuzz.
+- NAM A2 Lite in exports: `.hlx` files name it `HD2_DistXenomorphFuzz` with Xenomorph's knob keys, as stock HX Edit does. Its list knobs (Polarity, Q) show Xenomorph's value names, because the copy keeps Xenomorph's definition. Stock HX Edit shows NAM blocks as Xenomorph Fuzz.
 - Bank B (snapshots 4–6) and the preset colour travel only in the unit's own preset files. HX Edit never sees them: exports lose them, and HX Edit's Save or Import writes the preset without them.
 - A stereo block shows the mono block's new knobs at their defaults, because HX Edit has one list for both. That's harmless: the unit gets the stereo block's own knobs only.
 - HX Edit rounds percent knobs to whole percent (Blend 30 % can come back as 29 %) and writes that value when it saves.
