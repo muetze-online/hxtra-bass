@@ -430,12 +430,11 @@ Planned for later versions of this fork (not built yet):
 
 ## Known issues
 
-- **Back up your presets before you install.** HX Edit can't make a backup on HXtra bass (File > Create Backup... fails), and going back to stock firmware deletes the presets you changed on HXtra bass (both seen on an HX Stomp, 2026-11-25). So make the backup on stock firmware before you install HXtra bass. To keep a preset you changed on HXtra bass, export it in HX Edit before you go back: exporting a preset and importing it again works on HXtra bass, but the export doesn't keep the Distortion Crossover knobs (Frequency, Dry Level, Wet Level, Mode), so set them again after an import (seen on an HX Stomp, 2026-11-25), and it holds snapshots 1–3 only.
+- **Back up your presets before you install.** HX Edit can't make a backup on HXtra bass (File > Create Backup... fails), and going back to stock firmware deletes the presets you changed on HXtra bass (both seen on an HX Stomp, 2026-11-25). So make the backup on stock firmware before you install HXtra bass. To keep a preset you changed on HXtra bass, export it in HX Edit before you go back: exporting a preset and importing it again works on HXtra bass, but the export doesn't keep the Distortion Crossover knobs (Frequency, Mode, Mix), so set them again after an import (seen on an HX Stomp, 2026-11-25), and it holds snapshots 1–3 only.
 - With the breathing line on, the BPM beat dot sometimes draws half lit.
 - Tapping the tempo doesn't yet move the Metronome's beat onto your taps.
 - A preset made before 1.2 (on stock firmware or an earlier HXtra) that is close to the DSP limit may open empty. With FX Loop Noise Gate in your build, each FX Loop and Return block counts 0.2% more (0.4% stereo); with Input Sidechain, each Noise Gate block counts 0.1% more (0.2% stereo). To fix it, remove a block from the preset on stock firmware, or untick those features on the setup page.
 - Distortion Crossover: HX Edit doesn't show the new knobs (it has its own list of each block's knobs).
-- Distortion Crossover: at Wet Level −60 dB a high-gain block can stay faintly audible.
 - Distortion Crossover: a preset close to the DSP limit may not load once its distortions count 1% more each; remove a block or leave the feature out of your build.
 
 Found something else? [Open an issue](https://github.com/muetze-online/hxtra-bass/issues/new/choose).
