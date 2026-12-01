@@ -257,14 +257,14 @@ def test_mode1_is_restored_before_the_core():
     assert s.u[ssim.U_MODE1] == 0x400000
 
 
-def test_dsp_sits_at_the_bottom_of_the_room():
+def test_dsp_sits_under_usb_monitor():
     env = {'HX_CLICK': '1', 'HX_FX_GATE': '1', 'HX_GR': '1', 'HX_USB_MONITOR': '1', 'HX_GATE_SC': '1'}
     dm, pm = block3.place('HX_GATE_SC', env)
     n_dm, n_pm = sc.dsp_size()
     assert dm + n_dm == pg.nw(pm) and pm % 2 == 0
     usb_dm, _ = block3.place('HX_USB_MONITOR', env)
     assert pg.nw(pm + n_pm) <= usb_dm and dm >= block3.room(2)[0]
-    assert block3.FEATURES[-1] == ('HX_GATE_SC', 'patch_sidechain')
+    assert block3.FEATURES[4] == ('HX_GATE_SC', 'patch_sidechain')
 
 
 # ---- the firmware tools/patch_sidechain.py builds
@@ -411,8 +411,8 @@ def test_after_the_fx_gate_and_before_the_gr_knobs():
 
 
 SC_BUILT_MD5 = {
-    'HX_GATE_SC': '25a02bb8fa463984b0c53e73b4cc0b42',
-    'HX_GATE_SC HX_FX_GATE HX_GR HX_CLICK HX_USB_MONITOR HX_REAL_NAMES': '903eb533161ff2716c53d60a98072710',  # every DSP step
+    'HX_GATE_SC': 'ad9099969252288f321b6c85e48b853e',
+    'HX_GATE_SC HX_FX_GATE HX_GR HX_CLICK HX_USB_MONITOR HX_REAL_NAMES': '70c8dea11f9598cdee1753e6b986a2dc',  # every DSP step
 }
 
 

@@ -27,7 +27,9 @@ Steps:
      --splash-text and --splash-glyph are the splash feature's HX_SPLASH, HX_SPLASH_FIT, HX_SPLASH_TEXT and HX_SPLASH_GLYPHS;
      with HX_CLICK=1, then tools/patch_click.py: the Metronome block; with HX_FX_GATE=1, tools/patch_gate.py: the gate in
      the FX Loop and Return blocks; with HX_GATE_SC=1, tools/patch_sidechain.py: the Noise Gate's Input Sidechain;
+     with HX_AUTO_GAIN=1, tools/patch_autogain.py: the Global Setting Auto-Gain's DSP side;
      with HX_DIST_XOVER=1, tools/patch_dist.py: Freq, Mix and Mode on the mono distortions;
+     then tools/e2_compact.py: Entry 2 in fewer words, loading the same memory (room in its partition);
      with HX_GR=1, tools/patch_comp.py: the GR meter's compressor knobs and DSP code;
      last, tools/e4_compact.py: Entry 4 without the dead copies those steps leave, and the space each limited part uses)
   4. tools/l6ia_verify.py: every checksum of the result
@@ -147,10 +149,17 @@ def main():
     if os.environ.get("HX_USB_MONITOR"):
         run(py, "tools/patch_usbmon.py", image, titled)
         os.replace(titled, image)
+    if os.environ.get("HX_AUTO_GAIN"):
+        # after patch_usbmon: it wraps the Level gain's control function as that step leaves it
+        run(py, "tools/patch_autogain.py", image, titled)
+        os.replace(titled, image)
     if os.environ.get("HX_DIST_XOVER"):
         # after every step that adds a model, before patch_comp: its knobs live in the tails those steps rebuild
         run(py, "tools/patch_dist.py", image, titled)
         os.replace(titled, image)
+    # before patch_comp, which checks Entry 2's size after its own blocks: the steps' blocks in fewer words
+    run(py, "tools/e2_compact.py", image, titled)
+    os.replace(titled, image)
     if os.environ.get("HX_GR"):
         # after every step that adds a model: each rebuilds the Entry 3 and 4 tails the knobs live in
         run(py, "tools/patch_comp.py", image, titled)

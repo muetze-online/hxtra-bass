@@ -26,7 +26,7 @@ var STOCK_MD5 = {
   "a2cd8f4ae56f49415380270ebc484bf1": "HX_Stomp",
 };
 var BUILT_MD5 = {
-  "HX_Stomp": "40da3e5d4864e54b8a49c99172698f37",
+  "HX_Stomp": "f4380c2557c44d9f3e52a808c77a6c3d",
 };
 
 // build.py's KERNEL, STEPS and E3_MAX (tests/test_web_build.py keeps them equal): the kernel
@@ -59,9 +59,11 @@ var SOURCES = [
   "tools/patch_gate.py",
   "tools/patch_sidechain.py",
   "tools/patch_usbmon.py",
+  "tools/patch_autogain.py",
   "tools/patch_comp.py",
   "tools/patch_dist.py",
   "tools/patch_teemah.py",
+  "tools/e2_compact.py",
   "tools/e4_compact.py",
   "tools/space_report.py",
   "tools/m4asm.py",
@@ -72,6 +74,7 @@ var SOURCES = [
   "tools/setting_ids.py",
   "tools/usb_commands.py",
   "tools/features/__init__.py",
+  "tools/features/auto_gain.py",
   "tools/features/bpm.py",
   "tools/features/breathing_line.py",
   "tools/features/dist_xover.py",
@@ -103,6 +106,7 @@ var SOURCES = [
   "tools/sharc/sasm.py",
   "tools/sharc/ssim.py",
   "tools/ramboot/ramboot-hook.bin",
+  "src/m4/auto_gain.s",
   "src/m4/bpm.s",
   "src/m4/breathing_line.s",
   "src/m4/dsp_meter.s",
@@ -121,6 +125,7 @@ var SOURCES = [
   "src/m4/usb_input.s",
   "src/m4/usb_monitor.s",
   "src/m4/virtual_settings.s",
+  "src/sharc/auto_gain.asm",
   "src/sharc/click.asm",
   "src/sharc/frame_probe.asm",
   "src/sharc/fx_gate.asm",
@@ -271,11 +276,19 @@ async function build(stock, flags, slots) {
            ["tools/patch_usbmon.py", "build/nam_lite.l6ia", "build/nam_lite_usbmon.l6ia"]);
       p.FS.rename("/repo/build/nam_lite_usbmon.l6ia", "/repo/build/nam_lite.l6ia");
     }
+    if (flags.indexOf("HX_AUTO_GAIN") >= 0) {       // as in build.py: after patch_usbmon, whose control function it wraps
+      step(5, "Adding the kernel to the DSP program…",
+           ["tools/patch_autogain.py", "build/nam_lite.l6ia", "build/nam_lite_autogain.l6ia"]);
+      p.FS.rename("/repo/build/nam_lite_autogain.l6ia", "/repo/build/nam_lite.l6ia");
+    }
     if (flags.indexOf("HX_DIST_XOVER") >= 0) {      // as in build.py: after every step that adds a model, before patch_comp
       step(5, "Adding the distortions' crossover knobs…",
            ["tools/patch_dist.py", "build/nam_lite.l6ia", "build/nam_lite_dist.l6ia"]);
       p.FS.rename("/repo/build/nam_lite_dist.l6ia", "/repo/build/nam_lite.l6ia");
     }
+    // as in build.py: before patch_comp, which checks Entry 2's size after its own blocks
+    step(5, "Packing the DSP program…", ["tools/e2_compact.py", "build/nam_lite.l6ia", "build/nam_lite_e2.l6ia"]);
+    p.FS.rename("/repo/build/nam_lite_e2.l6ia", "/repo/build/nam_lite.l6ia");
     if (flags.indexOf("HX_GR") >= 0) {      // last, as in build.py: every step that adds a model rebuilds the tails its knobs live in
       step(5, "Adding the kernel to the DSP program…",
            ["tools/patch_comp.py", "build/nam_lite.l6ia", "build/nam_lite_comp.l6ia"]);
