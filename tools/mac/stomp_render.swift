@@ -68,6 +68,8 @@ struct Skin: Decodable {
     var photo: String; var crop: [Double]; var screen: [Double]; var knobs: [[Double]]; var volume: [Double]; var volume_at: Double
     var buttons: [String: [Double]]; var rings: [[Double]]; var badges: [[Double]]
     var matte: Bool?; var background: String?; var shadow_from: Double?; var accent: String?
+    var ring_hole: Double?   // a unit whose rings are grey plastic on a coloured body: the ring is the annulus between the box's
+                             // ellipse and this fraction of it, its unsaturated pixels only (the body's colour stays)
 }
 guard let skinData = try? Data(contentsOf: URL(fileURLWithPath: args[4])),
       let skin = try? JSONDecoder().decode(Skin.self, from: skinData) else { fail("cannot read the skin \(args[4])") }
@@ -180,7 +182,13 @@ let ringMasks: [CGImage] = skin.rings.map { r in
         for x in 0..<w {
             guard let c = photoRep.colorAt(x: x0 + x, y: y0 + y)?.usingColorSpace(.deviceRGB) else { continue }
             let hi = max(c.redComponent, c.greenComponent, c.blueComponent), lo = min(c.redComponent, c.greenComponent, c.blueComponent)
-            let a = UInt8(max(0, min(1, (hi - lo - 0.1) * 5)) * 255)    // solid over the whole ring, or its old colour shows
+            var a = UInt8(max(0, min(1, (hi - lo - 0.1) * 5)) * 255)    // solid over the whole ring, or its old colour shows
+            if let hole = skin.ring_hole {
+                let dx = (Double(x) + 0.5) / Double(w) * 2 - 1, dy = (Double(y) + 0.5) / Double(h) * 2 - 1
+                let d = (dx * dx + dy * dy).squareRoot()
+                let grey = hi - lo < 0.18 && hi > 0.35                  // the ring's plastic, not the body's colour nor the cap's shadow
+                a = d <= 1 && d >= hole && grey ? 255 : 0
+            }
             let i = (y * w + x) * 4
             px[i] = a; px[i + 1] = a; px[i + 2] = a; px[i + 3] = a        // premultiplied white
         }
