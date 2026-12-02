@@ -37,6 +37,16 @@ python3 tools/hxedit_patch.py check "$HOME/Applications/HXtra bass Edit.app" pat
 
 The copy is named **HXtra bass Edit** in the menu bar, the Dock and the app menu, and its icon is HX Edit's with an orange "bass" band, so you can't mistake it for HX Edit. `--name` picks another name. macOS still treats it as HX Edit (same bundle ID): the copy and HX Edit never run at the same time, which is right, as only one of them can talk to the unit, and both keep HX Edit's settings.
 
+### First start on the Mac
+
+The copy is signed ad hoc, not by Line 6 or Apple, so macOS blocks its first start (seen on macOS 26):
+
+1. macOS says it could not verify the app and offers only **Move to Trash** or **Done**. Click **Done**, not Move to Trash.
+2. Open **System Settings > Privacy & Security** and scroll far down to **Security**. There is a line about HXtra bass Edit with **Open Anyway**. Click it.
+3. Enter your password (or use Touch ID). The copy starts.
+
+From then on it starts like any app. A new copy (new build, new HX Edit) asks again.
+
 ## Check it on the unit first
 
 A patched HX Edit sends every block of a patched model with the patched number of knobs. Firmware that doesn't have those knobs drops the **whole preset** (an empty preset after an import). So before you use the copy, let `probe` check that the unit runs the build you patched for:
