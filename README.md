@@ -442,6 +442,7 @@ Planned for later versions of this fork (not built yet):
 - A preset made before 1.2 (on stock firmware or an earlier HXtra) that is close to the DSP limit may open empty. With FX Loop Noise Gate in your build, each FX Loop and Return block counts 0.2% more (0.4% stereo); with Input Sidechain, each Noise Gate block counts 0.1% more (0.2% stereo). To fix it, remove a block from the preset on stock firmware, or untick those features on the setup page.
 - Distortion Crossover: the installed HX Edit doesn't show the new knobs (Frequency, Mode, Mix; it has its own list of each block's knobs). A [patched copy](docs/hx-edit.md) does.
 - Distortion Crossover: a preset close to the DSP limit may not load once its distortions count 1% more each; remove a block or leave the feature out of your build.
+- **Presets from v1.2.1-bass.2 with a mono distortion or Regal Bass DI don't load on v1.2.1-bass.3.** bass.2 stored Dry Level and Wet Level where bass.3 has Mix, and the HX Stomp drops the whole preset, not just the block. Before you update, export those presets with the installed HX Edit (not a patched copy) and import them afterwards: the blocks stay, and the crossover knobs start at their defaults. The full round trip is not tested yet.
 
 Found something else? [Open an issue](https://github.com/muetze-online/hxtra-bass/issues/new/choose).
 
