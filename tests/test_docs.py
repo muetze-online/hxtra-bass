@@ -8,7 +8,7 @@ LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 
 def slug(heading):
-    # As GitHub: HTML tags (an icon before the title) drop out, the space after them stays ("<img ...> Tuner": "-tuner")
+    # As GitHub: HTML tags (a heading's icon) go after the strip, so the space after an icon leaves a leading "-".
     return re.sub(r"[^\w\- ]", "", re.sub(r"<[^>]*>", "", heading.strip()).lower()).replace(" ", "-")
 
 
