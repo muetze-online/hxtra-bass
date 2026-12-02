@@ -11,7 +11,7 @@
 
 </div>
 
-> **HXtra bass, v1.2.1-bass.2:** a bass player's fork of [HXtra v1.2.1](https://github.com/wisemandenny/hxtra) by wisemandenny. It has everything in v1.2.1, plus [Distortion Crossover](#-distortion-crossover): clean lows under a driven top. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2) · [Try it from RAM first](RAM_RUN.md)
+> **HXtra bass, v1.2.1-bass.3:** a bass player's fork of [HXtra v1.2.1](https://github.com/wisemandenny/hxtra) by wisemandenny. It has everything in v1.2.1, plus [Distortion Crossover](#-distortion-crossover): clean lows under a driven top, and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-knobs): HX Edit with the knobs HXtra adds. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.3) · [Try it from RAM first](RAM_RUN.md)
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/#recovery"><img src="docs/assets/safe.svg" alt="100% safe for your HX Stomp: HXtra bass never touches the bootloader, so the stock firmware can always go back on." width="100%"></a>
 
