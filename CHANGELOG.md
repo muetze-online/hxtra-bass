@@ -2,6 +2,12 @@
 
 Major changes, newest first. The repository has no version numbers, so each entry is dated and names its commit. Status labels follow the README: "ran on" means a person ran that build on that unit.
 
+## 2026-12-02
+
+- **Distortion Crossover: one Mix knob with Auto-Gain** (`ba4d15e`, [web/features.html](web/features.html#distortion-crossover)). The mono distortions get Frequency, Mode and Mix in place of Dry Level and Wet Level (Blend on Megaphone and Bitcrusher, which have a Mix of their own; Minotaur gets Mix too, Obsidian 7000 keeps Frequency and Mode). Mix 0 % is the clean input alone, 100 % the drive alone. Auto-Gain lowers the drive by as much as it sounds louder than its input, measured per block over its Gain knob with a bass riff and weighted by ear, so a block keeps about the same loudness at every Mix. Regal Bass DI stays stock.
+- **Auto-Gain switch:** Global Settings > Distortion > Dist Mix Auto-Gain (On by default). Off leaves the drive at the block's own level, so Mix 100 % is as loud as on stock firmware. A DSP feature of its own on the setup page (`HX_AUTO_GAIN`).
+- Ran on an HX Stomp from RAM: Mix 100 % has the latency of stock, Mix 0 % equals the dry input; a listening test of Auto-Gain, the Mix curve and the comb filtering at in-between Mix values passed.
+
 ## 2026-11-27
 
 - **HX Edit with HXtra knobs** ([docs/hx-edit.md](docs/hx-edit.md)). `tools/hxedit_patch.py` teaches a copy of HX Edit the knobs your build adds (Distortion Crossover, GR meter, FX Loop gate, Input Sidechain), so it shows them and its `.hlx` and `.hls` exports keep them. It reads the knobs from your `.hxf` and holds no Line 6 data; `probe` checks on the unit that the copy fits the running build. Ran on an HX Stomp with v1.2.1-bass.2 from RAM and HX Edit 3.82 on macOS.
