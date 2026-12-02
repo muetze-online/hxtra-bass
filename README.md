@@ -247,9 +247,9 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 
 </div>
 
-## HX Edit with HXtra knobs
+## HXtra bass Edit: HX Edit with HXtra knobs
 
-HX Edit only knows the knobs in its own catalog, so it hides the ones HXtra adds and leaves them out of `.hlx` and `.hls` exports. `tools/hxedit_patch.py` teaches a **copy** of HX Edit the knobs of your build: the copy shows them, and its exports and imports keep them. It runs on a Mac and needs the `.hxf` you installed. Step by step: [docs/hx-edit.md](docs/hx-edit.md).
+HX Edit only knows the knobs in its own catalog, so it hides the ones HXtra adds and leaves them out of `.hlx` and `.hls` exports. `tools/hxedit_patch.py` teaches a **copy** of HX Edit, named HXtra bass Edit, the knobs of your build: the copy shows them, its exports and imports keep them, and it counts DSP as your build does. It runs on a Mac and needs the `.hxf` you installed. Step by step: [docs/hx-edit.md](docs/hx-edit.md).
 
 ## Engineering
 

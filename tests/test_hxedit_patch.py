@@ -99,6 +99,8 @@ def sym_text(entries):
 def cat_json_text(cat):
     """HX_ModelCatalog.json in HX Edit's layout: one { "knob": label } per line."""
     def model_text(m, ind):
+        if 'params' not in m:                       # a stub: shows the entry of another subcategory
+            return ind + '{ ' + ', '.join(f'{json.dumps(k)}: {json.dumps(v)}' for k, v in m.items()) + ' }'
         params = ',\n'.join(ind + '    { %s: %s }' % (json.dumps(k), json.dumps(v)) for e in m['params'] for k, v in e.items())
         return (ind + '{\n' + ind + '  "id": %s,\n' % json.dumps(m['id']) + ind + '  "name": %s,\n' % json.dumps(m['name'])
                 + ind + '  "image": %s,\n' % json.dumps(m['image']) + ind + '  "params": [\n' + params + '\n'
@@ -106,8 +108,9 @@ def cat_json_text(cat):
     out = '{\n  "categories": [\n'
     cats = []
     for c in cat['categories']:
-        subs = ',\n'.join('        {\n          "name": %s,\n          "models": [\n%s\n          ]\n        }' % (
-            json.dumps(s['name']), ',\n'.join(model_text(m, '            ') for m in s['models'])) for s in c['subcategories'])
+        subs = ',\n'.join('        {\n          "name": %s,\n%s          "models": [\n%s\n          ]\n        }' % (
+            json.dumps(s['name']), '          "id": %d,\n' % s['id'] if 'id' in s else '',
+            ',\n'.join(model_text(m, '            ') for m in s['models'])) for s in c['subcategories'])
         cats.append('    {\n      "name": %s,\n      "subcategories": [\n%s\n      ]\n    }' % (json.dumps(c['name']), subs))
     return out + ',\n'.join(cats) + '\n  ]\n}\n'
 
@@ -144,6 +147,7 @@ def fake_firmware(monkeypatch):
     # preset ids: the stock models at Helix.sym 0..5, the image's new model at 6 (HD2_Other's place)
     pids = {m['name']: i for i, m in enumerate(STOCK)} | {'HD2_NewOne': 6}
     monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: pids[m['name']] for m in models})
+    monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: {})          # no DSP costs: loads stay (test_dsp_load sets them)
 
 
 def files(app):
@@ -151,9 +155,10 @@ def files(app):
     return {p.name: p.read_bytes() for p in r.iterdir()}
 
 
-def patch(app, image='image.hxf', labels='own'):
+def patch(app, image='image.hxf', labels='own', shared='model'):
     d = app.parent
-    return hp.patch_app(str(app), str(d / image), str(d / 'stock.hxf'), labels, sign=False, log=lambda *a: None)
+    return hp.patch_app(str(app), str(d / image), str(d / 'stock.hxf'), labels, sign=False, log=lambda *a: None,
+                        shared=shared)
 
 
 def test_round_trip_byte_equal():
@@ -372,3 +377,418 @@ def test_new_model_on_stock_id_refused(new_app, monkeypatch):
 def test_check_finds_missing_new_model(new_app):
     bad = hp.check(str(new_app), str(new_app.parent / 'image.hxf'), str(new_app.parent / 'stock.hxf'))
     assert any('HD2_NewOneMono: Helix.sym[6]' in b for b in bad) and any('block browser' in b for b in bad)
+
+
+# A model only the image has, on a stock model's preset id with its value types (upstream's NAM A2 Lite on
+# Xenomorph Fuzz Mono): HD2_Nam on HD2_DonMono's id 7. The image keeps HD2_DonMono in Entry 3 but gives it no id.
+DON = lambda: [knob('Gain'), knob('Clip', t=2, lo=0, hi=1, de=0, **{'0': 'Soft', '1': 'Hard'}), knob('MinF', lo=0, hi=6000, de=0)]
+NAM = lambda hi=1000: [knob('Drive', displayName='Input'), knob('Pol', t=2, lo=0, hi=1, de=0, displayName='Polarity'),
+                       knob('Model', lo=0, hi=hi, de=0)]
+DON_DEF = zd({'name': 'Don', 'symbolicID': 'HD2_Don'}) | {z('params'): [
+    pdef('Gain', 'Gain', 'generic_knob'), pdef('Clip', 'Clipping', 'soft_hard', 0, 1, 0, vt=0),
+    pdef('MinF', 'Min Freq', 'hz', 0.0, 6000.0, 0.0), EN]}
+DON_CAT = {'id': 'HD2_Don', 'name': 'Don', 'image': 'd.png', 'params': [{'Gain': None}, {'Clip': None}, {'MinF': 'Min Freq'}]}
+
+
+@pytest.fixture
+def donor_app(app, monkeypatch):
+    return make_donor_app(app, monkeypatch, stub=True)
+
+
+def make_donor_app(app, monkeypatch, stub):
+    r = app / 'Contents' / 'Resources'
+    cat = json.loads(json.dumps(CAT))
+    mono, stereo = cat['categories'][0]['subcategories']
+    mono['id'], stereo['id'] = 4, 5
+    mono['models'].append(DON_CAT)
+    stereo['models'].append({'id': 'HD2_Don', 'use_subcategory': 4} if stub else DON_CAT)
+    (r / 'HX_ModelCatalog.json').write_text(cat_json_text(cat))
+    assert json.loads((r / 'HX_ModelCatalog.json').read_text()) == cat
+    (r / 'HX_ModelCatalog.bin').write_bytes(hp.pack(zcat(cat)))
+    (r / 'HelixModelDefs.bin').write_bytes(hp.pack(DEFS + [DON_DEF]))
+    (r / 'Helix.sym').write_text(sym_text(SYM + [('HD2_DonMono', ['Gain', 'Clip', 'MinF']),
+                                                 ('HD2_DonStereo', ['Gain', 'Clip', 'MinF'])]))
+    set_donor_image(monkeypatch, NAM())
+    return app
+
+
+def set_donor_image(monkeypatch, nam_params, on='HD2_DonMono'):
+    stock = STOCK + [model('HD2_DonMono', DON()), model('HD2_DonStereo', DON())]
+    nam = model('HD2_Nam', nam_params) | {'displayName': 'NAM Lite'}
+    image = IMAGE + [model('HD2_DonMono', DON()), model('HD2_DonStereo', DON()), nam]
+    monkeypatch.setattr(hp, 'e3_models', lambda p: stock if os.path.basename(str(p)) == 'stock.hxf' else image)
+    spids = {m['name']: i for i, m in enumerate(STOCK)} | {'HD2_DonMono': 7, 'HD2_DonStereo': 8}
+    ipids = {m['name']: i for i, m in enumerate(STOCK)} | {'HD2_NewOne': 6, 'HD2_DonMono': 7, 'HD2_DonStereo': 8}
+    ipids['HD2_Nam'] = ipids.pop(on)
+    monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {
+        m['name']: p for m in models
+        if (p := (spids if models is stock or [x['name'] for x in models] == [x['name'] for x in stock] else ipids)
+            .get(m['name'])) is not None})
+
+
+def test_donor_relabel(donor_app):
+    before = files(donor_app)
+    plan = patch(donor_app)
+    after = files(donor_app)
+    r = plan['relabel']['HD2_Nam']
+    assert (r['pid'], r['symbol'], r['sub'], r['name'], r['warn']) == (7, 'HD2_DonMono', 'Mono', 'NAM Lite', [])
+    assert 'HD2_Nam' not in plan['new_models'] and 'HD2_Nam' not in plan['skipped']
+    cat = hp.Catalog(str(donor_app / 'Contents' / 'Resources'))
+    relabeled = DON_CAT | {'name': 'NAM Lite', 'params': [{'Gain': 'Input'}, {'Clip': 'Polarity'}, {'MinF': 'Model'}]}
+    want = [('Mono', relabeled), ('Stereo', DON_CAT)]           # the stereo stub became a copy of the original
+    assert cat.json_occ('HD2_Don') == want
+    assert cat.bin_occ('HD2_Don') == [(s, zcat(m)) for s, m in want]
+    # keys, types and ranges stay the donor's: Helix.sym and the definition untouched
+    assert json.loads(after['Helix.sym'])[7:9] == json.loads(before['Helix.sym'])[7:9]
+    assert cat.defs_by_id['HD2_Don'] == DON_DEF
+    # the text: only the donor's lines changed (besides the knob additions of the other models)
+    import difflib
+    gone = [ln[2:].strip() for ln in difflib.ndiff(before['HX_ModelCatalog.json'].decode().split('\n'),
+                                                    after['HX_ModelCatalog.json'].decode().split('\n')) if ln[:2] == '- ']
+    knob_additions = ('{ "Level": "Lvl" }', '{ "Gain": null }')       # last lines that got a comma (Foo, Bar, Baz)
+    assert [g for g in gone if g not in knob_additions] == ['"name": "Don",', '{ "Gain": null },', '{ "Clip": null },', '{ "MinF": "Min Freq" }',
+                    '{ "id": "HD2_Don", "use_subcategory": 4 }'], gone
+    note = json.loads(after['hxtra-knobs.json'])['relabeled']['HD2_Nam']
+    assert (note['preset_id'], note['shown_on'], note['name'], note['copies']) == (7, 'HD2_DonMono', 'NAM Lite', 1)
+    bad = hp.check(str(donor_app), str(donor_app.parent / 'image.hxf'), str(donor_app.parent / 'stock.hxf'))
+    assert not any('HD2_Nam' in b for b in bad), bad
+    assert patch(donor_app) is None                             # idempotent
+
+
+def test_check_finds_unrelabeled_donor(donor_app):
+    bad = hp.check(str(donor_app), str(donor_app.parent / 'image.hxf'), str(donor_app.parent / 'stock.hxf'))
+    nam = [b for b in bad if b.startswith('HD2_Nam')]
+    assert any('shows "Don"' in b for b in nam) and any('other list(s) point to' in b for b in nam), nam
+
+
+def test_donor_types_differ_refused(donor_app, monkeypatch):
+    set_donor_image(monkeypatch, [knob('Drive'), knob('Pol'), knob('Model')])   # a float where Clip is a list
+    plan = patch(donor_app)
+    assert not plan['relabel'] and 'value types differ' in plan['skipped']['HD2_Nam']
+    assert hp.Catalog(str(donor_app / 'Contents' / 'Resources')).json_occ('HD2_Don') == [('Mono', DON_CAT)]
+
+
+def test_donor_range_warned(donor_app, monkeypatch):
+    set_donor_image(monkeypatch, NAM(hi=7000))
+    plan = hp.make_plan(*hp.plan_inputs('stock.hxf', 'image.hxf')[:2],
+                        hp.Catalog(str(donor_app / 'Contents' / 'Resources')), 'own', hp.plan_inputs('stock.hxf', 'image.hxf')[2])
+    assert plan['relabel']['HD2_Nam']['warn'] == ['Model 0.0..7000.0 outside MinF 0.0..6000.0: HX Edit clamps']
+    lines = []
+    hp.report(plan, log=lines.append)
+    assert any(ln.startswith('! HD2_Nam: Model') for ln in lines)
+
+
+def test_check_finds_donor_name(donor_app):
+    """Labels right but the old name: check says so."""
+    patch(donor_app)
+    r = donor_app / 'Contents' / 'Resources'
+    text = (r / 'HX_ModelCatalog.json').read_text().replace('"name": "NAM Lite"', '"name": "Don"')
+    (r / 'HX_ModelCatalog.json').write_text(text)
+    bad = hp.check(str(donor_app), str(donor_app.parent / 'image.hxf'), str(donor_app.parent / 'stock.hxf'))
+    assert [b for b in bad if b.startswith('HD2_Nam')] == [b for b in bad if b.startswith('HD2_Nam (json): HD2_Don shows "Don"')] != []
+
+
+def test_donor_stereo_variant(app, monkeypatch):
+    """The donor is the stereo variant, both lists have a full entry: only the Stereo one changes."""
+    make_donor_app(app, monkeypatch, stub=False)
+    set_donor_image(monkeypatch, NAM(), on='HD2_DonStereo')
+    plan = patch(app)
+    r = plan['relabel']['HD2_Nam']
+    assert (r['pid'], r['symbol'], r['sub'], r['where']['json']['stubs']) == (8, 'HD2_DonStereo', 'Stereo', [])
+    relabeled = DON_CAT | {'name': 'NAM Lite', 'params': [{'Gain': 'Input'}, {'Clip': 'Polarity'}, {'MinF': 'Model'}]}
+    cat = hp.Catalog(str(app / 'Contents' / 'Resources'))
+    assert cat.json_occ('HD2_Don') == [('Mono', DON_CAT), ('Stereo', relabeled)]
+    assert cat.bin_occ('HD2_Don') == [('Mono', zcat(DON_CAT)), ('Stereo', zcat(relabeled))]
+    bad = hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'))
+    assert not any('HD2_Nam' in b for b in bad), bad
+
+
+# the donor's definition serves both variants: by default it takes the image model's display types (HX Edit then
+# shows the other variant as the image's model too); keep (--keep-xenomorph) relabels nothing; donor: copies
+# patched before 2026-12-02 (relabel, donor's types)
+NAM_LISTS = lambda: [knob('Drive', displayName='Input', displayType='knob'),
+                     knob('Pol', t=2, lo=0, hi=1, de=0, displayName='Polarity', **{'0': 'Normal', '1': 'Inverted'}),
+                     knob('Model', lo=0, hi=1000, de=0, displayType='dynamicList')]
+
+
+def check_nam(app):
+    return [b for b in hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'))
+            if b.startswith('HD2_Nam')]
+
+
+def test_shared_model(donor_app, monkeypatch):
+    set_donor_image(monkeypatch, NAM_LISTS())
+    plan = patch(donor_app, shared='model')
+    r = plan['relabel']['HD2_Nam']
+    assert r['types'] == {'Clip': ['soft_hard', 'hxtra_normal_inverted'], 'MinF': ['hz', 'hxtra_index']}
+    assert r['shared_with'] == ['HD2_DonStereo']
+    res = donor_app / 'Contents' / 'Resources'
+    cat = hp.Catalog(str(res))
+    assert hp.def_types(cat, 'HD2_Don') == {'Gain': 'generic_knob', 'Clip': 'hxtra_normal_inverted',
+                                            'MinF': 'hxtra_index', '@enabled': None}
+    assert cat.controls['hxtra_normal_inverted']['format'] == ['Normal', 'Inverted']
+    assert cat.controls['hxtra_index'] == {'format': '%.0f', 'step': {'fine': 1, 'coarse': 10}}
+    # keys, ranges and value types stay the donor's: .hlx files unchanged
+    strip = lambda d: [{k: v for k, v in q.items() if k != z('displayType')} for q in d[z('params')]]
+    assert strip(cat.defs_by_id['HD2_Don']) == strip(DON_DEF)
+    note = json.loads((res / 'hxtra-knobs.json').read_text())
+    assert note['shared'] == 'model' and note['relabeled']['HD2_Nam']['display_types'] == r['types']
+    assert check_nam(donor_app) == []
+    lines = []
+    hp.report(plan, log=lines.append)
+    assert any('HD2_DonStereo share(s) the definition' in ln and '"NAM Lite" too' in ln for ln in lines), lines
+    assert patch(donor_app) is None                                     # idempotent
+    with pytest.raises(hp.PatchError, match='shared mode model'):
+        patch(donor_app, shared='keep')
+
+
+def test_keep_xenomorph(donor_app, monkeypatch):
+    """--keep-xenomorph: no relabel and no types, the catalog stays the donor's; DSP and knobs as without it."""
+    set_donor_image(monkeypatch, NAM_LISTS())
+    res = donor_app / 'Contents' / 'Resources'
+    before = hp.Catalog(str(res))
+    hp.main(['--stock', str(donor_app.parent / 'stock.hxf'), 'patch', str(donor_app),
+                    str(donor_app.parent / 'image.hxf'), '--keep-xenomorph', '--no-sign'])
+    cat = hp.Catalog(str(res))
+    assert cat.defs_by_id['HD2_Don'] == DON_DEF
+    assert cat.json_occ('HD2_Don') == before.json_occ('HD2_Don') and cat.bin_occ('HD2_Don') == before.bin_occ('HD2_Don')
+    note = json.loads((res / 'hxtra-knobs.json').read_text())
+    assert note['shared'] == 'keep' and note['relabeled'] == {} and note['kept'] == {'HD2_Nam': 'HD2_DonMono'}
+    assert check_nam(donor_app) == []
+    assert patch(donor_app, shared='keep') is None                      # idempotent
+    lines = []
+    sm, im, pids = hp.plan_inputs(str(donor_app.parent / 'stock.hxf'), str(donor_app.parent / 'image.hxf'))
+    kept = hp.make_plan(sm, im, hp.Catalog(hp.resources(str(donor_app))), 'own', pids, shared='keep')
+    assert kept['relabel'] == {} and kept['kept'] == {'HD2_Nam': 'HD2_DonMono'} and 'HD2_Nam' not in kept['new_models']
+    hp.report(kept, log=lines.append)
+    assert any(ln.startswith('= model HD2_Nam') for ln in lines) and not any('NAM Lite' in ln for ln in lines), lines
+
+
+def test_check_finds_relabel_under_keep(donor_app, monkeypatch):
+    """A copy whose note says keep but whose catalog shows the image's model fails the check."""
+    set_donor_image(monkeypatch, NAM_LISTS())
+    patch(donor_app)
+    mk = donor_app / 'Contents' / 'Resources' / 'hxtra-knobs.json'
+    note = json.loads(mk.read_text())
+    note['shared'] = 'keep'
+    mk.write_text(json.dumps(note))
+    assert any('shown as "NAM Lite" although the copy keeps' in b for b in check_nam(donor_app)), check_nam(donor_app)
+
+
+def test_shared_donor_keeps_types(donor_app, monkeypatch):
+    """Copies patched before 2026-12-02 (mode donor): relabeled, the donor's display types."""
+    set_donor_image(monkeypatch, NAM_LISTS())
+    plan = patch(donor_app, shared='donor')
+    assert 'types' not in plan['relabel']['HD2_Nam']
+    assert hp.Catalog(str(donor_app / 'Contents' / 'Resources')).defs_by_id['HD2_Don'] == DON_DEF
+    assert check_nam(donor_app) == []
+
+
+def test_shared_model_with_stock_labels(donor_app, monkeypatch):
+    """--labels stock: a stock list type with as many labels; no number type, so Model keeps the donor's."""
+    set_donor_image(monkeypatch, NAM_LISTS())
+    plan = patch(donor_app, labels='stock', shared='model')
+    assert plan['relabel']['HD2_Nam']['types'] == {'Clip': ['soft_hard', 'off_on']}
+    assert check_nam(donor_app) == []
+
+
+def test_check_finds_shared_types_undone(donor_app, monkeypatch):
+    set_donor_image(monkeypatch, NAM_LISTS())
+    patch(donor_app, shared='model')
+    res = donor_app / 'Contents' / 'Resources'
+    defs = hp.unpack((res / 'HelixModelDefs.bin').read_bytes())
+    don = next(d for d in defs if d[z('symbolicID')] == z('HD2_Don'))
+    don[z('params')][1][z('displayType')] = z('soft_hard')
+    (res / 'HelixModelDefs.bin').write_bytes(hp.pack(defs))
+    assert any("'Clip': ('soft_hard', 'hxtra_normal_inverted')" in b for b in check_nam(donor_app)), check_nam(donor_app)
+
+
+def test_patch_without_shared_in_note_is_donor(donor_app, monkeypatch):
+    """A copy patched before the mode was noted counts as donor: patching it again in that mode changes nothing,
+    the default (model) is refused."""
+    patch(donor_app, shared='donor')
+    mk = donor_app / 'Contents' / 'Resources' / 'hxtra-knobs.json'
+    note = json.loads(mk.read_text())
+    del note['shared']
+    mk.write_text(json.dumps(note))
+    assert patch(donor_app, shared='donor') is None
+    with pytest.raises(hp.PatchError, match='shared mode donor'):
+        patch(donor_app)
+
+
+# DSP load: Table 1 costs in 1/100 %, HX Edit's load in %. HD2_Foo: load 1.5 (stock cost 150 for both variants,
+# the image 250 for Mono: HXtra's extra cost) and load_stereo 2.0 (stock 200, image 240); HD2_Bar's cost changes too
+# but HX Edit has no load for it; preset id 6 is HD2_NewOne's, which only the image has (not added: no place).
+LOAD_DEFS = [DEFS[0] | {z('load_stereo'): 2.0}] + DEFS[1:]
+STOCK_COSTS = {0: 150, 1: 200, 2: 300, 3: 100, 4: 180, 5: 100}
+IMAGE_COSTS = STOCK_COSTS | {0: 250, 1: 240, 2: 320, 6: 50}
+
+
+@pytest.fixture
+def load_app(app, monkeypatch):
+    (app / 'Contents' / 'Resources' / 'HelixModelDefs.bin').write_bytes(hp.pack(LOAD_DEFS))
+    monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: STOCK_COSTS if os.path.basename(str(hxf)) == 'stock.hxf' else IMAGE_COSTS)
+    return app
+
+
+def test_dsp_load(load_app):
+    d = load_app.parent
+    bad = hp.check(str(load_app), str(d / 'image.hxf'), str(d / 'stock.hxf'))
+    assert any(b.startswith('HD2_FooMono: HX Edit counts 1.50 % DSP, the unit 2.50 %') for b in bad), bad
+    assert any(b.startswith('HD2_FooStereo: HX Edit counts 2.00 %') for b in bad), bad
+    plan = patch(load_app)
+    assert plan['load'] == {'HD2_Foo': {'load': [1.5, 2.5], 'load_stereo': [2.0, 2.4]}}
+    assert plan['load_skipped'] == {'HD2_BarMono': 'HX Edit counts no DSP for it', 'HD2_Other': 'HX Edit does not know the model'}
+    foo = hp.Catalog(str(load_app / 'Contents' / 'Resources')).defs_by_id['HD2_Foo']
+    assert (foo[z('load')], foo[z('load_stereo')]) == (2.5, f32(2.4))
+    assert not any('DSP' in b for b in hp.check(str(load_app), str(d / 'image.hxf'), str(d / 'stock.hxf')))
+    note = json.loads(files(load_app)['hxtra-knobs.json'])
+    assert note['dsp_load'] == {'HD2_Foo load': [1.5, 2.5], 'HD2_Foo load_stereo': [2.0, 2.4]}
+    assert patch(load_app) is None
+
+
+def test_dsp_load_moves_by_the_difference(load_app, monkeypatch):
+    """HX Edit's own rounding stays: a load 0.04 above the stock cost stays 0.04 above the image's."""
+    defs = [LOAD_DEFS[0] | {z('load'): 1.54}] + LOAD_DEFS[1:]
+    (load_app / 'Contents' / 'Resources' / 'HelixModelDefs.bin').write_bytes(hp.pack(defs))
+    assert patch(load_app)['load']['HD2_Foo']['load'] == [round(f32(1.54), 4), 2.54]
+
+
+def test_dsp_load_of_new_model(new_app, monkeypatch):
+    monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: STOCK_COSTS if os.path.basename(str(hxf)) == 'stock.hxf'
+                        else STOCK_COSTS | {6: 50})
+    plan = patch(new_app)
+    assert plan['load']['HD2_NewOne'] == {'load': [None, 0.5]}           # new: its cost, not the like model's load
+    assert hp.Catalog(str(new_app / 'Contents' / 'Resources')).defs_by_id['HD2_NewOne'][z('load')] == 0.5
+
+
+def test_load_key():
+    """A variant takes load or load_stereo by its suffix; a model of its own that is stereo only has load_stereo."""
+    defs = [zd({'name': 'L', 'symbolicID': 'HD2_Loop12', 'load_stereo': 1.7}) | {z('params'): [EN]},
+            zd({'name': 'B', 'symbolicID': 'HD2_Baz', 'load_stereo': 1.0}) | {z('params'): [EN]},
+            zd({'name': 'F', 'symbolicID': 'HD2_Foo', 'load': 1.0, 'load_stereo': 2.0}) | {z('params'): [EN]}]
+    cat = hp.Catalog.__new__(hp.Catalog)
+    cat.defs_by_id = {hp.s_(d[z('symbolicID')]): d for d in defs}
+    assert hp.load_key(cat, 'HD2_Loop12') == ('HD2_Loop12', 'load_stereo')
+    assert hp.load_key(cat, 'HD2_BazMono') == ('HD2_Baz', 'load')            # none: plan_loads skips it
+    assert hp.load_key(cat, 'HD2_BazStereo') == ('HD2_Baz', 'load_stereo')
+    assert hp.load_key(cat, 'HD2_FooMono') == ('HD2_Foo', 'load')
+    assert hp.load_key(cat, 'HD2_Foo') == ('HD2_Foo', 'load')
+    assert hp.load_key(cat, 'HD2_Nope') == (None, None)
+
+
+# The copy's name and icon: Info.plist, the app menu in MainMenu.nib (a keyed archive), the icon file.
+INFO = {'CFBundleName': 'HX Edit', 'CFBundleIdentifier': 'com.example.edit', 'CFBundleIconFile': 'AppIcon',
+        'CFBundleIconName': 'AppIcon', 'LSMultipleInstancesProhibited': True}
+NIB_STRINGS = ['$null', 'HX Edit', 'About HX Edit', 'Hide HX Edit', 'Quit HX Edit', 'HX Edit Online Help', 'Edit']
+
+
+def branded_app(app, monkeypatch, icon_ok=True):
+    import plistlib
+    (app / 'Contents' / 'Info.plist').write_bytes(plistlib.dumps(INFO))
+    (app / 'Contents' / 'Resources' / 'Base.lproj').mkdir()
+    nib = {'$archiver': 'NSKeyedArchiver', '$version': 100000, '$top': {'root': plistlib.UID(1)}, '$objects': NIB_STRINGS}
+    (app / 'Contents' / 'Resources' / 'Base.lproj' / 'MainMenu.nib').write_bytes(plistlib.dumps(nib, fmt=plistlib.FMT_BINARY))
+
+    def icon(a, icns, label=hp.ICON_LABEL):
+        if not icon_ok:
+            raise OSError('no osascript')
+        open(icns, 'wb').write(b'icns')
+    monkeypatch.setattr(hp, 'make_icon', icon)
+    return app
+
+
+def test_brand(app, monkeypatch):
+    import plistlib
+    branded_app(app, monkeypatch)
+    d = app.parent
+    assert any('called HX Edit' in b for b in hp.check(str(app), str(d / 'image.hxf'), str(d / 'stock.hxf')))
+    patch(app)
+    r = app / 'Contents' / 'Resources'
+    info = plistlib.loads((app / 'Contents' / 'Info.plist').read_bytes())
+    assert info == {k: v for k, v in INFO.items() if k != 'CFBundleIconName'} | {
+        'CFBundleName': 'HXtra bass Edit', 'CFBundleDisplayName': 'HXtra bass Edit', 'CFBundleIconFile': 'HXtraBassEdit'}
+    assert info['CFBundleIdentifier'] == INFO['CFBundleIdentifier']          # never both running at once
+    assert (r / 'HXtraBassEdit.icns').read_bytes() == b'icns'
+    nib = plistlib.loads((r / 'Base.lproj' / 'MainMenu.nib').read_bytes())
+    assert nib['$objects'] == ['$null', 'HXtra bass Edit', 'About HXtra bass Edit', 'Hide HXtra bass Edit',
+                               'Quit HXtra bass Edit', 'HX Edit Online Help', 'Edit']
+    assert json.loads((r / 'hxtra-knobs.json').read_text())['branded'] == [
+        'icon HXtraBassEdit.icns', 'Info.plist HXtra bass Edit', 'MainMenu.nib 4 menu items']
+    assert not any('called' in b for b in hp.check(str(app), str(d / 'image.hxf'), str(d / 'stock.hxf')))
+
+
+def test_brand_without_icon_keeps_hx_edits(app, monkeypatch):
+    import plistlib
+    branded_app(app, monkeypatch, icon_ok=False)
+    hp.patch_app(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=False,
+                 log=lambda *a: None, name='My Edit')
+    info = plistlib.loads((app / 'Contents' / 'Info.plist').read_bytes())
+    assert (info['CFBundleName'], info['CFBundleIconFile'], info['CFBundleIconName']) == ('My Edit', 'AppIcon', 'AppIcon')
+
+
+# A donor model the unit lists elsewhere (DONOR_PLACES): upstream's NAM on Xenomorph Fuzz Mono, under Amp > NAM.
+AMP1 = {'id': 'HD2_Amp1', 'name': 'Amp1', 'image': 'a.png', 'params': [{'Drive': None}]}
+RELABELED = DON_CAT | {'name': 'NAM Lite', 'params': [{'Gain': 'Input'}, {'Clip': 'Polarity'}, {'MinF': 'Model'}]}
+
+
+def moved_app(app, monkeypatch, nam_sub=None, don_first=False):
+    r = app / 'Contents' / 'Resources'
+    cat = json.loads(json.dumps(CAT))
+    mono, stereo = cat['categories'][0]['subcategories']
+    mono['id'], stereo['id'] = 4, 5
+    mono['models'].insert(0 if don_first else len(mono['models']), DON_CAT)
+    stereo['models'].append({'id': 'HD2_Don', 'use_subcategory': 4})
+    subs = [{'name': 'Guitar', 'id': 1, 'models': [AMP1]}] + ([{'name': 'NAM', 'id': 7, 'models': [nam_sub]}] if nam_sub else [])
+    cat['categories'].append({'name': 'Amp', 'subcategories': subs})
+    (r / 'HX_ModelCatalog.json').write_text(cat_json_text(cat))
+    assert json.loads((r / 'HX_ModelCatalog.json').read_text()) == cat
+    (r / 'HX_ModelCatalog.bin').write_bytes(hp.pack(zcat(cat)))
+    (r / 'HelixModelDefs.bin').write_bytes(hp.pack(DEFS + [DON_DEF]))
+    (r / 'Helix.sym').write_text(sym_text(SYM + [('HD2_DonMono', ['Gain', 'Clip', 'MinF']),
+                                                 ('HD2_DonStereo', ['Gain', 'Clip', 'MinF'])]))
+    set_donor_image(monkeypatch, NAM())
+    monkeypatch.setattr(hp, 'DONOR_PLACES', {'HD2_Nam': ('Amp', 'NAM')})
+    return app
+
+
+@pytest.mark.parametrize('don_first', [False, True])
+def test_donor_moved(app, monkeypatch, don_first):
+    moved_app(app, monkeypatch, don_first=don_first)
+    d = app.parent
+    chk = lambda: [b for b in hp.check(str(app), str(d / 'image.hxf'), str(d / 'stock.hxf')) if b.startswith('HD2_Nam')]
+    assert any('0 entries of HD2_Don in Amp > NAM' in b for b in chk())
+    plan = patch(app)
+    assert plan['relabel']['HD2_Nam']['place'] == ('Amp', 'NAM', 2)          # a new subcategory: next free id
+    cat = hp.Catalog(str(app / 'Contents' / 'Resources'))
+    want = [('Stereo', DON_CAT), ('NAM', RELABELED)]       # gone from Mono; the stereo stub became the original
+    assert cat.json_occ('HD2_Don') == want
+    assert cat.bin_occ('HD2_Don') == [(s, zcat(m)) for s, m in want]
+    amp = cat.cat_json['categories'][-1]['subcategories']
+    assert amp == [{'name': 'Guitar', 'id': 1, 'models': [AMP1]}, {'name': 'NAM', 'id': 2, 'models': [RELABELED]}]
+    assert [m['id'] for m in cat.cat_json['categories'][0]['subcategories'][0]['models']] == ['HD2_Foo', 'HD2_Bar', 'HD2_Baz']
+    assert cat.defs_by_id['HD2_Don'] == DON_DEF                                # .hlx files unchanged
+    assert chk() == []
+    assert patch(app) is None
+
+
+def test_donor_moved_into_existing_subcategory(app, monkeypatch):
+    other = {'id': 'HD2_Other', 'name': 'Other', 'image': 'o.png', 'params': [{'A': None}]}
+    moved_app(app, monkeypatch, nam_sub=other)
+    plan = patch(app)
+    assert plan['relabel']['HD2_Nam']['place'] == ('Amp', 'NAM', 7)
+    cat = hp.Catalog(str(app / 'Contents' / 'Resources'))
+    assert cat.cat_json['categories'][-1]['subcategories'][1] == {'name': 'NAM', 'id': 7, 'models': [other, RELABELED]}
+    assert cat.bin_occ('HD2_Don') == [(s, zcat(m)) for s, m in cat.json_occ('HD2_Don')]
+    assert cat.cat_bin[z('categories')][-1][z('subcategories')][1] == zcat({'name': 'NAM', 'id': 7, 'models': [other, RELABELED]})
+
+
+def test_check_finds_donor_left_in_place(app, monkeypatch):
+    """A copy patched before the move (the entry relabeled in Distortion > Mono) does not fit."""
+    moved_app(app, monkeypatch)
+    monkeypatch.setattr(hp, 'DONOR_PLACES', {})
+    patch(app)
+    monkeypatch.setattr(hp, 'DONOR_PLACES', {'HD2_Nam': ('Amp', 'NAM')})
+    d = app.parent
+    bad = [b for b in hp.check(str(app), str(d / 'image.hxf'), str(d / 'stock.hxf')) if b.startswith('HD2_Nam')]
+    assert any('0 entries of HD2_Don in Amp > NAM' in b for b in bad), bad

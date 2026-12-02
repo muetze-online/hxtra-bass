@@ -7,7 +7,8 @@ catalog knows. This tool adds the knobs that an HXtra image gives a model (Entry
 the stock .hxf) to a COPY of HX Edit, and nothing else:
 
     plan   <image.hxf> --app <HX Edit.app>             what would be patched, per model (writes nothing)
-    patch  <copy.app> <image.hxf> [--from <HX Edit.app>] [--labels own|stock]
+    patch  <copy.app> <image.hxf> [--from <HX Edit.app>] [--labels own|stock] [--keep-xenomorph]
+                                                       [--name "HXtra bass Edit"]
     check  <copy.app> <image.hxf>                      check a patched copy against an image (reads only)
     probe  <image.hxf> [--slot 0:2] [--all] [--kind PID=K]  check on the unit that it runs this build (edit buffer only)
 
@@ -29,7 +30,22 @@ everything is read from the user's own files at patch time):
   HelixControls.json    display types for list knobs no stock type labels (--labels own; text edit)
   Helix.sym etc.        models only the image has and NEW_MODEL_PLACES names (the Metronome): its entry at its preset id,
                         a definition (mono, the knobs, @enabled), a browser entry (Looper > Mono), refused on a stock id
+  HX_ModelCatalog.*     models only the image has on a stock model's preset id with its value types (upstream's NAM
+                        A2 Lite on Xenomorph Fuzz Mono): that variant's browser entry gets the model's name and knob
+                        labels (keys, types and ranges stay the donor's, .hlx files unchanged); lists that point to
+                        the entry (Stereo > use_subcategory) get a copy of the original
+  HelixModelDefs.bin    with that relabel the donor's definition takes the display types of the image's model (NAM's
+                        Polarity Normal/Inverted, Q 0.7/1.4/2.8, Model as a number). HX Edit shows every variant of a
+                        definition (…Mono, …Stereo) through its one catalog entry, so the donor's other variant
+                        (Xenomorph Fuzz Stereo) is shown as the image's model too (tested on the unit 2026-12-01).
+                        --keep-xenomorph leaves the donor as it is (no relabel, no types): HX Edit shows the image's
+                        model as the donor, as stock HX Edit does
+  HelixModelDefs.bin    the DSP load (load, load_stereo in %) of each model whose cost in the image's Table 1 differs
+                        from stock: moved by the difference (HXtra's extra costs, NAM's 22.75 on Xenomorph's id),
+                        so HX Edit counts DSP as the unit does and refuses what the unit would refuse
   hxtra-knobs.json      a note what was patched for which image (makes patch idempotent)
+  Info.plist, Base.lproj/MainMenu.nib, HXtraBassEdit.icns   the copy's name "HXtra bass Edit" (--name) and its own icon
+                        (HX Edit's with a band "bass"), so it is never taken for HX Edit (brand_app)
 The *.models files are left alone: HX Edit does not load them (no such file name in the program).
 Display types come from HX Edit's own catalog: each new knob takes the type that stock knobs with the same firmware
 display data have (dB, Hz with Off, seconds, on/off), and a list knob the stock type with the same labels.
@@ -43,6 +59,7 @@ import argparse
 import hashlib
 import json
 import os
+import plistlib
 import re
 import shutil
 import struct
@@ -62,6 +79,10 @@ else:
     TOOLS = None
 
 MARKER = 'hxtra-knobs.json'
+APP_NAME = 'HXtra bass Edit'                          # what the patched copy is called (menu bar, Dock, window title)
+ICON_LABEL = 'bass'                                   # the band on the copy's icon
+ICON_FILE = 'HXtraBassEdit'                           # Contents/Resources/<ICON_FILE>.icns
+STOCK_NAME = 'HX Edit'
 HIDE_EXTRA = ()                                     # extras never to add (none so far)
 SUFFIXES = ('Mono', 'Stereo')
 
@@ -87,20 +108,43 @@ def e3_models(hxf):
     return kp.parse_entry3_full(kp.get_entry_swapped(l6, 3))['models']
 
 
+_TABLE1 = {}
+
+
+def table1(hxf):
+    """The image's Static Model Table (Entry 0, Table 1): [(Entry 3 name string index, preset id, DSP cost)], the
+    cost in 1/100 % of a DSP, as HX Edit's load counts it in % (2275 is a load of 22.75)."""
+    key = (os.path.abspath(hxf), os.stat(hxf).st_mtime_ns, os.stat(hxf).st_size)
+    if key not in _TABLE1:
+        kp = _fw()
+        l6, _ = kp.load_l6ia_from_any(hxf)
+        e0 = kp.get_entry_swapped(l6, 0)
+        segs = kp._parse_e0_segments(e0)
+        A = kp.e0_device(segs)
+        fo = lambda va, ln=4: kp._e0_vaddr_to_foff(segs, va, ln)
+        t1 = struct.unpack_from('<I', e0, fo(A.TAB1_BASE_PTRS[0]))[0]
+        _, cnt = kp._decode_thumb_movw(e0[fo(A.TAB1_CNT_INSN): fo(A.TAB1_CNT_INSN) + 4])
+        rows = []
+        for i in range(cnt):
+            name, pid, _, cost = struct.unpack_from('<IHHI', e0, fo(t1 + 12 * i, 12))
+            rows.append((name, pid, cost))
+        _TABLE1[key] = rows
+    return _TABLE1[key]
+
+
 def preset_ids(hxf):
     """{Entry 3 name string index: preset id} from the image's Static Model Table (Entry 0, Table 1)."""
-    kp = _fw()
-    l6, _ = kp.load_l6ia_from_any(hxf)
-    e0 = kp.get_entry_swapped(l6, 0)
-    segs = kp._parse_e0_segments(e0)
-    A = kp.e0_device(segs)
-    fo = lambda va, ln=4: kp._e0_vaddr_to_foff(segs, va, ln)
-    t1 = struct.unpack_from('<I', e0, fo(A.TAB1_BASE_PTRS[0]))[0]
-    _, cnt = kp._decode_thumb_movw(e0[fo(A.TAB1_CNT_INSN): fo(A.TAB1_CNT_INSN) + 4])
     out = {}
-    for i in range(cnt):
-        name, pid = struct.unpack_from('<IH', e0, fo(t1 + 12 * i, 12))
+    for name, pid, _ in table1(hxf):
         out.setdefault(name, pid)
+    return out
+
+
+def dsp_costs(hxf):
+    """{preset id: DSP cost in 1/100 %} from the image's Static Model Table: what the unit reserves for a block."""
+    out = {}
+    for _, pid, cost in table1(hxf):
+        out.setdefault(pid, cost)
     return out
 
 
@@ -286,6 +330,12 @@ def learn_display(stock, cat):
     return table
 
 
+INDEX_TYPE = 'hxtra_index'       # a float knob the firmware shows as a list it fills itself (NAM's Model: a slot)
+SHARED_MODES = ('model', 'keep', 'donor')  # model: relabel with the image model's display types (default); keep:
+                                           # no relabel (--keep-xenomorph); donor: relabel, donor's types (only
+                                           # copies patched before 2026-12-02, whose note has no or this mode)
+
+
 def own_type_name(labels):
     return 'hxtra_' + '_'.join(re.sub(r'[^0-9a-z]+', '', x.lower()) or 'x' for x in labels)
 
@@ -315,6 +365,9 @@ def display_type(p, learned, cat, labels_mode, new_types):
         c = learned.get((lv, e3_sig(p, lv)))
         if c:
             return max(c, key=lambda k: (c[k], k is not None, k or ''))
+    if p['type'] == 3 and p['meta'].get('displayType') == 'dynamicList' and labels_mode == 'own':
+        new_types[INDEX_TYPE] = {'format': '%.0f', 'step': {'fine': 1, 'coarse': 10}}     # the number the unit steps
+        return INDEX_TYPE
     return {1: 'off_on', 3: 'generic_knob'}.get(p['type'])
 
 
@@ -341,6 +394,9 @@ def def_entry(p, dtype, stereo_only):
 # the unit, a copy of a mono tremolo).
 NEW_MODEL_PLACES = {'HD2_ClickMetronomeMono': ('Looper', 'Mono', 'HD2_Tremolo60sBiasTrem')}
 SYNC_PAIR = ('TempoSync1', 'SyncSelect1')
+# models shown on a donor's entry (donor_plan) that the unit lists elsewhere: the entry moves there, the subcategory
+# is made if HX Edit has none (upstream's NAM A2 Lite: the Stomp lists it under Amp > NAM)
+DONOR_PLACES = {'HD2_DistNAMLite': ('Amp', 'NAM')}
 
 
 def model_pids(hxf, models):
@@ -422,27 +478,199 @@ def new_model_plan(m, pid, stock_pids, entries, cat, learned, labels_mode, types
     return entry, None
 
 
+def model_slots(o, did, binary):
+    """Every list entry of the catalog with id did, in document order: {cat, sub, sid (the subcategory's id),
+    parent (the list), i, m}. A full entry has params; a stub { id, use_subcategory } shows the entry of the
+    subcategory with that id (HX Edit's Stereo lists point to Mono so)."""
+    K = z if binary else (lambda k: k)
+    out = []
+
+    def walk(x, c, s):
+        if isinstance(x, dict):
+            if K('subcategories') in x:
+                c = s_(x.get(K('name')))
+            if K('models') in x and K('name') in x:
+                s = x
+            for v in x.values():
+                walk(v, c, s)
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                if isinstance(v, dict) and v.get(K('id')) == K(did):
+                    out.append({'cat': c, 'sub': s_(s.get(K('name'))) if s else None, 'sid': s.get(K('id')) if s else None,
+                                'parent': x, 'i': i, 'm': v})
+                else:
+                    walk(v, c, s)
+    walk(o, None, None)
+    return out
+
+
+def donor_plan(m, pid, donor, entries, cat):
+    """(relabel entry, None) or (None, why not) for a model only the image has that sits on a stock model's preset
+    id with that model's value types (upstream's NAM A2 Lite on Xenomorph Fuzz Mono). HX Edit keeps such blocks
+    as the donor; the relabel changes only what the block browser and edit view show for the donor's variant:
+    the name and the knob labels (keys, value types and ranges stay the donor's, so .hlx files stay as they are).
+    Other subcategories that point to that entry (use_subcategory) get a copy of the original, so they keep it."""
+    if pid >= len(entries):
+        return None, f'preset id {pid} beyond Helix.sym ({len(entries)} entries)'
+    sym, names = entries[pid]
+    did = cat.defs_id(sym)
+    if did is None:
+        return None, f'HX Edit does not know {sym} (Helix.sym[{pid}])'
+    ip, dp = m['params'], donor['params']
+    if not (len(names) == len(ip) == len(dp)):
+        return None, f'{len(ip)} values, {donor["name"]} {len(dp)}, Helix.sym[{pid}] {len(names)}'
+    if [p['type'] for p in ip] != [p['type'] for p in dp]:
+        return None, f'value types differ from {donor["name"]}'
+    sub = next((s for s in SUFFIXES if sym.endswith(s)), None)
+    where = {}
+    for which, o in (('json', cat.cat_json), ('bin', cat.cat_bin)):
+        slots = model_slots(o, did, which == 'bin')
+        P = z('params') if which == 'bin' else 'params'
+        full = [k for k, s in enumerate(slots) if P in s['m'] and (s['sub'] == sub or sub is None)]
+        if len(full) != 1:
+            return None, f'{did}: {len(full)} browser entries for {sym} ({which})'
+        f = slots[full[0]]
+        if not all(isinstance(e, dict) for e in f['m'][P]):
+            return None, f'{did}: edit view list is grouped'
+        U = z('use_subcategory') if which == 'bin' else 'use_subcategory'
+        stubs = [k for k, s in enumerate(slots) if P not in s['m'] and f['sid'] is not None and s['m'].get(U) == f['sid']]
+        where[which] = {'full': full[0], 'stubs': stubs, 'count': len(slots)}
+    labels = {names[i]: p['displayName'] or p['name'] for i, p in enumerate(ip)}
+    dparams = {s_(q[z('symbolicID')]): q for q in cat.def_params(did)}
+    warn = []
+    for i, p in enumerate(ip):
+        q = dparams.get(names[i])
+        if q is None:
+            return None, f'{did} has no definition of {names[i]}'
+        lo, hi = q.get(z('min')), q.get(z('max'))
+        a, b = value_of(p, 'min'), value_of(p, 'max')
+        if all(isinstance(v, (int, float)) for v in (lo, hi, a, b)) and (a < lo or b > hi):
+            warn.append(f'{labels[names[i]]} {a}..{b} outside {names[i]} {lo}..{hi}: HX Edit clamps')
+    name = m.get('displayName') or m['name']
+    place = None
+    if m['name'] in DONOR_PLACES:
+        cname, sname = DONOR_PLACES[m['name']]
+        ids = set()
+        for which, o in (('json', cat.cat_json), ('bin', cat.cat_bin)):
+            subs = _subcategories(o, cname, which == 'bin')
+            if subs is None:
+                return None, f'no browser category {cname} with subcategories ({which})'
+            K = z if which == 'bin' else (lambda k: k)
+            have = next((x for x in subs if x.get(K('name')) == K(sname)), None)
+            ids.add(have[K('id')] if have else max((x.get(K('id'), 0) for x in subs), default=0) + 1)
+        if len(ids) != 1:
+            return None, f'{cname} > {sname}: HX_ModelCatalog.json and .bin differ'
+        place = (cname, sname, ids.pop())
+    return {'pid': pid, 'symbol': sym, 'donor': donor['name'], 'did': did, 'sub': sub, 'name': name,
+            'labels': labels, 'where': where, 'warn': warn, 'place': place}, None
+
+
+def def_types(cat, did):
+    """{knob key: display type} of a HelixModelDefs entry."""
+    return {s_(q[z('symbolicID')]): s_(q.get(z('displayType'))) for q in cat.def_params(did)}
+
+
+def shared_types(m, names, cat, learned, labels_mode, new_types):
+    """{donor knob key: display type of the image model's knob there} (the default relabel): what HX Edit shows for each
+    value of the donor's definition, taken from the model the image puts on the donor's preset id."""
+    return {names[i]: display_type(p, learned, cat, labels_mode, new_types) for i, p in enumerate(m['params'])
+            if labels_mode == 'own' or not (p['type'] == 3 and p['meta'].get('displayType') == 'dynamicList')}
+            # --labels stock has no number type for Model: the donor's stays (a generic knob would show 10x)
+
+
+def _subcategories(o, cname, binary):
+    """The subcategory list of category cname in a catalog object, or None."""
+    K = z if binary else (lambda k: k)
+    c = next((c for c in o[K('categories')] if c.get(K('name')) == K(cname)), None)
+    return c.get(K('subcategories')) if c else None
+
+
+# ---------------------------------------------------------------- DSP load
+
+def load_key(cat, sym):
+    """(HelixModelDefs id, its key for the DSP load of variant sym): load_stereo for a stereo variant that has one
+    and for a stereo-only model (FX Loop 1/2 has load_stereo, no load), else load."""
+    did = cat.defs_id(sym)
+    if did is None:
+        return None, None
+    d = cat.defs_by_id[did]
+    if did != sym and sym.endswith('Stereo') and z('load_stereo') in d:
+        return did, 'load_stereo'
+    return did, 'load_stereo' if did == sym and z('load') not in d and z('load_stereo') in d else 'load'
+
+
+def plan_loads(plan, cat, stock_costs, image_costs):
+    """plan['load'] {defs id: {key: [old, new]}}: HX Edit counts a preset's DSP from each block's load (in %),
+    the unit from Table 1 (in 1/100 %), and both agree for stock 3.80 up to HX Edit's rounding. Where the image's cost
+    differs from stock (HXtra's extra costs, NAM on Xenomorph's preset id), the load moves by the same amount, so HX
+    Edit keeps its rounding and never lets a preset through that the unit refuses; a model the image adds (the
+    Metronome) gets its cost. plan['load_skipped'] {symbol or preset id: why}."""
+    entries = sym_entries(cat)
+    added = {a['pid']: a for a in plan['add'].values()}
+    want = {}
+    for pid, cost in sorted(image_costs.items()):
+        was = stock_costs.get(pid)
+        if was == cost:
+            continue
+        if pid in added:
+            a = added[pid]
+            want.setdefault((a['did'], 'load'), {})[a['symbol']] = (None, round(cost / 100, 2))
+            continue
+        if pid >= len(entries):
+            plan['load_skipped'][f'preset id {pid}'] = f'beyond Helix.sym ({len(entries)} entries)'
+            continue
+        sym = entries[pid][0]
+        did, key = load_key(cat, sym)
+        old = cat.defs_by_id[did].get(z(key)) if did else None
+        if did is None:
+            plan['load_skipped'][sym] = 'HX Edit does not know the model'
+        elif old is None:
+            plan['load_skipped'][sym] = 'HX Edit counts no DSP for it'
+        else:
+            new = old + (cost - was) / 100 if was is not None else cost / 100
+            want.setdefault((did, key), {})[sym] = (old, round(new, 2))
+    for (did, key), by_sym in want.items():
+        news = {new for _, new in by_sym.values()}
+        if len(news) > 1:
+            for sym in by_sym:
+                plan['load_skipped'][sym] = f'{did} {key}: variants would need different loads {sorted(news)}'
+            continue
+        old, new = next(iter(by_sym.values()))
+        plan['load'].setdefault(did, {})[key] = [None if old is None else round(old, 4), new]
+
+
 # ---------------------------------------------------------------- the plan
 
-def make_plan(stock, image, cat, labels_mode='own', pids=None):
+def make_plan(stock, image, cat, labels_mode='own', pids=None, costs=None, shared='model'):
     """What to change, as a dict: per Helix.sym symbol its new list, per HelixModelDefs id the knobs to insert and
     where, per catalog id and occurrence the knob names to insert and where; skipped models with the reason.
-    pids: (stock preset ids, {image model name: preset id}) to add the models only the image has (NEW_MODEL_PLACES)."""
+    pids: (stock preset ids, {image model name: preset id}) to add the models only the image has (NEW_MODEL_PLACES).
+    costs: (stock, image) {preset id: DSP cost} to set HX Edit's DSP loads (plan_loads).
+    shared: 'model' gives a relabeled model's definition the image model's display types (shared_types), 'keep'
+    relabels nothing (plan['kept']: the image's model shown as its donor), 'donor' relabels with the donor's types."""
     add = added_knobs(stock, image)
     learned = learn_display(stock, cat)
     plan = {'sym': {}, 'defs': {}, 'cat': {}, 'types': {}, 'skipped': {}, 'new_models': add.pop(None), 'models': {},
-            'add': {}}
+            'add': {}, 'relabel': {}, 'kept': {}, 'load': {}, 'load_skipped': {}}
     if pids is not None:
         stock_pids, image_pids = pids
         entries = sym_entries(cat)
         by_name = {m['name']: m for m in image}
+        st = {m['name']: m for m in stock}
+        donor_at = {pid: st[n] for n, pid in stock_pids.items() if n in st and image_pids.get(n) != pid}
         for name in list(plan['new_models']):
-            if name not in NEW_MODEL_PLACES:
+            pid = image_pids.get(name)
+            if name in NEW_MODEL_PLACES:
+                e, why = new_model_plan(by_name[name], pid, set(stock_pids.values()), entries, cat, learned,
+                                        labels_mode, plan['types'])
+                target = plan['add']
+            elif pid in donor_at:
+                e, why = donor_plan(by_name[name], pid, donor_at[pid], entries, cat)
+                target = plan['relabel']
+            else:
                 continue
-            e, why = new_model_plan(by_name[name], image_pids.get(name), set(stock_pids), entries, cat, learned,
-                                    labels_mode, plan['types'])
             if e:
-                plan['add'][name] = e
+                target[name] = e
                 plan['new_models'].remove(name)
             else:
                 plan['skipped'][name] = why
@@ -503,6 +731,23 @@ def make_plan(stock, image, cat, labels_mode='own', pids=None):
                     continue
                 pos = next((j for j, n in enumerate(cur) if n in after), len(cur))
                 plan['cat'].setdefault(did, {})[(which, k)] = {'at': pos, 'names': [p['name'] for p in knobs]}
+    for name, r in list(plan['relabel'].items()):
+        if r['did'] in plan['cat'] or r['did'] in plan['defs']:
+            plan['skipped'][name] = f'{r["did"]} also gets new knobs: relabel and knob insert in one entry'
+            del plan['relabel'][name]
+    if shared not in SHARED_MODES:
+        raise PatchError(f'shared mode {shared}: one of {", ".join(SHARED_MODES)}')
+    if shared == 'keep':
+        plan['kept'] = {name: r['donor'] for name, r in plan['relabel'].items()}
+        plan['relabel'] = {}
+    for name, r in plan['relabel'].items():
+        r['shared_with'] = sorted(s for s in cat.sym if cat.defs_id(s) == r['did'] and s != r['symbol'])
+        if shared == 'model':
+            have = def_types(cat, r['did'])
+            want = shared_types(by_name[name], entries[r['pid']][1], cat, learned, labels_mode, plan['types'])
+            r['types'] = {k: [have.get(k), v] for k, v in want.items() if v and v != have.get(k)}
+    if costs is not None:
+        plan_loads(plan, cat, *costs)
     return plan
 
 
@@ -542,6 +787,14 @@ def apply_plan(plan, cat):
     for did, d in plan['defs'].items():
         cat.def_params(did)[d['at']:d['at']] = [{z(k): (z(v) if isinstance(v, str) else v) for k, v in e.items()}
                                                 for e in d['knobs']]
+    for r in plan.get('relabel', {}).values():
+        for q in cat.def_params(r['did']):
+            k = s_(q[z('symbolicID')])
+            if k in r.get('types', {}):
+                q[z('displayType')] = z(r['types'][k][1])
+    for did, keys in plan.get('load', {}).items():
+        for key, (_, new) in keys.items():
+            cat.defs_by_id[did][z(key)] = float(new)
     out['HelixModelDefs.bin'] = pack(cat.defs)
     # HX_ModelCatalog.bin
     for did, occ in plan['cat'].items():
@@ -549,6 +802,10 @@ def apply_plan(plan, cat):
         for (which, k), c in occ.items():
             if which == 'bin':
                 bo[k][1][z('params')][c['at']:c['at']] = [{z(n): None} for n in c['names']]
+    for r in plan.get('relabel', {}).values():
+        _relabel_obj(model_slots(cat.cat_bin, r['did'], True), r, True)
+        if r.get('place'):
+            _move_obj(cat.cat_bin, r, True)
     out['HX_ModelCatalog.bin'] = pack(cat.cat_bin)
     # HX_ModelCatalog.json: the params block after the k-th '"id": "<did>",' of the text, regenerated in place
     text = cat.cat_text
@@ -561,6 +818,10 @@ def apply_plan(plan, cat):
                              f'{len(cat.json_occ(did))} times as a model')
         for k, c in jobs:
             text = _json_insert(text, heads[k], c)
+    for r in plan.get('relabel', {}).values():
+        text = _json_relabel(text, r)
+        if r.get('place'):
+            text = _json_move(text, r)
     want = json.loads(text)
     for a in plan.get('add', {}).values():
         text = _json_append_model(text, *a['place'], a['model'])
@@ -651,7 +912,8 @@ def _is_model(text, head):
     return p >= 0 and (n < 0 or p < n)
 
 
-def _json_insert(text, head, c):
+def _json_params(text, head, fn):
+    """The text with the params block of the model at head rewritten as fn(entries), one entry per line as before."""
     at = text.index('"params": [', head) + len('"params": [')
     end = text.index(']', at)                       # entries are { "X": null } or { "X": "Label" }: no ']' inside
     body = text[at:end]
@@ -662,8 +924,168 @@ def _json_insert(text, head, c):
     fmt = lambda e: indent + '{ ' + ', '.join(f'{json.dumps(k)}: {json.dumps(v)}' for k, v in e.items()) + ' }'
     if '\n' + ',\n'.join(fmt(e) for e in ents) + close != body:
         raise PatchError('HX_ModelCatalog.json: params block not in the expected form')
-    ents[c['at']:c['at']] = [{n: None} for n in c['names']]
-    return text[:at] + '\n' + ',\n'.join(fmt(e) for e in ents) + close + text[end:]
+    return text[:at] + '\n' + ',\n'.join(fmt(e) for e in fn(ents)) + close + text[end:]
+
+
+def _json_insert(text, head, c):
+    return _json_params(text, head, lambda ents: ents[:c['at']] + [{n: None} for n in c['names']] + ents[c['at']:])
+
+
+def _relabel_obj(slots, r, binary):
+    """The relabel of plan['relabel'] on the catalog object (json or bin form): the stubs that point to the donor's
+    entry become copies of it, then the entry gets the new name and labels (keys unchanged)."""
+    K = z if binary else (lambda k: k)
+    w = r['where']['bin' if binary else 'json']
+    if len(slots) != w['count']:
+        raise PatchError(f'HX_ModelCatalog: {r["did"]} occurs {len(slots)} times, planned {w["count"]}')
+    f = slots[w['full']]['m']
+    orig = json.loads(json.dumps(f)) if not binary else unpack(pack(f))
+    for k in w['stubs']:
+        s = slots[k]
+        s['parent'][s['i']] = json.loads(json.dumps(orig)) if not binary else unpack(pack(orig))
+    f[K('name')] = K(r['name'])
+    for e in f[K('params')]:
+        (key,) = e.keys()
+        if s_(key) in r['labels']:
+            e[key] = K(r['labels'][s_(key)])
+
+
+def _json_relabel(text, r):
+    """The relabel as a text edit of HX_ModelCatalog.json: only the donor's entry and its stubs change."""
+    want = json.loads(text)
+    _relabel_obj(model_slots(want, r['did'], False), r, False)
+    heads = [mt.start() for mt in re.finditer(re.escape(f'"id": {json.dumps(r["did"])},'), text)]
+    w = r['where']['json']
+    if len(heads) != w['count']:
+        raise PatchError(f'HX_ModelCatalog.json: {r["did"]} occurs {len(heads)} times in the text, planned {w["count"]}')
+    spans = []
+    for h in heads:
+        o = text.rfind('{', 0, h)
+        if text[o + 1:h].strip():
+            raise PatchError(f'HX_ModelCatalog.json: {r["did"]} not the first key of its entry')
+        line0 = text.rfind('\n', 0, o) + 1
+        if text[line0:o].strip():
+            raise PatchError(f'HX_ModelCatalog.json: {r["did"]} entry not on a line of its own')
+        spans.append((o, _json_close(text, o) + 1, text[line0:o]))
+    fo, fc, find = spans[w['full']]
+    full = text[fo:fc]
+    edits = []
+    for k in w['stubs']:
+        so, sc, sind = spans[k]
+        lines = full.split('\n')
+        if not all(ln.startswith(find) for ln in lines[1:]):
+            raise PatchError('HX_ModelCatalog.json: donor entry not indented as expected')
+        edits.append((so, sc, '\n'.join([lines[0]] + [sind + ln[len(find):] for ln in lines[1:]])))
+    n = full.index('"name": ')
+    if n > full.index('"params": ['):
+        raise PatchError('HX_ModelCatalog.json: donor entry has no name before its params')
+    v0 = n + len('"name": ')
+    _, v1 = json.JSONDecoder().raw_decode(full, v0)
+    new = full[:v0] + json.dumps(r['name']) + full[v1:]
+    new = _json_params(new, 0, lambda ents: [{k: r['labels'].get(k, v) for k, v in e.items()} for e in ents])
+    edits.append((fo, fc, new))
+    for o, c, t in sorted(edits, reverse=True):
+        text = text[:o] + t + text[c:]
+    if json.loads(text) != want:
+        raise PatchError(f'HX_ModelCatalog.json: relabel of {r["did"]} not as planned')
+    return text
+
+
+def _move_obj(o, r, binary):
+    """The relabeled entry out of its list into r['place'] (category > subcategory, made with its id if missing)."""
+    K = z if binary else (lambda k: k)
+    cname, sname, sid = r['place']
+    shown = [x for x in model_slots(o, r['did'], binary) if K('params') in x['m'] and x['m'].get(K('name')) == K(r['name'])]
+    if len(shown) != 1:
+        raise PatchError(f'HX_ModelCatalog: {len(shown)} entries of {r["did"]} show "{r["name"]}"')
+    x = shown[0]
+    x['parent'].pop(x['i'])
+    subs = _subcategories(o, cname, binary)
+    sub = next((t for t in subs if t.get(K('name')) == K(sname)), None)
+    if sub is None:
+        sub = {K('name'): K(sname), K('id'): sid, K('models'): []}
+        subs.append(sub)
+    sub[K('models')].append(x['m'])
+
+
+def _json_entries(text, lb):
+    """[(start, end)] of the entries of the JSON list whose '[' is at text[lb]."""
+    out, i = [], lb + 1
+    while True:
+        while text[i] in ' \t\r\n,':
+            i += 1
+        if text[i] == ']':
+            return out
+        e = _json_close(text, i) + 1 if text[i] in '[{' else json.JSONDecoder().raw_decode(text, i)[1]
+        out.append((i, e))
+        i = e
+
+
+def _json_move(text, r):
+    """_move_obj as a text edit of HX_ModelCatalog.json: the entry's lines leave its list and go, indented as
+    there, into the subcategory (a new one laid out as the subcategory before it)."""
+    want = json.loads(text)
+    _move_obj(want, r, False)
+    cname, sname, sid = r['place']
+    spans = []
+    for mt in re.finditer(re.escape(f'"id": {json.dumps(r["did"])},'), text):
+        o = text.rfind('{', 0, mt.start())
+        c = _json_close(text, o) + 1
+        e = json.loads(text[o:c])
+        if 'params' in e and e.get('name') == r['name']:
+            spans.append((o, c))
+    if len(spans) != 1:
+        raise PatchError(f'HX_ModelCatalog.json: {len(spans)} entries of {r["did"]} show "{r["name"]}"')
+    o, c = spans[0]
+    line0 = text.rfind('\n', 0, o) + 1
+    ind = text[line0:o]
+    if ind.strip():
+        raise PatchError(f'HX_ModelCatalog.json: {r["did"]} entry not on a line of its own')
+    entry = json.loads(text[o:c])
+    lines = text[o:c].split('\n')
+    before = text[:line0].rstrip()
+    if before.endswith(','):                       # not the first entry: drop it with the comma before it
+        text = text[:len(before) - 1] + text[c:]
+    else:                                          # the first: drop it with the comma after it, if any
+        j = c
+        while text[j] in ' \t\r\n':
+            j += 1
+        if text[j] == ',':
+            text = text[:line0] + text[text.rfind('\n', 0, _json_skip(text, j + 1)) + 1:]
+        else:
+            text = text[:len(before)] + text[c:]
+    obj = json.loads(text)
+    if any(t.get('name') == sname for t in _subcategories(obj, cname, False)):
+        text = _json_append_model(text, cname, sname, entry)
+    else:
+        target = _subcategories(obj, cname, False)
+        hits = []
+        for mt in re.finditer(re.escape(f'"name": {json.dumps(cname)},'), text):
+            lb = text.find('[', text.find('"subcategories":', mt.end()))
+            if lb >= 0 and json.loads(text[lb:_json_close(text, lb) + 1]) == target:
+                hits.append(lb)
+        if len(hits) != 1 or not target:
+            raise PatchError(f'HX_ModelCatalog.json: subcategories of {cname} not found once')
+        so, se = _json_entries(text, hits[0])[-1]
+        sind = text[text.rfind('\n', 0, so) + 1:so]
+        k = text.index('"name"', so)
+        step = text[text.rfind('\n', 0, k) + 1:k][len(sind):]
+        eind = sind + step * 2
+        if not all(ln.startswith(ind) for ln in lines[1:]):
+            raise PatchError('HX_ModelCatalog.json: entry not indented as expected')
+        body = '\n'.join([eind + lines[0]] + [eind + ln[len(ind):] for ln in lines[1:]])
+        block = (f'{sind}{{\n{sind}{step}"name": {json.dumps(sname)},\n{sind}{step}"id": {sid},\n'
+                 f'{sind}{step}"models": [\n{body}\n{sind}{step}]\n{sind}}}')
+        text = text[:se] + ',\n' + block + text[se:]
+    if json.loads(text) != want:
+        raise PatchError(f'HX_ModelCatalog.json: move of {r["did"]} to {cname} > {sname} not as planned')
+    return text
+
+
+def _json_skip(text, i):
+    while text[i] in ' \t\r\n':
+        i += 1
+    return i
 
 
 # ---------------------------------------------------------------- the app
@@ -686,23 +1108,25 @@ def resources(app):
 def plan_inputs(stock, image):
     """make_plan's stock models, image models and preset ids, from the two .hxf."""
     sm, im = e3_models(stock), e3_models(image)
-    return sm, im, (set(model_pids(stock, sm).values()), model_pids(image, im))
+    return sm, im, (model_pids(stock, sm), model_pids(image, im))
 
 
-def patch_app(app, image, stock, labels_mode='own', sign=True, log=print):
-    """Patch the copy APP for IMAGE. Returns the plan; a second call for the same image changes nothing."""
+def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME, shared='model'):
+    """Patch the copy APP for IMAGE and name it NAME (brand_app). Returns the plan; a second call for the same image
+    changes nothing."""
     res = resources(app)
-    note = {'image': os.path.basename(image), 'image_md5': md5(image), 'labels': labels_mode}
+    note = {'image': os.path.basename(image), 'image_md5': md5(image), 'labels': labels_mode, 'shared': shared}
     mk = os.path.join(res, MARKER)
     if os.path.exists(mk):
         old = json.load(open(mk))
-        if all(old.get(k) == v for k, v in note.items()):
+        if all(old.get(k, 'donor' if k == 'shared' else None) == v for k, v in note.items()):
             log(f'{app}: already patched for this image; nothing to do')
             return None
-        raise PatchError(f'{app} is patched for {old.get("image")} ({old.get("labels")}): start from an unpatched copy')
+        raise PatchError(f'{app} is patched for {old.get("image")} (--labels {old.get("labels")}, shared mode '
+                         f'{old.get("shared", "donor")}): start from an unpatched copy')
     cat = Catalog(res)
     sm, im, pids = plan_inputs(stock, image)
-    plan = make_plan(sm, im, cat, labels_mode, pids)
+    plan = make_plan(sm, im, cat, labels_mode, pids, (dsp_costs(stock), dsp_costs(image)), shared)
     files = apply_plan(plan, cat)
     for n, data in files.items():
         with open(os.path.join(res, n), 'wb' if isinstance(data, bytes) else 'w',
@@ -711,8 +1135,17 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print):
     note['models'] = plan['models']
     note['added'] = {n: {'preset_id': a['pid'], 'replaces': a['replaces'], 'browser': ' > '.join(a['place'])}
                      for n, a in plan['add'].items()}
+    note['relabeled'] = {n: {'preset_id': r['pid'], 'shown_on': r['symbol'], 'name': r['name'], 'labels': r['labels'],
+                             'copies': len(r['where']['json']['stubs']),
+                             'browser': ' > '.join(map(str, r['place'][:2])) if r.get('place') else None,
+                             'display_types': r.get('types', {}), 'shared_with': r['shared_with']}
+                         for n, r in plan['relabel'].items()}
+    note['kept'] = plan['kept']
     note['skipped'] = plan['skipped']
+    note['dsp_load'] = {f'{did} {key}': v for did, keys in plan['load'].items() for key, v in keys.items()}
+    note['dsp_load_skipped'] = plan['load_skipped']
     note['types'] = sorted(plan['types'])
+    note['branded'] = brand_app(app, name, log)
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)
     if sign:
@@ -720,6 +1153,67 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print):
         subprocess.run(['codesign', '--force', '--deep', '-s', '-', app], check=True, capture_output=True)
         subprocess.run(['codesign', '--verify', '--deep', app], check=True, capture_output=True)
     return plan
+
+
+# ---------------------------------------------------------------- the copy's name and icon
+
+def make_icon(app, icns, label=ICON_LABEL):
+    """HX Edit's icon with a band reading LABEL, as an .icns (tools/hxedit_icon.js draws it with AppKit)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        iconset = os.path.join(tmp, 'icon.iconset')
+        subprocess.run(['osascript', '-l', 'JavaScript', os.path.join(_HERE, 'hxedit_icon.js'), app, iconset, label],
+                       check=True, capture_output=True)
+        subprocess.run(['iconutil', '-c', 'icns', iconset, '-o', icns], check=True, capture_output=True)
+
+
+def brand_app(app, name=APP_NAME, log=print):
+    """Give the copy its own name and icon, so it is never taken for HX Edit:
+      Info.plist      CFBundleName (macOS shows it in the menu bar and Dock; HX Edit reads it, next to its window's
+                      status texts) and CFBundleDisplayName; CFBundleIconFile to the copy's icon, without
+                      CFBundleIconName (that would take the icon from Assets.car, HX Edit's own)
+      MainMenu.nib    the app menu: HX Edit, About/Hide/Quit HX Edit (help items keep HX Edit's name: its manual)
+      <ICON_FILE>.icns  HX Edit's icon with a band 'bass' (make_icon; left out with a note if that fails)
+    CFBundleIdentifier stays: macOS then never runs the copy and HX Edit at once (LSMultipleInstancesProhibited,
+    one USB connection to the unit) and both keep HX Edit's settings. Returns what was changed."""
+    done = []
+    info = os.path.join(app, 'Contents', 'Info.plist')
+    if not os.path.exists(info):
+        return done
+    res = resources(app)
+    icon = True
+    try:
+        make_icon(app, os.path.join(res, ICON_FILE + '.icns'))
+        done.append(f'icon {ICON_FILE}.icns')
+    except (OSError, subprocess.CalledProcessError) as e:
+        icon = False
+        log(f'! no own icon ({e}): the copy keeps HX Edit\'s')
+    with open(info, 'rb') as f:
+        raw = f.read()
+    fmt = plistlib.FMT_BINARY if raw.startswith(b'bplist') else plistlib.FMT_XML
+    pl = plistlib.loads(raw)
+    pl['CFBundleName'] = pl['CFBundleDisplayName'] = name
+    if icon:
+        pl['CFBundleIconFile'] = ICON_FILE
+        pl.pop('CFBundleIconName', None)
+    with open(info, 'wb') as f:
+        plistlib.dump(pl, f, fmt=fmt)
+    done.append(f'Info.plist {name}')
+    nib = os.path.join(res, 'Base.lproj', 'MainMenu.nib')
+    if os.path.exists(nib):
+        with open(nib, 'rb') as f:
+            arch = plistlib.load(f)
+        menu = {t.format(STOCK_NAME): t.format(name) for t in ('{}', 'About {}', 'Hide {}', 'Quit {}')}
+        objs = arch.get('$objects', [])
+        n = 0
+        for i, o in enumerate(objs):
+            if isinstance(o, str) and o in menu:
+                objs[i] = menu[o]
+                n += 1
+        if n:
+            with open(nib, 'wb') as f:
+                plistlib.dump(arch, f, fmt=plistlib.FMT_BINARY)
+            done.append(f'MainMenu.nib {n} menu items')
+    return done
 
 
 def report(plan, log=print):
@@ -740,8 +1234,34 @@ def report(plan, log=print):
     for name, a in plan['add'].items():
         log(f'+ model {name} as preset id {a["pid"]} (was {a["replaces"]} in Helix.sym), browser '
             f'{" > ".join(a["place"])}: {", ".join(a["names"])}')
+    for name, r in plan.get('relabel', {}).items():
+        log(f'~ model {name} on {r["donor"]}\'s preset id {r["pid"]} ({r["symbol"]}): shown as "{r["name"]}" '
+            f'({r["sub"] or "its entry"}{", moved to " + " > ".join(map(str, r["place"][:2])) if r.get("place") else ""}), knobs ' + ', '.join(f'{k} "{v}"' for k, v in r['labels'].items())
+            + (f'; {len(r["where"]["json"]["stubs"])} other list(s) keep {r["did"]}' if r['where']['json']['stubs'] else ''))
+        if r.get('types'):
+            log(f'~ {r["did"]} shows {name}\'s values: '
+                + ', '.join(f'{r["labels"].get(k, k)} {a} -> {b}' for k, (a, b) in r['types'].items())
+                )
+        elif r.get('shared_with'):
+            log(f'~ {name}\'s values shown as {r["donor"]}\'s')
+        if r.get('shared_with'):
+            log(f'~ {", ".join(r["shared_with"])} share(s) the definition: HX Edit shows such blocks as "{r["name"]}" '
+                f'too (--keep-xenomorph keeps {r["donor"]})')
+        for w in r['warn']:
+            log(f'! {name}: {w}')
+    for name, donor in plan.get('kept', {}).items():
+        log(f'= model {name} on {donor}\'s preset id: shown as {donor} (--keep-xenomorph), as stock HX Edit does')
     if plan['new_models']:
         log(f'! models HX Edit has no entry for (not patched): {", ".join(plan["new_models"])}')
+    moves = {}
+    for did, keys in plan.get('load', {}).items():
+        for key, (old, new) in keys.items():
+            d = 'new' if old is None else f'{new - old:+.2f} %'
+            moves.setdefault(d, []).append(f'{did}{" stereo" if key == "load_stereo" else ""} {new:g}')
+    for d, items in sorted(moves.items(), key=lambda kv: -len(kv[1])):
+        log(f'~ DSP load {d} ({len(items)}): ' + ', '.join(items))
+    for name, why in plan.get('load_skipped', {}).items():
+        log(f'! DSP load of {name} not changed: {why}')
 
 
 def check(app, image, stock):
@@ -795,6 +1315,112 @@ def check(app, image, stock):
             bad.append(f'{name}: no HelixModelDefs entry {base} with its knobs')
         if not cat.json_occ(base) or not cat.bin_occ(base):
             bad.append(f'{name}: not in the block browser')
+    # models only the image has on a stock model's preset id, which the image gives that model no more (NAM on
+    # Xenomorph Fuzz Mono): the donor's entry relabeled, no other list pointing to it
+    stock_pids = model_pids(stock, list(st.values()))
+    donor_at = {pid: st[n] for n, pid in stock_pids.items() if n in st and pids.get(n) != pid}
+    mk = os.path.join(resources(app), MARKER)
+    note = json.load(open(mk)) if os.path.exists(mk) else {}
+    mode = note.get('shared', 'donor')
+    for name, m in image_models.items():
+        if name in st or name in NEW_MODEL_PLACES or pids.get(name) not in donor_at:
+            continue
+        if mode == 'keep':                       # --keep-xenomorph: no catalog entry shows the image's model
+            shown = m.get('displayName') or name
+            if any(s_(s['m'].get(K('name'))) == shown for which, K in (('json', lambda k: k), ('bin', z))
+                   for s in model_slots(cat.cat_bin if which == 'bin' else cat.cat_json,
+                                        cat.defs_id(entries[pids[name]][0]) or '', which == 'bin')):
+                bad.append(f'{name}: shown as "{shown}" although the copy keeps {donor_at[pids[name]]["name"]}')
+            continue
+        if name in DONOR_PLACES:
+            bad += _check_moved(cat, m, pids[name], entries, DONOR_PLACES[name])
+            continue
+        r, why = donor_plan(m, pids[name], donor_at[pids[name]], entries, cat)
+        if r is None:
+            bad.append(f'{name}: shown as {donor_at[pids[name]]["name"]} ({why})')
+            continue
+        for which in ('json', 'bin'):
+            K = z if which == 'bin' else (lambda k: k)
+            slots = model_slots(cat.cat_bin if which == 'bin' else cat.cat_json, r['did'], which == 'bin')
+            f = slots[r['where'][which]['full']]['m']
+            shown = {s_(k): s_(v) for e in f[K('params')] for k, v in e.items()}
+            if s_(f[K('name')]) != r['name'] or any(shown.get(k, v) != v for k, v in r['labels'].items()):
+                bad.append(f'{name} ({which}): {r["did"]} shows "{s_(f[K("name")])}" {shown}, '
+                           f'image "{r["name"]}" {r["labels"]}')
+            if r['where'][which]['stubs']:
+                bad.append(f'{name} ({which}): {len(r["where"][which]["stubs"])} other list(s) point to the '
+                           f'{r["sub"]} entry of {r["did"]}')
+            if any('params' in s['m'] or z('params') in s['m'] for k, s in enumerate(slots)
+                   if k != r['where'][which]['full'] and s_(s['m'].get(K('name'))) == r['name']):
+                bad.append(f'{name} ({which}): another entry of {r["did"]} shows "{r["name"]}" too')
+    # the relabeled model's values on the donor's definition (default; copies patched before 2026-12-02: donor's)
+    if mode == 'model':
+        learned = learn_display(list(st.values()), cat)
+        for name, m in image_models.items():
+            if name in st or name in NEW_MODEL_PLACES or pids.get(name) not in donor_at:
+                continue
+            sym, names = entries[pids[name]]
+            did = cat.defs_id(sym)
+            if did is None:
+                continue
+            have = def_types(cat, did)
+            want = shared_types(m, names, cat, learned, note.get('labels', 'own'), {})
+            off = {k: (have.get(k), v) for k, v in want.items() if v and have.get(k) != v}
+            if off:
+                bad.append(f'{name}: {did} display types (copy, image) {off}')
+    info = os.path.join(app, 'Contents', 'Info.plist')
+    if os.path.exists(info):
+        with open(info, 'rb') as f:
+            if plistlib.load(f).get('CFBundleName') == STOCK_NAME:
+                bad.append(f'Info.plist: the copy is called {STOCK_NAME} (patch names it {APP_NAME})')
+    # DSP load: where the image's cost differs from stock, HX Edit counts at least what the unit reserves
+    sc = dsp_costs(stock)
+    for pid, cost in sorted(dsp_costs(image).items()):
+        if sc.get(pid) == cost or pid >= len(entries):
+            continue
+        did, key = load_key(cat, entries[pid][0])
+        v = cat.defs_by_id[did].get(z(key)) if did else None
+        if v is not None and v * 100 < cost - 1.5:
+            bad.append(f'{entries[pid][0]}: HX Edit counts {v:.2f} % DSP, the unit {cost / 100:.2f} %')
+    return bad
+
+
+def _check_moved(cat, m, pid, entries, place):
+    """Problems of a donor entry that should show model m in place (DONOR_PLACES): there once with m's name and
+    labels, nowhere else as m or as the donor's variant, and no list pointing to a subcategory without it."""
+    cname, sname = place
+    if pid >= len(entries) or cat.defs_id(entries[pid][0]) is None:
+        return [f'{m["name"]}: HX Edit does not know preset id {pid}']
+    sym, names = entries[pid]
+    did = cat.defs_id(sym)
+    sub = next((x for x in SUFFIXES if sym.endswith(x)), None)
+    name = m.get('displayName') or m['name']
+    labels = {names[i]: p['displayName'] or p['name'] for i, p in enumerate(m['params']) if i < len(names)}
+    bad = []
+    for which in ('json', 'bin'):
+        K = z if which == 'bin' else (lambda k: k)
+        slots = model_slots(cat.cat_bin if which == 'bin' else cat.cat_json, did, which == 'bin')
+        full = lambda x: K('params') in x['m']
+        here = [x for x in slots if x['cat'] == cname and x['sub'] == sname and full(x)]
+        if len(here) != 1:
+            bad.append(f'{m["name"]} ({which}): {len(here)} entries of {did} in {cname} > {sname}')
+        else:
+            f = here[0]['m']
+            shown = {s_(k): s_(v) for e in f[K('params')] for k, v in e.items()}
+            if s_(f[K('name')]) != name or any(shown.get(k, v) != v for k, v in labels.items()):
+                bad.append(f'{m["name"]} ({which}): {cname} > {sname} shows "{s_(f[K("name")])}" {shown}, '
+                           f'image "{name}" {labels}')
+        for x in slots:
+            if here and x is here[0]:
+                continue
+            if full(x) and s_(x['m'].get(K('name'))) == name:
+                bad.append(f'{m["name"]} ({which}): {x["cat"]} > {x["sub"]} shows "{name}" too')
+            elif full(x) and sub is not None and x['sub'] == sub:
+                bad.append(f'{m["name"]} ({which}): {x["cat"]} > {x["sub"]} still lists {did}, which the unit has '
+                           f'no more (preset id {pid} is {name})')
+            elif not full(x) and not any(full(y) and y['cat'] == x['cat'] and y['sid'] == x['m'].get(K('use_subcategory'))
+                                         for y in slots):
+                bad.append(f'{m["name"]} ({which}): {x["cat"]} > {x["sub"]} points to a list without {did}')
     return bad
 
 
@@ -937,6 +1563,12 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
 
 # ---------------------------------------------------------------- CLI
 
+KEEP_HELP = ('leave the stock model whose preset id the build gives its own model as it is: NAM A2 Lite shows as '
+             'Xenomorph Fuzz with its knob names and values, as in stock HX Edit, and Xenomorph Fuzz Stereo stays '
+             'right. Default: NAM A2 Lite shows by name and values, and HX Edit shows Xenomorph Fuzz Stereo blocks '
+             'as NAM A2 Lite too (one definition for both)')
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--stock', default=os.environ.get('HX_STOMP_HXF'), help='stock 3.80 .hxf of the unit')
@@ -945,12 +1577,16 @@ def main(argv=None):
     a.add_argument('image')
     a.add_argument('--app', required=True, help='an HX Edit app (read only)')
     a.add_argument('--labels', choices=('own', 'stock'), default='own')
+    a.add_argument('--keep-xenomorph', action='store_true', help=KEEP_HELP)
     a = sp.add_parser('patch', help='patch a copy of HX Edit')
     a.add_argument('app', help='the copy to patch (made from --from if it does not exist)')
     a.add_argument('image')
     a.add_argument('--from', dest='src', help='HX Edit app to copy first')
     a.add_argument('--labels', choices=('own', 'stock'), default='own')
+    a.add_argument('--keep-xenomorph', action='store_true', help=KEEP_HELP)
     a.add_argument('--no-sign', action='store_true')
+    a.add_argument('--name', default=APP_NAME, help=f'the copy\'s name in menu bar, Dock and window title '
+                                                    f'(default: {APP_NAME})')
     a = sp.add_parser('check', help='check a patched copy against an image (reads only)')
     a.add_argument('app')
     a.add_argument('image')
@@ -967,7 +1603,8 @@ def main(argv=None):
         if args.cmd == 'plan':
             cat = Catalog(resources(args.app))
             sm, im, pids = plan_inputs(args.stock, args.image)
-            plan = make_plan(sm, im, cat, args.labels, pids)
+            plan = make_plan(sm, im, cat, args.labels, pids, (dsp_costs(args.stock), dsp_costs(args.image)),
+                             'keep' if args.keep_xenomorph else 'model')
             report(plan)
         elif args.cmd == 'patch':
             if args.src:
@@ -976,7 +1613,8 @@ def main(argv=None):
                 subprocess.run(['ditto', args.src, args.app], check=True)
             elif os.path.realpath(args.app) == '/Applications/HX Edit.app':
                 raise PatchError('that is the installed HX Edit: patch a copy (--from)')
-            plan = patch_app(args.app, args.image, args.stock, args.labels, sign=not args.no_sign)
+            plan = patch_app(args.app, args.image, args.stock, args.labels, sign=not args.no_sign, name=args.name,
+                             shared='keep' if args.keep_xenomorph else 'model')
             if plan:
                 report(plan)
                 print(f'patched{"" if args.no_sign else " and signed"}: {args.app}')

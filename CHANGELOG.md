@@ -8,6 +8,23 @@ Major changes, newest first. The repository has no version numbers, so each entr
 - **Auto-Gain switch:** Global Settings > Distortion > Dist Mix Auto-Gain (On by default). Off leaves the drive at the block's own level, so Mix 100 % is as loud as on stock firmware. A DSP feature of its own on the setup page (`HX_AUTO_GAIN`).
 - Ran on an HX Stomp from RAM: Mix 100 % has the latency of stock, Mix 0 % equals the dry input; a listening test of Auto-Gain, the Mix curve and the comb filtering at in-between Mix values passed.
 
+## 2026-12-01
+
+- **The patched copy is HXtra bass Edit.** `hxedit_patch.py` names the copy HXtra bass Edit (menu bar, Dock, app menu; `--name` for another) and gives it HX Edit's icon with an orange "bass" band, drawn on your Mac from your own HX Edit. It keeps HX Edit's bundle ID, so the two never run at the same time.
+- **First start on the Mac:** the copy is signed ad hoc, so macOS blocks its first start and offers only Move to Trash or Done. Click Done, then Open Anyway under System Settings > Privacy & Security (far down, under Security), and enter your password ([docs/hx-edit.md](docs/hx-edit.md#first-start-on-the-mac)).
+- **HX Edit counts DSP as the build does.** The copy takes each block's DSP cost from your `.hxf` and raises HX Edit's figure by what the build adds: NAM A2 Lite 22.75 % instead of Xenomorph Fuzz's 10 %, Distortion Crossover 1 % per distortion, the FX Loop gate and Input Sidechain their few tenths. So HX Edit no longer lets through a preset the unit refuses.
+- **NAM A2 Lite under Amp > NAM** in the copy's block browser, where the HX Stomp lists it, instead of Distortion > Mono. `.hlx` files stay as before.
+- **NAM A2 Lite's values read right:** Polarity Normal/Inverted, Q 0.7/1.4/2.8, Model as a number. HX Edit shows both Xenomorph Fuzz variants through one entry, so a Xenomorph Fuzz Stereo block shows as NAM A2 Lite too. `--keep-xenomorph` leaves Xenomorph Fuzz as it is; NAM A2 Lite then shows as Xenomorph Fuzz, as in stock HX Edit.
+- Checked against the files and HX Edit 3.82's catalog with an upstream HXtra build and v1.2.1-bass.2. Ran on an HX Stomp with v1.2.1-bass.2 from RAM and HX Edit 3.82 on macOS: the name, Amp > NAM and NAM's values, a copy patched with `--keep-xenomorph` showing both Xenomorph Fuzz variants as stock does, the icon in the Dock, and the DSP count: the copy greys out a block the unit refuses, which stock HX Edit offers. With the copy, a preset with two NAM A2 Lite blocks and every HXtra knob was exported, changed, imported and read back on the unit, with v1.2.1-bass.2 and with an upstream HXtra build; moving a NAM A2 Lite block in HX Edit keeps both blocks and their values.
+
+## 2026-11-30
+
+- **HX Edit shows NAM A2 Lite by name.** `hxedit_patch.py` gives the copy's Xenomorph Fuzz Mono entry NAM's name and knob names (edit view and block browser), and keeps Xenomorph Fuzz under Stereo as it was. Values and `.hlx` files stay as before ([docs/hx-edit.md](docs/hx-edit.md)).
+
+## 2026-11-28
+
+- **Features page: HX Edit with HXtra knobs** has its own card and a row under HXtra bass, in every language. Distortion Crossover, FX Loop Noise Gate and Noise Gate Input Sidechain now say that the installed HX Edit drops their knobs and a patched copy keeps them.
+
 ## 2026-11-27
 
 - **HX Edit with HXtra knobs** ([docs/hx-edit.md](docs/hx-edit.md)). `tools/hxedit_patch.py` teaches a copy of HX Edit the knobs your build adds (Distortion Crossover, GR meter, FX Loop gate, Input Sidechain), so it shows them and its `.hlx` and `.hls` exports keep them. It reads the knobs from your `.hxf` and holds no Line 6 data; `probe` checks on the unit that the copy fits the running build. Ran on an HX Stomp with v1.2.1-bass.2 from RAM and HX Edit 3.82 on macOS.
