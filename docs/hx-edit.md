@@ -41,8 +41,8 @@ The copy is named **HXtra bass Edit** in the menu bar, the Dock and the app menu
 
 The copy is signed ad hoc, not by Line 6 or Apple, so macOS blocks its first start (seen on macOS 26):
 
-1. macOS says it could not verify the app and offers only **Move to Trash** or **Done**. Click **Done**, not Move to Trash.
-2. Open **System Settings > Privacy & Security** and scroll far down to **Security**. There is a line about HXtra bass Edit with **Open Anyway**. Click it.
+1. macOS shows **“HXtra bass Edit” Not Opened** and offers only **Move to Trash** or **Done**. Click **Done**, not Move to Trash.
+2. Open **System Settings > Privacy & Security** and scroll far down to **Security**. Next to **“HXtra bass Edit” was blocked to protect your Mac.** click **Open Anyway**.
 3. Enter your password (or use Touch ID). The copy starts.
 
 From then on it starts like any app. A new copy (new build, new HX Edit) asks again.
