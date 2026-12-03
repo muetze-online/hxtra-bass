@@ -11,7 +11,7 @@
 
 </div>
 
-> **HXtra bass, v1.2.1-bass.3:** a bass player's fork of [HXtra v1.2.1](https://github.com/wisemandenny/hxtra) by wisemandenny. It has everything in v1.2.1, plus [Distortion Crossover](#-distortion-crossover): clean lows under a driven top, and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-knobs): HX Edit with the knobs HXtra adds. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.3) · [Try it from RAM first](RAM_RUN.md)
+> **HXtra bass, v1.2.1-bass.3:** a bass player's fork of [HXtra v1.2.1](https://github.com/wisemandenny/hxtra) by wisemandenny. It has everything in v1.2.1, plus [Distortion Crossover](#-distortion-crossover): clean lows under a driven top, and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-bass-knobs): HX Edit with the knobs HXtra bass adds. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.3) · [Try it from RAM first](RAM_RUN.md)
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/#recovery"><img src="docs/assets/safe.svg" alt="100% safe for your HX Stomp: HXtra bass never touches the bootloader, so the stock firmware can always go back on." width="100%"></a>
 
@@ -247,9 +247,9 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 
 </div>
 
-## HXtra bass Edit: HX Edit with HXtra knobs
+## HXtra bass Edit: HX Edit with HXtra bass knobs
 
-HX Edit only knows the knobs in its own catalog, so it hides the ones HXtra adds and leaves them out of `.hlx` and `.hls` exports. `tools/hxedit_patch.py` teaches a **copy** of HX Edit, named HXtra bass Edit, the knobs of your build: the copy shows them, its exports and imports keep them, and it counts DSP as your build does. It runs on a Mac and needs the `.hxf` you installed. Step by step: [docs/hx-edit.md](docs/hx-edit.md).
+HX Edit only knows the knobs in its own catalog, so it hides the ones HXtra bass adds and leaves them out of `.hlx` and `.hls` exports. `tools/hxedit_patch.py` teaches a **copy** of HX Edit, named HXtra bass Edit, the knobs of your build: the copy shows them, its exports and imports keep them, and it counts DSP as your build does. It runs on a Mac and needs the `.hxf` you installed. Step by step: [docs/hx-edit.md](docs/hx-edit.md).
 
 ## Engineering
 
@@ -358,7 +358,7 @@ This fork works the same way: I chose Distortion Crossover and how it behaves, m
 ### <img src="docs/assets/icons/faq-presets.svg" width="28" height="28" align="top" alt=""> Will this break my presets?
 - **No.** Presets made on stock firmware open in HXtra bass.
 - A preset saved with snapshots 4–6 still loads on stock firmware, as snapshots 1–3.
-- HX Edit opens, exports and imports HXtra bass presets. Its exports (`.hlx`, `.hls`) hold snapshots 1–3 only, and they keep the knobs HXtra adds only with a [patched copy of HX Edit](docs/hx-edit.md). HX Edit's full backup (`.hxb`) doesn't work with firmware 3.80, stock or HXtra (see [Known issues](#known-issues)).
+- HX Edit opens, exports and imports HXtra bass presets. Its exports (`.hlx`, `.hls`) hold snapshots 1–3 only, and they keep the knobs HXtra bass adds only with a [patched copy of HX Edit](docs/hx-edit.md). HX Edit's full backup (`.hxb`) doesn't work with firmware 3.80, stock or HXtra bass (see [Known issues](#known-issues)).
 - Presets made with an older release of [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite) won't load their NAM blocks in HXtra bass, so add NAM to those presets again. Presets from its current release open as they are.
 
 &nbsp;
@@ -435,15 +435,15 @@ Planned for later versions of this fork (not built yet):
 
 ## Known issues
 
-- **Export your presets before you go back to stock firmware.** Going back deletes the presets you changed on HXtra bass (seen on an HX Stomp, 2026-11-25). Export them in HX Edit first (a preset as `.hlx`, a setlist as `.hls`). Exports from the installed HX Edit don't keep the knobs HXtra adds, so set them again after an import; exports from a [patched copy](docs/hx-edit.md) keep them. Either way an export holds snapshots 1–3 only.
-- HX Edit's full backup (File > Create Backup..., `.hxb`) fails with firmware 3.80, on stock firmware as well, so it isn't caused by HXtra (seen on an HX Stomp and a Helix Floor, 2026-11-27). Global settings and IRs can't be backed up that way for now.
+- **Export your presets before you go back to stock firmware.** Going back deletes the presets you changed on HXtra bass (seen on an HX Stomp, 2026-11-25). Export them in HX Edit first (a preset as `.hlx`, a setlist as `.hls`). Exports from the installed HX Edit don't keep the knobs HXtra bass adds, so set them again after an import; exports from a [patched copy](docs/hx-edit.md) keep them. Either way an export holds snapshots 1–3 only.
+- HX Edit's full backup (File > Create Backup..., `.hxb`) fails with firmware 3.80, on stock firmware as well, so it isn't caused by HXtra bass (seen on an HX Stomp and a Helix Floor, 2026-11-27). Global settings and IRs can't be backed up that way for now.
 - With the breathing line on, the BPM beat dot sometimes draws half lit.
 - Tapping the tempo doesn't yet move the Metronome's beat onto your taps.
 - A preset made before 1.2 (on stock firmware or an earlier HXtra) that is close to the DSP limit may open empty. With FX Loop Noise Gate in your build, each FX Loop and Return block counts 0.2% more (0.4% stereo); with Input Sidechain, each Noise Gate block counts 0.1% more (0.2% stereo). To fix it, remove a block from the preset on stock firmware, or untick those features on the setup page.
 - Distortion Crossover: the installed HX Edit doesn't show the new knobs (Frequency, Mode, Mix; it has its own list of each block's knobs). A [patched copy](docs/hx-edit.md) does.
 - Distortion Crossover: a preset close to the DSP limit may not load once its distortions count 1% more each; remove a block or leave the feature out of your build.
 - **Presets from v1.2.1-bass.2 with a mono distortion or Regal Bass DI don't load on v1.2.1-bass.3.** bass.2 stored Dry Level and Wet Level where bass.3 has Mix, and the HX Stomp drops the whole preset, not just the block. Before you update, export those presets with the installed HX Edit (not a patched copy) and import them afterwards: the blocks stay, and the crossover knobs start at their defaults. The full round trip is not tested yet.
-- **Don't save presets while HXtra runs from RAM** (setup page or `tools/hxf_ram.py`). A save can still reach the HX Stomp's preset memory, and on the first RAM run after power-on a saved preset came back empty or with blocks from other presets (seen on an HX Stomp with v1.2.1-bass.3, 2026-12-03). Installed, the same build saved and reloaded every preset normally.
+- **Don't save presets while HXtra bass runs from RAM** (setup page or `tools/hxf_ram.py`). A save can still reach the HX Stomp's preset memory, and on the first RAM run after power-on a saved preset came back empty or with blocks from other presets (seen on an HX Stomp with v1.2.1-bass.3, 2026-12-03). Installed, the same build saved and reloaded every preset normally.
 
 Found something else? [Open an issue](https://github.com/muetze-online/hxtra-bass/issues/new/choose).
 

@@ -1,10 +1,10 @@
-# Building HXtra
+# Building HXtra bass
 
-Most people never need this page: the [setup page](https://muetze-online.github.io/hxtra-bass/web/) does the whole build in your browser. Build from the command line to pick features one by one, to use your own boot picture, or to work on HXtra.
+Most people never need this page: the [setup page](https://muetze-online.github.io/hxtra-bass/web/) does the whole build in your browser. Build from the command line to pick features one by one, to use your own boot picture, or to work on HXtra bass.
 
 ## Requirements
 
-- An **HX Stomp**: HXtra is for the HX Stomp only, and `build.py` refuses any other firmware file.
+- An **HX Stomp**: HXtra bass is for the HX Stomp only, and `build.py` refuses any other firmware file.
 - Line 6's firmware 3.80.0 for the HX Stomp. The build checks the MD5 and refuses any other file:
   - `HX_Stomp_v3.80.0_0x103966115.hxf`, MD5 `a2cd8f4ae56f49415380270ebc484bf1`. Download it from [line6.com](https://line6.com/software/readeula.html?rid=12906); you need to sign in with a free Line 6 (Helix) account to get the download.
 - Python 3.10 or newer with `numpy`: `pip install numpy`. To run a build from RAM from the command line, also `pyusb` and `dfu-util`.
@@ -23,7 +23,7 @@ This writes `build/HX_Stomp_v3.80.0_HXtra.hxf`. It takes about 2 minutes, most o
 
 1. Assembles the NAM kernel for the NAM slot count and runs it in the SHARC simulator, checking every block's output bit for bit against a reference NAM A2 implementation (`src/sharc/nam_a2.asm`). Add `--no-check` to skip this step.
 2. Adds NAM A2 Lite in place of Xenomorph Fuzz Mono (preset ID 555): `tools/patch_amp.py remove-model`, `add-fx-model --knobs eq`, `move-folder` (into Amp > NAM) and `ir-title --knob 6` (the IR name in the block title, from the Model knob). These are `build.py`'s `STEPS`.
-3. On the HX Stomp, adds the HXtra features that are turned on to the main application (`tools/patch_menu.py`, from `tools/features/`).
+3. On the HX Stomp, adds the HXtra bass features that are turned on to the main application (`tools/patch_menu.py`, from `tools/features/`).
 4. Adds the kernel to the DSP's boot code (`patch_amp.py patch`).
 5. Recomputes and verifies every checksum: the container MD5, the archive Fletcher-32 and CRC-32, and the image CRCs.
 
@@ -73,9 +73,9 @@ python3 build.py path/to/HX_Stomp_v3.80.0_0x103966115.hxf --splash my_picture.jp
 - Without `--splash`, the boot picture is the stock one with "HX STOMP" relabelled "HXtra STOMP" (`tools/splash_hxtra.py`). It's made from the firmware's own pixels at build time, so the repo holds no Line 6 artwork.
 - `--splash` takes any picture macOS can open (PNG, JPEG, HEIC, ...) at any size. The screen is **320x240**; a 320x240 PNG is used exactly as it is, and anything else is converted to it with macOS's `sips`: scaled to cover the screen and cropped at the centre, or with `--splash-fit fit`, scaled to fit inside it on black. Off macOS, give a 320x240 PNG.
 - The loading bar crosses the picture about halfway down, and the text sits on it in the bottom 40 rows, in grey (`0xb1b1b1`), so keep the bottom darkish.
-- The boot text reads "v1.2.1", the HXtra version, in place of "Firmware 3.80.0". `--splash-text` replaces it with up to 23 characters: ASCII, and emoji, each of which counts as one, e.g. `--splash-text "HXS OS v0.1 🎸"`.
+- The boot text reads the HXtra bass version (e.g. "v1.2.1-bass.3") in place of "Firmware 3.80.0". `--splash-text` replaces it with up to 23 characters: ASCII, and emoji, each of which counts as one, e.g. `--splash-text "HXS OS v0.1 🎸"`.
 - Each emoji becomes a colour glyph of the line's font, 18 px tall, level with the capitals. On macOS it's rendered from Apple Color Emoji; `--splash-glyph 🎸=guitar.png` (repeatable) gives your own picture instead, and off macOS it's required. A line with emoji is drawn white, not grey, as the firmware shows a glyph's own colours only on a white line.
-- The boot screen is an HXtra feature (`tools/features/splash.py`). The flags set its inputs `HX_SPLASH`, `HX_SPLASH_FIT`, `HX_SPLASH_TEXT` and `HX_SPLASH_GLYPHS`, which work as environment variables too, as the other features' flags do.
+- The boot screen is an HXtra bass feature (`tools/features/splash.py`). The flags set its inputs `HX_SPLASH`, `HX_SPLASH_FIT`, `HX_SPLASH_TEXT` and `HX_SPLASH_GLYPHS`, which work as environment variables too, as the other features' flags do.
 - `python3 tools/splash_topo.py out.png [--seed N]` draws a neon contour-map picture to start from; `python3 tools/patch_splash.py export firmware.hxf out.png` saves the picture an image has now.
 - The bootloader shows its own copy of the stock picture for a moment at power-on, before the firmware starts; that copy is not changed.
 
@@ -91,7 +91,7 @@ The page is published only for a release, never from `main`, so it always matche
 
 ## Try it first, from RAM
 
-You can run the built firmware from the HX Stomp's memory for one session before you install it. The firmware isn't installed, and turning it off and on brings back what is installed. Don't save presets while it runs: a save can still reach the HX Stomp's preset memory. The HX Stomp must have stock 3.80.0 installed. This is how every HXtra change is tested.
+You can run the built firmware from the HX Stomp's memory for one session before you install it. The firmware isn't installed, and turning it off and on brings back what is installed. Don't save presets while it runs: a save can still reach the HX Stomp's preset memory. The HX Stomp must have stock 3.80.0 installed. This is how every HXtra bass change is tested.
 
 Close HX Edit, then:
 

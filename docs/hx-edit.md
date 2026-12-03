@@ -1,6 +1,6 @@
-# HXtra bass Edit: HX Edit with HXtra knobs
+# HXtra bass Edit: HX Edit with HXtra bass knobs
 
-HX Edit knows each block's knobs from its own catalog. Knobs HXtra adds (Distortion Crossover's Frequency, Mix or Dry/Wet Level and Mode, the GR meter's position, direction and thickness, the FX Loop gate, Input Sidechain) aren't in that catalog, so HX Edit doesn't show them, and its exports (`.hlx`, `.hls`) drop them. Import such an export again and those knobs are back at their defaults.
+HX Edit knows each block's knobs from its own catalog. Knobs HXtra bass adds (Distortion Crossover's Frequency, Mix or Dry/Wet Level and Mode, the GR meter's position, direction and thickness, the FX Loop gate, Input Sidechain) aren't in that catalog, so HX Edit doesn't show them, and its exports (`.hlx`, `.hls`) drop them. Import such an export again and those knobs are back at their defaults.
 
 `tools/hxedit_patch.py` adds the knobs your build has to a **copy** of HX Edit, called **HXtra bass Edit**. The copy shows them, exports them and imports them again, and it counts DSP as your build does. The installed HX Edit stays as it is.
 
@@ -22,15 +22,15 @@ cd hxtra-bass
 export HX_STOMP_HXF=path/to/HX_Stomp_v3.80.0_0x103966115.hxf
 
 # what would change (writes nothing)
-python3 tools/hxedit_patch.py plan path/to/HXtra_v1.2.1.hxf --app "/Applications/HX Edit.app"
+python3 tools/hxedit_patch.py plan path/to/HXtra_v1.2.1-bass.3.hxf --app "/Applications/HX Edit.app"
 
 # copy HX Edit and patch the copy
-python3 tools/hxedit_patch.py patch "$HOME/Applications/HXtra bass Edit.app" path/to/HXtra_v1.2.1.hxf --from "/Applications/HX Edit.app"
+python3 tools/hxedit_patch.py patch "$HOME/Applications/HXtra bass Edit.app" path/to/HXtra_v1.2.1-bass.3.hxf --from "/Applications/HX Edit.app"
 # to leave Xenomorph Fuzz as it is (see Limits)
 # ... --from "/Applications/HX Edit.app" --keep-xenomorph
 
 # check the copy against the build (reads only)
-python3 tools/hxedit_patch.py check "$HOME/Applications/HXtra bass Edit.app" path/to/HXtra_v1.2.1.hxf
+python3 tools/hxedit_patch.py check "$HOME/Applications/HXtra bass Edit.app" path/to/HXtra_v1.2.1-bass.3.hxf
 ```
 
 `patch` refuses the installed HX Edit and patches a copy only. It removes the copy's quarantine flag and signs it ad hoc. A note in the copy (`Contents/Resources/hxtra-knobs.json`) records which build it was patched for: patching the same copy again changes nothing, and patching it for another build is refused. For a new build or a new HX Edit, make a new copy.
@@ -56,7 +56,7 @@ A patched HX Edit sends every block of a patched model with the patched number o
 3. Run:
 
 ```sh
-python3 tools/hxedit_patch.py probe path/to/HXtra_v1.2.1.hxf
+python3 tools/hxedit_patch.py probe path/to/HXtra_v1.2.1-bass.3.hxf
 ```
 
 It writes one block for each kind of change and reads it back. "N of N accepted" means the copy fits. Any block dropped: don't use the copy, and check that the `.hxf` is the one installed.
