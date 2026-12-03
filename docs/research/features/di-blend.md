@@ -43,10 +43,23 @@ A knob on path A's Output block that adds the unprocessed input under the proces
 
 ## Room [verified offline, `tools/block3.py`, 2026-12-03]
 
-With 2 NAM slots the features' room is 2528 words; Click 213, FX Gate 291, GR 780, USB monitor 414, Gate Sidechain 324, Auto Gain 144 take 2166, leaving 362. **[hypothesis]** DI Blend's code (a capture, an add of 16 stereo samples, a control decode) takes about 150–250 words; with 3 NAM slots (512 words) it does not fit beside the others. Entry 3 grows by one record, Entry 4 and blob 0 not at all.
+With 2 NAM slots the features' room is 2528 words; Click 213, FX Gate 291, GR 780, USB monitor 414, Gate Sidechain 324, Auto Gain 144 take 2166, leaving 362. The probe's DSP code (capture and add, `src/sharc/di_blend.asm`: 31 data words, 122 instructions) takes 216, last in `tools/block3.py` FEATURES so every earlier feature keeps its place; the control decode of M3 still has to fit in the remaining 146. With 3 NAM slots (512 words) it does not fit beside the others. Entry 3 grows by one record, Entry 4 and blob 0 not at all.
 
 ## Open, for the probe on the unit
 
-- The stereo bus's word layout (interleaved pairs, as `0x8d88a`'s SIMD loop with stride 2 suggests) and so how the add writes L and R: check in ssim against the stock code first.
+- The stereo bus's word layout: the probe assumes L in words 0..15 and R in 16..31; `0x8d88a`'s SIMD loop with stride 2 copies pairs and fits either layout. Case 2 below decides.
 - That the DI reaches USB 1/2, Main and the phones, and only once, with path B on Main, with a split, and with Output A on Send (USB monitoring): there the DI stays on the Main bus.
 - Polarity and latency of common amp, cab and IR chains against the DI.
+
+## Probe (M2) [built and checked in ssim, 2026-12-03; not yet on the unit]
+
+`tools/patch_diblend.py --fixed-db -6` after the other DSP features: the DSP code in Block 3 where `tools/block3.py` places it, `0x2aac` and `0x2390` handing on to what the registry held (USB monitoring's and Gate Sidechain's wrappers), `0x261a` to stock. No knob and no M4 part: the DI plays at −6 dB whatever the Output block is set to. `tests/test_di_blend.py` (ssim with stand-ins) covers the arm on channel 5 only, the capture (L + R) / 2, the add on bus 2 only, once a capture, a stale arm dropped, Off adding nothing, every call handed on and the registers kept.
+
+Cases on the unit, each at −40 and −24 dBFS noise:
+
+1. Empty preset: (1 + g) of the input, flat; a ripple shows a delay between DI and path.
+2. Path A muted (Gain −120 dB): the DI alone, −6.02 dB and flat, 1 kHz distortion below −80 dB. Heavy distortion or aliasing means the stereo bus is interleaved, not L 0..15 / R 16..31, and the add must change.
+3. Split, A muted hard left, B Gain 0 dB hard right: channel 1 is the DI, channel 2 minus channel 1 the dry path, from one take: lag, level and polarity of the DI.
+4. As 3 with a distortion block on B: path B works as usual, the DI unchanged.
+5. Output Level −10 dB: the probe's DI does not follow it yet (the M4 part of M3 will).
+6. The same image without DI Blend: nothing added (control).
