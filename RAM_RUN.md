@@ -1,6 +1,6 @@
 # Running a build from RAM
 
-You can try a built `.hxf` on your HX Stomp without installing it. The firmware runs from the Stomp's SDRAM for one session, and nothing is written to the eMMC. Turn the Stomp off and on and it starts whatever is installed, as before.
+You can try a built `.hxf` on your HX Stomp without installing it. The firmware runs from the Stomp's SDRAM for one session, and the firmware is not written to the eMMC. Turn the Stomp off and on and it starts whatever is installed, as before. Don't save presets during a RAM run: a save can still reach the preset memory, and on the first RAM run after power-on a saved preset came back empty or with blocks from other presets (seen on an HX Stomp with v1.2.1-bass.3, 2026-12-03; the same build installed saved normally).
 
 **Status:** both ways have run NAM A2 Lite on a real HX Stomp: the command line (`tools/hxf_ram.py`, the loader and the hook) and the browser version on the setup page (`web/ramrun.js`, the same steps over WebUSB).
 

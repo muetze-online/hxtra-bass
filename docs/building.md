@@ -91,7 +91,7 @@ The page is published only for a release, never from `main`, so it always matche
 
 ## Try it first, from RAM
 
-You can run the built firmware from the HX Stomp's memory for one session before you install it. Nothing is written to the HX Stomp, and turning it off and on brings back what is installed. The HX Stomp must have stock 3.80.0 installed. This is how every HXtra change is tested.
+You can run the built firmware from the HX Stomp's memory for one session before you install it. The firmware isn't installed, and turning it off and on brings back what is installed. Don't save presets while it runs: a save can still reach the HX Stomp's preset memory. The HX Stomp must have stock 3.80.0 installed. This is how every HXtra change is tested.
 
 Close HX Edit, then:
 

@@ -2,6 +2,10 @@
 
 Major changes, newest first. The repository has no version numbers, so each entry is dated and names its commit. Status labels follow the README: "ran on" means a person ran that build on that unit.
 
+## 2026-12-03
+
+- **Known issue: don't save presets during a RAM run.** On the first RAM run of v1.2.1-bass.3 after power-on, saved presets came back empty or with blocks from other presets, and a save can still reach the unit. Installed, the same build saved and reloaded every preset normally. README, [RAM_RUN.md](RAM_RUN.md), `docs/building.md` and the setup page no longer say that nothing is written to the unit.
+
 ## 2026-12-02
 
 - **Distortion Crossover: one Mix knob with Auto-Gain** (`ba4d15e`, [web/features.html](web/features.html#distortion-crossover)). The mono distortions get Frequency, Mode and Mix in place of Dry Level and Wet Level (Blend on Megaphone and Bitcrusher, which have a Mix of their own; Minotaur gets Mix too, Obsidian 7000 keeps Frequency and Mode). Mix 0 % is the clean input alone, 100 % the drive alone. Auto-Gain lowers the drive by as much as it sounds louder than its input, measured per block over its Gain knob with a bass riff and weighted by ear, so a block keeps about the same loudness at every Mix. Regal Bass DI stays stock.
