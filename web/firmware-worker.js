@@ -16,6 +16,12 @@
 //               { type: "done", unit, file, bytes: ArrayBuffer, md5, pinned (true, false, or null: no pinned build),
 //                 ram: { regions: [{ addr, label, bytes: ArrayBuffer }], checks } | { error } }
 //               { type: "error", text }
+//
+// HXtra bass Edit (web/hxedit-web.js): tools/hxedit_patch.py on HX Edit's catalog files, for the .hxf just built.
+// Message in:  { hxedit: { files: { "Contents/…": ArrayBuffer } }, stock: ArrayBuffer, image: ArrayBuffer, name, keep: bool }
+// Messages out: progress and log as above, then
+//               { type: "hxedit-done", files: [{ path, bytes: ArrayBuffer }], md5: { path: MD5 of HX Edit's file },
+//                 version, report, problems: [text] } | { type: "error", text }
 "use strict";
 
 var PYODIDE = "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
@@ -95,6 +101,7 @@ var SOURCES = [
   "tools/features/tuner.py",
   "tools/features/usb_input.py",
   "tools/features/usb_monitor.py",
+  "tools/hxedit_patch.py",
   "tools/kit_patch_amp.py",
   "tools/sharc/entry4_blob.py",
   "tools/sharc/pmap.py",
@@ -346,7 +353,74 @@ function ramPlan(p, step, file) {
   }
 }
 
+// The patch of HX Edit's catalog files for the image (hxedit_patch.patch_app on a copy that holds only those files,
+// unsigned, the icon left to the installer), then its offline check. Only the files that changed go back.
+var HXEDIT = [
+  "import hashlib, inspect, io, json, os, plistlib, sys",
+  "sys.path[:0] = ['/repo/tools', '/repo/tools/sharc']",
+  "import hxedit_patch as H",
+  "def hxedit(app, image, stock, shared):",
+  "    files = {}",
+  "    for d, _, fs in os.walk(app):",
+  "        for f in fs:",
+  "            files[os.path.relpath(os.path.join(d, f), app)] = open(os.path.join(d, f), 'rb').read()",
+  "    out = io.StringIO()",
+  "    kw = {'icon': 'later'} if 'icon' in inspect.signature(H.patch_app).parameters else {}",
+  "    plan = H.patch_app(app, image, stock, sign=False, log=lambda t: out.write(t + '\\n'), shared=shared, **kw)",
+  "    H.report(plan, log=lambda t: out.write(t + '\\n'))",
+  "    bad = H.check(app, image, stock)",
+  "    changed = []",
+  "    for d, _, fs in os.walk(app):",
+  "        for f in fs:",
+  "            r = os.path.relpath(os.path.join(d, f), app)",
+  "            b = open(os.path.join(d, f), 'rb').read()",
+  "            if files.get(r) != b:",
+  "                changed.append(r)",
+  "    info = plistlib.loads(files['Contents/Info.plist'])",
+  "    return json.dumps({'changed': sorted(changed), 'report': out.getvalue(), 'problems': bad,",
+  "                       'version': info.get('CFBundleShortVersionString', ''),",
+  "                       'md5': {r: hashlib.md5(b).hexdigest() for r, b in files.items()}})",
+].join("\n");
+
+async function hxedit(m) {
+  var of = 3;
+  progress(1, of, "Loading the build tools (about 15 MB, once)…");
+  var p = await boot();
+  await p.loadPackage("msgpack");
+  p.runPython(HXEDIT);
+  progress(2, of, "Patching HX Edit's catalog…");
+  var app = "/hxe/HX Edit.app";
+  try { p.FS.mkdir("/hxe"); } catch (e) { /* exists */ }
+  p.FS.writeFile("/repo/build/stock.hxf", new Uint8Array(m.stock));
+  var image = "/repo/build/" + (m.name && m.name !== "stock.hxf" ? m.name.replace(/[\/\\]/g, "_") : "hxtra.hxf");
+  p.FS.writeFile(image, new Uint8Array(m.image));
+  Object.keys(m.hxedit.files).forEach(function (rel) {
+    var parts = (app + "/" + rel).split("/"), d = "";
+    for (var i = 1; i < parts.length - 1; i++) {
+      d += "/" + parts[i];
+      try { p.FS.mkdir(d); } catch (e) { /* exists */ }
+    }
+    p.FS.writeFile(app + "/" + rel, new Uint8Array(m.hxedit.files[rel]));
+  });
+  var res = JSON.parse(p.globals.get("hxedit")(app, image, "/repo/build/stock.hxf",
+                                               m.keep ? "keep" : "model"));
+  post({ type: "log", text: res.report });
+  progress(3, of, "Checking the patched catalog against your firmware…");
+  var files = res.changed.map(function (rel) {
+    var b = p.FS.readFile(app + "/" + rel);
+    return { path: rel, bytes: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };
+  });
+  post({ type: "hxedit-done", files: files, md5: res.md5, version: res.version, report: res.report,
+         problems: res.problems }, files.map(function (f) { return f.bytes; }));
+}
+
 self.onmessage = function (e) {
+  if (e.data.hxedit) {
+    hxedit(e.data).catch(function (err) {
+      post({ type: "error", text: err && err.message ? err.message : String(err) });
+    });
+    return;
+  }
   build(e.data.stock, e.data.features, e.data.slots).catch(function (err) {
     post({ type: "error", text: err && err.message ? err.message : String(err) });
   });

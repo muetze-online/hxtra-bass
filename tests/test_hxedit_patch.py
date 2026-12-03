@@ -727,6 +727,19 @@ def test_brand_without_icon_keeps_hx_edits(app, monkeypatch):
     assert (info['CFBundleName'], info['CFBundleIconFile'], info['CFBundleIconName']) == ('My Edit', 'AppIcon', 'AppIcon')
 
 
+def test_brand_icon_later(app, monkeypatch):
+    # The setup page (web/firmware-worker.js) patches in Pyodide, which can't draw the icon: its installer draws it on the Mac.
+    import plistlib
+    branded_app(app, monkeypatch, icon_ok=False)                  # make_icon would raise: it must not be called
+    hp.patch_app(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=False,
+                 log=lambda *a: None, icon='later')
+    r = app / 'Contents' / 'Resources'
+    info = plistlib.loads((app / 'Contents' / 'Info.plist').read_bytes())
+    assert info['CFBundleIconFile'] == 'HXtraBassEdit' and 'CFBundleIconName' not in info
+    assert not (r / 'HXtraBassEdit.icns').exists()
+    assert json.loads((r / 'hxtra-knobs.json').read_text())['branded'][0] == 'icon HXtraBassEdit.icns (made by the installer)'
+
+
 # A donor model the unit lists elsewhere (DONOR_PLACES): upstream's NAM on Xenomorph Fuzz Mono, under Amp > NAM.
 AMP1 = {'id': 'HD2_Amp1', 'name': 'Amp1', 'image': 'a.png', 'params': [{'Drive': None}]}
 RELABELED = DON_CAT | {'name': 'NAM Lite', 'params': [{'Gain': 'Input'}, {'Clip': 'Polarity'}, {'MinF': 'Model'}]}

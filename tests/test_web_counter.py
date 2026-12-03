@@ -90,7 +90,7 @@ def test_download_counts_each_build_once():
 
 def test_choices_are_taken_when_the_build_starts():
     assert "var picked = { choices: choices(), slots: dsp ? slotsPicked() : 3 };" in PAGE
-    assert "choices: picked.choices, slots: picked.slots, pinned: m.pinned };" in PAGE
+    assert "choices: picked.choices, slots: picked.slots, pinned: m.pinned, stock: file };" in PAGE
 
 
 def test_no_event_carries_a_file_or_unit():

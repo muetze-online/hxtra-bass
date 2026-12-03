@@ -6,6 +6,14 @@ HX Edit knows each block's knobs from its own catalog. Knobs HXtra bass adds (Di
 
 **Status:** ran on an HX Stomp with HX Edit 3.82 on macOS. With v1.2.1-bass.2 (every feature ticked, run from RAM): the probe accepted every block, and HX Edit showed the new knobs with the values set on the unit. With a development build that has Distortion Crossover's Mix knob: the same, plus a preset exported, changed, imported and read back on the unit, exported again with the same values, and a setlist export (`.hls`) with the knobs. With v1.2.1-bass.2 from RAM, the copy's name, NAM A2 Lite under Amp > NAM and NAM's values ran on the unit too, and a copy patched with `--keep-xenomorph` showed NAM A2 Lite and Xenomorph Fuzz Stereo blocks both as Xenomorph Fuzz with Xenomorph's values. With v1.2.1-bass.2 and with an upstream HXtra build from RAM: a preset with two NAM A2 Lite blocks, the FX Loop gate, the GR meter, Input Sidechain and the Metronome exported, changed, imported and read back on the unit; a NAM A2 Lite block moved in HX Edit kept both blocks and their values. The icon shows in the Dock, and the DSP count holds: the copy greyed out a block that the unit refused when stock HX Edit sent it. With v1.2.1-bass.3 installed (not from RAM): HXtra bass Edit patched for it ran on the unit, and presets built on the unit or imported with HX Edit kept every block and the crossover knobs through saving, reloading and a power-cycle.
 
+## On the setup page (no command line)
+
+Step 5 of the [setup page](https://muetze-online.github.io/hxtra-bass/web/#hx-edit) does the patch in the browser, right after it built your `.hxf`: drop HX Edit onto the page (or, if the browser won't take it, its `Contents` folder from Show Package Contents). The page reads HX Edit's catalog files, patches them with `tools/hxedit_patch.py` (in Pyodide, as the firmware build) and offers `Install HXtra bass Edit.zip`. Nothing of HX Edit leaves your computer, and the zip holds only the patched files and an installer.
+
+Unzip it and double-click `Install HXtra bass Edit.command`. macOS can't check the file: click Done, then System Settings > Privacy & Security > Open Anyway, and Open. The installer finds the HX Edit you dropped (same files, checked by MD5; in `/Applications` or with Spotlight), copies it to `~/Applications/HXtra bass Edit.app`, lays in the patched files, draws the icon, removes the quarantine flag, signs the copy ad hoc and opens it. An earlier copy goes to the Trash. You type nothing; the copy then starts without the first-start steps below.
+
+The rest of this page is the same patch from the command line, plus the check on the unit (`probe`), which the page can't do.
+
 ## What you need
 
 - A Mac. The patched copy is signed ad hoc with `codesign`, which only macOS has. Windows is not supported yet.

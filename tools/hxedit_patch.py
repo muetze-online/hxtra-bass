@@ -1111,9 +1111,9 @@ def plan_inputs(stock, image):
     return sm, im, (model_pids(stock, sm), model_pids(image, im))
 
 
-def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME, shared='model'):
-    """Patch the copy APP for IMAGE and name it NAME (brand_app). Returns the plan; a second call for the same image
-    changes nothing."""
+def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME, shared='model', icon='make'):
+    """Patch the copy APP for IMAGE and name it NAME (brand_app; ICON as there). Returns the plan; a second call for
+    the same image changes nothing."""
     res = resources(app)
     note = {'image': os.path.basename(image), 'image_md5': md5(image), 'labels': labels_mode, 'shared': shared}
     mk = os.path.join(res, MARKER)
@@ -1145,7 +1145,7 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     note['dsp_load'] = {f'{did} {key}': v for did, keys in plan['load'].items() for key, v in keys.items()}
     note['dsp_load_skipped'] = plan['load_skipped']
     note['types'] = sorted(plan['types'])
-    note['branded'] = brand_app(app, name, log)
+    note['branded'] = brand_app(app, name, log, icon)
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)
     if sign:
@@ -1166,7 +1166,7 @@ def make_icon(app, icns, label=ICON_LABEL):
         subprocess.run(['iconutil', '-c', 'icns', iconset, '-o', icns], check=True, capture_output=True)
 
 
-def brand_app(app, name=APP_NAME, log=print):
+def brand_app(app, name=APP_NAME, log=print, icon='make'):
     """Give the copy its own name and icon, so it is never taken for HX Edit:
       Info.plist      CFBundleName (macOS shows it in the menu bar and Dock; HX Edit reads it, next to its window's
                       status texts) and CFBundleDisplayName; CFBundleIconFile to the copy's icon, without
@@ -1174,19 +1174,24 @@ def brand_app(app, name=APP_NAME, log=print):
       MainMenu.nib    the app menu: HX Edit, About/Hide/Quit HX Edit (help items keep HX Edit's name: its manual)
       <ICON_FILE>.icns  HX Edit's icon with a band 'bass' (make_icon; left out with a note if that fails)
     CFBundleIdentifier stays: macOS then never runs the copy and HX Edit at once (LSMultipleInstancesProhibited,
-    one USB connection to the unit) and both keep HX Edit's settings. Returns what was changed."""
+    one USB connection to the unit) and both keep HX Edit's settings. ICON 'later': no .icns here, Info.plist names it
+    all the same (the setup page's installer draws it on the Mac, web/hxedit-web.js). Returns what was changed."""
     done = []
     info = os.path.join(app, 'Contents', 'Info.plist')
     if not os.path.exists(info):
         return done
     res = resources(app)
-    icon = True
-    try:
-        make_icon(app, os.path.join(res, ICON_FILE + '.icns'))
-        done.append(f'icon {ICON_FILE}.icns')
-    except (OSError, subprocess.CalledProcessError) as e:
-        icon = False
-        log(f'! no own icon ({e}): the copy keeps HX Edit\'s')
+    if icon == 'later':
+        icon = True
+        done.append(f'icon {ICON_FILE}.icns (made by the installer)')
+    else:
+        icon = True
+        try:
+            make_icon(app, os.path.join(res, ICON_FILE + '.icns'))
+            done.append(f'icon {ICON_FILE}.icns')
+        except (OSError, subprocess.CalledProcessError) as e:
+            icon = False
+            log(f'! no own icon ({e}): the copy keeps HX Edit\'s')
     with open(info, 'rb') as f:
         raw = f.read()
     fmt = plistlib.FMT_BINARY if raw.startswith(b'bplist') else plistlib.FMT_XML
