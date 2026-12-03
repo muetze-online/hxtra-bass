@@ -7,7 +7,7 @@
 //     files/Contents/…                  the patched files
 //     icon.js                           draws the copy's icon on the Mac (tools/hxedit_icon.js)
 //
-// The script copies HX Edit to ~/Applications/HXtra bass Edit.app, lays the files into the copy, gives it its icon,
+// The script asks for a folder (suggested /Applications), copies HX Edit to HXtra bass Edit.app there, lays the files into the copy, gives it its icon,
 // removes the quarantine flag and signs it ad hoc, as `hxedit_patch.py patch` does; then it opens the copy. It first
 // checks that HX Edit is the very one the page read (MD5 of each file), so a copy never mixes two HX Edit versions.
 // No Line 6 file is in here or on the site: everything comes from the user's HX Edit, in the browser.
@@ -121,14 +121,14 @@ var HXEditWeb = (function () {
     return [
       "#!/bin/zsh",
       "# Install HXtra bass Edit - made by the HXtra bass setup page for " + image + " and HX Edit " + version + ".",
-      "# Copies HX Edit to ~/Applications/HXtra bass Edit.app, lays in the patched files, draws the icon, removes the",
+      "# Copies HX Edit to HXtra bass Edit.app in a folder you choose (suggested: /Applications), lays in the patched files, draws the icon, removes the",
       "# quarantine flag and signs the copy ad hoc (as tools/hxedit_patch.py patch does), then opens it.",
       "# HX Edit itself stays as it is. Keep the copy to yourself: it is Line 6's program.",
       "setopt pipefail",
       "here=${0:A:h}",
       "name='" + NAME + "'",
       "src=${HXE_SRC:-/Applications/HX Edit.app}",
-      "dst=${HXE_DST:-$HOME/Applications/$name.app}",
+      "dst=${HXE_DST:-/Applications/$name.app}",
       "fail() { print; print -- \"✗ $1\"; print; [[ -n ${HXE_NOWAIT:-} ]] || read -sk1 '?Press any key to close this window.'; exit 1 }",
       "print \"Installing $name for HX Edit " + version + " and " + image + "\"",
       "same() {",
@@ -144,6 +144,21 @@ var HXEditWeb = (function () {
       "fi",
       "same \"$src\" || fail \"No HX Edit " + version + " found that matches the one you dropped on the page (looked in /Applications and with Spotlight). If HX Edit was updated since, make the zip again on the page.\"",
       "print \"  HX Edit: $src\"",
+      "if [[ -z ${HXE_DST:-} ]]; then                   # ask where the copy goes; suggested: /Applications",
+      "  print \"  Where should $name go? Choose a folder in the window that opens.\"",
+      "  dir=$(osascript - /Applications \"$name\" 2>/dev/null <<'AS'",
+      "on run argv",
+      "  activate",
+      "  set p to \"Where should \" & item 2 of argv & \" go? Suggested: Applications.\"",
+      "  POSIX path of (choose folder with prompt p default location ((POSIX file (item 1 of argv)) as alias))",
+      "end run",
+      "AS",
+      "  ) || fail \"No folder chosen, so nothing was installed. Double-click this file again to choose one.\"",
+      "  dir=${dir%/}",
+      "  [[ $dir == *.app || $dir == *.app/* ]] && fail \"$dir is inside an app. Choose a normal folder.\"",
+      "  [[ -w $dir ]] || fail \"You may not write to $dir. Double-click this file again and choose another folder, e.g. Applications in your home folder.\"",
+      "  dst=$dir/$name.app",
+      "fi",
       "pgrep -qf \"$dst/Contents/MacOS/\" && fail \"$name is open. Quit it, then double-click this file again.\"",
       "if [[ -e $dst ]]; then",
       "  [[ -f $dst/Contents/Resources/hxtra-knobs.json ]] || fail \"$dst exists and is not a copy made by this installer. Move it away first.\"",
