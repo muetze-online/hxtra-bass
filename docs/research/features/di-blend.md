@@ -1,0 +1,52 @@
+# DI Blend (planned, `HX_DI_BLEND`)
+
+A knob on path A's Output block that adds the unprocessed input under the processed sound, as a second DI would: per preset, in dB, Off by default (bottom of its range), the processed sound unchanged. Path A and path B stay free; with a split the DI comes in after the merge. Status tags as in [conventions.md](../conventions.md). This note holds the offline analysis (M1, 2026-12-03); nothing here has run on a unit yet.
+
+## Why not in the app graph
+
+- The app graph (blob 1, `HelixStomp_App`) cannot change: every image that edited it froze at boot ([../sharc/usb-routing.md](../sharc/usb-routing.md), "Blob 1 cannot change"). So no new mixer and no new writer.
+- An empty path B (split first, merge last, the merge's B Level as DI) would take the preset's only split ([../m4/split-routing.md](../m4/split-routing.md)). Dropped: both paths must stay usable.
+- The Output block's parameter map (Pan, Level, select) runs inside blob 1 (nested map 58, [../sharc/usb-routing.md](../sharc/usb-routing.md)), so a new Output knob gets no writer there. The M4 has to forward its value itself (below).
+
+## Where path A's output goes [verified offline, Entry 4 blob 0 root list and Entry 2 disassembly, 2026-12-03]
+
+- Blob 0's root list (header words 10/11; blob 1's node tree overrides some members, slot 83 → `0x60000a`) in list order. The I/O composite `0x600000` is slot 1. Output composites (`0x60000a`, `0x600009`, `0x600013`) have inputs and **no outputs**: they hand their audio on through buses.
+- **The buses**: `0x25e6` (registry `0x200390`, process `0x8db2a`) adds its 16 samples into mono bus `DM(0,I0)` at PM `0xe45ba + 16 * idx` (count at DM `0xc73d5`, an index at or above it sends nothing). `0x25e8` (`0x200398`, `0x8db42`) adds 2 × 16 into stereo bus `idx` at PM `0xe467a + 32 * idx` (count DM `0xc73d6`). `0x2618` (`0x2002d8`, `0x8d872`) reads mono bus `idx` into its output and clears it, `0x261a` (`0x2002e0`, `0x8d88a`) the same for a stereo bus. So these are mix buses, not only meter taps: several senders add up, one reader takes the sum and empties it for the next block.
+- In `0x60000a` (Output A): `[2]`/`[3]` `0x225` gains (R, L: Level × pan law, written by the Output map), `[4]` `0x2391` L + R at −6 dB each, `[7]`/`[9]` `0x25e6` into mono buses 0 and 1 (Send), `[11]` `0x25e8` into **stereo bus 2** (init 2), `[10]`/`[12]` meters `0x2390`. The root writes pid 1 (select 6, Send) and pid 2 (select 1 or 5, Main) choose which send carries audio.
+- In the app: slot 86/87 `0x2618` idx 0/1 read the Send bus → USB 3/4 (`0x2aac` ch 2/3, slots 92/93). **Slot 89 `0x261a` idx 2 reads the Main bus** → buffers 5/6 → USB 1/2 (`0x2aac` ch 0/1, slots 90/91) → `0x600012` (Global EQ, see [usb-monitor.md](usb-monitor.md): USB out comes before Global EQ) → mixers with the computer's playback → Main writers `0x2aa8` (slots 126/127); slot 108 `0x25e8` idx 1 → slot 132 `0x261a` idx 1 → phones `0x2aab`.
+- `0x261a` occurs only in the app (slots 89, idx 2, and 132, idx 1), in no blob 0 composite. **So a wrapper of `0x261a`'s process code that acts on `DM(0,I0) == 2` touches exactly the Main bus, once a block.**
+
+## Where the input can be taken [verified offline]
+
+- The I/O composite `0x600000` (app slot 1, so the first thing in a block): `[34]`/`[37]` `0x23a1` read the selected input (jack or USB, by `select`) into buffers 0/1, `[35]`/`[38]` the meters `0x2390` read them, `[36]`/`[39]` `0x80` (the Input block's hidden `gain`), `[40]` the Input gate `0x600014` (skipped with Input Gate Off, [../sharc/cores/gates.md](../sharc/cores/gates.md)), `[41]` out-port.
+- Gate Sidechain already captures `(L + R) / 2` at those two meters (`SC_CAP`, [gate-sidechain.md](gate-sidechain.md)): the mono path's own input (the mono path takes (L + R) / 2 of its input too). Its arm, the jack reader `0x2a94`, is skipped with no cable in input L.
+- **A cable-free arm**: `0x2aac` (USB out) with `DM(0,I0)` = 5 (USB 6, the dry input to the computer) is member `[19]` of `0x600000` and occurs nowhere else; it runs with nothing plugged in (USB 5/6 carry digital zero then). The next two `0x2390` calls after it are `[35]` and `[38]`, with no other meter between. **[hypothesis]** that list order is call order inside a composite, as Gate Sidechain's arm already assumes.
+- The capture is before the Input gate. With Input Gate On the DI carries the hiss the gate removes from path A. Post-gate would need the gate cores (Gate Sidechain wraps `0x2720` already) and nothing with Input Gate Off; not planned.
+- Taken in slot 1 and added in slot 89 of the same block, the DI has no block delay against path A's input. Path A's own latency (blocks' filter and lookahead delays, about 2.2 samples measured for a Distortion block) decides where comb notches fall: f_k = (2k + 1) / (2τ).
+
+## Getting the value to the DSP [verified offline for the path; the M4 side not yet]
+
+- USB Input Trim (`usbInGain0_1`) is the one app parameter whose float reaches DSP code untouched: members [99] and [105], Level gains `0x80`, pid 1 ([usb-monitor.md](usb-monitor.md)). USB monitoring rides its mode on it (trim + 1000 × (mode + 1), codes up to 3 consumed, higher ones passed on to the stock function).
+- Plan: the M4 sends the DI gain as its own code on the same parameter, well above the monitor's codes, after each preset load, Output change and trim send; a control wrapper of `0x80` keeps it in a DSP word and passes nothing of it on. The M4 adds the Output Level (dB) to the DI level before sending, so the DI follows Output Level and the processed-to-DI ratio stays as set; Pan does not reach the DI (centred).
+- **Open (M4)**: how the M4 sends the Output block's knobs (generic block-parameter send to member 83, slot = pid?) and what it does with a slot the map lacks; the hook for the DI knob's turns and the preset load.
+
+## Wrapping primitives other features wrap [verified offline, tools]
+
+- `patch_amp.wrap_primitive` asserts the stock process (and control) address. `0x2390` is wrapped by Gate Sidechain (process), `0x2aac` and `0x80` (control) by USB monitoring. DI Blend needs a chain: wrap whatever the registry entry holds after the earlier features, its `ORIG` taken from the image at patch time. Or one shared input-capture module that Gate Sidechain and DI Blend both use (then Gate Sidechain also loses its cable dependency, option (B) in its note, but changes behaviour of a released feature).
+- `0x261a` is wrapped by no feature yet.
+
+## Storage and HX Edit [verified offline, stock HX Edit's Resources]
+
+- The knob: a new parameter on `HelixStomp_AppDSPFlowOutputMain` (model 856, slots 1 Pan, 2 Level −120..20, 3 select) as a copy of Level (`patch_teemah.e3_add_param`), default at the bottom (Off).
+- HX Edit's `Helix.sym` lists the model with `[ "pan", "gain", "select" ]`, and `HelixModelDefs.bin` and `HX_ModelCatalog` have entries for it, so `tools/hxedit_patch.py`'s per-model path can add a fourth value. Whether HX Edit's Output inspector shows it is not checked.
+- A preset with the knob loaded on stock firmware: the unit drops a whole preset when a block carries more values than it knows (`tools/hxedit_patch.py`'s docstring), so such presets are lost on stock, as other HXtra knobs are ("Back up your presets").
+
+## Room [verified offline, `tools/block3.py`, 2026-12-03]
+
+With 2 NAM slots the features' room is 2528 words; Click 213, FX Gate 291, GR 780, USB monitor 414, Gate Sidechain 324, Auto Gain 144 take 2166, leaving 362. **[hypothesis]** DI Blend's code (a capture, an add of 16 stereo samples, a control decode) takes about 150–250 words; with 3 NAM slots (512 words) it does not fit beside the others. Entry 3 grows by one record, Entry 4 and blob 0 not at all.
+
+## Open, for the probe on the unit
+
+- The stereo bus's word layout (interleaved pairs, as `0x8d88a`'s SIMD loop with stride 2 suggests) and so how the add writes L and R: check in ssim against the stock code first.
+- That the DI reaches USB 1/2, Main and the phones, and only once, with path B on Main, with a split, and with Output A on Send (USB monitoring): there the DI stays on the Main bus.
+- Polarity and latency of common amp, cab and IR chains against the DI.
