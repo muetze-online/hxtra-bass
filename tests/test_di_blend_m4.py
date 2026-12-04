@@ -1,5 +1,6 @@
 """tools/features/di_blend.py and src/m4/di_blend.s in unicorn: the owned send of one node parameter. Path A's Output node's Level
-(index 1) goes to the stock function and is noted, its DI Blend knob (index 3) is noted and goes nowhere; after either, the DI
+(index 1) and its DI Blend knob (index 3) go to the stock function, whose result goes back; Level is noted when it worked, the
+knob always (the stock function fails it with -3, and the UI needs that failure to keep a turned value). After either, the DI
 level (knob + Level, dB) goes to the DSP inside USB Input Trim as 130000 + 100 * dB (100000 with the knob at its bottom), only
 when it changed. Every other call reaches the stock function as it came, stack arguments too."""
 import struct
@@ -97,10 +98,12 @@ def test_everything_else_goes_through(di, node, index):
     assert di.sent == []
 
 
-def test_the_knob_goes_to_the_dsp_alone(di):
-    assert di.set(OUT_A, 3, -12.0) == 0, 'as a send that worked'
-    assert di.stocked == [], 'the Output node has no fourth parameter'
-    assert di.sent == [(TRIM_TYPE, code(-12.0))]
+@pytest.mark.parametrize('result', [-3, 0])
+def test_the_knob_goes_to_the_stock_function_and_to_the_dsp(di, result):
+    di.stock_result = result
+    assert di.set(OUT_A, 3, -12.0, flag=5) == result, "the stock function's result: -3 on the unit, which keeps the turn"
+    assert di.stocked == [(CTX, OUT_A, 0x22, 3, 5, VAL)]
+    assert di.sent == [(TRIM_TYPE, code(-12.0))], 'noted whatever the stock function says'
 
 
 def test_level_goes_on_and_the_di_follows_it(di):

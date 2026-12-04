@@ -3,8 +3,10 @@
 @ USB Input Trim as CODE_0DB + 100 * dB (CODE_OFF: Off), dB = the knob plus Output Level, so the DI follows Output Level.
 @ Every parameter value the M4 sends to one node goes through SET_PARAM (a knob turn, a snapshot, a controller, a preset's load,
 @ which sends each parameter of the block in turn). db_set owns its start: for path A's Output node it notes Level (index 1)
-@ and the knob (index 3), then sends the code when it changed. The knob's own value never reaches the stock function: the
-@ Output node (blob 1's map 58) has 3 parameters, and an index past them fails (-3).
+@ and the knob (index 3), then sends the code when it changed. Both go to the stock function first and its result goes back:
+@ the Output node (blob 1's map 58) has 3 parameters, so the knob's send fails there (-3, nothing sent). The UI needs that
+@ failure: with a result of 0 it waits for the node to confirm a value that never comes, and the knob does not turn (unit,
+@ 2026-12-04). A failed Level is not noted; the knob is noted whatever the stock function says.
 .syntax unified
 .thumb
 .equ PARAM_FIND, 0x28df35a1         @ (ctx, instance, name's Entry 3 string, &handle): an app parameter's handle, < 0 when it has none
@@ -31,10 +33,11 @@ db_set:                             @ owns SET_PARAM(ctx, node, r2, index, [sp] 
     cmp r0, r5
     bne db_stock                    @ not path A's Output node
     cmp r7, #KNOB_INDEX
-    beq db_knob
+    beq db_call
     cmp r7, #LEVEL_INDEX
     bne db_stock
-    ldr r0, [sp, #24]               @ Level: the stock send first
+db_call:
+    ldr r0, [sp, #24]               @ Level or the knob: the stock send first
     ldr r1, [sp, #28]
     sub sp, #8
     str r0, [sp]
@@ -45,14 +48,15 @@ db_set:                             @ owns SET_PARAM(ctx, node, r2, index, [sp] 
     mov r3, r7
     blx r8
     add sp, #8
+    mov r6, r0                      @ the stock result goes back
+    cmp r7, #KNOB_INDEX
+    beq db_knob
     cmp r0, #0
-    blt db_done                     @ it failed: nothing to note
-    mov r6, r0
+    blt db_done                     @ Level failed: nothing to note
     movs r7, #4                     @ db_state + 4: Level
     b db_note
 db_knob:
-    movs r6, #0                     @ as a send that worked
-    movs r7, #8                     @ db_state + 8: the knob
+    movs r7, #8                     @ db_state + 8: the knob, whatever the stock result (-3: the node has no fourth)
 db_note:
     ldr r1, [sp, #28]
     ldr r1, [r1, #4]
