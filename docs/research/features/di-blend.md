@@ -28,7 +28,9 @@ A knob on path A's Output block that adds the unprocessed input under the proces
 
 - USB Input Trim (`usbInGain0_1`) is the one app parameter whose float reaches DSP code untouched: members [99] and [105], Level gains `0x80`, pid 1 ([usb-monitor.md](usb-monitor.md)). USB monitoring rides its mode on it (trim + 1000 × (mode + 1), codes up to 3 consumed, higher ones passed on to the stock function).
 - Plan: the M4 sends the DI gain as its own code on the same parameter, well above the monitor's codes, after each preset load, Output change and trim send; a control wrapper of `0x80` keeps it in a DSP word and passes nothing of it on. The M4 adds the Output Level (dB) to the DI level before sending, so the DI follows Output Level and the processed-to-DI ratio stays as set; Pan does not reach the DI (centred).
-- **Open (M4)**: how the M4 sends the Output block's knobs (generic block-parameter send to member 83, slot = pid?) and what it does with a slot the map lacks; the hook for the DI knob's turns and the preset load.
+- **The bands on `0x80`'s control chain** [verified offline, `src/sharc/usb_monitor.asm`, `src/sharc/auto_gain.asm`, 2026-12-04]: Auto Gain (outermost so far) takes values above 5000 whose round(v / 10000) − 1 is 0 or 1 (5000 ≤ v < 25 000) and hands everything else on; USB monitoring takes values above 500 whose round(v / 1000) − 1 is 0..3 (up to 4500) and hands **everything else to the stock function as a Level in dB**. A DI code above 25 000 reaching the stock function would set the gains [99] and [105] to that many dB. So DI Blend's control wrapper must be the outermost (patched after `tools/patch_autogain.py`) and consume its whole band, passing none of it on.
+- **Proposed code** [design]: v = 100 000 + 100 × (DI dB + 300) for a DI level from −300 to +40 dB (DI knob plus Output Level), so 100 000 ≤ v ≤ 134 000; a float there resolves 0.008, i.e. below 0.0001 dB. Off: v = 100 000 (−300 dB, gain 0). The trim is not in the code: the stock function keeps the last trim it got. Whether the app hands such a large float on unclamped is [hypothesis]; Auto Gain's 20 000 arrives [verified on unit].
+- **Open (M4)**: how the M4 sends the Output block's knobs. They are not app parameters in the app's handle table (app + `0xacc` + 4 × i, sent by `0x28df35e8` → `0x28da82c0`; the setters next to `0x28df5760` use indices 3..6 for input and output select), and the three direct callers of `0x28da82c0` are not block sends. Still to find: the generic block-parameter send (writes to member [83]'s nested map 58, slot = pid) and what it does with a slot the map lacks; the hook for the DI knob's turns and the preset load. Fallback if no clean hook: `um_send`'s place (after every path A destination send, which preset load triggers) plus a hook on the Output block's knob change.
 
 ## Wrapping primitives other features wrap [verified offline, tools]
 
@@ -47,7 +49,7 @@ With 2 NAM slots the features' room is 2528 words; Click 213, FX Gate 291, GR 78
 
 ## Open, for the probe on the unit
 
-- The stereo bus's word layout: the probe assumes L in words 0..15 and R in 16..31; `0x8d88a`'s SIMD loop with stride 2 copies pairs and fits either layout. Case 2 below decides.
+- The stereo bus's word layout [verified offline, 2026-12-04]: the reader `0x8d88a` copies the bus's 32 words in order, and the writer `0x8db42` (`0x25e8`) adds 32 words read in order through one pointer I1 from its two input buffers [0, 1] (Output composite member [11]). So the two buffers lie back to back: buffer 0 (L: its `0x225` is the one Pan right turns down) in words 0..15, buffer 1 (R) in 16..31, as the probe assumes. Case 2 below still checks it on the unit.
 - That the DI reaches USB 1/2, Main and the phones, and only once, with path B on Main, with a split, and with Output A on Send (USB monitoring): there the DI stays on the Main bus.
 - Polarity and latency of common amp, cab and IR chains against the DI.
 
