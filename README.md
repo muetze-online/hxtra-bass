@@ -432,6 +432,9 @@ Planned for later versions of this fork (not built yet):
 - **Crossover for mod blocks:** only the signal above an adjustable frequency goes into the effect; the frequencies below pass unchanged.
 - **DI blend at the output:** the HX Stomp's input signal, unprocessed, mixed into the output at an adjustable level.
 - **LFO knobs for the synth filters.**
+- **Input level per preset:** each preset stores its own input level.
+- **Global input level per bass:** one setting per bass, so every bass hits the HX Stomp at the same level.
+- **Port to the Helix Floor.**
 
 ## Known issues
 
