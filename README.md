@@ -212,7 +212,7 @@ The meter also shows while you edit the compressor, so you can dial in Threshold
 
 <img src="docs/assets/dist-mix-levels.svg" width="760" alt="Loudness of drive and clean over Mix with Auto-Gain, Teemah!, the same at every Gain">
 
-<img src="docs/assets/dist-autogain.svg" width="760" alt="Auto-Gain: wet level at Mix 100 % over Gain, median of all blocks with Mix and the three most different ones">
+<img src="docs/assets/dist-autogain.svg" width="760" alt="Auto-Gain: wet level at Mix 100 % over Gain, median of all blocks with Mix, the three most different ones, Teemah! and Clawthorn Drive">
 
 The graphs are drawn from the same curves the firmware writes (`tools/patch_dist.py`), not from a recording.
 
