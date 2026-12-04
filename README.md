@@ -210,7 +210,7 @@ The meter also shows while you edit the compressor, so you can dial in Threshold
 - Every mono distortion, the 17 legacy ones included. Obsidian 7000, which mixes a clean path of its own, gets Frequency and Mode only; Minotaur gets Mix as well. Pillars names the new Mode knob Crossover. Kinky Boost, Vital Boost, Regal Bass DI and the stereo distortions stay stock; Xenomorph Fuzz gets the knobs only in a build without NAM A2 Lite.
 - Each of these blocks then counts 1% more toward the DSP limit. It goes with every choice on the setup page, 3 NAM A2 Lite blocks included.
 
-<img src="docs/assets/dist-mix-levels.svg" width="760" alt="Wet and dry level over Mix with Auto-Gain, Teemah! at Gain 0, 5 and 10">
+<img src="docs/assets/dist-mix-levels.svg" width="760" alt="Loudness of drive and clean over Mix with Auto-Gain, Teemah!, the same at every Gain">
 
 <img src="docs/assets/dist-autogain.svg" width="760" alt="Auto-Gain: wet level at Mix 100 % over Gain for every block with Mix, median and Teemah!">
 
