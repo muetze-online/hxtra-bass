@@ -176,3 +176,36 @@ def test_dsp_is_last_in_block3():
     dm, pm = block3.place(pd.FLAG, env)
     n_dm, n_pm = pd.dsp_size()
     assert dm + n_dm == block3.nw(pm) and pm % 2 == 0 and dm >= block3.room(2)[0]
+
+
+def knob_view(l6ia_bytes):
+    """(the Output model's parameters as (slot, name, min, max, default), its meta, its Entry 0 counts)."""
+    import firmware
+    import kit_patch_amp as kp
+    e0, e3 = kp.get_entry_swapped(l6ia_bytes, 0), kp.get_entry_swapped(l6ia_bytes, 3)
+    m = kp.find_model(kp.parse_entry3_full(e3), pd.MODEL)
+    read = firmware.reader(e0)
+    segs = pd.pa._parse_e0_segments(e0)
+    A = pd.pa.e0_device(segs)
+    tab = struct.unpack('<I', read(A.TAB2_BASE_PTR, 4))[0]
+    row = next(tab + 44 * i for i in range(4096) if struct.unpack('<I', read(tab + 44 * i, 4))[0] == m['words'][2])
+    params = [(p['slot'], p['name'], p['min'], p['max'], p['default']) for p in m['params']]
+    return params, m['meta'], struct.unpack('<3I', read(row + 24, 12))
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('shown, counts', [(False, (2, 2, 4)), (True, (4, 4, 4))])
+def test_probe_knob(shown, counts):
+    import firmware
+    stock = firmware.stock()
+    params, meta, row = knob_view(stock)
+    assert row == (2, 2, 3) and [p[1] for p in params] == ['pan', 'gain', 'select']
+    new = pd.patch_knob(stock, shown, log=lambda *_: None)
+    params, meta, row = knob_view(new)
+    assert params[:3] == knob_view(stock)[0], 'Pan, Level, select stay at slots 1..3 (blob 1 maps them there)'
+    assert params[3] == (4, 'DryThru', -120.0, 6.0, -120.0)
+    assert row == counts
+    n = '4' if shown else '2'
+    assert (meta['displayParamCount'], meta['presetParamCount']) == (n, n)
+    for e in (1, 2, 4):
+        assert pd.kp.get_entry_swapped(new, e) == pd.kp.get_entry_swapped(stock, e)
