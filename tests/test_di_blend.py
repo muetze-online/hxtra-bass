@@ -209,3 +209,135 @@ def test_probe_knob(shown, counts):
     assert (meta['displayParamCount'], meta['presetParamCount']) == (n, n)
     for e in (1, 2, 4):
         assert pd.kp.get_entry_swapped(new, e) == pd.kp.get_entry_swapped(stock, e)
+
+
+# The Level gain's control function: the DI level from USB Input Trim (CTRL_80, a C function).
+NEXT_C, VALUE, STATE, STACK = 0x90400, 0x5000, 0x6000, 0x6800
+SEEN = 0x6f10                       # the next control function's calls, pid, pointer, state, value word
+RET = '    I12 = DM(M7, I6);\n    JUMP (M14, I12) (DB);\n    NOP;\n    RFRAME;'
+
+
+def ctrl_dsp(db=-6.0):
+    src = pd.dsp_asm(0xe7a00, 0xe5000, NEXT_A, NEXT_M, db, NEXT_C)
+    src += f"""
+.section pm 0x90000
+H_CTRL:
+    CJUMP CTRL_80 (DB);
+    DM(I7, M7) = R2;
+    DM(I7, M7) = h1 - 1;
+h1: RTS;
+.section pm {NEXT_C:#x}
+    R0 = DM({SEEN:#x});
+    R0 = R0 + 1;
+    DM({SEEN:#x}) = R0;
+    DM({SEEN + 1:#x}) = R4;
+    DM({SEEN + 2:#x}) = R8;
+    DM({SEEN + 3:#x}) = R12;
+    I4 = R8;
+    R0 = DM(0, I4);
+    DM({SEEN + 4:#x}) = R0;
+    R0 = 0;
+{RET}
+"""
+    secs, syms = sasm.assemble(src, 'di_blend_ctrl_test')
+    s = ssim.Sim()
+    s.load(secs)
+    return s, syms
+
+
+def ctrl(s, syms, pid, value):
+    """CTRL_80 as the framework calls it -> (calls of the next one, its pid, the value word it got), DB_GAIN as a float."""
+    for k, v in ((0x25, 0), (0x26, 1), (0x27, 0xffffffff), (0x2d, 1), (0x2e, 1), (0x16, STACK), (0x17, STACK), (3, 0x1234),
+                 (0x15, 0x4321), (5, 0x55), (6, 0x66), (7, 0x77)):
+        s.u[k] = v
+    for k in range(5):
+        s.wr(SEEN + k, 0)
+    s.wr(VALUE, f2u(value))
+    s.u[4], s.u[8], s.u[12] = pid, VALUE, STATE
+    s.call(syms['H_CTRL'])
+    assert (s.u[0x16], s.u[0x17]) == (STACK, STACK), 'I6 and I7 as they came'
+    assert [s.u[k] for k in (3, 0x15, 5, 6, 7)] == [0x1234, 0x4321, 0x55, 0x66, 0x77], 'a callee keeps R3, R5-R7, I5'
+    assert s.u[0] == 0, 'returns 0'
+    return (s.rd(SEEN), s.rd(SEEN + 1), u2f(s.rd(SEEN + 4))), u2f(s.rd(syms['DB_GAIN']))
+
+
+def code(db):
+    """What src/m4/di_blend.s sends for a DI level of db (None: Off)."""
+    return 100000.0 if db is None else 100000.0 + 100.0 * (max(-300.0, min(40.0, db)) + 300.0)
+
+
+@pytest.mark.parametrize('db', [-299.0, -120.0, -60.0, -40.5, -30.0, -12.0, -6.0, -0.01, 0.0, 0.01, 3.3, 6.0, 26.0, 40.0])
+def test_the_code_sets_the_gain_and_goes_no_further(db):
+    s, syms = ctrl_dsp(None)
+    (calls, _, _), g = ctrl(s, syms, 1, code(db))
+    assert calls == 0, 'the stock function must not see the code: it would set the gains to it'
+    assert g == pytest.approx(10 ** (db / 20), rel=5e-6), f'{db} dB'
+
+
+def test_off_is_zero():
+    s, syms = ctrl_dsp(-6.0)
+    (calls, _, _), g = ctrl(s, syms, 1, code(None))
+    assert calls == 0 and s.rd(syms['DB_GAIN']) == 0
+
+
+@pytest.mark.parametrize('value', [-120.0, -12.0, 0.0, 20.0, 1000 * 2 + 3.5, 1000 * 4 + 20.0, 10000 * 2 - 60.0,
+                                   10000 * 2 + 20.0, 24999.0, 99999.0, 134001.0, 1e9])
+def test_other_values_go_on_as_they_came(value):
+    s, syms = ctrl_dsp(-6.0)
+    (calls, pid, got), g = ctrl(s, syms, 1, value)
+    assert (calls, pid, got) == (1, 1, value)
+    assert g == pytest.approx(10 ** (-6 / 20), rel=1e-6), 'DB_GAIN as it was'
+
+
+@pytest.mark.parametrize('pid', [0, 2, 3])
+def test_other_pids_go_on(pid):
+    s, syms = ctrl_dsp(-6.0)
+    (calls, got_pid, got), g = ctrl(s, syms, pid, code(-12.0))
+    assert (calls, got_pid, got) == (1, pid, code(-12.0))
+    assert g == pytest.approx(10 ** (-6 / 20), rel=1e-6)
+
+
+def test_the_set_gain_reaches_the_main_bus():
+    s, syms = build(None)
+    ctrl_s, ctrl_syms = ctrl_dsp(None)
+    assert ctrl_syms['DB_GAIN'] == syms['DB_GAIN'], 'one layout'
+    ctrl(ctrl_s, ctrl_syms, 1, code(-12.0))
+    s.wr(syms['DB_GAIN'], ctrl_s.rd(ctrl_syms['DB_GAIN']))
+    usb_out(s, syms, 5)
+    meters(s, syms)
+    got = bus(s, syms, 2)
+    d = di(10 ** (-12 / 20))
+    assert got[:16] == pytest.approx([b + x for b, x in zip(BUS[:16], d)], abs=1e-6)
+
+
+def _e2(data):
+    e = pd.pa.l6ia.parse(data)[2]
+    return data[e['payload_off']: e['payload_off'] + e['payload_len']]
+
+
+@pytest.mark.firmware
+def test_the_feature_after_usb_monitor_and_auto_gain():
+    """patch_diblend.patch after patch_usbmon and patch_autogain: 0x80's control function ours, handing on to Auto-Gain's; the
+    process entries of 0x2aac, 0x2390 and 0x261a ours, handing on to what was there; the knob named DI Blend, shown and saved;
+    only Entries 0, 2 and 3 change."""
+    import firmware
+    import patch_autogain
+    import patch_usbmon
+    quiet = dict(log=lambda *_: None)
+    before = patch_autogain.patch_dsp(patch_usbmon.patch_dsp(firmware.stock(), **quiet), **quiet)
+    rows = {rid: pd.registry_row(_e2(before), rid)[1] for rid in (pd.USB_OUT, pd.METER, pd.BUS, pd.GAIN)}
+    new = pd.patch(before, **quiet)
+    dm, pm = pd.dsp_place()
+    _, syms = pd.pa.sasm.assemble(pd.dsp_asm(dm, pm, rows[pd.USB_OUT][5], rows[pd.METER][5], None, rows[pd.GAIN][4]), 'x')
+    after = {rid: pd.registry_row(_e2(new), rid)[1] for rid in rows}
+    assert after[pd.GAIN] == rows[pd.GAIN][:4] + [syms['CTRL_80']] + rows[pd.GAIN][5:], 'ours outermost'
+    for rid, entry in ((pd.USB_OUT, 'ENTRY_2AAC'), (pd.METER, 'ENTRY_2390'), (pd.BUS, 'ENTRY_261A')):
+        assert after[rid] == rows[rid][:5] + [syms[entry]] + rows[rid][6:]
+    params, meta, row = knob_view(new)
+    assert params[3] == (4, pd.KNOB_NAME, -120.0, 6.0, -120.0) and row == (4, 4, 4)
+    assert (meta['displayParamCount'], meta['presetParamCount']) == ('4', '4')
+    old, now = pd.pa.l6ia.parse(before), pd.pa.l6ia.parse(new)
+    for k, (a, b) in enumerate(zip(old, now)):
+        if k not in (0, 2, 3):
+            assert before[a['payload_off']: a['payload_off'] + a['payload_len']] == \
+                new[b['payload_off']: b['payload_off'] + b['payload_len']], f'entry {k}'

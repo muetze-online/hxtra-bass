@@ -64,7 +64,7 @@ def test_room_ends_at_an_even_instruction():
 
 def test_costs_are_whole_instruction_pairs():
     assert {f: block3.cost(f) for f in EVERY} == {'HX_CLICK': 213, 'HX_FX_GATE': 291, 'HX_GR': 780, 'HX_USB_MONITOR': 414,
-                                                        'HX_GATE_SC': 324, 'HX_AUTO_GAIN': 144, 'HX_DI_BLEND': 216}
+                                                        'HX_GATE_SC': 324, 'HX_AUTO_GAIN': 144, 'HX_DI_BLEND': 297}
     for f in EVERY:
         n_dm, n_pm = block3.size(f)
         assert block3.cost(f) % 3 == 0 and block3.cost(f) >= n_dm + n_pm * 3 // 2
@@ -119,7 +119,7 @@ def test_slots_set_is_checked():
         block3.slots(env_of(['HX_GR'], 3))
 
 
-@pytest.mark.xfail(strict=True, reason='DI Blend: the page offers it from M3 on (docs/research/features/di-blend.md)')
+@pytest.mark.xfail(strict=True, reason='DI Blend: WEB False until its release, which adds the checkbox and its texts (tools/features/di_blend.py)')
 def test_features_are_the_web_pages_dsp_features():
     assert sorted(EVERY) == sorted(m4cache.web_dsp())
 
