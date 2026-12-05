@@ -119,7 +119,6 @@ def test_slots_set_is_checked():
         block3.slots(env_of(['HX_GR'], 3))
 
 
-@pytest.mark.xfail(strict=True, reason='DI Blend: WEB False until its release, which adds the checkbox and its texts (tools/features/di_blend.py)')
 def test_features_are_the_web_pages_dsp_features():
     assert sorted(EVERY) == sorted(m4cache.web_dsp())
 
@@ -132,11 +131,11 @@ def test_build_py_kernel_takes_the_slot_count():
 # ---- whole builds with each slot count, pinned as tests/test_firmware.py pins the default one
 
 SLOTS_BUILT_MD5 = {
-    'HX_NAM_SLOTS=1 HX_GR HX_CLICK HX_FX_GATE': '3c10b8e97aa8a65abacfcc42226a1b57',
-    'HX_NAM_SLOTS=0 HX_GR HX_CLICK HX_FX_GATE HX_REAL_NAMES': 'b19f690b421a2e894a6c118f1ce4e8f3',     # no NAM A2 Lite: no kernel, patch_menu.py on the stock image
-    'HX_NAM_SLOTS=0 HX_GR HX_FX_GATE': '420758a0765c0ac30b2a0ac38c55a7ca',               # no add-model before patch_comp: its strings grow at the tail
-    'HX_NAM_SLOTS=0 HX_GR HX_GATE_SC': '1f60d695c3bab108c68bf16804816f67',
-    'HX_NAM_SLOTS=0 HX_FX_GATE HX_GATE_SC': 'ded53cff7b80e05f9ecfb7882788fd50',      # patch_sidechain.py's strings, after patch_gate.py's
+    'HX_NAM_SLOTS=1 HX_GR HX_CLICK HX_FX_GATE': 'bfb78d3fa17c25fa5f351074e13c4676',
+    'HX_NAM_SLOTS=0 HX_GR HX_CLICK HX_FX_GATE HX_REAL_NAMES': 'c7ef778f0b4f462e6bcfff24db7ab1fa',     # no NAM A2 Lite: no kernel, patch_menu.py on the stock image
+    'HX_NAM_SLOTS=0 HX_GR HX_FX_GATE': 'd8c420227cb3d839873bdf0861313b52',               # no add-model before patch_comp: its strings grow at the tail
+    'HX_NAM_SLOTS=0 HX_GR HX_GATE_SC': '7e439b1b4cabd64178748e4e73809f6d',
+    'HX_NAM_SLOTS=0 HX_FX_GATE HX_GATE_SC': '7cfd2c13fc4077ba64540dc082af82db',      # patch_sidechain.py's strings, after patch_gate.py's
 }
 
 

@@ -6,13 +6,12 @@ that sends one parameter of a node to the DSP: for path A's Output node it notes
 inside USB Input Trim (130000 + 100 * dB), which the DSP's control wrapper of the Level gains takes out again. The knob's send
 still goes to the stock function, which fails it (-3, cause open: the node counts 4 values); the UI keeps a turned value only
 after that failure. A preset's load applies only 2 values of path A's Output (0x28e0cc80), so db_load, at the end of its value
-loops, takes the knob from the entry into the node and sends it (src/m4/di_blend.s). HX_DI_BLEND for build.py; its DSP code
-takes Block 3 room (tools/block3.py). Not on the web page yet (WEB False): it becomes a checkbox in the DSP features (WEB
-'dsp') with its texts in every language at its release."""
+loops, takes the knob from the entry into the node and sends it (src/m4/di_blend.s). HX_DI_BLEND for build.py and a checkbox among
+the page's DSP features (WEB 'dsp'); its DSP code takes Block 3 room (tools/block3.py)."""
 import patch_menu as pm
 
 FLAG = 'HX_DI_BLEND'
-WEB = False                         # 'dsp' at its release, with the page's checkbox and texts
+WEB = 'dsp'
 
 SET_PARAM = 0x28dfbc48              # (ctx, node, r2, index, [sp] flag, [sp + 4] &{u8 type, u32 value}): one value of a node to the DSP
 SET_PARAM_STOCK = bytes.fromhex('2de9 f047')        # push.w {r4-r10, lr}

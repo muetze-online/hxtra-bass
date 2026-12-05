@@ -245,7 +245,7 @@ def test_no_knob_node_goes_by(di, why):
 @pytest.mark.firmware
 def test_firmware():
     read, on = built({'HX_DI_BLEND': '1'}, MODS)
-    assert 'di_blend' in on and db.WEB is False and db.FLAG == 'HX_DI_BLEND'
+    assert 'di_blend' in on and db.WEB == 'dsp' and db.FLAG == 'HX_DI_BLEND'
     hw = read(db.SET_PARAM, 4)
     assert hw != db.SET_PARAM_STOCK and branch_target(db.SET_PARAM, hw) > db.SET_PARAM, 'SET_PARAM goes to the handler'
     stub = branch_target(db.LOAD_END, read(db.LOAD_END, 4))

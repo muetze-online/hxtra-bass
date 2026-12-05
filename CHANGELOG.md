@@ -2,6 +2,11 @@
 
 Major changes, newest first. The repository has no version numbers, so each entry is dated and names its commit. Status labels follow the README: "ran on" means a person ran that build on that unit.
 
+## 2026-12-05
+
+- **DI Blend** ([web/features.html](web/features.html#di-blend)): a fourth knob on path A's Output block, next to Pan and Level, mixes the unprocessed input under the processed sound, like a second DI track. Off (the default) or −120 to +12 dB; the DI's level is DI Blend plus Output Level. It goes to Main L/R, the phones and USB 1/2 with no delay against the processed sound and has no filter. Saved with the preset; presets without it load with DI Blend Off; a value per snapshot needs the knob assigned to the Snapshot controller. A DSP feature on the setup page (`HX_DI_BLEND`); HXtra bass Edit shows the knob and keeps it in exports.
+- Ran on an HX Stomp, installed and from RAM: the DI level matched to 0.001 dB at every setting tested (knob, Output Level, snapshots, preset changes by footswitch, a cold start, an HX Edit export and import), and a listening test with a bass passed.
+
 ## 2026-12-03
 
 - **Known issue: don't save presets during a RAM run.** On the first RAM run of v1.2.1-bass.3 after power-on, saved presets came back empty or with blocks from other presets, and a save can still reach the unit. Installed, the same build saved and reloaded every preset normally. README, [RAM_RUN.md](RAM_RUN.md), `docs/building.md` and the setup page no longer say that nothing is written to the unit.

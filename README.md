@@ -218,6 +218,14 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
+### <img src="docs/assets/icons/di-blend.svg" width="28" height="28" align="top" alt=""> DI Blend
+
+*Path A's Output block, knob DI Blend (next to Pan and Level)*
+
+- Mixes the unprocessed input under the processed sound, like a second DI track: Off (the default) or −120 to +12 dB, saved with the preset.
+- The DI's level is DI Blend plus Output Level, so the balance stays when you turn Output Level. It goes to Main L/R, the phones and USB 1/2, with no delay against the processed sound.
+- Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
+
 ### <img src="docs/assets/icons/fx-gate.svg" width="28" height="28" align="top" alt=""> FX Loop Noise Gate
 
 *Gate, Threshold and Decay knobs on the FX Loop and Return blocks*
@@ -427,10 +435,10 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 
 ## Roadmap
 
-Planned for later versions of this fork (not built yet):
+Planned for later versions of this fork (not built yet unless marked done):
 
 - **Crossover for mod blocks:** only the signal above an adjustable frequency goes into the effect; the frequencies below pass unchanged.
-- **DI blend at the output:** the HX Stomp's input signal, unprocessed, mixed into the output at an adjustable level.
+- ✅ **DI blend at the output** (done in v1.2.1-bass.4): the HX Stomp's input signal, unprocessed, mixed into the output at an adjustable level. See [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend).
 - **LFO knobs for the synth filters.**
 - **Input level per preset:** each preset stores its own input level.
 - **Global input level per bass:** one setting per bass, so every bass hits the HX Stomp at the same level.

@@ -144,6 +144,12 @@
     <td data-i18n="hx-edit.floc">A copy of HX Edit on the Mac</td>
     <td data-i18n="hx-edit.where"><code>tools/hxedit_patch.py</code>, see <a href="https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md">docs/hx-edit.md</a></td>
     </tr>
+    <tr>
+    <td><a href="#di-blend" data-i18n="di-blend.name">DI Blend</a></td>
+    <td data-i18n="di-blend.desc">Plays the unprocessed input under the processed sound, like a second DI track, at a level you set per preset.</td>
+    <td data-i18n="di-blend.floc">Path A's Output block</td>
+    <td data-i18n="di-blend.where">The Output block's DI Blend knob, next to Pan and Level</td>
+    </tr>
 </tbody>
     </table></div>
     <h3 class="rel" data-i18n="rel.up.name">From HXtra v1.2.1</h3>
@@ -360,6 +366,39 @@
         <tr>
         <td><code>probe</code></td>
         <td data-i18n="hx-edit.what4">Checks over USB, with HX Edit closed, that the HX Stomp runs the build the copy was patched for.</td>
+        </tr>
+        </tbody>
+        </table></div>
+      </div>
+    </section>
+    <section class="card feat" id="di-blend">
+      <h2><img class="ico" src="../docs/assets/icons/di-blend.svg" width="28" height="28" alt=""><span data-i18n="di-blend.name">DI Blend</span></h2>
+      <p data-i18n="di-blend.p1">A fourth knob on path A's Output block, next to Pan and Level, mixes the HX Stomp's input, before any block, under the processed sound: the clean DI that a bass player often records next to the amp, now inside the HX Stomp. It is Off until you turn it up.</p>
+  <ul>
+  <li data-i18n="di-blend.li1"><strong>Level:</strong> the DI's level is DI Blend plus Output Level, so turning Output Level down turns the DI down too and the balance stays.</li>
+  <li data-i18n="di-blend.li2"><strong>Where it goes:</strong> Main L/R, the phones and USB 1/2, with no delay against the processed sound.</li>
+  <li data-i18n="di-blend.li3"><strong>With a cab block</strong> the cab cuts lows and highs, and the DI brings the full range back, the low B string included. Where the amp and cab shift the phase, one band can get thinner when both are about as loud: on the HX Stomp around 60 Hz with a clean amp and around 100 Hz with a drive, by 3–6 dB at DI Blend −6 to 0 dB. <strong>Without a cab</strong> (into a bass amp or an external cab simulation) the DI adds low end and attack.</li>
+  <li data-i18n="di-blend.li4"><strong>No filter in the DI:</strong> it is full range on purpose. To limit it to what a cab plays, use a split with a dry path and a Low Cut/High Cut EQ instead.</li>
+  <li data-i18n="di-blend.li5"><strong>Presets</strong> save the knob. Presets without it (from stock firmware or older HXtra bass builds) load with DI Blend Off. For a value per snapshot, assign the knob to the Snapshot controller, as with Output Level. Stock firmware drops presets with a DI Blend value, as it does with the other added knobs: export them before you go back.</li>
+  <li data-i18n="di-blend.li6"><strong>HX Edit:</strong> the installed HX Edit doesn't show the knob and its exports drop it; <a href="#hx-edit">HXtra bass Edit</a> shows it and keeps it.</li>
+  <li data-i18n="di-blend.li7"><strong>Loudness:</strong> at +12 dB the DI is four times as loud as at 0 dB. Lower Output Level if Main gets too loud; on the HX Stomp the sum stayed clean at a bass's playing level.</li>
+  </ul>
+      <div class="settings">
+        <h3 data-i18n="settings">Settings</h3>
+        <p class="where" data-i18n="di-blend.where">The Output block's DI Blend knob, next to Pan and Level</p>
+        <div class="tbl"><table>
+        <thead>
+        <tr>
+        <th data-i18n="th.knob">Knob</th>
+        <th data-i18n="th.values">Values</th>
+        <th data-i18n="th.what">What it does</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr>
+        <td><strong>DI Blend</strong></td>
+        <td><strong>Off</strong> (−120 dB), −119.9 to +12 dB</td>
+        <td data-i18n="di-blend.what1">The level of the unprocessed input mixed under path A's sound, in dB relative to Output Level. Off plays no DI, exactly as on stock firmware.</td>
         </tr>
         </tbody>
         </table></div>
@@ -1232,6 +1271,19 @@ var LANGS = {
     "hx-edit.what2": "Copia HX Edit y parchea la copia, le quita la marca de cuarentena y la firma ad hoc. Rechaza el HX Edit instalado y una copia parcheada para otro build.",
     "hx-edit.what3": "Comprueba la copia contra el build; solo lee.",
     "hx-edit.what4": "Comprueba por USB, con HX Edit cerrado, que el HX Stomp ejecuta el build para el que se parcheó la copia.",
+    "di-blend.name": "DI Blend",
+    "di-blend.desc": "Reproduce la entrada sin procesar bajo el sonido procesado, como una segunda pista DI, a un nivel que fijas por preset.",
+    "di-blend.floc": "El bloque Output del path A",
+    "di-blend.where": "El control DI Blend del bloque Output, junto a Pan y Level",
+    "di-blend.p1": "Un cuarto control en el bloque Output del path A, junto a Pan y Level, mezcla la entrada del HX Stomp, antes de cualquier bloque, bajo el sonido procesado: la DI limpia que un bajista suele grabar junto al ampli, ahora dentro del HX Stomp. Está en Off hasta que lo subas.",
+    "di-blend.li1": "<strong>Nivel:</strong> el nivel de la DI es DI Blend más Output Level, así que al bajar Output Level también baja la DI y el equilibrio se mantiene.",
+    "di-blend.li2": "<strong>Adónde va:</strong> a Main L/R, a los auriculares y a USB 1/2, sin retardo respecto al sonido procesado.",
+    "di-blend.li3": "<strong>Con un bloque de cab</strong> el cab recorta graves y agudos, y la DI devuelve todo el rango, la cuerda B grave incluida. Donde el ampli y el cab desplazan la fase, una banda puede quedar más fina cuando ambas suenan más o menos igual de fuerte: en el HX Stomp hacia 60 Hz con un ampli limpio y hacia 100 Hz con un drive, en 3–6 dB con DI Blend de −6 a 0 dB. <strong>Sin cab</strong> (hacia un ampli de bajo o una simulación de cab externa) la DI aporta graves y ataque.",
+    "di-blend.li4": "<strong>Sin filtro en la DI:</strong> es de rango completo a propósito. Para limitarla a lo que reproduce un cab, usa en su lugar un split con un path seco y un EQ Low Cut/High Cut.",
+    "di-blend.li5": "<strong>Los presets</strong> guardan el control. Los presets que no lo tienen (del firmware de fábrica o de builds anteriores de HXtra bass) se cargan con DI Blend en Off. Para un valor por snapshot, asigna el control al controlador Snapshot, como con Output Level. El firmware de fábrica descarta los presets con un valor de DI Blend, igual que con los demás controles añadidos: expórtalos antes de volver.",
+    "di-blend.li6": "<strong>HX Edit:</strong> el HX Edit instalado no muestra el control y sus exportaciones lo descartan; <a href=\"#hx-edit\">HXtra bass Edit</a> lo muestra y lo conserva.",
+    "di-blend.li7": "<strong>Volumen:</strong> a +12 dB la DI suena cuatro veces más fuerte que a 0 dB. Baja Output Level si Main suena demasiado fuerte; en el HX Stomp la suma se mantuvo limpia al nivel con que se toca un bajo.",
+    "di-blend.what1": "El nivel de la entrada sin procesar que se mezcla bajo el sonido del path A, en dB relativos a Output Level. Off no reproduce DI, exactamente como en el firmware de fábrica.",
     "th.command": "Comando"
   },
   "pt": {
@@ -1488,6 +1540,19 @@ var LANGS = {
     "hx-edit.what2": "Copia o HX Edit e aplica o patch na cópia, remove a marca de quarentena e a assina ad hoc. Recusa o HX Edit instalado e uma cópia com patch para outro build.",
     "hx-edit.what3": "Confere a cópia com o build; só lê.",
     "hx-edit.what4": "Confere por USB, com o HX Edit fechado, que o HX Stomp roda o build para o qual a cópia recebeu o patch.",
+    "di-blend.name": "DI Blend",
+    "di-blend.desc": "Toca a entrada sem processamento por baixo do som processado, como uma segunda faixa DI, num nível que você define por preset.",
+    "di-blend.floc": "O bloco Output do path A",
+    "di-blend.where": "O controle DI Blend do bloco Output, ao lado de Pan e Level",
+    "di-blend.p1": "Um quarto controle no bloco Output do path A, ao lado de Pan e Level, mistura a entrada do HX Stomp, antes de qualquer bloco, por baixo do som processado: a DI limpa que o baixista costuma gravar ao lado do ampli, agora dentro do HX Stomp. Fica em Off até você aumentá-lo.",
+    "di-blend.li1": "<strong>Nível:</strong> o nível da DI é DI Blend mais Output Level, então baixar o Output Level baixa a DI também e o equilíbrio se mantém.",
+    "di-blend.li2": "<strong>Para onde vai:</strong> Main L/R, os fones e USB 1/2, sem atraso em relação ao som processado.",
+    "di-blend.li3": "<strong>Com um bloco de cab</strong> o cab corta graves e agudos, e a DI traz de volta a faixa inteira, inclusive a corda B grave. Onde o ampli e o cab deslocam a fase, uma faixa pode ficar mais fina quando os dois têm volume parecido: no HX Stomp por volta de 60 Hz com um ampli limpo e por volta de 100 Hz com um drive, em 3–6 dB com DI Blend de −6 a 0 dB. <strong>Sem cab</strong> (para um ampli de baixo ou uma simulação de cab externa) a DI acrescenta graves e ataque.",
+    "di-blend.li4": "<strong>Sem filtro na DI:</strong> ela é de faixa inteira de propósito. Para limitá-la ao que um cab reproduz, use no lugar um split com um path seco e um EQ Low Cut/High Cut.",
+    "di-blend.li5": "<strong>Os presets</strong> salvam o controle. Presets sem ele (do firmware de fábrica ou de builds mais antigos do HXtra bass) são carregados com DI Blend em Off. Para um valor por snapshot, atribua o controle ao controlador Snapshot, como no Output Level. O firmware de fábrica descarta presets com um valor de DI Blend, como faz com os outros controles adicionados: exporte-os antes de voltar.",
+    "di-blend.li6": "<strong>HX Edit:</strong> o HX Edit instalado não mostra o controle e suas exportações o descartam; o <a href=\"#hx-edit\">HXtra bass Edit</a> o mostra e o mantém.",
+    "di-blend.li7": "<strong>Volume:</strong> a +12 dB a DI soa quatro vezes mais alta que a 0 dB. Baixe o Output Level se o Main ficar alto demais; no HX Stomp a soma continuou limpa no nível em que se toca um baixo.",
+    "di-blend.what1": "O nível da entrada sem processamento misturada por baixo do som do path A, em dB em relação ao Output Level. Off não toca DI, exatamente como no firmware de fábrica.",
     "th.command": "Comando"
   },
   "fr": {
@@ -1744,6 +1809,19 @@ var LANGS = {
     "hx-edit.what2": "Copie HX Edit et patche la copie, lui retire l'attribut de quarantaine et la signe ad hoc. Refuse le HX Edit installé et une copie patchée pour un autre build.",
     "hx-edit.what3": "Vérifie la copie par rapport au build ; lecture seule.",
     "hx-edit.what4": "Vérifie par USB, HX Edit fermé, que le HX Stomp exécute le build pour lequel la copie a été patchée.",
+    "di-blend.name": "DI Blend",
+    "di-blend.desc": "Joue l'entrée non traitée sous le son traité, comme une seconde piste DI, à un niveau que vous réglez par preset.",
+    "di-blend.floc": "Le bloc Output du path A",
+    "di-blend.where": "Le réglage DI Blend du bloc Output, à côté de Pan et Level",
+    "di-blend.p1": "Un quatrième réglage sur le bloc Output du path A, à côté de Pan et Level, mélange l'entrée du HX Stomp, avant tout bloc, sous le son traité : la DI propre qu'un bassiste enregistre souvent à côté de l'ampli, désormais dans le HX Stomp. Il reste sur Off tant que vous ne l'augmentez pas.",
+    "di-blend.li1": "<strong>Niveau :</strong> le niveau de la DI est DI Blend plus Output Level ; baisser Output Level baisse donc aussi la DI, et l'équilibre est conservé.",
+    "di-blend.li2": "<strong>Où elle va :</strong> Main L/R, le casque et USB 1/2, sans retard par rapport au son traité.",
+    "di-blend.li3": "<strong>Avec un bloc de cab</strong>, le cab coupe les graves et les aigus, et la DI ramène toute la bande, la corde de si grave comprise. Là où l'ampli et le cab décalent la phase, une bande peut s'amincir quand les deux ont à peu près le même niveau : sur le HX Stomp vers 60 Hz avec un ampli clair et vers 100 Hz avec une saturation, de 3 à 6 dB avec DI Blend de −6 à 0 dB. <strong>Sans cab</strong> (vers un ampli basse ou une simulation de cab externe), la DI ajoute des graves et de l'attaque.",
+    "di-blend.li4": "<strong>Pas de filtre dans la DI :</strong> elle est volontairement sur toute la bande. Pour la limiter à ce que joue un cab, utilisez plutôt un split avec un path sec et un EQ Low Cut/High Cut.",
+    "di-blend.li5": "<strong>Les presets</strong> enregistrent le réglage. Les presets qui n'en ont pas (du firmware d'origine ou de builds HXtra bass plus anciens) se chargent avec DI Blend sur Off. Pour une valeur par snapshot, assignez le réglage au contrôleur Snapshot, comme pour Output Level. Le firmware d'origine rejette les presets avec une valeur DI Blend, comme pour les autres réglages ajoutés : exportez-les avant de revenir en arrière.",
+    "di-blend.li6": "<strong>HX Edit :</strong> le HX Edit installé n'affiche pas le réglage et ses exports le suppriment ; <a href=\"#hx-edit\">HXtra bass Edit</a> l'affiche et le conserve.",
+    "di-blend.li7": "<strong>Volume :</strong> à +12 dB, la DI est quatre fois plus forte qu'à 0 dB. Baissez Output Level si Main devient trop fort ; sur le HX Stomp, la somme est restée propre au niveau de jeu d'une basse.",
+    "di-blend.what1": "Le niveau de l'entrée non traitée mélangée sous le son du path A, en dB par rapport à Output Level. Off ne joue aucune DI, exactement comme sur le firmware d'origine.",
     "th.command": "Commande"
   },
   "de": {
@@ -2000,6 +2078,19 @@ var LANGS = {
     "hx-edit.what2": "Kopiert HX Edit und patcht die Kopie, entfernt ihr Quarantäne-Attribut und signiert sie ad hoc. Verweigert das installierte HX Edit und eine Kopie, die für einen anderen Build gepatcht ist.",
     "hx-edit.what3": "Prüft die Kopie gegen den Build; liest nur.",
     "hx-edit.what4": "Prüft per USB, bei geschlossenem HX Edit, dass auf dem HX Stomp der Build läuft, für den die Kopie gepatcht wurde.",
+    "di-blend.name": "DI Blend",
+    "di-blend.desc": "Spielt das unbearbeitete Eingangssignal unter dem bearbeiteten Klang, wie eine zweite DI-Spur, mit einem Pegel, den du pro Preset einstellst.",
+    "di-blend.floc": "Der Output-Block von Path A",
+    "di-blend.where": "Der Regler DI Blend des Output-Blocks, neben Pan und Level",
+    "di-blend.p1": "Ein vierter Regler am Output-Block von Path A, neben Pan und Level, mischt den Eingang des HX Stomp, vor jedem Block, unter den bearbeiteten Klang: die cleane DI, die Bassist:innen oft neben dem Amp aufnehmen, jetzt im HX Stomp. Er steht auf Off, bis du ihn aufdrehst.",
+    "di-blend.li1": "<strong>Pegel:</strong> Der Pegel der DI ist DI Blend plus Output Level; wer Output Level herunterdreht, dreht also auch die DI herunter, und das Verhältnis bleibt.",
+    "di-blend.li2": "<strong>Wohin sie geht:</strong> an Main L/R, den Kopfhörer und USB 1/2, ohne Verzögerung gegenüber dem bearbeiteten Klang.",
+    "di-blend.li3": "<strong>Mit einem Cab-Block</strong> beschneidet das Cab Tiefen und Höhen, und die DI bringt den vollen Frequenzbereich zurück, die tiefe H-Saite eingeschlossen. Wo Amp und Cab die Phase verschieben, kann ein Band dünner werden, wenn beide etwa gleich laut sind: auf dem HX Stomp um 60 Hz mit einem cleanen Amp und um 100 Hz mit einem Drive, um 3–6 dB bei DI Blend −6 bis 0 dB. <strong>Ohne Cab</strong> (in einen Bassverstärker oder eine externe Cab-Simulation) bringt die DI Tiefen und Attack hinzu.",
+    "di-blend.li4": "<strong>Kein Filter in der DI:</strong> Sie ist absichtlich vollbandig. Um sie auf das zu begrenzen, was ein Cab spielt, nimm stattdessen einen Split mit einem trockenen Path und einen Low Cut/High Cut EQ.",
+    "di-blend.li5": "<strong>Presets</strong> speichern den Regler. Presets ohne ihn (von der Original-Firmware oder älteren HXtra-bass-Builds) laden mit DI Blend Off. Für einen Wert pro Snapshot weise den Regler dem Snapshot-Controller zu, wie bei Output Level. Die Original-Firmware verwirft Presets mit einem DI-Blend-Wert, wie bei den anderen hinzugefügten Reglern: Exportiere sie, bevor du zurückgehst.",
+    "di-blend.li6": "<strong>HX Edit:</strong> Das installierte HX Edit zeigt den Regler nicht, und seine Exporte verwerfen ihn; <a href=\"#hx-edit\">HXtra bass Edit</a> zeigt ihn und behält ihn.",
+    "di-blend.li7": "<strong>Lautstärke:</strong> Bei +12 dB ist die DI viermal so laut wie bei 0 dB. Drehe Output Level herunter, wenn Main zu laut wird; auf dem HX Stomp blieb die Summe bei der Spielstärke eines Basses sauber.",
+    "di-blend.what1": "Der Pegel des unbearbeiteten Eingangssignals, das unter den Klang von Path A gemischt wird, in dB relativ zu Output Level. Off spielt keine DI, genau wie bei der Original-Firmware.",
     "th.command": "Befehl"
   },
   "it": {
@@ -2256,6 +2347,19 @@ var LANGS = {
     "hx-edit.what2": "Copia HX Edit e patcha la copia, ne rimuove l'attributo di quarantena e la firma ad hoc. Rifiuta l'HX Edit installato e una copia patchata per un'altra build.",
     "hx-edit.what3": "Controlla la copia rispetto alla build; legge soltanto.",
     "hx-edit.what4": "Controlla via USB, con HX Edit chiuso, che l'HX Stomp esegua la build per cui la copia è stata patchata.",
+    "di-blend.name": "DI Blend",
+    "di-blend.desc": "Riproduce l'ingresso non elaborato sotto il suono elaborato, come una seconda traccia DI, a un livello che imposti per preset.",
+    "di-blend.floc": "Il blocco Output del path A",
+    "di-blend.where": "Il controllo DI Blend del blocco Output, accanto a Pan e Level",
+    "di-blend.p1": "Un quarto controllo sul blocco Output del path A, accanto a Pan e Level, mescola l'ingresso dell'HX Stomp, prima di qualsiasi blocco, sotto il suono elaborato: la DI pulita che un bassista spesso registra accanto all'ampli, ora dentro l'HX Stomp. Resta su Off finché non lo alzi.",
+    "di-blend.li1": "<strong>Livello:</strong> il livello della DI è DI Blend più Output Level, quindi abbassando Output Level si abbassa anche la DI e il bilanciamento resta.",
+    "di-blend.li2": "<strong>Dove va:</strong> a Main L/R, alle cuffie e a USB 1/2, senza ritardo rispetto al suono elaborato.",
+    "di-blend.li3": "<strong>Con un blocco cab</strong> il cab taglia bassi e alti, e la DI riporta l'intera gamma, compresa la corda Si grave. Dove ampli e cab spostano la fase, una banda può assottigliarsi quando i due hanno circa lo stesso volume: sull'HX Stomp intorno a 60 Hz con un ampli pulito e intorno a 100 Hz con un drive, di 3–6 dB con DI Blend da −6 a 0 dB. <strong>Senza cab</strong> (verso un ampli per basso o una simulazione di cab esterna) la DI aggiunge bassi e attacco.",
+    "di-blend.li4": "<strong>Nessun filtro nella DI:</strong> è a gamma piena di proposito. Per limitarla a ciò che riproduce un cab, usa invece uno split con un path secco e un EQ Low Cut/High Cut.",
+    "di-blend.li5": "<strong>I preset</strong> salvano il controllo. I preset che non lo hanno (dal firmware originale o da build HXtra bass più vecchie) si caricano con DI Blend su Off. Per un valore per snapshot, assegna il controllo al controller Snapshot, come per Output Level. Il firmware originale scarta i preset con un valore DI Blend, come fa con gli altri controlli aggiunti: esportali prima di tornare indietro.",
+    "di-blend.li6": "<strong>HX Edit:</strong> l'HX Edit installato non mostra il controllo e le sue esportazioni lo scartano; <a href=\"#hx-edit\">HXtra bass Edit</a> lo mostra e lo mantiene.",
+    "di-blend.li7": "<strong>Volume:</strong> a +12 dB la DI è quattro volte più forte che a 0 dB. Abbassa Output Level se Main diventa troppo forte; sull'HX Stomp la somma è rimasta pulita al livello a cui si suona un basso.",
+    "di-blend.what1": "Il livello dell'ingresso non elaborato mescolato sotto il suono del path A, in dB rispetto a Output Level. Off non riproduce alcuna DI, esattamente come sul firmware originale.",
     "th.command": "Comando"
   },
   "ja": {
@@ -2512,6 +2616,19 @@ var LANGS = {
     "hx-edit.what2": "HX Edit をコピーしてコピーにパッチを当て、検疫属性を外してアドホック署名します。インストール済みの HX Edit や、別のビルド用にパッチしたコピーは拒否します。",
     "hx-edit.what3": "コピーをビルドと照合します。読み取りのみ。",
     "hx-edit.what4": "HX Edit を閉じた状態で USB 経由で、HX Stomp がコピーのパッチ元のビルドを実行しているかを確認します。",
+    "di-blend.name": "DI Blend",
+    "di-blend.desc": "処理前の入力を処理後の音の下で鳴らします。2 本目の DI トラックのようなもので、レベルはプリセットごとに設定します。",
+    "di-blend.floc": "Path A の Output ブロック",
+    "di-blend.where": "Output ブロックの DI Blend ノブ（Pan と Level の隣）",
+    "di-blend.p1": "Path A の Output ブロックに 4 つ目のノブがあり、Pan と Level の隣で、HX Stomp の入力（どのブロックよりも前の信号）を処理後の音の下にミックスします。ベーシストがアンプの横でよく録るクリーンな DI を、HX Stomp の中で使えるようにしたものです。上げるまでは Off です。",
+    "di-blend.li1": "<strong>レベル：</strong>DI のレベルは DI Blend に Output Level を足したものです。そのため Output Level を下げると DI も下がり、バランスは保たれます。",
+    "di-blend.li2": "<strong>出力先：</strong>Main L/R、ヘッドホン、USB 1/2 に出力されます。処理後の音との遅延はありません。",
+    "di-blend.li3": "<strong>キャブブロックを使うとき</strong>、キャブは低域と高域をカットし、DI は低い B 弦を含む全帯域を戻します。アンプとキャブが位相をずらす帯域では、両方がほぼ同じ音量のときにその帯域が薄くなることがあります。HX Stomp では、クリーンなアンプで 60 Hz 付近、ドライブでは 100 Hz 付近で、DI Blend が −6〜0 dB のとき 3〜6 dB です。<strong>キャブなし</strong>（ベースアンプや外部のキャブシミュレーションへ送る場合）では、DI が低域とアタックを加えます。",
+    "di-blend.li4": "<strong>DI にフィルターはありません：</strong>意図的に全帯域です。キャブが鳴らす範囲に絞りたいときは、代わりにドライのパスを使うスプリットと Low Cut/High Cut の EQ を使ってください。",
+    "di-blend.li5": "<strong>プリセット</strong>はこのノブを保存します。ノブを持たないプリセット（純正ファームウェアや古い HXtra bass ビルドのもの）は DI Blend が Off の状態で読み込まれます。スナップショットごとに値を持たせるには、Output Level と同様にノブを Snapshot コントローラーに割り当てます。純正ファームウェアは、他の追加ノブと同じく DI Blend の値を持つプリセットを破棄します。戻す前にエクスポートしてください。",
+    "di-blend.li6": "<strong>HX Edit：</strong>インストール済みの HX Edit はこのノブを表示せず、書き出すと値が失われます。<a href=\"#hx-edit\">HXtra bass Edit</a> なら表示され、値も保持されます。",
+    "di-blend.li7": "<strong>音量：</strong>+12 dB の DI は 0 dB のときの 4 倍の音量です。Main が大きくなりすぎるときは Output Level を下げてください。HX Stomp では、ベースの演奏レベルで合計がクリーンなままでした。",
+    "di-blend.what1": "パス A の音の下にミックスされる処理前の入力のレベルで、Output Level を基準にした dB で指定します。Off では DI は鳴らず、純正ファームウェアとまったく同じです。",
     "th.command": "コマンド"
   },
   "zh": {
@@ -2768,6 +2885,19 @@ var LANGS = {
     "hx-edit.what2": "复制 HX Edit 并给副本打补丁，去掉其隔离标记并临时签名。拒绝已安装的 HX Edit，以及为其他构建打过补丁的副本。",
     "hx-edit.what3": "将副本与构建核对；只读。",
     "hx-edit.what4": "在关闭 HX Edit 的情况下通过 USB 检查 HX Stomp 运行的是否是副本打补丁时对应的构建。",
+    "di-blend.name": "DI Blend",
+    "di-blend.desc": "把未经处理的输入放在处理后的声音之下播放，就像第二条 DI 音轨，电平可按预设设定。",
+    "di-blend.floc": "Path A 的 Output 模块",
+    "di-blend.where": "Output 模块的 DI Blend 旋钮，位于 Pan 和 Level 旁边",
+    "di-blend.p1": "Path A 的 Output 模块上多了第四个旋钮，位于 Pan 和 Level 旁边，它把 HX Stomp 的输入（在任何模块之前）混在处理后的声音之下：贝斯手常在音箱旁录的那路干净 DI，现在就在 HX Stomp 里。在你调高之前它是 Off。",
+    "di-blend.li1": "<strong>电平：</strong>DI 的电平是 DI Blend 加上 Output Level，所以调低 Output Level 时 DI 也随之降低，平衡保持不变。",
+    "di-blend.li2": "<strong>送往哪里：</strong>Main L/R、耳机和 USB 1/2，与处理后的声音之间没有延迟。",
+    "di-blend.li3": "<strong>使用箱体模块时</strong>，箱体会切掉低频和高频，而 DI 把全频段带回来，包括低音 B 弦。在音箱和箱体使相位偏移的频段，两者响度相近时该频段可能变薄：在 HX Stomp 上，干净音箱约在 60 Hz，带失真时约在 100 Hz，DI Blend 为 −6 至 0 dB 时变薄 3–6 dB。<strong>不用箱体时</strong>（接入贝斯音箱或外部箱体模拟），DI 会增加低频和起音。",
+    "di-blend.li4": "<strong>DI 中没有滤波器：</strong>这是有意为之，它是全频段的。若想把它限制在箱体所播放的范围内，请改用带干声路径的分路，再加一个 Low Cut/High Cut EQ。",
+    "di-blend.li5": "<strong>预设</strong>会保存该旋钮。没有它的预设（来自原厂固件或较旧的 HXtra bass 构建）载入时 DI Blend 为 Off。若想让每个快照有不同的值，请像 Output Level 一样把旋钮分配给 Snapshot 控制器。原厂固件会丢弃带有 DI Blend 值的预设，其他新增旋钮也是如此：返回之前请先导出。",
+    "di-blend.li6": "<strong>HX Edit：</strong>已安装的 HX Edit 不显示该旋钮，其导出也会丢弃它；<a href=\"#hx-edit\">HXtra bass Edit</a> 会显示并保留它。",
+    "di-blend.li7": "<strong>响度：</strong>在 +12 dB 时，DI 的响度是 0 dB 时的四倍。如果 Main 太响，请降低 Output Level；在 HX Stomp 上，以贝斯的演奏电平，合成后的信号保持干净。",
+    "di-blend.what1": "混在 Path A 声音之下的未处理输入的电平，单位 dB，以 Output Level 为基准。Off 时不播放 DI，与原厂固件完全一样。",
     "th.command": "命令"
   },
   "ko": {
@@ -3024,6 +3154,19 @@ var LANGS = {
     "hx-edit.what2": "HX Edit를 복사해 사본을 패치하고, 격리 속성을 없앤 뒤 임시 서명합니다. 설치된 HX Edit와 다른 빌드용으로 패치한 사본은 거부합니다.",
     "hx-edit.what3": "사본을 빌드와 대조합니다. 읽기만 합니다.",
     "hx-edit.what4": "HX Edit를 닫은 상태에서 USB로 HX Stomp가 사본을 패치한 빌드를 실행 중인지 확인합니다.",
+    "di-blend.name": "DI Blend",
+    "di-blend.desc": "처리되지 않은 입력을 처리된 소리 아래에서 재생합니다. 두 번째 DI 트랙과 같으며, 레벨은 프리셋마다 설정합니다.",
+    "di-blend.floc": "Path A의 Output 블록",
+    "di-blend.where": "Output 블록의 DI Blend 노브, Pan과 Level 옆",
+    "di-blend.p1": "Path A의 Output 블록에 Pan과 Level 옆으로 네 번째 노브가 있어, HX Stomp의 입력(어떤 블록보다 앞의 신호)을 처리된 소리 아래에 섞습니다. 베이시스트가 흔히 앰프 옆에서 따로 녹음하는 클린 DI를 이제 HX Stomp 안에서 쓸 수 있습니다. 올리기 전까지는 Off입니다.",
+    "di-blend.li1": "<strong>레벨:</strong> DI의 레벨은 DI Blend에 Output Level을 더한 값입니다. 그래서 Output Level을 낮추면 DI도 함께 낮아지고 밸런스는 유지됩니다.",
+    "di-blend.li2": "<strong>나가는 곳:</strong> Main L/R, 헤드폰, USB 1/2로 나갑니다. 처리된 소리와의 지연은 없습니다.",
+    "di-blend.li3": "<strong>캐비닛 블록을 쓸 때</strong> 캐비닛은 저역과 고역을 깎고, DI는 낮은 B현을 포함한 전 대역을 되돌려 줍니다. 앰프와 캐비닛이 위상을 옮기는 곳에서는 둘의 음량이 비슷할 때 한 대역이 얇아질 수 있습니다. HX Stomp에서는 클린 앰프일 때 60 Hz 부근, 드라이브일 때 100 Hz 부근에서, DI Blend가 −6~0 dB이면 3~6 dB입니다. <strong>캐비닛이 없을 때</strong>(베이스 앰프나 외부 캐비닛 시뮬레이션으로 보낼 때) DI는 저역과 어택을 더해 줍니다.",
+    "di-blend.li4": "<strong>DI에는 필터가 없습니다:</strong> 일부러 전 대역으로 두었습니다. 캐비닛이 재생하는 범위로 제한하려면 대신 드라이 패스가 있는 스플릿과 Low Cut/High Cut EQ를 쓰세요.",
+    "di-blend.li5": "<strong>프리셋</strong>은 노브를 저장합니다. 노브가 없는 프리셋(순정 펌웨어나 이전 HXtra bass 빌드의 것)은 DI Blend가 Off인 상태로 불러옵니다. 스냅샷마다 값을 두려면 Output Level처럼 노브를 Snapshot 컨트롤러에 할당하세요. 순정 펌웨어는 다른 추가 노브와 마찬가지로 DI Blend 값이 있는 프리셋을 버립니다. 되돌아가기 전에 내보내 두세요.",
+    "di-blend.li6": "<strong>HX Edit:</strong> 설치된 HX Edit는 노브를 보여 주지 않고 내보내기에서도 빠집니다. <a href=\"#hx-edit\">HXtra bass Edit</a>는 노브를 보여 주고 유지합니다.",
+    "di-blend.li7": "<strong>음량:</strong> +12 dB에서 DI는 0 dB일 때보다 네 배 크게 들립니다. Main이 너무 크면 Output Level을 낮추세요. HX Stomp에서는 베이스를 연주하는 레벨에서 합이 깨끗하게 유지되었습니다.",
+    "di-blend.what1": "Path A의 소리 아래에 섞이는 처리되지 않은 입력의 레벨이며, Output Level을 기준으로 한 dB입니다. Off이면 DI를 재생하지 않으며 순정 펌웨어와 똑같습니다.",
     "th.command": "명령"
   },
   "ru": {
@@ -3280,6 +3423,19 @@ var LANGS = {
     "hx-edit.what2": "Копирует HX Edit и патчит копию, снимает с неё флаг карантина и подписывает ad hoc. Отказывается патчить установленный HX Edit и копию, пропатченную для другой сборки.",
     "hx-edit.what3": "Сверяет копию со сборкой; только читает.",
     "hx-edit.what4": "Проверяет по USB, при закрытом HX Edit, что HX Stomp работает на сборке, для которой пропатчена копия.",
+    "di-blend.name": "DI Blend",
+    "di-blend.desc": "Играет необработанный вход под обработанным звуком, как вторую DI-дорожку, на уровне, который вы задаёте для каждого пресета.",
+    "di-blend.floc": "Блок Output path A",
+    "di-blend.where": "Регулятор DI Blend блока Output, рядом с Pan и Level",
+    "di-blend.p1": "Четвёртый регулятор на блоке Output path A, рядом с Pan и Level, подмешивает вход HX Stomp, до любого блока, под обработанный звук: чистую DI, которую басист часто записывает рядом с усилителем, теперь прямо внутри HX Stomp. Пока вы его не поднимете, он в положении Off.",
+    "di-blend.li1": "<strong>Уровень:</strong> уровень DI равен DI Blend плюс Output Level, поэтому при уменьшении Output Level DI тоже становится тише, и баланс сохраняется.",
+    "di-blend.li2": "<strong>Куда идёт:</strong> на Main L/R, наушники и USB 1/2, без задержки относительно обработанного звука.",
+    "di-blend.li3": "<strong>С блоком кабинета</strong> кабинет срезает низ и верх, а DI возвращает весь диапазон, включая низкую струну B. Там, где усилитель и кабинет сдвигают фазу, одна полоса может стать тоньше, когда оба звучат примерно одинаково громко: на HX Stomp около 60 Hz с чистым усилителем и около 100 Hz с овердрайвом, на 3–6 dB при DI Blend от −6 до 0 dB. <strong>Без кабинета</strong> (в басовый усилитель или во внешнюю симуляцию кабинета) DI добавляет низ и атаку.",
+    "di-blend.li4": "<strong>В DI нет фильтра:</strong> она сознательно полнодиапазонная. Чтобы ограничить её тем, что играет кабинет, используйте вместо этого сплит с сухим путём и эквалайзер Low Cut/High Cut.",
+    "di-blend.li5": "<strong>Пресеты</strong> сохраняют регулятор. Пресеты без него (с заводской прошивки или из более старых сборок HXtra bass) загружаются с DI Blend в положении Off. Чтобы задать значение для каждого снапшота, назначьте регулятор на контроллер Snapshot, как Output Level. Заводская прошивка отбрасывает пресеты со значением DI Blend, как и с другими добавленными регуляторами: экспортируйте их, прежде чем вернуться.",
+    "di-blend.li6": "<strong>HX Edit:</strong> установленный HX Edit не показывает регулятор, а его экспорт его отбрасывает; <a href=\"#hx-edit\">HXtra bass Edit</a> показывает его и сохраняет.",
+    "di-blend.li7": "<strong>Громкость:</strong> при +12 dB DI вчетверо громче, чем при 0 dB. Уменьшите Output Level, если Main становится слишком громким; на HX Stomp сумма оставалась чистой на уровне игры на басу.",
+    "di-blend.what1": "Уровень необработанного входа, подмешиваемого под звук path A, в dB относительно Output Level. Off не играет DI, точно как на заводской прошивке.",
     "th.command": "Команда"
   }
 };
