@@ -334,7 +334,7 @@ def test_the_feature_after_usb_monitor_and_auto_gain():
     for rid, entry in ((pd.USB_OUT, 'ENTRY_2AAC'), (pd.METER, 'ENTRY_2390'), (pd.BUS, 'ENTRY_261A')):
         assert after[rid] == rows[rid][:5] + [syms[entry]] + rows[rid][6:]
     params, meta, row = knob_view(new)
-    assert params[3] == (4, pd.KNOB_NAME, -120.0, 6.0, -120.0) and row == (4, 4, 4)
+    assert params[3] == (4, pd.KNOB_NAME, -120.0, 12.0, -120.0) and row == (4, 4, 4)
     assert (meta['displayParamCount'], meta['presetParamCount']) == ('4', '4')
     old, now = pd.pa.l6ia.parse(before), pd.pa.l6ia.parse(new)
     for k, (a, b) in enumerate(zip(old, now)):

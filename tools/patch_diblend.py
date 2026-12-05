@@ -12,7 +12,7 @@ USB Input Trim as 130000 + 100 * dB (100000: Off).
            The process entries of 0x2aac and 0x2390 and 0x80's control function hand on to what the registry held before
            this step (stock, or USB monitoring's, Gate Sidechain's and Auto-Gain's wrappers), so run it after
            tools/patch_usbmon.py, tools/patch_sidechain.py and tools/patch_autogain.py.
-  Entry 3, Entry 0: the DI Blend knob on the Output block (patch_knob): slot 4, -120..+6 dB, default Off (-120), shown and saved.
+  Entry 3, Entry 0: the DI Blend knob on the Output block (patch_knob): slot 4, -120..+12 dB (KNOB_MAX), default Off (-120), shown and saved.
 --fixed-db: DB_GAIN's start value in dB (default Off); a probe image without the knob plays the DI at this level.
 --probe-knob: probe B, the knob alone (no DSP code): a fourth parameter on the Output block (Entry 3, slot 4, after the
            hidden `select`, which blob 1's map keeps at slot 3), a copy of Send's Dry Thru at -120 dB, and Entry 0's
@@ -40,6 +40,7 @@ GAIN, GAIN_CTRL = 0x80, 0x60f3e2        # the Level gain and its stock control f
 MODEL = 'HelixStomp_AppDSPFlowOutputMain'  # Output A (Main); blob 1's map 58 writes slots 1 Pan, 2 Level, 3 select
 KNOB_SRC = ('HD2_SendMono1', 'DryThru')  # float -120..+6 dB, displayType db, "Dry Thru"
 OFF_DB = -120.0
+KNOB_MAX = 12.0  # the named knob's top (bass, muetze 2026-12-05): Dry Thru's +6 dB raised; the M4 clamps at +40
 KNOB_NAME, KNOB_LABEL = 'DIBlend', 'DI Blend'  # Entry 3 strings: the parameter (and its state, + 'State'), its display name
 
 
@@ -138,7 +139,7 @@ def e3_set_meta(e3, model_name, values):
 
 def patch_knob(l6ia_bytes, shown=False, named=False, before_select=False, log=print):
     """Entry 3 and Entry 0 with the DI knob on the Output block (slot 4, after the `select` blob 1's map 58 keeps at slot 3), a
-    copy of Send's Dry Thru (-120..+6 dB, default Off at -120). Probe B (named False): the copy as it is, `hidden` counts (2, 2, 4)
+    copy of Send's Dry Thru (-120..+6 dB, default Off at -120; named: top KNOB_MAX). Probe B (named False): the copy as it is, `hidden` counts (2, 2, 4)
     or `shown` (4, 4, 4) with the model's displayParamCount and presetParamCount 4. named: the feature's knob, named DI Blend
     (KNOB_NAME, its state KNOB_NAME + 'State', shown as KNOB_LABEL), shown and saved. before_select: its record before select's,
     counts (3, 3, 4), so the UI shows Pan, Level, DI Blend and hides select [hypothesis to test on the unit: the M4 indexes the
@@ -151,7 +152,7 @@ def patch_knob(l6ia_bytes, shown=False, named=False, before_select=False, log=pr
     name_idx = m['words'][2]
     if named:
         e3, S = patch_teemah.patch_comp.e3_add_strings(e3, [KNOB_NAME, KNOB_NAME + 'State', KNOB_LABEL])
-    e3, slot = patch_teemah.e3_add_param(e3, MODEL, *KNOB_SRC, OFF_DB)
+    e3, slot = patch_teemah.e3_add_param(e3, MODEL, *KNOB_SRC, OFF_DB, top=KNOB_MAX if named else None)
     assert slot == 4
     if named:
         e3 = bytearray(e3)
@@ -180,7 +181,8 @@ def patch_knob(l6ia_bytes, shown=False, named=False, before_select=False, log=pr
     e0 = e0_set_counts(e0, name_idx, (2, 2, 3), counts)
     if shown or named:
         e3 = e3_set_meta(e3, MODEL, {'displayParamCount': str(n), 'presetParamCount': str(n)})
-    log(f"[+] {MODEL}: slot 4 {KNOB_LABEL if named else KNOB_SRC[1]} ({OFF_DB:g} dB)"
+    log(f"[+] {MODEL}: slot 4 {KNOB_LABEL if named else KNOB_SRC[1]} ({OFF_DB:g} dB"
+        + (f'..{KNOB_MAX:+g}' if named else '') + ')'
         + (', before select' if before_select else '') + f", Entry 0 counts (2, 2, 3) -> {counts}"
         + (f', Entry 3 displayParamCount/presetParamCount {n}' if shown or named else ''))
     new, _, _ = pa.l6ia.rebuild_archive(l6ia_bytes, {0: e0, 3: e3})
