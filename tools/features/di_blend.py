@@ -1,14 +1,14 @@
 """DI Blend: a knob on path A's Output block that plays the unprocessed input under the processed sound, as a second DI, its level
-in dB (Off by default), saved with the preset. It follows Output Level and goes to the Main bus (Main L/R, the phones, USB 1/2).
-
-tools/patch_diblend.py adds the knob (Entry 3 and Entry 0: slot 4 of the Output model) and the DSP code (src/sharc/di_blend.asm:
-the input taken at USB out's dry channel, added to the Main bus). src/m4/di_blend.s owns the function that sends one parameter of a
-node to the DSP: for path A's Output node it notes Level and the knob and sends the DI level inside USB Input Trim
-(130000 + 100 * dB), which the DSP's control wrapper of the Level gains takes out again. The knob's send still goes to the stock
-function, which fails it (-3); the UI keeps a turned value only after that failure. A preset's load applies only 2 values of
-path A's Output (0x28e0cc80), so db_load, at the end of its value loops, takes the knob from the entry into the node and sends it
-(src/m4/di_blend.s). HX_DI_BLEND for build.py; its DSP code takes Block 3 room (tools/block3.py). Not on the web
-page yet (WEB False): it becomes a checkbox in the DSP features (WEB 'dsp') with its texts in every language at its release."""
+in dB (Off by default), saved with the preset. It follows Output Level and goes to the Main bus (Main L/R, the phones, USB
+1/2). tools/patch_diblend.py adds the knob (Entry 3 and Entry 0: slot 4 of the Output model) and the DSP code
+(src/sharc/di_blend.asm: the input taken at USB out's dry channel, added to the Main bus). src/m4/di_blend.s owns the function
+that sends one parameter of a node to the DSP: for path A's Output node it notes Level and the knob and sends the DI level
+inside USB Input Trim (130000 + 100 * dB), which the DSP's control wrapper of the Level gains takes out again. The knob's send
+still goes to the stock function, which fails it (-3, cause open: the node counts 4 values); the UI keeps a turned value only
+after that failure. A preset's load applies only 2 values of path A's Output (0x28e0cc80), so db_load, at the end of its value
+loops, takes the knob from the entry into the node and sends it (src/m4/di_blend.s). HX_DI_BLEND for build.py; its DSP code
+takes Block 3 room (tools/block3.py). Not on the web page yet (WEB False): it becomes a checkbox in the DSP features (WEB
+'dsp') with its texts in every language at its release."""
 import patch_menu as pm
 
 FLAG = 'HX_DI_BLEND'

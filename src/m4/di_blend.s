@@ -1,13 +1,14 @@
 @ di_blend.s - DI Blend: the DI Blend knob on path A's Output block (slot 4, tools/patch_diblend.py) sets how loud the unprocessed
 @ input plays under the processed sound on the Main bus. The DSP adds it (src/sharc/di_blend.asm); the level rides there inside
-@ USB Input Trim as CODE_0DB + 100 * dB (CODE_OFF: Off), dB = the knob plus Output Level, so the DI follows Output Level.
-@ Every parameter value the M4 sends to one node goes through SET_PARAM (a knob turn, a snapshot, a controller, a preset's load,
-@ which sends each parameter of the block in turn). db_set owns its start: for path A's Output node it notes Level (index 1)
-@ and the knob (index 3), then sends the code when it changed. Both go to the stock function first and its result goes back:
-@ the Output node (blob 1's map 58) has 3 parameters, so the knob's send fails there (-3, nothing sent). The UI needs that
-@ failure: with a result of 0 it waits for the node to confirm a value that never comes, and the knob does not turn (unit,
-@ 2026-12-04). A failed Level is not noted; the knob is noted whatever the stock function says. db_load (below) brings the
-@ knob in with a preset, whose load applies only 2 values of the Output.
+@ USB Input Trim as CODE_0DB + 100 * dB (CODE_OFF: Off), dB = the knob plus Output Level, so the DI follows Output Level. Every
+@ parameter value the M4 sends to one node goes through SET_PARAM (a knob turn, a snapshot, a controller, a preset's load, which
+@ sends each parameter of the block in turn). db_set owns its start: for path A's Output node it notes Level (index 1) and the
+@ knob (index 3), then sends the code when it changed. Both go to the stock function first and its result goes back: the knob's
+@ send fails there (-3, nothing sent; unit, 2026-12-04). Why is open: the node counts 4 values ([node+0x3c], 4 read back on the
+@ unit), so not the index check; the send 0x28df35f4 or the type check after it (0x28dfbcd6) is likely, not shown. The UI needs
+@ that failure: with a result of 0 it waits for the node to confirm a value that never comes, and the knob does not turn (unit,
+@ 2026-12-04). A failed Level is not noted; the knob is noted whatever the stock function says. db_load (below) brings the knob in
+@ with a preset, whose load applies only 2 values of the Output.
 .syntax unified
 .thumb
 .equ PARAM_FIND, 0x28df35a1         @ (ctx, instance, name's Entry 3 string, &handle): an app parameter's handle, < 0 when it has none
@@ -64,7 +65,7 @@ db_call:
     movs r7, #4                     @ db_state + 4: Level
     b db_note
 db_knob:
-    movs r7, #8                     @ db_state + 8: the knob, whatever the stock result (-3: the node has no fourth)
+    movs r7, #8                     @ db_state + 8: the knob, whatever the stock result (-3 on the unit, cause open)
 db_note:
     ldr r1, [sp, #28]
     ldr r1, [r1, #4]
