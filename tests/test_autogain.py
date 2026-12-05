@@ -201,8 +201,9 @@ def test_other_readers_on_or_a_failed_init_post_nothing(key, val, ret):
     assert (r0, inits, posts) == (ret & 0xffffffff, 1, 0)
 
 
-def test_dsp_is_last_in_block3():
-    assert block3.FEATURES[-1] == (pg.FLAG, 'patch_autogain')
+def test_dsp_comes_after_the_features_before_it_in_block3():
+    # newer features (DI Blend) go after it, so its place stays where it was
+    assert [f for f, _ in block3.FEATURES].index(pg.FLAG) == 5 and block3.FEATURES[5] == (pg.FLAG, 'patch_autogain')
     env = {f: '1' for f, _ in block3.FEATURES}
     env['HX_NAM_SLOTS'] = '0'
     dm, pm = block3.place(pg.FLAG, env)

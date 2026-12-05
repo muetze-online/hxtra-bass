@@ -28,6 +28,7 @@ Steps:
      with HX_CLICK=1, then tools/patch_click.py: the Metronome block; with HX_FX_GATE=1, tools/patch_gate.py: the gate in
      the FX Loop and Return blocks; with HX_GATE_SC=1, tools/patch_sidechain.py: the Noise Gate's Input Sidechain;
      with HX_AUTO_GAIN=1, tools/patch_autogain.py: the Global Setting Auto-Gain's DSP side;
+     with HX_DI_BLEND=1, tools/patch_diblend.py: the DI Blend knob on the Output block and its DSP code;
      with HX_DIST_XOVER=1, tools/patch_dist.py: Freq, Mix and Mode on the mono distortions;
      then tools/e2_compact.py: Entry 2 in fewer words, loading the same memory (room in its partition);
      with HX_GR=1, tools/patch_comp.py: the GR meter's compressor knobs and DSP code;
@@ -152,6 +153,11 @@ def main():
     if os.environ.get("HX_AUTO_GAIN"):
         # after patch_usbmon: it wraps the Level gain's control function as that step leaves it
         run(py, "tools/patch_autogain.py", image, titled)
+        os.replace(titled, image)
+    if os.environ.get("HX_DI_BLEND"):
+        # after patch_usbmon, patch_sidechain and patch_autogain: it wraps what they leave in the registry, 0x80's control
+        # function outermost
+        run(py, "tools/patch_diblend.py", image, titled)
         os.replace(titled, image)
     if os.environ.get("HX_DIST_XOVER"):
         # after every step that adds a model, before patch_comp: its knobs live in the tails those steps rebuild

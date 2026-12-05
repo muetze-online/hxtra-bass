@@ -66,6 +66,7 @@ var SOURCES = [
   "tools/patch_sidechain.py",
   "tools/patch_usbmon.py",
   "tools/patch_autogain.py",
+  "tools/patch_diblend.py",
   "tools/patch_comp.py",
   "tools/patch_dist.py",
   "tools/patch_teemah.py",
@@ -81,6 +82,7 @@ var SOURCES = [
   "tools/usb_commands.py",
   "tools/features/__init__.py",
   "tools/features/auto_gain.py",
+  "tools/features/di_blend.py",
   "tools/features/bpm.py",
   "tools/features/breathing_line.py",
   "tools/features/dist_xover.py",
@@ -114,6 +116,7 @@ var SOURCES = [
   "tools/sharc/ssim.py",
   "tools/ramboot/ramboot-hook.bin",
   "src/m4/auto_gain.s",
+  "src/m4/di_blend.s",
   "src/m4/bpm.s",
   "src/m4/breathing_line.s",
   "src/m4/dsp_meter.s",
@@ -134,6 +137,7 @@ var SOURCES = [
   "src/m4/virtual_settings.s",
   "src/sharc/auto_gain.asm",
   "src/sharc/click.asm",
+  "src/sharc/di_blend.asm",
   "src/sharc/frame_probe.asm",
   "src/sharc/fx_gate.asm",
   "src/sharc/gate_sc.asm",
@@ -287,6 +291,11 @@ async function build(stock, flags, slots) {
       step(5, "Adding the kernel to the DSP program…",
            ["tools/patch_autogain.py", "build/nam_lite.l6ia", "build/nam_lite_autogain.l6ia"]);
       p.FS.rename("/repo/build/nam_lite_autogain.l6ia", "/repo/build/nam_lite.l6ia");
+    }
+    if (flags.indexOf("HX_DI_BLEND") >= 0) {        // as in build.py: after patch_autogain, whose control function it wraps
+      step(5, "Adding the kernel to the DSP program…",
+           ["tools/patch_diblend.py", "build/nam_lite.l6ia", "build/nam_lite_diblend.l6ia"]);
+      p.FS.rename("/repo/build/nam_lite_diblend.l6ia", "/repo/build/nam_lite.l6ia");
     }
     if (flags.indexOf("HX_DIST_XOVER") >= 0) {      // as in build.py: after every step that adds a model, before patch_comp
       step(5, "Adding the Distortion Mix knobs…",
