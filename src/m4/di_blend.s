@@ -6,7 +6,8 @@
 @ and the knob (index 3), then sends the code when it changed. Both go to the stock function first and its result goes back:
 @ the Output node (blob 1's map 58) has 3 parameters, so the knob's send fails there (-3, nothing sent). The UI needs that
 @ failure: with a result of 0 it waits for the node to confirm a value that never comes, and the knob does not turn (unit,
-@ 2026-12-04). A failed Level is not noted; the knob is noted whatever the stock function says.
+@ 2026-12-04). A failed Level is not noted; the knob is noted whatever the stock function says. db_load (below) brings the
+@ knob in with a preset, whose load applies only 2 values of the Output.
 .syntax unified
 .thumb
 .equ PARAM_FIND, 0x28df35a1         @ (ctx, instance, name's Entry 3 string, &handle): an app parameter's handle, < 0 when it has none
@@ -19,6 +20,13 @@
 .equ PARAM_CTX, 0xc                 @ [ctx + PARAM_CTX] + 4: the parameter context, as SET_PARAM takes it (0x28dfbcb0)
 .equ LEVEL_INDEX, 1                 @ the Output node's Level (map 58: Pan 0, Level 1, select 2)
 .equ KNOB_INDEX, 3                  @ the DI Blend knob (slot 4)
+.equ NODE_FIND, 0x28dfa795          @ (ctx, handle, &node): a node by its handle, < 0 when there is none
+.equ MODEL_CTX, 0x43fc              @ model + MODEL_CTX: the ctx SET_PARAM takes (0x28e084bc)
+.equ NODE_KIND, 5                   @ ldrb [node + NODE_KIND]: 4 or 5 for path and Output nodes, whose values sit at node + 0x48
+.equ NODE_COUNT, 0x3c               @ [node + NODE_COUNT]: how many values the node has (SET_PARAM 0x28dfbca4)
+.equ KNOB_SLOT, 0x48 + 0x2c * KNOB_INDEX + 4  @ node + KNOB_SLOT: the knob's {u8 type, pad, u32 value} (SET_PARAM 0x28dfbcd2)
+.equ REC_COUNT, 6                   @ a preset entry's Output part: key 2 (how many values) at rec + 6, key 3 at rec + 7,
+.equ REC_KNOB, 8 + 5 * KNOB_INDEX   @ value i as {u8 type, u32 value} unaligned at rec + 8 + 5 * i (parser 0x28deba00)
 
 .thumb_func
 db_set:                             @ owns SET_PARAM(ctx, node, r2, index, [sp] flag, [sp + 4] &{u8 type, u32 value}); r12 its stock
@@ -75,6 +83,72 @@ db_stock:
     mov r12, r8
     pop {r4-r8, lr}
     bx r12
+
+@ A preset's load (on the unit, HX Edit's 0x15, one block set from an entry) applies each block's entry with 0x28e0cc80
+@ (model, &{u8 kind, u32 path}, rec). For an Output (kind 1) on path A it sends only the first 2 values (0x28e0d2d0: movs r3, #2;
+@ the second, a Merge entry on an Output, takes min(key 2, 2) at 0x28e0d0de) and sets select from key 6, so the knob never
+@ arrives: the node keeps its default and the DSP the last knob. db_load runs where both of those value loops end (0x28e0d0bc,
+@ reached from the Input, Output and Merge loops alike, so it checks the kind itself), called by a bl from the owned entry with
+@ the function's registers: r4 the {kind, path}, r5 the model, r6 the entry. It writes the entry's knob into the node, as
+@ SET_PARAM would after a send, but without SET_PARAM: a failed send there (-3 on the unit) would end the whole preset's load.
+@ The knob the node then holds (the entry's, or the default Off of a stock entry with 3 values) goes to db_send like a turn.
+.thumb_func
+db_load:
+    push {r0-r3, r12, lr}           @ every register as it came: the function goes on at hook.stock
+    ldrb r0, [r4]
+    cmp r0, #1
+    bne db_load_out                 @ not an Output
+    ldr r0, [r4, #4]
+    cmp r0, #0
+    bne db_load_out                 @ not path A (dsp 0), as db_set takes it
+    sub sp, #8                      @ the node at sp, ctx at sp + 4
+    movw r0, #MODEL_CTX
+    add r0, r5
+    str r0, [sp, #4]
+    ldr r1, [r0]
+    ldr.w r1, [r1, #OUT_A]
+    mov r2, sp
+    ldr r3, =NODE_FIND
+    blx r3
+    cmp r0, #0
+    blt db_load_done
+    ldr r0, [sp]
+    ldrb r1, [r0, #NODE_KIND]
+    subs r1, #4
+    cmp r1, #1
+    bhi db_load_done                @ not a path or Output node
+    ldr r1, [r0, #NODE_COUNT]
+    cmp r1, #KNOB_INDEX
+    bls db_load_done                @ no knob on it (a build without the slot)
+    adds r0, #KNOB_SLOT
+    ldrb r1, [r6, #REC_COUNT]
+    cmp r1, #KNOB_INDEX + 1
+    blo db_load_knob                @ an entry without the knob (stock: 3 values): the node's own value
+    ldrb r1, [r6, #REC_COUNT + 1]
+    cmp r1, #KNOB_INDEX + 1
+    blo db_load_knob                @ the knob on the second page (key 3 <= 3): not one the UI shows
+    ldrb r1, [r6, #REC_KNOB]
+    ldrb r2, [r0]
+    cmp r1, r2
+    bne db_load_knob                @ not the knob's type
+    ldrb r1, [r6, #REC_KNOB + 1]    @ the value, byte by byte: it sits unaligned
+    ldrb r2, [r6, #REC_KNOB + 2]
+    orr r1, r1, r2, lsl #8
+    ldrb r2, [r6, #REC_KNOB + 3]
+    orr r1, r1, r2, lsl #16
+    ldrb r2, [r6, #REC_KNOB + 4]
+    orr r1, r1, r2, lsl #24
+    str r1, [r0, #4]                @ into the node: the UI, the edit buffer and a save read it there
+db_load_knob:
+    ldr r1, [r0, #4]
+    adr r2, db_state
+    str r1, [r2, #8]
+    ldr r0, [sp, #4]
+    bl db_send
+db_load_done:
+    add sp, #8
+db_load_out:
+    pop {r0-r3, r12, pc}
 
 db_send:                            @ (ctx): the code for the noted Level and knob to the DSP inside USB Input Trim, if it changed
     push {r4-r7, lr}
