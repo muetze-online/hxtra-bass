@@ -289,7 +289,7 @@ async function build(stock, flags, slots) {
       p.FS.rename("/repo/build/nam_lite_autogain.l6ia", "/repo/build/nam_lite.l6ia");
     }
     if (flags.indexOf("HX_DIST_XOVER") >= 0) {      // as in build.py: after every step that adds a model, before patch_comp
-      step(5, "Adding the distortions' crossover knobs…",
+      step(5, "Adding the Distortion Mix knobs…",
            ["tools/patch_dist.py", "build/nam_lite.l6ia", "build/nam_lite_dist.l6ia"]);
       p.FS.rename("/repo/build/nam_lite_dist.l6ia", "/repo/build/nam_lite.l6ia");
     }
