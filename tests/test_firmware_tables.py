@@ -31,6 +31,10 @@ DEVICE = {
     "HX_STOMP_HXF": dict(init=0x28e01c20, look=0x28e01ca0, field=1, t2=0x28de8f28,
                          maps=((0x10000000, 0x100000), (0x20000000, 0x10000), (0x28000000, 0x1000000))),
 }
+# The Helix Floor 3.80.0 (FINDINGS.md, "Where the relocated tables go"): its lookup returns the row's DSP cost.
+# patch_amp doesn't build for it yet, so only its stock image is checked (test_floor_stock_reads_back).
+FLOOR = dict(init=0x28134d84, look=0x28134e30, field=3, t2=0x280e01d4, tab1=(0x2813520c, 823),
+             maps=((0x10000000, 0x100000), (0x20000000, 0x10000), (0x28000000, 0x2000000)))
 FLAGS = dict(HX_BPM="1", HX_BREATHING_LINE="1", HX_CC_TAP="1", HX_CLICK="1", HX_DSP_METER="1", HX_FX_GATE="1",
              HX_GATE_SC="1", HX_GR="1", HX_LABEL_COLOR="1", HX_LONG_PRESS="1", HX_MORE_SNAPSHOTS="1",
              HX_NAM_SLOTS="2", HX_PRESET_COLOR="1", HX_TAP_COLOR="1", HX_TUNER="1", HX_USB_MONITOR="1",
@@ -43,8 +47,22 @@ def entry0(hxf):
     return pa.get_entry_swapped(l6, 0)
 
 
-def table1(e0):
+def segments(e0):
+    """[(file offset, length, address)] of Entry 0's segments, any count (Stomp 7, Floor 4)."""
+    out, off = [], 0x34
+    for _ in range(struct.unpack_from("<I", e0, 16)[0]):
+        n, dst, nxt = struct.unpack_from("<3I", e0, off)
+        out.append((off + 12, n, dst))
+        off = nxt
+    return out
+
+
+def table1(e0, dev=None):
     """Table 1 as built: [(name index, preset id, ?, dsp cost)], read statically."""
+    if dev and "tab1" in dev:
+        (base, cnt), segs = dev["tab1"], segments(e0)
+        at = next(p + base - d for p, n, d in segs if d <= base < d + n)
+        return [struct.unpack_from("<IHHI", e0, at + 12 * i) for i in range(cnt)]
     segs = pa._parse_e0_segments(e0)
     A = pa.e0_device(segs)
     fo = lambda va, n=4: pa._e0_vaddr_to_foff(segs, va, n)  # noqa: E731
@@ -60,7 +78,7 @@ def emulate(e0, dev):
     mu = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
     for base, size in dev["maps"]:
         mu.mem_map(base, size)
-    for _, p, n, d, _ in pa._parse_e0_segments(e0):
+    for p, n, d in segments(e0):
         mu.mem_write(d, bytes(e0[p:p + n]))
     mu.mem_write(RET, b"\x00\xbf\x00\xbf")
 
@@ -74,7 +92,7 @@ def emulate(e0, dev):
 
     call(dev["init"])
     cost, t2 = {}, {}
-    for ni in sorted({r[0] for r in table1(e0)}):
+    for ni in sorted({r[0] for r in table1(e0, dev)}):
         mu.mem_write(OUT, bytes(64))
         rc = call(dev["look"], ni, OUT)
         cost[ni] = (rc, struct.unpack("<I", bytes(mu.mem_read(OUT, 4)))[0])
@@ -129,3 +147,18 @@ def test_build_changes_only_its_own_models(images):
         assert not other and b[2] >= a[2] and b[4] >= a[4], (hex(ni), a, b)
     assert all(cb[ni][0] == 0 for ni in new)
     assert {cb[ni][1] for ni in new} == {555, 181}               # build.py's NAM and patch_click.PRESET_ID
+
+
+def test_floor_stock_reads_back():
+    """The same harness on the Helix Floor's stock image (HELIX_FLOOR_HXF): every Table 1 row is found with its DSP
+    cost, so the harness and the addresses are ready for a Floor build."""
+    floor = os.environ.get("HELIX_FLOOR_HXF")
+    if not floor:
+        pytest.skip("HELIX_FLOOR_HXF is not set")
+    pytest.importorskip("unicorn")
+    e0 = entry0(floor)
+    rows = table1(e0, FLOOR)
+    cost, t2 = emulate(e0, FLOOR)
+    bad = [(hex(r[0]), cost[r[0]], r[3]) for r in rows if cost[r[0]] != (0, r[3])]
+    assert not bad, bad[:10]
+    assert sum(1 for b in t2.values() if any(b)) >= len(rows) // 2
