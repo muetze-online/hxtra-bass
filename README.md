@@ -464,6 +464,7 @@ Planned for later versions of this fork (not built yet unless marked done):
 ## Known issues
 
 - **Export your presets before you go back to stock firmware.** Going back deletes the presets you changed on HXtra bass (seen on an HX Stomp, 2026-11-25). Export them in HX Edit first (a preset as `.hlx`, a setlist as `.hls`). Exports from the installed HX Edit don't keep the knobs HXtra bass adds, so set them again after an import; exports from a [patched copy](docs/hx-edit.md) keep them. Either way an export holds snapshots 1–3 only.
+- **Quit HX Edit before you play on snapshots 4–6.** While HX Edit is connected it reads the preset again and again, and each read briefly switches the HX Stomp to snapshots 1–3 and back. On snapshots 4–6 that chops every block that differs from snapshots 1–3, which sounds like a buzz, on a reverb for example. Closing HX Edit's window isn't enough; quit it completely. Not fixed yet, in HXtra either ([#164](https://github.com/wisemandenny/hxtra/issues/164), [#203](https://github.com/wisemandenny/hxtra/issues/203)).
 - HX Edit's full backup (File > Create Backup..., `.hxb`) fails with firmware 3.80, on stock firmware as well, so it isn't caused by HXtra bass (seen on an HX Stomp and a Helix Floor, 2026-11-27). Global settings and IRs can't be backed up that way for now.
 - With the breathing line on, the BPM beat dot sometimes draws half lit.
 - Tapping the tempo doesn't yet move the Metronome's beat onto your taps.
