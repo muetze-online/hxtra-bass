@@ -172,3 +172,23 @@ def test_keep_xenomorph(copy, image, stock, hxedit):
         did = orig.defs_id(donor)
         assert hp.def_types(after, did) == hp.def_types(orig, did)
         assert after.json_occ(did) == orig.json_occ(did) and after.bin_occ(did) == orig.bin_occ(did)
+
+
+@pytest.mark.parametrize('crlf', [False, True], ids=['lf', 'crlf'])
+def test_windows_copy_patched_as_the_mac_copy(copy, image, stock, tmp_path, crlf):
+    """HX Edit on Windows is a folder: HX Edit.exe next to res/ with the same catalog files. Patched for the same image,
+    res/ ends up byte for byte as the Mac copy's Resources (with CRLF text files: the same, line endings kept)."""
+    text = ('Helix.sym', 'HX_ModelCatalog.json', 'HelixControls.json')
+    win = tmp_path / 'HX Edit'
+    (win / 'res').mkdir(parents=True)
+    for n in FILES:
+        data = (copy / 'Contents' / 'Resources' / n).read_bytes()
+        (win / 'res' / n).write_bytes(data.replace(b'\n', b'\r\n') if crlf and n in text else data)
+    (win / 'HX Edit.exe').write_bytes(b'')
+    mac_plan = patched(copy, image, stock)
+    win_plan = hp.patch_app(str(win), image, stock, sign=False, log=lambda *a: None)
+    assert win_plan['models'] == mac_plan['models']
+    for n in FILES:
+        mac = (copy / 'Contents' / 'Resources' / n).read_bytes()
+        assert (win / 'res' / n).read_bytes() == (mac.replace(b'\n', b'\r\n') if crlf and n in text else mac), n
+    assert hp.check(str(win), image, stock) == []
