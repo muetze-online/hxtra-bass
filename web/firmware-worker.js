@@ -18,7 +18,8 @@
 //               { type: "error", text }
 //
 // HXtra bass Edit (web/hxedit-web.js): tools/hxedit_patch.py on HX Edit's catalog files, for the .hxf just built.
-// Message in:  { hxedit: { files: { "Contents/…": ArrayBuffer } }, stock: ArrayBuffer, image: ArrayBuffer, name, keep: bool }
+// Message in:  { hxedit: { files: { "Contents/…" (Windows: "res/…", "HX Edit.exe"): ArrayBuffer } }, stock: ArrayBuffer,
+//               image: ArrayBuffer, name, keep: bool }
 // Messages out: progress and log as above, then
 //               { type: "hxedit-done", files: [{ path, bytes: ArrayBuffer }], md5: { path: MD5 of HX Edit's file },
 //                 version, report, problems: [text] } | { type: "error", text }
@@ -385,10 +386,26 @@ var HXEDIT = [
   "            b = open(os.path.join(d, f), 'rb').read()",
   "            if files.get(r) != b:",
   "                changed.append(r)",
-  "    info = plistlib.loads(files['Contents/Info.plist'])",
+  "    if 'Contents/Info.plist' in files:",
+  "        version, layout = plistlib.loads(files['Contents/Info.plist']).get('CFBundleShortVersionString', ''), 'mac'",
+  "    else:",
+  "        version, layout = pe_version(files.get('HX Edit.exe', b'')), 'win'",
   "    return json.dumps({'changed': sorted(changed), 'report': out.getvalue(), 'problems': bad,",
-  "                       'version': info.get('CFBundleShortVersionString', ''),",
+  "                       'version': version, 'layout': layout,",
   "                       'md5': {r: hashlib.md5(b).hexdigest() for r, b in files.items()}})",
+  "def pe_version(b):",
+  "    # ProductVersion of HX Edit.exe's version resource: its UTF-16 key, padding, the value up to its NUL",
+  "    k = 'ProductVersion'.encode('utf-16-le') + b'\\0\\0'",
+  "    i = b.find(k)",
+  "    if i < 0:",
+  "        return ''",
+  "    i += len(k)",
+  "    while b[i:i + 2] == b'\\0\\0':",
+  "        i += 2",
+  "    j = i",
+  "    while j + 1 < len(b) and b[j:j + 2] != b'\\0\\0':",
+  "        j += 2",
+  "    return b[i:j].decode('utf-16-le', 'replace').strip()",
 ].join("\n");
 
 async function hxedit(m) {
@@ -398,7 +415,7 @@ async function hxedit(m) {
   await p.loadPackage("msgpack");
   p.runPython(HXEDIT);
   progress(2, of, "Patching HX Edit's catalog…");
-  var app = "/hxe/HX Edit.app";
+  var app = m.hxedit.files["HX Edit.exe"] ? "/hxe/HX Edit" : "/hxe/HX Edit.app";   // Windows: HX Edit's folder
   try { p.FS.mkdir("/hxe"); } catch (e) { /* exists */ }
   p.FS.writeFile("/repo/build/stock.hxf", new Uint8Array(m.stock));
   var image = "/repo/build/" + (m.name && m.name !== "stock.hxf" ? m.name.replace(/[\/\\]/g, "_") : "hxtra.hxf");
@@ -419,7 +436,7 @@ async function hxedit(m) {
     var b = p.FS.readFile(app + "/" + rel);
     return { path: rel, bytes: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };
   });
-  post({ type: "hxedit-done", files: files, md5: res.md5, version: res.version, report: res.report,
+  post({ type: "hxedit-done", files: files, md5: res.md5, version: res.version, layout: res.layout, report: res.report,
          problems: res.problems }, files.map(function (f) { return f.bytes; }));
 }
 

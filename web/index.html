@@ -492,7 +492,8 @@
         <rect x="8" y="8" width="32" height="32" rx="8"/><path d="M17 24h14M24 17v14"/>
       </svg>
       <strong data-i18n="hxe.drop"></strong>
-      <small data-i18n="hxe.dropSub"></small>
+      <small class="os-mac" data-i18n="hxe.dropSub"></small>
+      <small class="os-win" data-i18n="hxe.dropSubWin"></small>
       <input id="hxePick" type="file" webkitdirectory>
     </label>
     <div class="status" id="hxeStatus" hidden>
@@ -504,13 +505,20 @@
       </div>
       <details class="log"><summary data-i18n="hxe.log"></summary><pre id="hxeLog"></pre></details>
     </div>
-    <ol class="how">
+    <ol class="how os-mac">
       <li data-i18n="hxe.li1"></li>
       <li data-i18n="hxe.li2"></li>
       <li data-i18n="hxe.li3"></li>
       <li data-i18n="hxe.li4"></li>
     </ol>
+    <ol class="how os-win">
+      <li data-i18n="hxe.w1"></li>
+      <li data-i18n="hxe.w2"></li>
+      <li data-i18n="hxe.w3"></li>
+      <li data-i18n="hxe.w4"></li>
+    </ol>
     <ul class="plain note">
+      <li class="os-win" data-i18n="hxe.winNote"></li>
       <li data-i18n="hxe.note1"></li>
       <li data-i18n="hxe.note2"></li>
     </ul>
@@ -713,7 +721,7 @@ var EN = {
   "s3.li6": "Check it worked. If the boot screen says <b>HXtra STOMP</b> with <b>v1.2.1-bass.3</b> (or your own boot text) underneath, then congratulations, the setup is complete!",
   "s3.li7": "Proceed to steps 6 and 7 only if using NAM.",
   "s3.tip": "Having issues? Don't worry, go to <a href=\"#recovery\">Recovery</a>.",
-  "hxe.title": "HXtra bass Edit: HX Edit with the HXtra bass knobs (Mac)",
+  "hxe.title": "HXtra bass Edit: HX Edit with the HXtra bass knobs (Mac, Windows)",
   "hxe.p1": "The installed HX Edit doesn't show the knobs HXtra bass adds, and its exports drop them. Here you make a copy of your own HX Edit, called HXtra bass Edit, that shows and keeps them, for the firmware file you just built. Your HX Edit stays as it is, and nothing of it leaves your computer. What the copy can and can't do: <a href=\"features.html#hx-edit\">Features</a>.",
   "hxe.wait": "Build the firmware in step 3 first: the copy must fit that very file. If you installed it earlier, build it again with the same options; that gives the same file.",
   "hxe.drop": "Drop HX Edit here",
@@ -739,6 +747,13 @@ var EN = {
   "hxe.li4": "After an HX Edit update or a new firmware build, make the zip again. Installing it again into the same folder moves the old copy to the Trash.",
   "hxe.note1": "The copy fits only the firmware file it was made for: a firmware without its knobs drops a whole preset the copy sends.",
   "hxe.note2": "Keep the copy to yourself: it is Line 6's program, and everyone makes their own. The command line does the same: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>.",
+  "hxe.dropSubWin": "Click this box and choose the folder HX Edit, usually C:\\Program Files (x86)\\Line6\\HX Edit (the one that holds HX Edit.exe). You can also drag that folder here from File Explorer.",
+  "hxe.notAppTextWin": "Choose the folder HX Edit itself, the one that holds HX Edit.exe and the folder res: usually C:\\Program Files (x86)\\Line6\\HX Edit.",
+  "hxe.w1": "Right-click the zip in your Downloads folder, choose <b>Extract All</b>, then <b>Extract</b>. A folder <b>Install HXtra bass Edit</b> appears.",
+  "hxe.w2": "Double-click <b>Install HXtra bass Edit.cmd</b> in it. If Windows says it protected your PC, click <b>More info</b>, then <b>Run anyway</b>.",
+  "hxe.w3": "A window shows the install; you don't type anything. The copy goes to your user folder (AppData\\Local\\Programs\\HXtra bass Edit), gets an entry <b>HXtra bass Edit</b> in the Start menu and opens. Its window is still titled HX Edit. HX Edit and the copy must not run at the same time.",
+  "hxe.w4": "After an HX Edit update or a new firmware build, make the zip again. Installing it again moves the old copy to the Recycle Bin.",
+  "hxe.winNote": "HXtra bass Edit on Windows is new and has been tested on few computers so far. If something goes wrong, please report it on GitHub with the text of the installer's window.",
   "s4.title": "Convert your NAM captures",
   "s4.sub": "The HX Stomp loads NAM captures from its User IR slots. This turns each <b>.nam</b> into a <b>.wav</b> that HX Edit can import there.",
   "s4.drop": "Drop .nam files here",
@@ -783,7 +798,7 @@ var EN = {
   "faq.q7": "Is there more than this page offers?",
   "faq.a7": "The command-line build (<code>build.py</code>) can also leave out any feature, one by one, and use your own boot picture and boot text. See <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/building.md\">Building HXtra bass</a>.",
   "faq.q8": "Does HX Edit work with HXtra bass?",
-  "faq.a8": "Yes, but the installed HX Edit doesn't show the knobs HXtra bass adds, and its exports drop them. On a Mac, <a href=\"#hx-edit\">step 5</a> of this page makes a copy, HXtra bass Edit, that shows and keeps them: drop HX Edit onto the page, download the zip and double-click the installer in it. The patcher <code>tools/hxedit_patch.py</code> does the same from the command line: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. What the copy can and can't do: <a href=\"features.html#hx-edit\">Features</a>. Even the copy loses snapshots 4–6 and the preset's LED color.",
+  "faq.a8": "Yes, but the installed HX Edit doesn't show the knobs HXtra bass adds, and its exports drop them. On a Mac or a Windows PC, <a href=\"#hx-edit\">step 5</a> of this page makes a copy, HXtra bass Edit, that shows and keeps them: drop HX Edit onto the page, download the zip and double-click the installer in it. The patcher <code>tools/hxedit_patch.py</code> does the same from the command line: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. What the copy can and can't do: <a href=\"features.html#hx-edit\">Features</a>. Even the copy loses snapshots 4–6 and the preset's LED color.",
   "faq.q4": "My capture says “No 3-channel A2 Lite model inside”.",
   "faq.a4": "NAM captures come in several sizes. The HX Stomp's DSP can run only the A2 Lite size. Look for the A2 Lite version of the capture, or a multi-size .nam that includes it.",
   "faq.q5": "The build says it isn't the right firmware.",
@@ -918,7 +933,7 @@ var LANGS = {
     "s3.li6": "Comprueba que ha funcionado. Si la pantalla de inicio dice <b>HXtra STOMP</b> y debajo <b>v1.2.1-bass.3</b> (o tu propio texto de arranque), ¡enhorabuena, la instalación está completa!",
     "s3.li7": "Pasa a los pasos 6 y 7 solo si usas NAM.",
     "s3.tip": "¿Tienes problemas? Tranquilo, ve a <a href=\"#recovery\">Recuperación</a>.",
-    "hxe.title": "HXtra bass Edit: HX Edit con los controles de HXtra bass (Mac)",
+    "hxe.title": "HXtra bass Edit: HX Edit con los controles de HXtra bass (Mac, Windows)",
     "hxe.p1": "El HX Edit instalado no muestra los controles que añade HXtra bass, y sus exportaciones los omiten. Aquí haces una copia de tu propio HX Edit, llamada HXtra bass Edit, que los muestra y los conserva, para el archivo de firmware que acabas de compilar. Tu HX Edit queda como está y nada de él sale de tu ordenador. Qué puede y qué no puede hacer la copia: <a href=\"features.html#hx-edit\">Funciones</a>.",
     "hxe.wait": "Compila primero el firmware del paso 3: la copia debe ajustarse a ese mismo archivo. Si lo instalaste antes, vuelve a compilarlo con las mismas opciones; así obtienes el mismo archivo.",
     "hxe.drop": "Suelta aquí HX Edit",
@@ -944,6 +959,13 @@ var LANGS = {
     "hxe.li4": "Tras una actualización de HX Edit o un nuevo build del firmware, vuelve a crear el zip. Al instalarlo de nuevo en la misma carpeta, la copia anterior va a la Papelera.",
     "hxe.note1": "La copia solo encaja con el archivo de firmware para el que se hizo: un firmware sin sus controles descarta un preset entero que envía la copia.",
     "hxe.note2": "Quédate la copia para ti: es el programa de Line 6 y cada uno hace la suya. La línea de comandos hace lo mismo: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>.",
+    "hxe.dropSubWin": "Haz clic en este cuadro y elige la carpeta HX Edit, normalmente C:\\Program Files (x86)\\Line6\\HX Edit (la que contiene HX Edit.exe). También puedes arrastrar esa carpeta aquí desde el Explorador de archivos.",
+    "hxe.notAppTextWin": "Elige la propia carpeta HX Edit, la que contiene HX Edit.exe y la carpeta res: normalmente C:\\Program Files (x86)\\Line6\\HX Edit.",
+    "hxe.w1": "Haz clic derecho en el zip de tu carpeta Descargas, elige <b>Extraer todo</b> y luego <b>Extraer</b>. Aparece una carpeta <b>Install HXtra bass Edit</b>.",
+    "hxe.w2": "Haz doble clic en <b>Install HXtra bass Edit.cmd</b> dentro de ella. Si Windows dice que protegió tu PC, haz clic en <b>Más información</b> y luego en <b>Ejecutar de todas formas</b>.",
+    "hxe.w3": "Una ventana muestra la instalación; no tienes que escribir nada. La copia va a tu carpeta de usuario (AppData\\Local\\Programs\\HXtra bass Edit), recibe una entrada <b>HXtra bass Edit</b> en el menú Inicio y se abre. Su ventana sigue llamándose HX Edit. HX Edit y la copia no deben ejecutarse a la vez.",
+    "hxe.w4": "Tras una actualización de HX Edit o una nueva compilación del firmware, vuelve a crear el zip. Al instalarlo de nuevo, la copia anterior va a la Papelera de reciclaje.",
+    "hxe.winNote": "HXtra bass Edit en Windows es nuevo y por ahora se ha probado en pocos ordenadores. Si algo falla, infórmalo en GitHub con el texto de la ventana del instalador.",
     "s4.title": "Convierte tus capturas NAM",
     "s4.sub": "El HX Stomp carga las capturas NAM desde sus ranuras de User IR. Esto convierte cada <b>.nam</b> en un <b>.wav</b> que HX Edit puede importar ahí.",
     "s4.drop": "Suelta aquí archivos .nam",
@@ -988,7 +1010,7 @@ var LANGS = {
     "faq.q7": "¿Hay más opciones además de las que ofrece esta página?",
     "faq.a7": "El proceso por línea de comandos (<code>build.py</code>) también puede quitar cualquier función, una a una, y usar tu propia imagen y texto de arranque. Consulta <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/building.md\">Building HXtra bass</a>.",
     "faq.q8": "¿Funciona HX Edit con HXtra bass?",
-    "faq.a8": "Sí, pero el HX Edit instalado no muestra los controles que añade HXtra bass, y sus exportaciones los omiten. En un Mac, el <a href=\"#hx-edit\">paso 5</a> de esta página crea una copia, HXtra bass Edit, que los muestra y los conserva: suelta HX Edit en la página, descarga el zip y haz doble clic en el instalador que contiene. El parcheador <code>tools/hxedit_patch.py</code> hace lo mismo desde la línea de comandos: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. Qué puede y qué no puede hacer la copia: <a href=\"features.html#hx-edit\">Funciones</a>. Incluso la copia pierde los snapshots 4–6 y el color del LED del preset.",
+    "faq.a8": "Sí, pero el HX Edit instalado no muestra los controles que añade HXtra bass, y sus exportaciones los omiten. En un Mac o un PC con Windows, el <a href=\"#hx-edit\">paso 5</a> de esta página crea una copia, HXtra bass Edit, que los muestra y los conserva: suelta HX Edit en la página, descarga el zip y haz doble clic en el instalador que contiene. El parcheador <code>tools/hxedit_patch.py</code> hace lo mismo desde la línea de comandos: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. Qué puede y qué no puede hacer la copia: <a href=\"features.html#hx-edit\">Funciones</a>. Incluso la copia pierde los snapshots 4–6 y el color del LED del preset.",
     "faq.q4": "Mi captura dice “No 3-channel A2 Lite model inside”.",
     "faq.a4": "Las capturas NAM vienen en varios tamaños. El DSP del HX Stomp solo puede ejecutar el tamaño A2 Lite. Busca la versión A2 Lite de la captura, o un .nam multitamaño que la incluya.",
     "faq.q5": "El proceso dice que no es el firmware correcto.",
@@ -1146,7 +1168,7 @@ var LANGS = {
     "s3.li6": "Confira se deu certo. Se a tela de abertura mostrar <b>HXtra STOMP</b> e, logo abaixo, <b>v1.2.1-bass.3</b> (ou o seu próprio texto de abertura), parabéns, a configuração está completa!",
     "s3.li7": "Siga para os passos 6 e 7 só se for usar NAM.",
     "s3.tip": "Está com problemas? Calma, vá para <a href=\"#recovery\">Recuperação</a>.",
-    "hxe.title": "HXtra bass Edit: o HX Edit com os controles do HXtra bass (Mac)",
+    "hxe.title": "HXtra bass Edit: o HX Edit com os controles do HXtra bass (Mac, Windows)",
     "hxe.p1": "O HX Edit instalado não mostra os controles que o HXtra bass adiciona, e suas exportações os deixam de fora. Aqui você faz uma cópia do seu próprio HX Edit, chamada HXtra bass Edit, que os mostra e os mantém, para o arquivo de firmware que você acabou de compilar. Seu HX Edit continua como está e nada dele sai do seu computador. O que a cópia pode e não pode fazer: <a href=\"features.html#hx-edit\">Recursos</a>.",
     "hxe.wait": "Compile primeiro o firmware do passo 3: a cópia precisa servir a esse mesmo arquivo. Se você o instalou antes, compile de novo com as mesmas opções; isso gera o mesmo arquivo.",
     "hxe.drop": "Solte o HX Edit aqui",
@@ -1172,6 +1194,13 @@ var LANGS = {
     "hxe.li4": "Depois de uma atualização do HX Edit ou de um novo build do firmware, faça o zip de novo. Ao instalar outra vez na mesma pasta, a cópia antiga vai para o Lixo.",
     "hxe.note1": "A cópia serve apenas ao arquivo de firmware para o qual foi feita: um firmware sem os controles dela descarta um preset inteiro que a cópia envia.",
     "hxe.note2": "Guarde a cópia só para você: é o programa da Line 6, e cada pessoa faz a sua. A linha de comando faz o mesmo: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>.",
+    "hxe.dropSubWin": "Clique nesta caixa e escolha a pasta HX Edit, normalmente C:\\Program Files (x86)\\Line6\\HX Edit (a que contém o HX Edit.exe). Você também pode arrastar essa pasta do Explorador de Arquivos para cá.",
+    "hxe.notAppTextWin": "Escolha a própria pasta HX Edit, a que contém o HX Edit.exe e a pasta res: normalmente C:\\Program Files (x86)\\Line6\\HX Edit.",
+    "hxe.w1": "Clique com o botão direito no zip na sua pasta Downloads, escolha <b>Extrair Tudo</b> e depois <b>Extrair</b>. Aparece uma pasta <b>Install HXtra bass Edit</b>.",
+    "hxe.w2": "Clique duas vezes em <b>Install HXtra bass Edit.cmd</b> dentro dela. Se o Windows disser que protegeu o seu PC, clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>.",
+    "hxe.w3": "Uma janela mostra a instalação; você não digita nada. A cópia vai para a sua pasta de usuário (AppData\\Local\\Programs\\HXtra bass Edit), ganha uma entrada <b>HXtra bass Edit</b> no menu Iniciar e é aberta. A janela dela continua com o título HX Edit. O HX Edit e a cópia não podem ser executados ao mesmo tempo.",
+    "hxe.w4": "Depois de uma atualização do HX Edit ou de uma nova compilação do firmware, crie o zip de novo. Instalar de novo move a cópia antiga para a Lixeira.",
+    "hxe.winNote": "O HXtra bass Edit no Windows é novo e até agora foi testado em poucos computadores. Se algo der errado, relate no GitHub com o texto da janela do instalador.",
     "s4.title": "Converta suas capturas NAM",
     "s4.sub": "O HX Stomp carrega capturas NAM pelos slots de User IR. Aqui cada <b>.nam</b> vira um <b>.wav</b> que o HX Edit consegue importar lá.",
     "s4.drop": "Solte arquivos .nam aqui",
@@ -1216,7 +1245,7 @@ var LANGS = {
     "faq.q7": "Existe mais do que esta página oferece?",
     "faq.a7": "A geração pela linha de comando (<code>build.py</code>) também pode deixar de fora qualquer recurso, um a um, e usar sua própria imagem e texto de abertura. Veja <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/building.md\">Building HXtra bass</a>.",
     "faq.q8": "O HX Edit funciona com o HXtra bass?",
-    "faq.a8": "Sim, mas o HX Edit instalado não mostra os controles que o HXtra bass adiciona, e suas exportações os deixam de fora. Em um Mac, o <a href=\"#hx-edit\">passo 5</a> desta página cria uma cópia, o HXtra bass Edit, que os mostra e os mantém: solte o HX Edit na página, baixe o zip e clique duas vezes no instalador dentro dele. O patcher <code>tools/hxedit_patch.py</code> faz o mesmo pela linha de comando: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. O que a cópia pode e não pode fazer: <a href=\"features.html#hx-edit\">Recursos</a>. Até a cópia perde os snapshots 4–6 e a cor do LED do preset.",
+    "faq.a8": "Sim, mas o HX Edit instalado não mostra os controles que o HXtra bass adiciona, e suas exportações os deixam de fora. Em um Mac ou PC com Windows, o <a href=\"#hx-edit\">passo 5</a> desta página cria uma cópia, o HXtra bass Edit, que os mostra e os mantém: solte o HX Edit na página, baixe o zip e clique duas vezes no instalador dentro dele. O patcher <code>tools/hxedit_patch.py</code> faz o mesmo pela linha de comando: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. O que a cópia pode e não pode fazer: <a href=\"features.html#hx-edit\">Recursos</a>. Até a cópia perde os snapshots 4–6 e a cor do LED do preset.",
     "faq.q4": "Minha captura diz “No 3-channel A2 Lite model inside”.",
     "faq.a4": "As capturas NAM vêm em vários tamanhos. O DSP do HX Stomp só roda o tamanho A2 Lite. Procure a versão A2 Lite da captura, ou um .nam com vários tamanhos que a inclua.",
     "faq.q5": "A geração diz que não é o firmware certo.",
@@ -1374,7 +1403,7 @@ var LANGS = {
     "s3.li6": "Vérifiez que ça a marché. Si l'écran de démarrage affiche <b>HXtra STOMP</b> avec <b>v1.2.1-bass.3</b> (ou votre propre texte de démarrage) en dessous, félicitations, l'installation est terminée !",
     "s3.li7": "Passez aux étapes 6 et 7 uniquement si vous utilisez NAM.",
     "s3.tip": "Un problème ? Pas de panique, allez à <a href=\"#recovery\">Récupération</a>.",
-    "hxe.title": "HXtra bass Edit : HX Edit avec les réglages de HXtra bass (Mac)",
+    "hxe.title": "HXtra bass Edit : HX Edit avec les réglages de HXtra bass (Mac, Windows)",
     "hxe.p1": "Le HX Edit installé n'affiche pas les réglages qu'ajoute HXtra bass, et ses exports les omettent. Vous créez ici une copie de votre propre HX Edit, nommée HXtra bass Edit, qui les affiche et les conserve, pour le fichier de firmware que vous venez de compiler. Votre HX Edit reste tel quel et rien de lui ne quitte votre ordinateur. Ce que la copie peut et ne peut pas faire : <a href=\"features.html#hx-edit\">Fonctionnalités</a>.",
     "hxe.wait": "Compilez d'abord le firmware de l'étape 3 : la copie doit correspondre à ce fichier précis. Si vous l'avez installé plus tôt, recompilez-le avec les mêmes options ; vous obtenez le même fichier.",
     "hxe.drop": "Déposez HX Edit ici",
@@ -1400,6 +1429,13 @@ var LANGS = {
     "hxe.li4": "Après une mise à jour de HX Edit ou un nouveau build du firmware, refaites le zip. Une nouvelle installation dans le même dossier place l'ancienne copie dans la Corbeille.",
     "hxe.note1": "La copie ne convient qu'au fichier de firmware pour lequel elle a été faite : un firmware sans ses réglages rejette tout un preset envoyé par la copie.",
     "hxe.note2": "Gardez la copie pour vous : c'est le programme de Line 6, et chacun fait la sienne. La ligne de commande fait la même chose : <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>.",
+    "hxe.dropSubWin": "Cliquez sur ce cadre et choisissez le dossier HX Edit, en général C:\\Program Files (x86)\\Line6\\HX Edit (celui qui contient HX Edit.exe). Vous pouvez aussi faire glisser ce dossier ici depuis l'Explorateur de fichiers.",
+    "hxe.notAppTextWin": "Choisissez le dossier HX Edit lui-même, celui qui contient HX Edit.exe et le dossier res : en général C:\\Program Files (x86)\\Line6\\HX Edit.",
+    "hxe.w1": "Faites un clic droit sur le zip dans votre dossier Téléchargements, choisissez <b>Extraire tout</b>, puis <b>Extraire</b>. Un dossier <b>Install HXtra bass Edit</b> apparaît.",
+    "hxe.w2": "Double-cliquez sur <b>Install HXtra bass Edit.cmd</b> dans ce dossier. Si Windows indique qu'il a protégé votre ordinateur, cliquez sur <b>Informations complémentaires</b>, puis sur <b>Exécuter quand même</b>.",
+    "hxe.w3": "Une fenêtre affiche l'installation ; vous ne tapez rien. La copie va dans votre dossier utilisateur (AppData\\Local\\Programs\\HXtra bass Edit), reçoit une entrée <b>HXtra bass Edit</b> dans le menu Démarrer et s'ouvre. Sa fenêtre s'appelle toujours HX Edit. HX Edit et la copie ne doivent pas tourner en même temps.",
+    "hxe.w4": "Après une mise à jour de HX Edit ou une nouvelle compilation du firmware, refaites le zip. Une nouvelle installation déplace l'ancienne copie dans la Corbeille.",
+    "hxe.winNote": "HXtra bass Edit sous Windows est nouveau et n'a été testé que sur peu d'ordinateurs. En cas de problème, signalez-le sur GitHub avec le texte de la fenêtre de l'installateur.",
     "s4.title": "Convertissez vos captures NAM",
     "s4.sub": "Le HX Stomp charge les captures NAM depuis ses emplacements User IR. Cette étape transforme chaque <b>.nam</b> en <b>.wav</b> que HX Edit peut y importer.",
     "s4.drop": "Déposez ici vos fichiers .nam",
@@ -1444,7 +1480,7 @@ var LANGS = {
     "faq.q7": "Y a-t-il plus que ce que propose cette page ?",
     "faq.a7": "La création en ligne de commande (<code>build.py</code>) peut aussi retirer n'importe quelle fonction, une par une, et utiliser votre propre image et texte de démarrage. Voir <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/building.md\">Building HXtra bass</a>.",
     "faq.q8": "HX Edit fonctionne-t-il avec HXtra bass ?",
-    "faq.a8": "Oui, mais le HX Edit installé n'affiche pas les réglages qu'ajoute HXtra bass, et ses exports les omettent. Sur un Mac, l'<a href=\"#hx-edit\">étape 5</a> de cette page crée une copie, HXtra bass Edit, qui les affiche et les conserve : déposez HX Edit sur la page, téléchargez le zip et double-cliquez sur l'installateur qu'il contient. Le patcheur <code>tools/hxedit_patch.py</code> fait la même chose en ligne de commande : <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. Ce que la copie peut et ne peut pas faire : <a href=\"features.html#hx-edit\">Fonctionnalités</a>. Même la copie perd les snapshots 4–6 et la couleur de la LED du preset.",
+    "faq.a8": "Oui, mais le HX Edit installé n'affiche pas les réglages qu'ajoute HXtra bass, et ses exports les omettent. Sur un Mac ou un PC Windows, l'<a href=\"#hx-edit\">étape 5</a> de cette page crée une copie, HXtra bass Edit, qui les affiche et les conserve : déposez HX Edit sur la page, téléchargez le zip et double-cliquez sur l'installateur qu'il contient. Le patcheur <code>tools/hxedit_patch.py</code> fait la même chose en ligne de commande : <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. Ce que la copie peut et ne peut pas faire : <a href=\"features.html#hx-edit\">Fonctionnalités</a>. Même la copie perd les snapshots 4–6 et la couleur de la LED du preset.",
     "faq.q4": "Ma capture indique « Aucun modèle A2 Lite à 3 canaux ».",
     "faq.a4": "Les captures NAM existent en plusieurs tailles. Le DSP du HX Stomp ne peut faire tourner que la taille A2 Lite. Cherchez la version A2 Lite de la capture, ou un .nam multi-tailles qui l'inclut.",
     "faq.q5": "La création indique que ce n'est pas le bon firmware.",
@@ -1602,7 +1638,7 @@ var LANGS = {
     "s3.li6": "Prüfen, ob es geklappt hat. Wenn der Startbildschirm <b>HXtra STOMP</b> zeigt und darunter <b>v1.2.1-bass.3</b> (oder dein eigener Starttext) steht, herzlichen Glückwunsch, die Einrichtung ist abgeschlossen!",
     "s3.li7": "Weiter mit Schritt 6 und 7 nur, wenn du NAM nutzt.",
     "s3.tip": "Probleme? Keine Sorge, geh zur <a href=\"#recovery\">Wiederherstellung</a>.",
-    "hxe.title": "HXtra bass Edit: HX Edit mit den Reglern von HXtra bass (Mac)",
+    "hxe.title": "HXtra bass Edit: HX Edit mit den Reglern von HXtra bass (Mac, Windows)",
     "hxe.p1": "Das installierte HX Edit zeigt die Regler nicht, die HXtra bass hinzufügt, und seine Exporte lassen sie weg. Hier machst du eine Kopie deines eigenen HX Edit, genannt HXtra bass Edit, die sie zeigt und behält, für die Firmware-Datei, die du gerade gebaut hast. Dein HX Edit bleibt, wie es ist, und nichts davon verlässt deinen Computer. Was die Kopie kann und was nicht: <a href=\"features.html#hx-edit\">Funktionsübersicht</a>.",
     "hxe.wait": "Baue zuerst die Firmware aus Schritt 3: Die Kopie muss zu genau dieser Datei passen. Hast du sie früher installiert, baue sie mit denselben Optionen neu; das ergibt dieselbe Datei.",
     "hxe.drop": "HX Edit hier ablegen",
@@ -1628,6 +1664,13 @@ var LANGS = {
     "hxe.li4": "Nach einem HX-Edit-Update oder einem neuen Firmware-Build mache das Zip neu. Eine erneute Installation in denselben Ordner legt die alte Kopie in den Papierkorb.",
     "hxe.note1": "Die Kopie passt nur zu der Firmware-Datei, für die sie gemacht wurde: Eine Firmware ohne ihre Regler verwirft ein ganzes Preset, das die Kopie sendet.",
     "hxe.note2": "Behalte die Kopie für dich: Sie ist das Programm von Line 6, und jeder macht seine eigene. Die Kommandozeile macht dasselbe: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>.",
+    "hxe.dropSubWin": "Klicke auf dieses Feld und wähle den Ordner HX Edit, meist C:\\Program Files (x86)\\Line6\\HX Edit (der Ordner mit HX Edit.exe). Du kannst ihn auch aus dem Explorer hierher ziehen.",
+    "hxe.notAppTextWin": "Wähle den Ordner HX Edit selbst, den mit HX Edit.exe und dem Ordner res: meist C:\\Program Files (x86)\\Line6\\HX Edit.",
+    "hxe.w1": "Klicke im Download-Ordner mit der rechten Maustaste auf das Zip, wähle <b>Alle extrahieren</b> und dann <b>Extrahieren</b>. Ein Ordner <b>Install HXtra bass Edit</b> erscheint.",
+    "hxe.w2": "Doppelklicke darin auf <b>Install HXtra bass Edit.cmd</b>. Meldet Windows, es habe den PC geschützt, klicke auf <b>Weitere Informationen</b> und dann auf <b>Trotzdem ausführen</b>.",
+    "hxe.w3": "Ein Fenster zeigt die Installation; du tippst nichts ein. Die Kopie landet in deinem Benutzerordner (AppData\\Local\\Programs\\HXtra bass Edit), bekommt im Startmenü den Eintrag <b>HXtra bass Edit</b> und öffnet sich. Ihr Fenster heißt weiterhin HX Edit. HX Edit und die Kopie dürfen nicht gleichzeitig laufen.",
+    "hxe.w4": "Nach einem HX-Edit-Update oder einem neuen Firmware-Build das Zip neu erstellen. Eine erneute Installation verschiebt die alte Kopie in den Papierkorb.",
+    "hxe.winNote": "HXtra bass Edit unter Windows ist neu und bisher auf wenigen Rechnern getestet. Wenn etwas schiefgeht, melde es bitte auf GitHub mit dem Text aus dem Fenster des Installers.",
     "s4.title": "Deine NAM-Captures umwandeln",
     "s4.sub": "Der HX Stomp lädt NAM-Captures aus seinen User-IR-Slots. Hier wird jede <b>.nam</b> zu einer <b>.wav</b>, die HX Edit dort importieren kann.",
     "s4.drop": "Zieh .nam-Dateien hierher",
@@ -1672,7 +1715,7 @@ var LANGS = {
     "faq.q7": "Bietet HXtra mehr als diese Seite?",
     "faq.a7": "Der Build über die Kommandozeile (<code>build.py</code>) kann außerdem jede Funktion einzeln weglassen und ein eigenes Startbild und einen eigenen Starttext verwenden. Siehe <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/building.md\">Building HXtra bass</a>.",
     "faq.q8": "Funktioniert HX Edit mit HXtra bass?",
-    "faq.a8": "Ja, aber das installierte HX Edit zeigt die Regler nicht, die HXtra bass hinzufügt, und seine Exporte lassen sie weg. Auf einem Mac macht <a href=\"#hx-edit\">Schritt 5</a> dieser Seite eine Kopie, HXtra bass Edit, die sie zeigt und behält: Lege HX Edit auf der Seite ab, lade das Zip herunter und doppelklicke darin auf das Installationsprogramm. Der Patcher <code>tools/hxedit_patch.py</code> macht dasselbe auf der Kommandozeile: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. Was die Kopie kann und was nicht: <a href=\"features.html#hx-edit\">Funktionsübersicht</a>. Auch die Kopie verliert die Snapshots 4–6 und die LED-Farbe des Presets.",
+    "faq.a8": "Ja, aber das installierte HX Edit zeigt die Regler nicht, die HXtra bass hinzufügt, und seine Exporte lassen sie weg. Auf einem Mac oder Windows-PC macht <a href=\"#hx-edit\">Schritt 5</a> dieser Seite eine Kopie, HXtra bass Edit, die sie zeigt und behält: Lege HX Edit auf der Seite ab, lade das Zip herunter und doppelklicke darin auf das Installationsprogramm. Der Patcher <code>tools/hxedit_patch.py</code> macht dasselbe auf der Kommandozeile: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. Was die Kopie kann und was nicht: <a href=\"features.html#hx-edit\">Funktionsübersicht</a>. Auch die Kopie verliert die Snapshots 4–6 und die LED-Farbe des Presets.",
     "faq.q4": "Bei meinem Capture steht „No 3-channel A2 Lite model inside“.",
     "faq.a4": "NAM-Captures gibt es in mehreren Größen. Der DSP des HX Stomp kann nur die Größe A2 Lite ausführen. Such nach der A2-Lite-Version des Captures oder nach einer .nam mit mehreren Größen, die sie enthält.",
     "faq.q5": "Der Build sagt, es sei nicht die richtige Firmware.",
@@ -1830,7 +1873,7 @@ var LANGS = {
     "s3.li6": "Verifica che abbia funzionato. Se la schermata di avvio mostra <b>HXtra STOMP</b> e sotto <b>v1.2.1-bass.3</b> (o il tuo testo di avvio), congratulazioni, la configurazione è completata!",
     "s3.li7": "Passa ai passaggi 6 e 7 solo se usi NAM.",
     "s3.tip": "Problemi? Niente panico, vai al <a href=\"#recovery\">Ripristino</a>.",
-    "hxe.title": "HXtra bass Edit: HX Edit con le manopole di HXtra bass (Mac)",
+    "hxe.title": "HXtra bass Edit: HX Edit con le manopole di HXtra bass (Mac, Windows)",
     "hxe.p1": "L'HX Edit installato non mostra le manopole che aggiunge HXtra bass, e le sue esportazioni le tralasciano. Qui crei una copia del tuo HX Edit, chiamata HXtra bass Edit, che le mostra e le conserva, per il file firmware che hai appena compilato. Il tuo HX Edit resta com'è e niente di esso lascia il tuo computer. Cosa può e cosa non può fare la copia: <a href=\"features.html#hx-edit\">Funzionalità</a>.",
     "hxe.wait": "Compila prima il firmware del passo 3: la copia deve adattarsi proprio a quel file. Se l'hai installato prima, compilalo di nuovo con le stesse opzioni; ottieni lo stesso file.",
     "hxe.drop": "Trascina qui HX Edit",
@@ -1856,6 +1899,13 @@ var LANGS = {
     "hxe.li4": "Dopo un aggiornamento di HX Edit o un nuovo build del firmware, rifai lo zip. Un'altra installazione nella stessa cartella sposta la vecchia copia nel Cestino.",
     "hxe.note1": "La copia si adatta solo al file firmware per cui è stata creata: un firmware senza le sue manopole scarta un intero preset inviato dalla copia.",
     "hxe.note2": "Tieni la copia per te: è il programma di Line 6, e ognuno fa la sua. La riga di comando fa lo stesso: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>.",
+    "hxe.dropSubWin": "Fai clic su questo riquadro e scegli la cartella HX Edit, di solito C:\\Program Files (x86)\\Line6\\HX Edit (quella che contiene HX Edit.exe). Puoi anche trascinare qui quella cartella da Esplora file.",
+    "hxe.notAppTextWin": "Scegli la cartella HX Edit stessa, quella che contiene HX Edit.exe e la cartella res: di solito C:\\Program Files (x86)\\Line6\\HX Edit.",
+    "hxe.w1": "Fai clic destro sullo zip nella cartella Download, scegli <b>Estrai tutto</b> e poi <b>Estrai</b>. Compare una cartella <b>Install HXtra bass Edit</b>.",
+    "hxe.w2": "Fai doppio clic su <b>Install HXtra bass Edit.cmd</b> al suo interno. Se Windows dice di aver protetto il PC, fai clic su <b>Ulteriori informazioni</b> e poi su <b>Esegui comunque</b>.",
+    "hxe.w3": "Una finestra mostra l'installazione; non devi digitare nulla. La copia va nella tua cartella utente (AppData\\Local\\Programs\\HXtra bass Edit), riceve una voce <b>HXtra bass Edit</b> nel menu Start e si apre. La sua finestra si chiama ancora HX Edit. HX Edit e la copia non devono essere aperti contemporaneamente.",
+    "hxe.w4": "Dopo un aggiornamento di HX Edit o una nuova build del firmware, crea di nuovo lo zip. Una nuova installazione sposta la copia precedente nel Cestino.",
+    "hxe.winNote": "HXtra bass Edit su Windows è nuovo e finora è stato provato su pochi computer. Se qualcosa va storto, segnalalo su GitHub con il testo della finestra dell'installer.",
     "s4.title": "Converti le tue catture NAM",
     "s4.sub": "L'HX Stomp carica le catture NAM dai suoi slot User IR. Qui ogni <b>.nam</b> diventa un <b>.wav</b> che HX Edit può importare lì.",
     "s4.drop": "Trascina qui i file .nam",
@@ -1900,7 +1950,7 @@ var LANGS = {
     "faq.q7": "C'è di più rispetto a quanto offre questa pagina?",
     "faq.a7": "La build da riga di comando (<code>build.py</code>) può anche escludere qualsiasi funzione, una per una, e usare una tua immagine e un tuo testo di avvio. Vedi <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/building.md\">Building HXtra bass</a>.",
     "faq.q8": "HX Edit funziona con HXtra bass?",
-    "faq.a8": "Sì, ma l'HX Edit installato non mostra le manopole che aggiunge HXtra bass, e le sue esportazioni le tralasciano. Su un Mac, il <a href=\"#hx-edit\">passo 5</a> di questa pagina crea una copia, HXtra bass Edit, che le mostra e le conserva: trascina HX Edit sulla pagina, scarica lo zip e fai doppio clic sull'installer al suo interno. Il patcher <code>tools/hxedit_patch.py</code> fa lo stesso dalla riga di comando: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. Cosa può e cosa non può fare la copia: <a href=\"features.html#hx-edit\">Funzionalità</a>. Anche la copia perde gli snapshot 4–6 e il colore del LED del preset.",
+    "faq.a8": "Sì, ma l'HX Edit installato non mostra le manopole che aggiunge HXtra bass, e le sue esportazioni le tralasciano. Su un Mac o un PC Windows, il <a href=\"#hx-edit\">passo 5</a> di questa pagina crea una copia, HXtra bass Edit, che le mostra e le conserva: trascina HX Edit sulla pagina, scarica lo zip e fai doppio clic sull'installer al suo interno. Il patcher <code>tools/hxedit_patch.py</code> fa lo stesso dalla riga di comando: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. Cosa può e cosa non può fare la copia: <a href=\"features.html#hx-edit\">Funzionalità</a>. Anche la copia perde gli snapshot 4–6 e il colore del LED del preset.",
     "faq.q4": "La mia cattura dice “No 3-channel A2 Lite model inside”.",
     "faq.a4": "Le catture NAM esistono in diverse taglie. Il DSP dell'HX Stomp può eseguire solo la taglia A2 Lite. Cerca la versione A2 Lite della cattura, o un .nam multi-taglia che la includa.",
     "faq.q5": "La build dice che non è il firmware giusto.",
@@ -2058,7 +2108,7 @@ var LANGS = {
     "s3.li6": "動作を確認する。起動画面に <b>HXtra STOMP</b> と表示され、その下に <b>v1.2.1-bass.3</b>(または自分で設定した起動テキスト)が出ていたら、おめでとうございます、セットアップは完了です!",
     "s3.li7": "NAM を使う場合のみ、手順6と7に進んでください。",
     "s3.tip": "うまくいかない? 心配いりません。<a href=\"#recovery\">復旧</a>へ進んでください。",
-    "hxe.title": "HXtra bass Edit：HXtra bass のノブに対応した HX Edit（Mac）",
+    "hxe.title": "HXtra bass Edit：HXtra bass のノブに対応した HX Edit（Mac、Windows）",
     "hxe.p1": "インストール済みの HX Edit は HXtra bass が追加するノブを表示せず、エクスポートでもそれらが失われます。ここでは、ご自身の HX Edit のコピー「HXtra bass Edit」を作ります。ビルドしたばかりのファームウェアファイル用に、ノブを表示して保持するコピーです。元の HX Edit はそのままで、その中身がお使いのコンピュータの外に出ることはありません。コピーでできること・できないこと：<a href=\"features.html#hx-edit\">機能</a>。",
     "hxe.wait": "先に手順 3 でファームウェアをビルドしてください。コピーはそのファイルにぴったり合わせる必要があります。以前にインストール済みの場合は、同じオプションでもう一度ビルドしてください。同じファイルになります。",
     "hxe.drop": "ここに HX Edit をドロップ",
@@ -2084,6 +2134,13 @@ var LANGS = {
     "hxe.li4": "HX Edit のアップデート後や新しいファームウェアビルドの後は、zip を作り直してください。同じフォルダにもう一度インストールすると、古いコピーはゴミ箱に移動します。",
     "hxe.note1": "コピーは、作成時のファームウェアファイルにのみ合います。そのノブを持たないファームウェアでは、コピーが送るプリセットが丸ごと破棄されます。",
     "hxe.note2": "コピーは自分だけで使ってください。Line 6 のプログラムなので、各自が自分用に作ります。コマンドラインでも同じことができます：<a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>。",
+    "hxe.dropSubWin": "このボックスをクリックして HX Edit フォルダーを選びます。通常は C:\\Program Files (x86)\\Line6\\HX Edit（HX Edit.exe が入っているフォルダー）です。エクスプローラーからこのフォルダーをここへドラッグしてもかまいません。",
+    "hxe.notAppTextWin": "HX Edit.exe と res フォルダーが入っている HX Edit フォルダーそのものを選んでください。通常は C:\\Program Files (x86)\\Line6\\HX Edit です。",
+    "hxe.w1": "ダウンロード フォルダーの zip を右クリックし、<b>すべて展開</b>、続いて<b>展開</b>を選びます。<b>Install HXtra bass Edit</b> フォルダーができます。",
+    "hxe.w2": "その中の <b>Install HXtra bass Edit.cmd</b> をダブルクリックします。「Windows によって PC が保護されました」と表示されたら、<b>詳細情報</b>をクリックし、<b>実行</b>をクリックします。",
+    "hxe.w3": "ウィンドウにインストールの経過が表示されます。入力は不要です。コピーはユーザー フォルダー（AppData\\Local\\Programs\\HXtra bass Edit）に入り、スタート メニューに <b>HXtra bass Edit</b> が追加されて起動します。ウィンドウのタイトルは HX Edit のままです。HX Edit とコピーを同時に起動しないでください。",
+    "hxe.w4": "HX Edit を更新したときや新しいファームウェアをビルドしたときは、zip を作り直してください。もう一度インストールすると、古いコピーはごみ箱に移動します。",
+    "hxe.winNote": "Windows 版の HXtra bass Edit は新しく、まだ少数のパソコンでしか試されていません。うまくいかない場合は、インストーラーのウィンドウの文字を添えて GitHub で報告してください。",
     "s4.title": "NAM キャプチャーを変換する",
     "s4.sub": "HX Stomp は NAM キャプチャーを User IR スロットから読み込みます。ここで各 <b>.nam</b> を、HX Edit でそこに読み込める <b>.wav</b> に変換します。",
     "s4.drop": ".nam ファイルをここにドロップ",
@@ -2128,7 +2185,7 @@ var LANGS = {
     "faq.q7": "このページにない機能もありますか?",
     "faq.a7": "コマンドライン版のビルド(<code>build.py</code>)では、どの機能も1つずつ外せるほか、独自の起動画像と起動テキストも使えます。<a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/building.md\">Building HXtra bass</a> をご覧ください。",
     "faq.q8": "HX Edit は HXtra bass で使えますか?",
-    "faq.a8": "はい。ただし、インストール済みの HX Edit は HXtra bass が追加するノブを表示せず、エクスポートでもそれらが失われます。Mac では、このページの<a href=\"#hx-edit\">手順 5</a>で、ノブを表示して保持するコピー「HXtra bass Edit」を作れます。ページに HX Edit をドロップし、zip をダウンロードして、中のインストーラをダブルクリックします。パッチツール <code>tools/hxedit_patch.py</code> ならコマンドラインで同じことができます：<a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>。コピーでできること・できないこと：<a href=\"features.html#hx-edit\">機能</a>。コピーでもスナップショット 4～6 とプリセットの LED カラーは失われます。",
+    "faq.a8": "はい。ただし、インストール済みの HX Edit は HXtra bass が追加するノブを表示せず、エクスポートでもそれらが失われます。Mac または Windows では、このページの<a href=\"#hx-edit\">手順 5</a>で、ノブを表示して保持するコピー「HXtra bass Edit」を作れます。ページに HX Edit をドロップし、zip をダウンロードして、中のインストーラをダブルクリックします。パッチツール <code>tools/hxedit_patch.py</code> ならコマンドラインで同じことができます：<a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>。コピーでできること・できないこと：<a href=\"features.html#hx-edit\">機能</a>。コピーでもスナップショット 4～6 とプリセットの LED カラーは失われます。",
     "faq.q4": "キャプチャーに「No 3-channel A2 Lite model inside」と表示されます。",
     "faq.a4": "NAM キャプチャーにはいくつかのサイズがあり、HX Stomp の DSP で動かせるのは A2 Lite サイズだけです。そのキャプチャーの A2 Lite 版か、A2 Lite を含む複数サイズの .nam を探してください。",
     "faq.q5": "正しいファームウェアではないと表示されます。",
@@ -2286,7 +2343,7 @@ var LANGS = {
     "s3.li6": "确认安装成功。如果开机画面显示 <b>HXtra STOMP</b>，下方还有 <b>v1.2.1-bass.3</b>（或你自己设置的开机文字），那就恭喜你，设置完成了！",
     "s3.li7": "只有使用 NAM 时，才需要继续第 6、7 步。",
     "s3.tip": "遇到问题？别担心，请前往<a href=\"#recovery\">恢复</a>。",
-    "hxe.title": "HXtra bass Edit：带有 HXtra bass 旋钮的 HX Edit（Mac）",
+    "hxe.title": "HXtra bass Edit：带有 HXtra bass 旋钮的 HX Edit（Mac、Windows）",
     "hxe.p1": "已安装的 HX Edit 不显示 HXtra bass 新增的旋钮，导出时也会丢掉它们。在这里你可以为自己的 HX Edit 制作一份名为 HXtra bass Edit 的副本，针对你刚构建的固件文件，显示并保留这些旋钮。你的 HX Edit 保持原样，其中的内容也不会离开你的电脑。副本能做什么、不能做什么：<a href=\"features.html#hx-edit\">功能</a>。",
     "hxe.wait": "请先构建第 3 步的固件：副本必须与那个文件完全匹配。如果你之前已安装过，请用相同的选项重新构建；得到的是同一个文件。",
     "hxe.drop": "把 HX Edit 拖到这里",
@@ -2312,6 +2369,13 @@ var LANGS = {
     "hxe.li4": "HX Edit 更新或固件有新构建后，请重新制作 zip。再次安装到同一文件夹时，旧副本会被移到废纸篓。",
     "hxe.note1": "副本只匹配它所针对的固件文件：不含其旋钮的固件会丢弃副本发送的整个预设。",
     "hxe.note2": "请只自己使用这份副本：它是 Line 6 的程序，每个人都要自己制作。命令行也能做同样的事：<a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>。",
+    "hxe.dropSubWin": "点击此框并选择 HX Edit 文件夹，通常是 C:\\Program Files (x86)\\Line6\\HX Edit（包含 HX Edit.exe 的那个）。也可以从文件资源管理器把该文件夹拖到这里。",
+    "hxe.notAppTextWin": "请选择 HX Edit 文件夹本身，即包含 HX Edit.exe 和 res 文件夹的那个：通常是 C:\\Program Files (x86)\\Line6\\HX Edit。",
+    "hxe.w1": "在“下载”文件夹中右键点击 zip，选择<b>全部解压缩</b>，再点<b>解压缩</b>。会出现一个 <b>Install HXtra bass Edit</b> 文件夹。",
+    "hxe.w2": "双击其中的 <b>Install HXtra bass Edit.cmd</b>。如果 Windows 提示已保护你的电脑，点击<b>更多信息</b>，再点<b>仍要运行</b>。",
+    "hxe.w3": "一个窗口会显示安装过程，你无需输入任何内容。副本会放到你的用户文件夹（AppData\\Local\\Programs\\HXtra bass Edit），在“开始”菜单中添加 <b>HXtra bass Edit</b> 并自动打开。它的窗口标题仍是 HX Edit。HX Edit 和副本不能同时运行。",
+    "hxe.w4": "HX Edit 更新后或重新编译固件后，请重新制作 zip。再次安装会把旧副本移到回收站。",
+    "hxe.winNote": "Windows 版 HXtra bass Edit 是新功能，目前只在少数电脑上测试过。如果出现问题，请在 GitHub 上报告，并附上安装程序窗口中的文字。",
     "s4.title": "转换你的 NAM 采样",
     "s4.sub": "HX Stomp 从 User IR 槽位读取 NAM 采样。这里会把每个 <b>.nam</b> 转成 HX Edit 可以导入到那里的 <b>.wav</b>。",
     "s4.drop": "把 .nam 文件拖到这里",
@@ -2356,7 +2420,7 @@ var LANGS = {
     "faq.q7": "除了本页提供的，还有更多功能吗？",
     "faq.a7": "命令行版本（<code>build.py</code>）还可以逐个去掉任何功能，并使用自定义开机图片和开机文字。详见 <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/building.md\">Building HXtra bass</a>。",
     "faq.q8": "HX Edit 能和 HXtra bass 一起用吗？",
-    "faq.a8": "可以，但已安装的 HX Edit 不显示 HXtra bass 新增的旋钮，导出时也会丢掉它们。在 Mac 上，本页的<a href=\"#hx-edit\">第 5 步</a>会制作一份名为 HXtra bass Edit 的副本，显示并保留这些旋钮：把 HX Edit 拖到页面上，下载 zip，然后双击其中的安装程序。补丁工具 <code>tools/hxedit_patch.py</code> 可在命令行中完成同样的事：<a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>。副本能做什么、不能做什么：<a href=\"features.html#hx-edit\">功能</a>。即使是副本，也会丢失快照 4–6 和预设的 LED 颜色。",
+    "faq.a8": "可以，但已安装的 HX Edit 不显示 HXtra bass 新增的旋钮，导出时也会丢掉它们。在 Mac 或 Windows 上，本页的<a href=\"#hx-edit\">第 5 步</a>会制作一份名为 HXtra bass Edit 的副本，显示并保留这些旋钮：把 HX Edit 拖到页面上，下载 zip，然后双击其中的安装程序。补丁工具 <code>tools/hxedit_patch.py</code> 可在命令行中完成同样的事：<a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>。副本能做什么、不能做什么：<a href=\"features.html#hx-edit\">功能</a>。即使是副本，也会丢失快照 4–6 和预设的 LED 颜色。",
     "faq.q4": "我的采样提示“No 3-channel A2 Lite model inside”（不含 3 通道 A2 Lite 模型）。",
     "faq.a4": "NAM 采样有多种尺寸，HX Stomp 的 DSP 只能运行 A2 Lite 尺寸。请找该采样的 A2 Lite 版本，或包含它的多尺寸 .nam。",
     "faq.q5": "制作时提示固件不对。",
@@ -2514,7 +2578,7 @@ var LANGS = {
     "s3.li6": "제대로 됐는지 확인. 시작 화면에 <b>HXtra STOMP</b>가 표시되고 그 아래에 <b>v1.2.1-bass.3</b>(또는 직접 정한 시작 문구)이 보이면 축하합니다, 설정이 끝났습니다!",
     "s3.li7": "NAM을 쓸 때만 6단계와 7단계로 넘어가세요.",
     "s3.tip": "문제가 있나요? 걱정 마세요. <a href=\"#recovery\">복구</a>로 가세요.",
-    "hxe.title": "HXtra bass Edit: HXtra bass 노브가 있는 HX Edit (Mac)",
+    "hxe.title": "HXtra bass Edit: HXtra bass 노브가 있는 HX Edit (Mac, Windows)",
     "hxe.p1": "설치된 HX Edit는 HXtra bass가 추가하는 노브를 표시하지 않으며, 내보내기에서도 그 노브가 빠집니다. 여기서는 방금 빌드한 펌웨어 파일에 맞춰, 노브를 표시하고 유지하는 HX Edit 사본인 HXtra bass Edit를 직접 만듭니다. 사용 중인 HX Edit는 그대로 있고, 그 어떤 내용도 컴퓨터 밖으로 나가지 않습니다. 사본으로 할 수 있는 것과 없는 것: <a href=\"features.html#hx-edit\">기능</a>.",
     "hxe.wait": "먼저 3단계의 펌웨어를 빌드하세요. 사본은 바로 그 파일에 맞아야 합니다. 이전에 설치했다면 같은 옵션으로 다시 빌드하세요. 같은 파일이 만들어집니다.",
     "hxe.drop": "여기에 HX Edit 놓기",
@@ -2540,6 +2604,13 @@ var LANGS = {
     "hxe.li4": "HX Edit를 업데이트하거나 새 펌웨어를 빌드한 뒤에는 zip을 다시 만드세요. 같은 폴더에 다시 설치하면 이전 사본은 휴지통으로 이동합니다.",
     "hxe.note1": "사본은 만들 때 사용한 펌웨어 파일에만 맞습니다. 그 노브가 없는 펌웨어는 사본이 보내는 프리셋 전체를 버립니다.",
     "hxe.note2": "사본은 본인만 사용하세요. Line 6의 프로그램이므로 각자 직접 만들어야 합니다. 명령줄로도 같은 작업을 할 수 있습니다: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>.",
+    "hxe.dropSubWin": "이 상자를 클릭하고 HX Edit 폴더를 선택하세요. 보통 C:\\Program Files (x86)\\Line6\\HX Edit(HX Edit.exe가 있는 폴더)입니다. 파일 탐색기에서 이 폴더를 여기로 끌어와도 됩니다.",
+    "hxe.notAppTextWin": "HX Edit.exe와 res 폴더가 들어 있는 HX Edit 폴더 자체를 선택하세요. 보통 C:\\Program Files (x86)\\Line6\\HX Edit입니다.",
+    "hxe.w1": "다운로드 폴더의 zip을 마우스 오른쪽 버튼으로 클릭하고 <b>모두 압축 풀기</b>를 선택한 다음 <b>압축 풀기</b>를 클릭하세요. <b>Install HXtra bass Edit</b> 폴더가 생깁니다.",
+    "hxe.w2": "그 안의 <b>Install HXtra bass Edit.cmd</b>를 더블 클릭하세요. Windows가 PC를 보호했다고 표시하면 <b>추가 정보</b>를 클릭한 다음 <b>실행</b>을 클릭하세요.",
+    "hxe.w3": "창에 설치 과정이 표시되며 아무것도 입력할 필요가 없습니다. 사본은 사용자 폴더(AppData\\Local\\Programs\\HXtra bass Edit)에 설치되고, 시작 메뉴에 <b>HXtra bass Edit</b> 항목이 생기며 실행됩니다. 창 제목은 여전히 HX Edit입니다. HX Edit와 사본을 동시에 실행하지 마세요.",
+    "hxe.w4": "HX Edit를 업데이트하거나 펌웨어를 새로 빌드한 뒤에는 zip을 다시 만드세요. 다시 설치하면 이전 사본은 휴지통으로 이동합니다.",
+    "hxe.winNote": "Windows용 HXtra bass Edit는 새 기능이며 아직 소수의 컴퓨터에서만 테스트되었습니다. 문제가 생기면 설치 프로그램 창의 텍스트와 함께 GitHub에 알려 주세요.",
     "s4.title": "NAM 캡처 변환하기",
     "s4.sub": "HX Stomp는 User IR 슬롯에서 NAM 캡처를 불러옵니다. 여기서 각 <b>.nam</b>을 HX Edit로 그 슬롯에 넣을 수 있는 <b>.wav</b>로 바꿉니다.",
     "s4.drop": ".nam 파일을 여기에 놓으세요",
@@ -2584,7 +2655,7 @@ var LANGS = {
     "faq.q7": "이 페이지에서 제공하는 것 말고 더 있나요?",
     "faq.a7": "명령줄 빌드(<code>build.py</code>)에서는 어떤 기능이든 하나씩 뺄 수 있고, 나만의 시작 그림과 시작 문구도 쓸 수 있습니다. <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/building.md\">Building HXtra bass</a>를 보세요.",
     "faq.q8": "HX Edit도 HXtra bass에서 쓸 수 있나요?",
-    "faq.a8": "네, 다만 설치된 HX Edit는 HXtra bass가 추가하는 노브를 표시하지 못하고, 내보내기에서도 그 노브가 빠집니다. Mac에서는 이 페이지의 <a href=\"#hx-edit\">5단계</a>가 노브를 표시하고 유지하는 사본인 HXtra bass Edit를 만듭니다. 페이지에 HX Edit를 놓고, zip을 다운로드한 다음, 그 안의 설치 프로그램을 더블 클릭하세요. 패치 도구 <code>tools/hxedit_patch.py</code>는 명령줄에서 같은 작업을 합니다: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. 사본으로 할 수 있는 것과 없는 것: <a href=\"features.html#hx-edit\">기능</a>. 사본에서도 스냅샷 4–6과 프리셋의 LED 색상은 사라집니다.",
+    "faq.a8": "네, 다만 설치된 HX Edit는 HXtra bass가 추가하는 노브를 표시하지 못하고, 내보내기에서도 그 노브가 빠집니다. Mac 또는 Windows에서는 이 페이지의 <a href=\"#hx-edit\">5단계</a>가 노브를 표시하고 유지하는 사본인 HXtra bass Edit를 만듭니다. 페이지에 HX Edit를 놓고, zip을 다운로드한 다음, 그 안의 설치 프로그램을 더블 클릭하세요. 패치 도구 <code>tools/hxedit_patch.py</code>는 명령줄에서 같은 작업을 합니다: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. 사본으로 할 수 있는 것과 없는 것: <a href=\"features.html#hx-edit\">기능</a>. 사본에서도 스냅샷 4–6과 프리셋의 LED 색상은 사라집니다.",
     "faq.q4": "캡처에 “No 3-channel A2 Lite model inside”라고 나와요.",
     "faq.a4": "NAM 캡처에는 여러 크기가 있습니다. HX Stomp의 DSP는 A2 Lite 크기만 실행할 수 있습니다. 캡처의 A2 Lite 버전이나, 그것이 포함된 다중 크기 .nam을 찾아보세요.",
     "faq.q5": "빌드에서 올바른 펌웨어가 아니라고 나와요.",
@@ -2742,7 +2813,7 @@ var LANGS = {
     "s3.li6": "Проверьте, что всё получилось. Если на загрузочном экране написано <b>HXtra STOMP</b>, а под ним <b>v1.2.1-bass.3</b> (или ваш собственный загрузочный текст), поздравляем, настройка завершена!",
     "s3.li7": "Переходите к шагам 6 и 7, только если используете NAM.",
     "s3.tip": "Возникли проблемы? Не волнуйтесь, перейдите к <a href=\"#recovery\">восстановлению</a>.",
-    "hxe.title": "HXtra bass Edit: HX Edit с ручками HXtra bass (Mac)",
+    "hxe.title": "HXtra bass Edit: HX Edit с ручками HXtra bass (Mac, Windows)",
     "hxe.p1": "Установленный HX Edit не показывает ручки, которые добавляет HXtra bass, а его экспорт их отбрасывает. Здесь вы делаете копию собственного HX Edit под названием HXtra bass Edit, которая их показывает и сохраняет, под только что собранный файл прошивки. Ваш HX Edit остаётся как есть, и ничего из него не покидает ваш компьютер. Что копия умеет и чего не умеет: <a href=\"features.html#hx-edit\">Возможности</a>.",
     "hxe.wait": "Сначала соберите прошивку из шага 3: копия должна подходить именно к этому файлу. Если вы устанавливали её раньше, соберите заново с теми же параметрами; получится тот же файл.",
     "hxe.drop": "Перетащите сюда HX Edit",
@@ -2768,6 +2839,13 @@ var LANGS = {
     "hxe.li4": "После обновления HX Edit или новой сборки прошивки сделайте zip заново. Повторная установка в ту же папку переносит старую копию в Корзину.",
     "hxe.note1": "Копия подходит только к тому файлу прошивки, для которого сделана: прошивка без её ручек отбрасывает весь пресет, который отправляет копия.",
     "hxe.note2": "Оставьте копию себе: это программа Line 6, и каждый делает свою. То же делает командная строка: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>.",
+    "hxe.dropSubWin": "Нажмите на это поле и выберите папку HX Edit, обычно C:\\Program Files (x86)\\Line6\\HX Edit (ту, где лежит HX Edit.exe). Можно также перетащить эту папку сюда из Проводника.",
+    "hxe.notAppTextWin": "Выберите саму папку HX Edit, в которой лежат HX Edit.exe и папка res: обычно C:\\Program Files (x86)\\Line6\\HX Edit.",
+    "hxe.w1": "Щёлкните правой кнопкой по zip в папке «Загрузки», выберите <b>Извлечь все</b>, затем <b>Извлечь</b>. Появится папка <b>Install HXtra bass Edit</b>.",
+    "hxe.w2": "Дважды щёлкните в ней <b>Install HXtra bass Edit.cmd</b>. Если Windows сообщит, что защитила компьютер, нажмите <b>Подробнее</b>, затем <b>Выполнить в любом случае</b>.",
+    "hxe.w3": "Окно показывает ход установки; ничего вводить не нужно. Копия попадает в вашу папку пользователя (AppData\\Local\\Programs\\HXtra bass Edit), получает пункт <b>HXtra bass Edit</b> в меню «Пуск» и запускается. Её окно по-прежнему называется HX Edit. HX Edit и копию нельзя запускать одновременно.",
+    "hxe.w4": "После обновления HX Edit или новой сборки прошивки создайте zip заново. При повторной установке старая копия перемещается в Корзину.",
+    "hxe.winNote": "HXtra bass Edit для Windows — новинка, и пока его проверили лишь на немногих компьютерах. Если что-то пойдёт не так, сообщите об этом на GitHub, приложив текст из окна установщика.",
     "s4.title": "Конвертируйте захваты NAM",
     "s4.sub": "HX Stomp загружает захваты NAM из своих слотов User IR. Здесь каждый <b>.nam</b> превращается в <b>.wav</b>, который HX Edit может туда импортировать.",
     "s4.drop": "Перетащите сюда файлы .nam",
@@ -2812,7 +2890,7 @@ var LANGS = {
     "faq.q7": "Есть ли что-то сверх того, что даёт эта страница?",
     "faq.a7": "Сборка из командной строки (<code>build.py</code>) также может убрать любую функцию по отдельности и использовать свою загрузочную картинку и свой загрузочный текст. См. <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/building.md\">Building HXtra bass</a>.",
     "faq.q8": "Работает ли HX Edit с HXtra bass?",
-    "faq.a8": "Да, но установленный HX Edit не показывает ручки, которые добавляет HXtra bass, а его экспорт их отбрасывает. На Mac <a href=\"#hx-edit\">шаг 5</a> этой страницы создаёт копию, HXtra bass Edit, которая их показывает и сохраняет: перетащите HX Edit на страницу, скачайте zip и дважды щёлкните в нём установщик. Патчер <code>tools/hxedit_patch.py</code> делает то же самое из командной строки: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. Что копия умеет и чего не умеет: <a href=\"features.html#hx-edit\">Возможности</a>. Даже копия теряет снапшоты 4–6 и цвет светодиода пресета.",
+    "faq.a8": "Да, но установленный HX Edit не показывает ручки, которые добавляет HXtra bass, а его экспорт их отбрасывает. На Mac или Windows <a href=\"#hx-edit\">шаг 5</a> этой страницы создаёт копию, HXtra bass Edit, которая их показывает и сохраняет: перетащите HX Edit на страницу, скачайте zip и дважды щёлкните в нём установщик. Патчер <code>tools/hxedit_patch.py</code> делает то же самое из командной строки: <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>. Что копия умеет и чего не умеет: <a href=\"features.html#hx-edit\">Возможности</a>. Даже копия теряет снапшоты 4–6 и цвет светодиода пресета.",
     "faq.q4": "Для моего захвата пишет «No 3-channel A2 Lite model inside».",
     "faq.a4": "Захваты NAM бывают разных размеров. DSP в HX Stomp тянет только размер A2 Lite. Найдите версию захвата A2 Lite или многоразмерный .nam, который её содержит.",
     "faq.q5": "Сборка пишет, что это не та прошивка.",
@@ -3230,7 +3308,7 @@ var LANG_NAMES = {
 
   // ---- Step 5: HXtra bass Edit (hxedit-web.js, firmware-worker.js) ----------------------------
   // HX Edit dropped here; the worker patches its catalog files for the .hxf just built; the zip holds them with an
-  // installer that makes the copy on the Mac (double-click, no typing).
+  // installer that makes the copy on the Mac or on Windows (double-click, no typing; the layout of what was dropped decides).
   var hxeBusy = false, hxeZip = null, hxeShown = null;
   function hxeReady() {
     var ok = !!built && canBuild;
@@ -3305,7 +3383,7 @@ var LANG_NAMES = {
     }).catch(function (err) {
       if (err && err.message === "notApp") {
         finish();
-        hxeShow("bad", ["hxe.notAppTitle"], ["hxe.notAppText"]);
+        hxeShow("bad", ["hxe.notAppTitle"], [document.documentElement.classList.contains("os-win") ? "hxe.notAppTextWin" : "hxe.notAppText"]);
       } else fail(err && err.message ? err.message : String(err));
     });
   }
