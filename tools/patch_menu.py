@@ -6,6 +6,7 @@ code and M4 modules in the code cave, and refuses two writes to the same bytes o
 without sharing it fail the build instead of the last one winning."""
 import argparse
 import hashlib
+import json
 import os
 import struct
 import tempfile
@@ -17,6 +18,7 @@ import patch_amp as pa
 import setting_ids
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MODULE_MAP = 'HX_MODULE_MAP'      # a path: patch_menu writes the code cave's map there (Patch.cave_map), for tests
 STOCK_BASE = 0x28d8fa80          # Entry 0 code segment of the HX Stomp 3.80.0 (the XL's differs)
 NAMES_LONG, NAMES_SHORT, NAME_LEN = 0x28e25624, 0x28e26498, 27   # 'Page\nName' char[27] per parameter ID, shown name first
 EMPTY_SLOT = 0x17e
@@ -416,12 +418,14 @@ def hxtra_inc(mods, ids, virt_set=None):
 
 
 class Module:
-    """An M4 module placed in the code cave: m['symbol'] is the symbol's address."""
+    """An M4 module placed in the code cave: m['symbol'] is the symbol's address. used: the symbols a feature asked for, the
+    module's entry points (HX_MODULE_MAP)."""
 
     def __init__(self, va, symbols):
-        self.va, self.symbols = va, symbols
+        self.va, self.symbols, self.used = va, symbols, set()
 
     def __getitem__(self, sym):
+        self.used.add(sym)
         return self.va + self.symbols[sym]
 
 
@@ -620,8 +624,14 @@ class Patch:
     def next(self, align=4):
         return self.cave.next(align)
 
+    @property
+    def blocks(self):               # (address, length, owner) of each p.add(), for HX_MODULE_MAP
+        return self.__dict__.setdefault('_blocks', [])
+
     def add(self, data, align=4):
-        return self.cave.add(data, align)
+        at = self.cave.add(data, align)
+        self.blocks.append((at, len(data), self.owner))
+        return at
 
     def entry(self, n):
         """Entry n (not 0, which is this Patch's own put/read) to read and write by offset."""
@@ -778,9 +788,23 @@ class Patch:
             raise SystemExit(f'patch-menu: Entry 0 would be {len(out):#x} bytes; its partition holds {pa.E0_MAX:#x}')
         return bytes(l6ia.fix_internal_crcs(bytes(out)))
 
+    def cave_map(self):
+        """What the code cave holds, for tests: each block p.add() placed (address, length, owner, sha1 of its bytes) and each
+        module (address, owner, all its symbols as offsets, the symbols features took as entry points), and every write to
+        stock code (start, end, owner, what)."""
+        blocks = [[va, n, owner, hashlib.sha1(self.cave.buf[va - self.cave.va:va - self.cave.va + n]).hexdigest()]
+                  for va, n, owner in self.blocks]
+        owner = {va: o for va, _, o in self.blocks}
+        mods = {path: {'va': m.va, 'owner': owner[m.va], 'symbols': m.symbols, 'used': sorted(m.used)}
+                for path, m in self.modules.items()}
+        return {'cave': self.cave.va, 'blocks': blocks, 'modules': mods, 'writes': [list(w) for w in self.written]}
+
     def output(self):
         """{entry: bytes}: Entry 0, and every other entry the features changed."""
         out = {0: self.entry0()}
+        if os.environ.get(MODULE_MAP):
+            with open(os.environ[MODULE_MAP], 'w') as f:
+                json.dump(self.cave_map(), f, indent=1)
         for n, e in sorted(self.entries.items()):
             data = e.bytes()
             if data != e.stock:

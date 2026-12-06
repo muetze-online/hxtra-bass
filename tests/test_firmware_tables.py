@@ -8,11 +8,13 @@ Floor: add a DEVICE entry with its addresses (init 0x28134d84, lookup 0x28134e30
 Table 2 reader 0x280e01d4) once patch_amp reads the Floor's 4-segment Entry 0.
 
 Needs the stock .hxf (HX_STOMP_HXF, as tests/test_firmware.py) and unicorn. The build takes about a minute;
-HXTRA_BUILT_HXF points at a built image instead. Idea after hx-unbound-floor's tests/test_floor_tables_sdram.py.
+HXTRA_BUILT_HXF points at a built image instead, with the code cave's map patch_menu wrote
+(HX_MODULE_MAP) beside it as <name>.cave.json or at HXTRA_BUILT_MAP; the fixture gives that map (or None) fourth. Idea after hx-unbound-floor's tests/test_floor_tables_sdram.py.
 
 The firmware functions (HX Stomp 3.80.0, found by matching them to the Helix Floor's, whose addresses
 helix-floor/docs/FINDINGS.md gives): the table init (sorts Table 1 by name index, fills the reverse map),
 the DSP cost getter (binary search on Table 1: name index -> status, cost) and Table 2's row reader."""
+import json
 import os
 import struct
 import subprocess
@@ -109,12 +111,16 @@ def images(request, tmp_path_factory):
         pytest.skip(f"{request.param} is not set")
     pytest.importorskip("unicorn")
     built = os.environ.get("HXTRA_BUILT_HXF")
-    if not built:
+    if built:
+        cave = Path(os.environ.get("HXTRA_BUILT_MAP") or Path(built).with_suffix(".cave.json"))
+    else:
         built = tmp_path_factory.mktemp("built") / "out.hxf"
+        cave = built.with_suffix(".cave.json")
         r = subprocess.run([sys.executable, str(ROOT / "build.py"), stock, "-o", str(built), "--no-check"],
-                           capture_output=True, text=True, cwd=ROOT, env={**os.environ, **FLAGS})
+                           capture_output=True, text=True, cwd=ROOT,
+                           env={**os.environ, **FLAGS, "HX_MODULE_MAP": str(cave)})
         assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
-    return entry0(stock), entry0(built), DEVICE[request.param]
+    return entry0(stock), entry0(built), DEVICE[request.param], json.loads(cave.read_text()) if cave.exists() else None
 
 
 def test_every_model_is_found(images):
@@ -131,7 +137,7 @@ def test_build_changes_only_its_own_models(images):
     """Stock models the build keeps read back from Table 1 exactly as on the stock image, and from Table 2 too
     except for their knob count (words 2 and 4), which features raise (Distortion Crossover: 6 -> 9); the build's
     own models (new name indices: NAM A2 Lite, the metronome) are found."""
-    stock, built, dev = images
+    stock, built, dev, _ = images
     rs, rb = table1(stock), table1(built)
     cs, ts = emulate(stock, dev)
     cb, tb = emulate(built, dev)
