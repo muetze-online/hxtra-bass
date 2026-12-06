@@ -10,7 +10,7 @@
 
 </div>
 
-> **HXtra bass v1.2.1-bass.4, by muetze:** a bass player's fork of [HXtra v1.2.1](https://github.com/wisemandenny/hxtra) by wisemandenny. It adds [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-bass-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny). Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.4) · [Try it from RAM first](RAM_RUN.md)
+> **HXtra bass v1.2.1-bass.5, by muetze:** a bass player's fork of [HXtra v1.2.1](https://github.com/wisemandenny/hxtra) by wisemandenny. It adds [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-bass-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny). Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.4) · [Try it from RAM first](RAM_RUN.md)
 
 ## What HXtra bass adds
 

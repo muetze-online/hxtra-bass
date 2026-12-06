@@ -16,7 +16,7 @@ pytestmark = pytest.mark.firmware
 # The ten-knob NAM A2 Lite with its tone stack in Amp > NAM on Xenomorph Fuzz Mono's ID 555 (build.py's STEPS),
 # the kernel's --mid-sweep, DSP cost 2275, tools/patch_menu.py's HXtra entry and boot screen.
 BUILT_MD5 = {
-    "HX_STOMP_HXF": "630656302d7e71ca56021f26ca12a62c",
+    "HX_STOMP_HXF": "59302060599824c0dc01c0616f402c07",
 }
 
 

@@ -2,6 +2,12 @@
 
 Major changes, newest first. The repository has no version numbers, so each entry is dated and names its commit. Status labels follow the README: "ran on" means a person ran that build on that unit.
 
+## 2026-12-06
+
+- **DI Blend on one page with Pan and Level.** Path A's Output block now shows Pan, Level and DI Blend as its three knobs; the stock `select` knob, which only says which output the block feeds, is hidden on the unit. Presets keep all four values, so nothing changes in sound or in saved files. The screen redraws the knob when its value changes (a first build changed the sound but left the number standing). Ran on an HX Stomp from RAM: knob 3 turns DI Blend and the screen follows, `select` stays as saved, and the levels match those of v1.2.1-bass.4.
+- **HXtra bass Edit on Windows** (new, tested on few computers so far): drop or pick the `HX Edit` folder on the setup page, then run `Install HXtra bass Edit.cmd` from the zip. It copies HX Edit to `%LOCALAPPDATA%\Programs\HXtra bass Edit`, lays in the patched files and makes a Start-menu shortcut; `HX Edit.exe` itself is never changed ([docs/hx-edit.md](docs/hx-edit.md)).
+- **The release builds in parallel:** `release.py --jobs` builds the setup page's combinations on every core but two at once, each in its own directory (`build.py --work`); the files come out the same.
+
 ## 2026-12-05
 
 - **DI Blend** ([web/features.html](web/features.html#di-blend)): a fourth knob on path A's Output block, next to Pan and Level, mixes the unprocessed input under the processed sound, like a second DI track. Off (the default) or −120 to +12 dB; the DI's level is DI Blend plus Output Level. It goes to Main L/R, the phones and USB 1/2 with no delay against the processed sound and has no filter. Saved with the preset; presets without it load with DI Blend Off; a value per snapshot needs the knob assigned to the Snapshot controller. A DSP feature on the setup page (`HX_DI_BLEND`); HXtra bass Edit shows the knob and keeps it in exports.
