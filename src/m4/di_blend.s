@@ -218,6 +218,74 @@ db_send_done:
     add sp, #20
     pop {r4-r7, pc}
 
+@ The Edit view shows a block's knobs by UI index (page * 3 + knob), which 0x28dbe830(ui, &info, &out) turns into the parameter's
+@ index in its model ({out + 4 index, out + 8 flag}) for every caller: the page loop, the knob drawer, a turn, an assignment. The
+@ block info's shown count ([info + 0x14] for its first model, from the UI Model Info Table's row) bounds the UI indexes. The
+@ Output model keeps its stock select at index 2 (map 58 sends it from slot 3) and the knob at index 3 (shown, saved, all: 4), so a
+@ preset stores [Pan, Level, select, DI Blend] as before; only the UI skips select. db_info lowers the shown count of the Output
+@ model's info from 4 to 3 (0x28e0fce4 builds it for an Output or path node), db_map moves the UI's index 2 and up past select,
+@ only where db_info lowered the count (an info built elsewhere keeps the stock view). Both run after the stock function, whose
+@ start r12 holds.
+.equ OUT_PRESET, 517                @ OutputMain's preset ID (Entry 0 Table 1; tools/features/di_blend.py checks it)
+.equ SELECT_INDEX, 2                @ select's index in the Output model: the UI's index 2 and up go one further
+.equ INFO_SHOWN, 0x14               @ [info + INFO_SHOWN]: the first model's shown count
+.equ MAP_MODEL, 0x28df0281          @ (&u8): the block's model the Edit view shows (0: the first), as 0x28dbe830 asks it
+
+.thumb_func
+db_info:                            @ owns 0x28e0fce4(r0, r1, &info): its result goes back
+    push {r4, lr}
+    mov r4, r2
+    blx r12
+    cmp r0, #0
+    blt db_info_done
+    ldrb r1, [r4, #1]               @ the first model's preset ID, unaligned
+    ldrb r2, [r4, #2]
+    orr r1, r1, r2, lsl #8
+    movw r2, #OUT_PRESET
+    cmp r1, r2
+    bne db_info_done
+    ldr r1, [r4, #INFO_SHOWN]
+    cmp r1, #SELECT_INDEX + 2
+    bne db_info_done                @ not the model with the knob (shown 4)
+    subs r1, #1
+    str r1, [r4, #INFO_SHOWN]
+db_info_done:
+    pop {r4, pc}
+
+.thumb_func
+db_map:                             @ owns 0x28dbe830(ui, &info, &out), which returns nothing
+    push {r4, r5, r6, lr}
+    mov r4, r1
+    mov r5, r2
+    blx r12
+    ldrb r0, [r5, #8]
+    cbnz r0, db_map_done            @ not a parameter of the model (flag 1)
+    ldr r0, [r4, #INFO_SHOWN]
+    cmp r0, #SELECT_INDEX + 1
+    bne db_map_done                 @ a count db_info did not lower
+    ldrb r0, [r4, #1]
+    ldrb r1, [r4, #2]
+    orr r0, r0, r1, lsl #8
+    movw r1, #OUT_PRESET
+    cmp r0, r1
+    bne db_map_done
+    sub sp, #8
+    mov r0, sp
+    movs r1, #0
+    strb r1, [r0]
+    ldr r3, =MAP_MODEL
+    blx r3
+    ldrb r0, [sp]
+    add sp, #8
+    cbnz r0, db_map_done            @ the block's second model shown
+    ldr r0, [r5, #4]
+    cmp r0, #SELECT_INDEX
+    blo db_map_done
+    adds r0, #1
+    str r0, [r5, #4]
+db_map_done:
+    pop {r4, r5, r6, pc}
+
 .ltorg
 .balign 4
 db_state:

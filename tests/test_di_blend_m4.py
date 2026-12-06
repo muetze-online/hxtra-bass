@@ -254,3 +254,91 @@ def test_firmware():
     stock = branch_target(stub + 4, read(stub + 4, 4))
     assert read(stock, 4) == db.LOAD_END_STOCK, 'then the stock ldr.w r11, [sp, #0xc] ...'
     assert branch_target(stock + 4, read(stock + 4, 4)) == db.LOAD_END + 4, '... and back to mov r3, r0'
+    for fn, stock in ((db.INFO, db.INFO_STOCK), (db.MAP, db.MAP_STOCK)):
+        hw = read(fn, 4)
+        assert hw != stock and branch_target(fn, hw) > fn, f'{fn:#x} goes to its stub'
+
+
+INFO, OUTV = DATA + 0xd001, DATA + 0xd100   # the block info unaligned at +1 as the stock builds it; the mapper's out
+MAP_MODEL = 0x28df0280
+VIEW_STOCK = 0x28e71000                     # stands in for the moved prologues of the info builder and the mapper
+
+
+class View(DI):
+    """db_info and db_map with the stock functions stubbed: the info builder fills the info, the mapper the out."""
+
+    def __init__(self, m4emu):
+        super().__init__(m4emu)
+        self.preset, self.shown, self.info_result, self.model = 517, 4, 0, 0
+        self.out = (0, 0)
+        self.m.stub(VIEW_STOCK, self.stock_view)
+        self.m.stub(MAP_MODEL, self.map_model)
+
+    def stock_view(self, m):
+        self.stocked.append((m.reg('r0'), m.reg('r1'), m.reg('r2')))
+        if self.mode == 'info':
+            m.write(m.reg('r2'), bytes(0x34))
+            m.write(m.reg('r2') + 1, struct.pack('<I', self.preset))
+            m.u32(m.reg('r2') + 0x14, self.shown)
+            m.reg('r0', self.info_result & 0xffffffff)
+        else:
+            m.u32(m.reg('r2') + 4, self.out[0])
+            m.u8(m.reg('r2') + 8, self.out[1])
+
+    def map_model(self, m):
+        m.u8(m.reg('r0'), self.model)
+        m.reg('r0', 517)
+
+    def info(self):
+        self.mode = 'info'
+        self.m.reg('r12', VIEW_STOCK | 1)
+        r = self.m.call(MOD + self.sym['db_info'], 0x11, 0x22, INFO)
+        return (r - (1 << 32) if r & 0x80000000 else r), struct.unpack('<I', self.m.read(INFO + 0x14, 4))[0]
+
+    def map(self, ui, index, flag=0, shown=3):
+        self.mode = 'map'
+        self.m.write(INFO, bytes(0x34))
+        self.m.write(INFO + 1, struct.pack('<I', self.preset))
+        self.m.write(INFO + 0x14, struct.pack('<I', shown))
+        self.out = (index, flag)
+        self.m.reg('r12', VIEW_STOCK | 1)
+        self.m.call(MOD + self.sym['db_map'], ui, INFO, OUTV)
+        assert self.stocked[-1] == (ui, INFO, OUTV), 'the stock mapper first, with the arguments as they came'
+        return struct.unpack('<I', self.m.read(OUTV + 4, 4))[0], self.m.read(OUTV + 8, 1)[0]
+
+
+@pytest.fixture
+def view(m4emu):
+    return View(m4emu)
+
+
+def test_the_output_shows_three_knobs(view):
+    assert view.info() == (0, 3), "OutputMain's shown count 4 -> 3, the stock result back"
+    assert view.stocked == [(0x11, 0x22, INFO)]
+
+
+@pytest.mark.parametrize('why, kw', [('another model', dict(preset=518)), ('a stock count', dict(shown=2)),
+                                     ('the builder failed', dict(info_result=-44))])
+def test_other_infos_keep_their_count(view, why, kw):
+    for k, v in kw.items():
+        setattr(view, k, v)
+    r, shown = view.info()
+    assert (r, shown) == (view.info_result, view.shown), why
+
+
+@pytest.mark.parametrize('ui, index, want', [(0, 0, 0), (1, 1, 1), (2, 2, 3)])
+def test_the_ui_skips_select(view, ui, index, want):
+    assert view.map(ui, index) == (want, 0), 'Pan, Level, then the knob (index 3)'
+
+
+@pytest.mark.parametrize('why, kw, model', [('a special knob (flag 1)', dict(flag=1), 0),
+                                            ('a count db_info did not lower', dict(shown=4), 0),
+                                            ('the second model shown', {}, 1)])
+def test_other_maps_stay(view, why, kw, model):
+    view.model = model
+    assert view.map(2, 2, **kw) == (2, kw.get('flag', 0)), why
+
+
+def test_other_models_stay(view):
+    view.preset = 518
+    assert view.map(2, 2) == (2, 0)

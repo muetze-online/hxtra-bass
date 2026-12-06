@@ -7,7 +7,12 @@ inside USB Input Trim (130000 + 100 * dB), which the DSP's control wrapper of th
 still goes to the stock function, which fails it (-3, cause open: the node counts 4 values); the UI keeps a turned value only
 after that failure. A preset's load applies only 2 values of path A's Output (0x28e0cc80), so db_load, at the end of its value
 loops, takes the knob from the entry into the node and sends it (src/m4/di_blend.s). HX_DI_BLEND for build.py and a checkbox among
-the page's DSP features (WEB 'dsp'); its DSP code takes Block 3 room (tools/block3.py)."""
+the page's DSP features (WEB 'dsp'); its DSP code takes Block 3 room (tools/block3.py). The Edit view hides the Output model's
+stock select (index 2, between Level and the knob): db_info lowers the Output's shown count 4 -> 3 in its block info, db_map
+moves the UI's index 2 to the knob's 3; the preset keeps all 4 values as before."""
+import struct
+
+import patch_amp as pa
 import patch_menu as pm
 
 FLAG = 'HX_DI_BLEND'
@@ -17,16 +22,39 @@ SET_PARAM = 0x28dfbc48              # (ctx, node, r2, index, [sp] flag, [sp + 4]
 SET_PARAM_STOCK = bytes.fromhex('2de9 f047')        # push.w {r4-r10, lr}
 LOAD_END = 0x28e0d0bc               # in 0x28e0cc80 (a block's preset entry applied): where its value loops end
 LOAD_END_STOCK = bytes.fromhex('ddf8 0cb0')         # ldr.w r11, [sp, #0xc]; then mov r3, r0; b 0x28e0cec0
+INFO = 0x28e0fce4                   # (r0, r1, &info): an Output's (or path node's) block info for the Edit view, shown count at +0x14
+INFO_STOCK = bytes.fromhex('70b5 1446')             # push {r4-r6, lr}; mov r4, r2
+MAP = 0x28dbe830                    # (ui, &info, &out): a UI index to the parameter's index in its model, for every Edit view caller
+MAP_STOCK = bytes.fromhex('2de9 f041')              # push.w {r4-r8, lr}
+OUTPUT = 'HelixStomp_AppDSPFlowOutputMain'
+OUT_PRESET = 517                    # its preset ID, OUT_PRESET in src/m4/di_blend.s
+
+
+def preset_id(p, name):
+    """The preset ID of Entry 3's model `name` in Entry 0's Table 1."""
+    A = pa.e0_device(p.segs)
+    tab1 = p.u32(A.TAB1_BASE_PTRS[0])
+    _, n = pa._decode_thumb_movw(p.read(A.TAB1_CNT_INSN, 4))
+    e3 = p.entry(3).read(0, len(p.entry(3).data))
+    name_idx = next(m['words'][2] for m in pa.parse_entry3_full(e3)['models'] if m['name'] == name)
+    ids = [pid for i in range(n) for idx, pid, _, _ in [struct.unpack('<IHHI', p.read(tab1 + 12 * i, 12))] if idx == name_idx]
+    assert len(ids) == 1, f'{len(ids)} Table 1 rows for {name}'
+    return ids[0]
 
 
 def apply(p):
+    if preset_id(p, OUTPUT) != OUT_PRESET:
+        raise SystemExit(f'di_blend: {OUTPUT} has preset ID {preset_id(p, OUTPUT)}, not {OUT_PRESET} (src/m4/di_blend.s)')
     hook = p.own_entry(SET_PARAM, SET_PARAM_STOCK, 'the send of one parameter of a node to the DSP')
     load = p.own_entry(LOAD_END, LOAD_END_STOCK, 'the end of the value loops of a preset entry applied to a block')
+    info = p.own_entry(INFO, INFO_STOCK, "the Edit view's info of an Output or path node")
+    remap = p.own_entry(MAP, MAP_STOCK, "the Edit view's UI index to a parameter's index")
     m = p.module('src/m4/di_blend.s')
-    a = pm.Asm(p.next())
-    a.movw_movt(12, hook.stock | 1)
-    a.bw(m['db_set'])
-    hook.to(p.add(a.bytes()))
+    for owned, handler in ((hook, 'db_set'), (info, 'db_info'), (remap, 'db_map')):
+        a = pm.Asm(p.next())
+        a.movw_movt(12, owned.stock | 1)
+        a.bw(m[handler])
+        owned.to(p.add(a.bytes()))
     a = pm.Asm(p.next())
     a.bl(m['db_load'])                  # lr is free there: the function saved its own
     a.bw(load.stock)
