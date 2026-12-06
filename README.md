@@ -6,12 +6,50 @@
 [![License: GPL-3.0](https://img.shields.io/github/license/muetze-online/hxtra-bass?style=flat-square&color=blue)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/muetze-online/hxtra-bass/bass?style=flat-square)](https://github.com/muetze-online/hxtra-bass/commits/bass)
 
-<!-- demo: tour, a short loop of the virtual HX Stomp from tools/hx_mirror.py -->
-<p><img src="https://github.com/user-attachments/assets/99592c3e-ca54-4d37-9175-e349437fe3bb" width="480" alt="A tour of HXtra bass on the HX Stomp: the BPM display, the Breathing Line, DSP usage in the Edit view, six snapshots and the Rainbow TAP LED"></p>
+<p><a href="https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover"><img src="docs/assets/hxtra-bass-stomp.jpg" width="560" alt="muetze's blue HX Stomp running HXtra bass: Global Settings, Distortion, Auto-Gain"></a></p>
 
 </div>
 
-> **HXtra bass, v1.2.1-bass.3:** a bass player's fork of [HXtra v1.2.1](https://github.com/wisemandenny/hxtra) by wisemandenny. It has everything in v1.2.1, plus [Distortion Crossover](#-distortion-crossover): clean lows under a driven top, and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-bass-knobs): HX Edit with the knobs HXtra bass adds. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.3) · [Try it from RAM first](RAM_RUN.md)
+> **HXtra bass v1.2.1-bass.4, by muetze:** a bass player's fork of [HXtra v1.2.1](https://github.com/wisemandenny/hxtra) by wisemandenny. It adds [Distortion Crossover](#-distortion-crossover), [DI Blend](#-di-blend) and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-bass-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny). Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.4) · [Try it from RAM first](RAM_RUN.md)
+
+## What HXtra bass adds
+
+*By muetze, for bass. Each feature was measured on a real HX Stomp, reamped over USB against the stock blocks, and run from RAM before it was installed and played on bass.*
+
+### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Crossover
+
+*Frequency, Mode and Mix knobs on the mono distortions*
+
+- Clean lows under a driven top, for bass and for parallel drive: only the input above Frequency goes into the drive, and the clean input is mixed back in after the block.
+- **Frequency** (Off, 20–1000 Hz) sets where the drive starts. **Mode** sets what the clean signal carries: the full range (Full) or only what lies below Frequency (Xover, a 4th-order Linkwitz-Riley crossover), so the clean lows and the driven top meet at Frequency.
+- **Mix** (0–100 %) sets the balance: 0 % is the clean input alone, 100 % the drive alone. The block's own Level still sets the volume of the whole block.
+- **Auto-Gain:** a drive sounds louder than the clean input, and more so the higher its Gain. Mix lowers the drive by that much, measured on each block over its Gain knob and weighted by ear, so the block stays about as loud as its input at every Mix and Gain, and turning Mix or Gain changes the sound more than the volume. How far depends on the block (second graph); with Frequency on, the drive's share is raised again for the lows it no longer gets.
+- At the defaults (Frequency Off, Mix 100 %, Full) a block sounds as on stock firmware, at the volume of its clean input: for the stock volume, turn its Level up by the drop in the second graph.
+- Every mono distortion, the 17 legacy ones included. Obsidian 7000, which mixes a clean path of its own, gets Frequency and Mode only; Minotaur gets Mix as well. Pillars names the new Mode knob Crossover. Kinky Boost, Vital Boost, Regal Bass DI and the stereo distortions stay stock; Xenomorph Fuzz gets the knobs only in a build without NAM A2 Lite.
+- Each of these blocks then counts 1% more toward the DSP limit. It goes with every choice on the setup page, 3 NAM A2 Lite blocks included.
+
+<img src="docs/assets/dist-mix-levels.svg" width="760" alt="Loudness of drive and clean over Mix with Auto-Gain, Teemah!, the same at every Gain">
+
+<img src="docs/assets/dist-autogain.svg" width="760" alt="Auto-Gain: wet level at Mix 100 % over Gain, median of all blocks with Mix, the three most different ones, Teemah! and Clawthorn Drive">
+
+The graphs are drawn from the same curves the firmware writes (`tools/patch_dist.py`), not from a recording.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
+### <img src="docs/assets/icons/di-blend.svg" width="28" height="28" align="top" alt=""> DI Blend
+
+*Path A's Output block, knob DI Blend (next to Pan and Level)*
+
+- Mixes the unprocessed input under the processed sound, like a second DI track: Off (the default) or −120 to +12 dB, saved with the preset.
+- The DI's level is DI Blend plus Output Level, so the balance stays when you turn Output Level. It goes to Main L/R, the phones and USB 1/2, with no delay against the processed sound.
+- Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
+
+### HXtra bass Edit: HX Edit with HXtra bass knobs
+
+HX Edit only knows the knobs in its own catalog, so it hides the ones HXtra bass adds and leaves them out of `.hlx` and `.hls` exports. `tools/hxedit_patch.py` teaches a **copy** of HX Edit, named HXtra bass Edit, the knobs of your build: the copy shows them, its exports and imports keep them, and it counts DSP as your build does. It runs on a Mac and needs the `.hxf` you installed. Easiest: step 5 of the [setup page](https://muetze-online.github.io/hxtra-bass/web/#hx-edit) patches it in the browser and gives you an installer to double-click, no command line. Step by step, and from the command line: [docs/hx-edit.md](docs/hx-edit.md).
+
+Planned next: crossover for mod blocks, input level per preset and per bass, a port to the Helix Floor. See the [Roadmap](#roadmap).
+
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/#recovery"><img src="docs/assets/safe.svg" alt="100% safe for your HX Stomp: HXtra bass never touches the bootloader, so the stock firmware can always go back on." width="100%"></a>
 
@@ -57,7 +95,16 @@ The setup page builds HXtra bass locally from your own firmware file, right in y
 
 <p align="center"><a href="https://muetze-online.github.io/hxtra-bass/web/"><img src="docs/assets/install-hxtra.svg" alt="Install HXtra bass" width="60%"></a></p>
 
-## Features
+## From HXtra v1.2.1 by wisemandenny
+
+By wisemandenny, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1); HXtra bass has all of them.
+
+<div align="center">
+
+<!-- demo: tour, a short loop of the virtual HX Stomp from tools/hx_mirror.py -->
+<p><img src="https://github.com/user-attachments/assets/99592c3e-ca54-4d37-9175-e349437fe3bb" width="480" alt="A tour of HXtra bass on the HX Stomp: the BPM display, the Breathing Line, DSP usage in the Edit view, six snapshots and the Rainbow TAP LED"></p>
+
+</div>
 
 HXtra bass's settings and block knobs have teal labels, so you can tell them from the stock ones at a glance.
 
@@ -198,34 +245,6 @@ The meter also shows while you edit the compressor, so you can dial in Threshold
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#real-block-names"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
-### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Crossover
-
-*Frequency, Mode and Mix knobs on the mono distortions*
-
-- Clean lows under a driven top, for bass and for parallel drive: only the input above Frequency goes into the drive, and the clean input is mixed back in after the block.
-- **Frequency** (Off, 20–1000 Hz) sets where the drive starts. **Mode** sets what the clean signal carries: the full range (Full) or only what lies below Frequency (Xover, a 4th-order Linkwitz-Riley crossover), so the clean lows and the driven top meet at Frequency.
-- **Mix** (0–100 %) sets the balance: 0 % is the clean input alone, 100 % the drive alone. The block's own Level still sets the volume of the whole block.
-- **Auto-Gain:** a drive sounds louder than the clean input, and more so the higher its Gain. Mix lowers the drive by that much, measured on each block over its Gain knob and weighted by ear, so the block stays about as loud as its input at every Mix and Gain, and turning Mix or Gain changes the sound more than the volume. How far depends on the block (second graph); with Frequency on, the drive's share is raised again for the lows it no longer gets.
-- At the defaults (Frequency Off, Mix 100 %, Full) a block sounds as on stock firmware, at the volume of its clean input: for the stock volume, turn its Level up by the drop in the second graph.
-- Every mono distortion, the 17 legacy ones included. Obsidian 7000, which mixes a clean path of its own, gets Frequency and Mode only; Minotaur gets Mix as well. Pillars names the new Mode knob Crossover. Kinky Boost, Vital Boost, Regal Bass DI and the stereo distortions stay stock; Xenomorph Fuzz gets the knobs only in a build without NAM A2 Lite.
-- Each of these blocks then counts 1% more toward the DSP limit. It goes with every choice on the setup page, 3 NAM A2 Lite blocks included.
-
-<img src="docs/assets/dist-mix-levels.svg" width="760" alt="Loudness of drive and clean over Mix with Auto-Gain, Teemah!, the same at every Gain">
-
-<img src="docs/assets/dist-autogain.svg" width="760" alt="Auto-Gain: wet level at Mix 100 % over Gain, median of all blocks with Mix, the three most different ones, Teemah! and Clawthorn Drive">
-
-The graphs are drawn from the same curves the firmware writes (`tools/patch_dist.py`), not from a recording.
-
-<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/di-blend.svg" width="28" height="28" align="top" alt=""> DI Blend
-
-*Path A's Output block, knob DI Blend (next to Pan and Level)*
-
-- Mixes the unprocessed input under the processed sound, like a second DI track: Off (the default) or −120 to +12 dB, saved with the preset.
-- The DI's level is DI Blend plus Output Level, so the balance stays when you turn Output Level. It goes to Main L/R, the phones and USB 1/2, with no delay against the processed sound.
-- Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
-
 ### <img src="docs/assets/icons/fx-gate.svg" width="28" height="28" align="top" alt=""> FX Loop Noise Gate
 
 *Gate, Threshold and Decay knobs on the FX Loop and Return blocks*
@@ -255,11 +274,9 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 
 </div>
 
-## HXtra bass Edit: HX Edit with HXtra bass knobs
-
-HX Edit only knows the knobs in its own catalog, so it hides the ones HXtra bass adds and leaves them out of `.hlx` and `.hls` exports. `tools/hxedit_patch.py` teaches a **copy** of HX Edit, named HXtra bass Edit, the knobs of your build: the copy shows them, its exports and imports keep them, and it counts DSP as your build does. It runs on a Mac and needs the `.hxf` you installed. Easiest: step 5 of the [setup page](https://muetze-online.github.io/hxtra-bass/web/#hx-edit) patches it in the browser and gives you an installer to double-click, no command line. Step by step, and from the command line: [docs/hx-edit.md](docs/hx-edit.md).
-
 ## Engineering
+
+The build system below is HXtra's; HXtra bass's features plug into it the same way.
 
 <table>
 <tr>
@@ -339,9 +356,9 @@ The HX Stomp has no SDK, no documentation, no source code and no debug symbols. 
 <td valign="top">
 
 ### AI only writes code
-In HXtra, one person, wisemandenny, chose every feature and decided how each should look, feel and behave, and shelved ideas that were unsafe or not worth the risk. Every test build went onto wisemandenny's own HX Stomp, was played through with an eye on the screen, which is where most bugs were caught, and animation speeds, colours and the click's volume were tuned by eye and ear. All AI did is write the code.
+In HXtra bass, I chose Distortion Crossover, DI Blend and HXtra bass Edit and how each behaves, measured every step on my own HX Stomp by reamping it over USB (`tools/hx_freqresp.py`) against the stock blocks, ran each build from RAM before installing it, and judged the sound by ear on bass. AI wrote the code.
 
-This fork works the same way: I chose Distortion Crossover and how it behaves, measured every step on my own HX Stomp by reamping it over USB (`tools/hx_freqresp.py`) against the stock blocks, ran each build from RAM before installing it, and judged the sound by ear on bass. AI wrote the code.
+HXtra works the same way: one person, wisemandenny, chose every feature and decided how each should look, feel and behave, and shelved ideas that were unsafe or not worth the risk. Every test build went onto wisemandenny's own HX Stomp, was played through with an eye on the screen, which is where most bugs were caught, and animation speeds, colours and the click's volume were tuned by eye and ear. All AI did is write the code.
 
 &nbsp;
 
@@ -460,7 +477,7 @@ Found something else? [Open an issue](https://github.com/muetze-online/hxtra-bas
 
 ## Acknowledgements
 
-- **[wisemandenny](https://github.com/wisemandenny)**, for [HXtra](https://github.com/wisemandenny/hxtra), which this fork is built on: everything here but Distortion Crossover comes from there.
+- **[wisemandenny](https://github.com/wisemandenny)**, for [HXtra](https://github.com/wisemandenny/hxtra), which this fork is built on: everything here but Distortion Crossover, DI Blend and HXtra bass Edit comes from there.
 - **[Derek Bui (nocaseguy)](https://github.com/nocaseguy)**, for [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), the foundation HXtra is forked from. It brought the SHARC assembler and simulator, the NAM A2 Lite kernel, the firmware container tools, the RAM loader and the setup page, and it showed that the HX Stomp's firmware can be changed safely.
 - **[ghidra-sharc](https://github.com/roblg/ghidra-sharc)**, whose SHARC opcode tables the assembler adapts.
 - **[Neural Amp Modeler](https://github.com/sdatkinson/neural-amp-modeler)**, by Steven Atkinson.
@@ -468,4 +485,4 @@ Found something else? [Open an issue](https://github.com/muetze-online/hxtra-bas
 
 ## License
 
-HXtra bass is [GPL-3.0-or-later](LICENSE). Third-party notices are in [NOTICE](NOTICE). This is a modified version of HXtra v1.2.1: Distortion Crossover was added in November 2026; the changes since v1.2.1 are in the fork's [release notes](https://github.com/muetze-online/hxtra-bass/releases). Line 6, Helix, HX Stomp, HX Effects and HX Edit are trademarks of Yamaha Guitar Group, Inc. HXtra bass is not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group.
+HXtra bass is [GPL-3.0-or-later](LICENSE). Third-party notices are in [NOTICE](NOTICE). This is a modified version of HXtra v1.2.1: Distortion Crossover was added in November 2026, HXtra bass Edit and DI Blend in December 2026; the changes since v1.2.1 are in the fork's [release notes](https://github.com/muetze-online/hxtra-bass/releases). Line 6, Helix, HX Stomp, HX Effects and HX Edit are trademarks of Yamaha Guitar Group, Inc. HXtra bass is not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group.

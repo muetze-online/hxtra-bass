@@ -213,6 +213,8 @@
   .name .out { display: block; font: 400 13px/1.4 var(--font-mono); color: var(--muted); }
   .meta { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
   .chip { font: 600 11.5px/1 var(--font-mono); padding: 5px 7px; border-radius: 999px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+  .chip.own { color: var(--accent); border-color: var(--accent); white-space: nowrap; vertical-align: 1px; }
+  .checks label:has(.chip.own) { grid-template-columns: 22px minmax(0, 1fr) auto; }
   .chip.ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
   .chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
   .err { grid-column: 2 / -1; color: var(--bad); background: var(--bad-soft); padding: 8px 10px; border-radius: 8px; font-size: 14px; }
@@ -325,11 +327,22 @@
       <span class="n">2</span>
       <h2 id="hos" data-i18n="opt.title"></h2>
     </div>
+    <p class="sub" data-i18n="opt.origin"></p>
     <div id="dsp" hidden>
       <h3 data-i18n="dsp.title"></h3>
       <p class="sub" data-i18n="dsp.sub"></p>
       <div class="room"><div class="room-bar"><span id="roomNam"></span><span id="roomUsed"></span></div><p id="roomText"></p></div>
       <div class="checks">
+        <div class="feat" data-dsp="HX_DI_BLEND" hidden><label><input type="checkbox" checked> <span data-i18n="feat.di"></span> <span class="chip own" data-i18n="opt.bass"></span></label>
+          <ul data-i18n="feat.diS"></ul>
+          <a class="more" href="features.html#di-blend" target="_blank" rel="noopener" data-i18n="feat.more"></a>
+          <p class="cost"></p>
+        </div>
+        <div class="feat" data-dsp="HX_AUTO_GAIN" hidden><label><input type="checkbox" checked> <span data-i18n="feat.ag"></span> <span class="chip own" data-i18n="opt.bass"></span></label>
+          <ul data-i18n="feat.agS"></ul>
+          <a class="more" href="features.html#distortion-crossover" target="_blank" rel="noopener" data-i18n="feat.more"></a>
+          <p class="cost"></p>
+        </div>
         <div class="feat" id="nam"><label><input type="checkbox" id="namOn" checked> <span data-i18n="dsp.nam"></span></label>
           <div class="slots" role="radiogroup" data-i18n-label="dsp.nam.label">
             <label data-slots="3"><input type="radio" name="slots" value="3"> 3</label>
@@ -360,16 +373,6 @@
           <a class="more" href="features.html#gate-sidechain" target="_blank" rel="noopener" data-i18n="feat.more"></a>
           <p class="cost"></p>
         </div>
-        <div class="feat" data-dsp="HX_AUTO_GAIN" hidden><label><input type="checkbox" checked> <span data-i18n="feat.ag"></span></label>
-          <ul data-i18n="feat.agS"></ul>
-          <a class="more" href="features.html#distortion-crossover" target="_blank" rel="noopener" data-i18n="feat.more"></a>
-          <p class="cost"></p>
-        </div>
-        <div class="feat" data-dsp="HX_DI_BLEND" hidden><label><input type="checkbox" checked> <span data-i18n="feat.di"></span></label>
-          <ul data-i18n="feat.diS"></ul>
-          <a class="more" href="features.html#di-blend" target="_blank" rel="noopener" data-i18n="feat.more"></a>
-          <p class="cost"></p>
-        </div>
         <div class="feat" data-dsp="HX_USB_MONITOR" hidden><label><input type="checkbox" checked> <span data-i18n="feat.usb"></span></label>
           <ul data-i18n="feat.usbS"></ul>
           <a class="more" href="features.html#usb-monitoring" target="_blank" rel="noopener" data-i18n="feat.more"></a>
@@ -381,13 +384,13 @@
       <h3 data-i18n="opt.other"></h3>
       <p class="sub" data-i18n="opt.otherSub"></p>
       <div class="checks" id="opts">
+        <div class="feat" data-option="HX_DIST_XOVER" hidden><label><input type="checkbox"> <span data-i18n="feat.dist"></span> <span class="chip own" data-i18n="opt.bass"></span></label>
+          <ul data-i18n="feat.distS"></ul>
+          <a class="more" href="features.html#distortion-crossover" target="_blank" rel="noopener" data-i18n="feat.more"></a>
+        </div>
         <div class="feat" data-option="HX_REAL_NAMES" hidden><label><input type="checkbox"> <span data-i18n="feat.names"></span></label>
           <ul data-i18n="feat.namesS"></ul>
           <a class="more" href="features.html#real-block-names" target="_blank" rel="noopener" data-i18n="feat.more"></a>
-        </div>
-        <div class="feat" data-option="HX_DIST_XOVER" hidden><label><input type="checkbox"> <span data-i18n="feat.dist"></span></label>
-          <ul data-i18n="feat.distS"></ul>
-          <a class="more" href="features.html#distortion-crossover" target="_blank" rel="noopener" data-i18n="feat.more"></a>
         </div>
       </div>
     </div>
@@ -627,8 +630,10 @@ var EN = {
   "brand": "HXtra bass · HX Stomp",
   "lang": "Language",
   "hero.title": "HXtra bass Setup Instructions",
-  "warn": "<b>Unofficial and experimental.</b> HXtra bass is a bass player's fork of <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, which is made by a guy in Canada; neither comes from Line 6. Installing modified firmware is at your own risk and may void your warranty. Don't worry though: if anything goes wrong, the <a href=\"#recovery\">Recovery</a> steps put the stock firmware back easily.",
+  "warn": "<b>Unofficial and experimental.</b> HXtra bass is a bass player's fork by muetze of <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, which is made by wisemandenny, a guy in Canada; neither comes from Line 6. Installing modified firmware is at your own risk and may void your warranty. Don't worry though: if anything goes wrong, the <a href=\"#recovery\">Recovery</a> steps put the stock firmware back easily.",
   "opt.title": "Select features",
+  "opt.origin": "Features marked <span class=\"chip own\">HXtra bass</span> were added by muetze; the others come from HXtra by wisemandenny.",
+  "opt.bass": "HXtra bass",
   "feat.names": "<b>Real block names</b>",
   "feat.namesS": "\n          <li>Renames blocks to the gear they were based on: e.g. Deez One Mod becomes Boss DS-1 Mod.</li>\n        ",
   "feat.dist": "<b>Distortion Mix</b>",
@@ -858,9 +863,11 @@ var LANGS = {
     "brand": "HXtra bass · HX Stomp",
     "nav.label": "Pasos",
     "hero.title": "Instrucciones de instalación de HXtra bass",
-    "warn": "<b>No oficial y experimental.</b> HXtra bass es el fork de un bajista de <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, que lo hace un tipo en Canadá; ninguno de los dos es de Line 6. Instalar un firmware modificado es bajo tu propia responsabilidad y puede anular la garantía. Pero tranquilo: si algo sale mal, los pasos de <a href=\"#recovery\">Recuperación</a> restauran fácilmente el firmware original.",
+    "warn": "<b>No oficial y experimental.</b> HXtra bass es el fork de un bajista, muetze, de <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, que lo hace wisemandenny, un tipo en Canadá; ninguno de los dos es de Line 6. Instalar un firmware modificado es bajo tu propia responsabilidad y puede anular la garantía. Pero tranquilo: si algo sale mal, los pasos de <a href=\"#recovery\">Recuperación</a> restauran fácilmente el firmware original.",
     "feat.none": "Esta copia de la página no incluye el código de las funciones, así que solo crea NAM A2 Lite y la pantalla de inicio. La página publicada con cada versión de HXtra bass sí lo incluye.",
     "opt.title": "Elige las funciones",
+    "opt.origin": "Las funciones marcadas con <span class=\"chip own\">HXtra bass</span> las añadió muetze; las demás vienen de HXtra, de wisemandenny.",
+    "opt.bass": "HXtra bass",
     "nav.1": "Preparación",
     "nav.select": "Elige las funciones",
     "nav.2": "Crear",
@@ -1084,9 +1091,11 @@ var LANGS = {
     "brand": "HXtra bass · HX Stomp",
     "nav.label": "Passos",
     "hero.title": "Instruções de instalação do HXtra bass",
-    "warn": "<b>Não oficial e experimental.</b> O HXtra bass é o fork de um baixista do <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, que é feito por um cara no Canadá; nenhum dos dois é da Line 6. Instalar firmware modificado é por sua conta e risco e pode anular a garantia. Mas fique tranquilo: se algo der errado, os passos de <a href=\"#recovery\">Recuperação</a> restauram o firmware original com facilidade.",
+    "warn": "<b>Não oficial e experimental.</b> O HXtra bass é o fork de um baixista, muetze, do <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, que é feito por wisemandenny, um cara no Canadá; nenhum dos dois é da Line 6. Instalar firmware modificado é por sua conta e risco e pode anular a garantia. Mas fique tranquilo: se algo der errado, os passos de <a href=\"#recovery\">Recuperação</a> restauram o firmware original com facilidade.",
     "feat.none": "Esta cópia da página não tem o código dos recursos, então gera só o NAM A2 Lite e a tela de abertura. A página publicada com cada versão do HXtra bass tem.",
     "opt.title": "Escolha os recursos",
+    "opt.origin": "Os recursos marcados com <span class=\"chip own\">HXtra bass</span> foram adicionados por muetze; os outros vêm do HXtra, de wisemandenny.",
+    "opt.bass": "HXtra bass",
     "nav.1": "Preparação",
     "nav.select": "Escolha os recursos",
     "nav.2": "Gerar",
@@ -1310,9 +1319,11 @@ var LANGS = {
     "brand": "HXtra bass · HX Stomp",
     "nav.label": "Étapes",
     "hero.title": "Instructions d'installation de HXtra bass",
-    "warn": "<b>Non officiel et expérimental.</b> HXtra bass est le fork d'un bassiste de <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, qui est fait par un gars au Canada ; ni l'un ni l'autre ne vient de Line 6. Installer un firmware modifié se fait à vos risques et peut annuler votre garantie. Rassurez-vous toutefois : en cas de problème, les étapes de <a href=\"#recovery\">Récupération</a> remettent facilement le firmware d'origine.",
+    "warn": "<b>Non officiel et expérimental.</b> HXtra bass est le fork d'un bassiste, muetze, de <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, qui est fait par wisemandenny, un gars au Canada ; ni l'un ni l'autre ne vient de Line 6. Installer un firmware modifié se fait à vos risques et peut annuler votre garantie. Rassurez-vous toutefois : en cas de problème, les étapes de <a href=\"#recovery\">Récupération</a> remettent facilement le firmware d'origine.",
     "feat.none": "Cette copie de la page ne contient pas le code des fonctions : elle crée donc seulement NAM A2 Lite et l'écran de démarrage. La page publiée avec chaque version de HXtra bass l'a.",
     "opt.title": "Choisir les fonctions",
+    "opt.origin": "Les fonctions marquées <span class=\"chip own\">HXtra bass</span> ont été ajoutées par muetze ; les autres viennent de HXtra, de wisemandenny.",
+    "opt.bass": "HXtra bass",
     "nav.1": "Préparation",
     "nav.select": "Choisir les fonctions",
     "nav.2": "Créer",
@@ -1536,9 +1547,11 @@ var LANGS = {
     "brand": "HXtra bass · HX Stomp",
     "nav.label": "Schritte",
     "hero.title": "Installationsanleitung für HXtra bass",
-    "warn": "<b>Inoffiziell und experimentell.</b> HXtra bass ist der Fork eines Bassisten von <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, das von einem Typen in Kanada stammt; keines von beiden kommt von Line 6. Die Installation veränderter Firmware erfolgt auf eigenes Risiko und kann die Garantie erlöschen lassen. Keine Sorge: Falls etwas schiefgeht, bringen dich die Schritte unter <a href=\"#recovery\">Wiederherstellung</a> ganz einfach zur Original-Firmware zurück.",
+    "warn": "<b>Inoffiziell und experimentell.</b> HXtra bass ist der Fork eines Bassisten, muetze, von <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, das von wisemandenny stammt, einem Typen in Kanada; keines von beiden kommt von Line 6. Die Installation veränderter Firmware erfolgt auf eigenes Risiko und kann die Garantie erlöschen lassen. Keine Sorge: Falls etwas schiefgeht, bringen dich die Schritte unter <a href=\"#recovery\">Wiederherstellung</a> ganz einfach zur Original-Firmware zurück.",
     "feat.none": "Diese Kopie der Seite enthält keinen Funktionscode und baut daher nur NAM A2 Lite und den Startbildschirm. Die mit jedem Release von HXtra bass veröffentlichte Seite hat ihn.",
     "opt.title": "Funktionen auswählen",
+    "opt.origin": "Mit <span class=\"chip own\">HXtra bass</span> markierte Funktionen hat muetze hinzugefügt; die übrigen stammen aus HXtra von wisemandenny.",
+    "opt.bass": "HXtra bass",
     "nav.1": "Vorbereiten",
     "nav.select": "Funktionen auswählen",
     "nav.2": "Bauen",
@@ -1762,9 +1775,11 @@ var LANGS = {
     "brand": "HXtra bass · HX Stomp",
     "nav.label": "Passaggi",
     "hero.title": "Istruzioni di installazione di HXtra bass",
-    "warn": "<b>Non ufficiale e sperimentale.</b> HXtra bass è il fork di un bassista di <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, che è fatto da un tizio in Canada; nessuno dei due viene da Line 6. Installare un firmware modificato è a tuo rischio e può invalidare la garanzia. Ma niente paura: se qualcosa va storto, i passaggi di <a href=\"#recovery\">Ripristino</a> rimettono facilmente il firmware originale.",
+    "warn": "<b>Non ufficiale e sperimentale.</b> HXtra bass è il fork di un bassista, muetze, di <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, che è fatto da wisemandenny, un tizio in Canada; nessuno dei due viene da Line 6. Installare un firmware modificato è a tuo rischio e può invalidare la garanzia. Ma niente paura: se qualcosa va storto, i passaggi di <a href=\"#recovery\">Ripristino</a> rimettono facilmente il firmware originale.",
     "feat.none": "Questa copia della pagina non contiene il codice delle funzioni, quindi crea solo NAM A2 Lite e la schermata di avvio. La pagina pubblicata con ogni versione di HXtra bass lo contiene.",
     "opt.title": "Scegli le funzioni",
+    "opt.origin": "Le funzioni contrassegnate con <span class=\"chip own\">HXtra bass</span> le ha aggiunte muetze; le altre vengono da HXtra, di wisemandenny.",
+    "opt.bass": "HXtra bass",
     "nav.1": "Preparazione",
     "nav.select": "Scegli le funzioni",
     "nav.2": "Crea",
@@ -1988,9 +2003,11 @@ var LANGS = {
     "brand": "HXtra bass · HX Stomp",
     "nav.label": "ステップ",
     "hero.title": "HXtra bass セットアップ手順",
-    "warn": "<b>非公式・実験的なものです。</b>HXtra bass は、カナダの一個人が作った <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a> をベースにした、ベーシストによるフォークです。どちらも Line 6 製ではありません。改変したファームウェアのインストールは自己責任で行ってください。保証の対象外になる場合があります。ご心配なく。問題が起きた場合でも、<a href=\"#recovery\">復旧</a>の手順で純正ファームウェアに簡単に戻せます。",
+    "warn": "<b>非公式・実験的なものです。</b>HXtra bass は、カナダの wisemandenny が作った <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a> をベースにした、ベーシスト muetze によるフォークです。どちらも Line 6 製ではありません。改変したファームウェアのインストールは自己責任で行ってください。保証の対象外になる場合があります。ご心配なく。問題が起きた場合でも、<a href=\"#recovery\">復旧</a>の手順で純正ファームウェアに簡単に戻せます。",
     "feat.none": "このページには機能のコードが入っていないため、NAM A2 Lite と起動画面のみをビルドします。HXtra bass のリリースごとに公開されるページには入っています。",
     "opt.title": "機能を選ぶ",
+    "opt.origin": "<span class=\"chip own\">HXtra bass</span> の付いた機能は muetze が追加したものです。それ以外は wisemandenny の HXtra に由来します。",
+    "opt.bass": "HXtra bass",
     "nav.1": "準備",
     "nav.select": "機能を選ぶ",
     "nav.2": "ビルド",
@@ -2214,9 +2231,11 @@ var LANGS = {
     "brand": "HXtra bass · HX Stomp",
     "nav.label": "步骤",
     "hero.title": "HXtra bass 安装说明",
-    "warn": "<b>非官方，实验性质。</b>HXtra bass 是一位贝斯手基于 <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a> 做的分支，而 HXtra 由加拿大的一位个人开发者制作；两者都不是 Line 6 出品。安装修改过的固件风险自负，且可能导致失去保修。不用担心：万一出问题，按照<a href=\"#recovery\">恢复</a>步骤就能轻松装回原厂固件。",
+    "warn": "<b>非官方，实验性质。</b>HXtra bass 是贝斯手 muetze 基于 <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a> 做的分支，而 HXtra 由加拿大的 wisemandenny 制作；两者都不是 Line 6 出品。安装修改过的固件风险自负，且可能导致失去保修。不用担心：万一出问题，按照<a href=\"#recovery\">恢复</a>步骤就能轻松装回原厂固件。",
     "feat.none": "本页面副本不含功能代码，因此只制作 NAM A2 Lite 和开机画面。每个 HXtra bass 发布版随附的页面则包含这些功能。",
     "opt.title": "选择功能",
+    "opt.origin": "标有 <span class=\"chip own\">HXtra bass</span> 的功能由 muetze 添加；其余功能来自 wisemandenny 的 HXtra。",
+    "opt.bass": "HXtra bass",
     "nav.1": "准备工作",
     "nav.select": "选择功能",
     "nav.2": "制作",
@@ -2440,9 +2459,11 @@ var LANGS = {
     "brand": "HXtra bass · HX Stomp",
     "nav.label": "단계",
     "hero.title": "HXtra bass 설치 안내",
-    "warn": "<b>비공식 실험 버전입니다.</b> HXtra bass는 베이시스트가 만든 <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>의 포크이며, HXtra는 캐나다의 한 개인이 만들었습니다. 둘 다 Line 6가 만든 것이 아닙니다. 수정된 펌웨어 설치는 본인 책임이며 보증이 무효화될 수 있습니다. 그래도 걱정하지 마세요. 문제가 생기면 <a href=\"#recovery\">복구</a> 절차로 순정 펌웨어를 쉽게 되돌릴 수 있습니다.",
+    "warn": "<b>비공식 실험 버전입니다.</b> HXtra bass는 베이시스트 muetze가 만든 <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>의 포크이며, HXtra는 캐나다의 wisemandenny가 만들었습니다. 둘 다 Line 6가 만든 것이 아닙니다. 수정된 펌웨어 설치는 본인 책임이며 보증이 무효화될 수 있습니다. 그래도 걱정하지 마세요. 문제가 생기면 <a href=\"#recovery\">복구</a> 절차로 순정 펌웨어를 쉽게 되돌릴 수 있습니다.",
     "feat.none": "이 페이지 사본에는 기능 코드가 없어서 NAM A2 Lite와 시작 화면만 빌드합니다. HXtra bass 릴리스마다 공개되는 페이지에는 들어 있습니다.",
     "opt.title": "기능 선택",
+    "opt.origin": "<span class=\"chip own\">HXtra bass</span> 표시가 있는 기능은 muetze가 추가했습니다. 나머지는 wisemandenny의 HXtra에서 왔습니다.",
+    "opt.bass": "HXtra bass",
     "nav.1": "준비",
     "nav.select": "기능 선택",
     "nav.2": "빌드",
@@ -2666,9 +2687,11 @@ var LANGS = {
     "brand": "HXtra bass · HX Stomp",
     "nav.label": "Шаги",
     "hero.title": "Инструкция по установке HXtra bass",
-    "warn": "<b>Неофициально и экспериментально.</b> HXtra bass — форк <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, сделанный бас-гитаристом; сам HXtra сделал один парень из Канады. Ни то, ни другое не от Line 6. Установка изменённой прошивки — на ваш страх и риск и может лишить вас гарантии. Но не волнуйтесь: если что-то пойдёт не так, шаги <a href=\"#recovery\">восстановления</a> легко вернут стоковую прошивку.",
+    "warn": "<b>Неофициально и экспериментально.</b> HXtra bass — форк <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>, сделанный бас-гитаристом muetze; сам HXtra сделал wisemandenny, парень из Канады. Ни то, ни другое не от Line 6. Установка изменённой прошивки — на ваш страх и риск и может лишить вас гарантии. Но не волнуйтесь: если что-то пойдёт не так, шаги <a href=\"#recovery\">восстановления</a> легко вернут стоковую прошивку.",
     "feat.none": "В этой копии страницы нет кода функций, поэтому она собирает только NAM A2 Lite и загрузочный экран. В странице, опубликованной с каждым релизом HXtra bass, он есть.",
     "opt.title": "Выбор функций",
+    "opt.origin": "Функции с пометкой <span class=\"chip own\">HXtra bass</span> добавил muetze; остальные взяты из HXtra от wisemandenny.",
+    "opt.bass": "HXtra bass",
     "nav.1": "Подготовка",
     "nav.select": "Выбор функций",
     "nav.2": "Сборка",
