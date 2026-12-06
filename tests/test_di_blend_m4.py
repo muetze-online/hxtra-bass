@@ -482,7 +482,7 @@ def built_e0():
 class Image:
     """The built Entry 0's code in unicorn: the stock info builder and mapper as they run on the unit, through the stubs to db_info
     and db_map and back into the moved prologues; only the helpers they call are stubbed."""
-    FIND, COUNTS, MEMSET, IS_SPECIAL = 0x28e01d30, 0x28de8f28, 0x10001328, 0x28e0268c
+    FIND, COUNTS, MEMSET, IS_SPECIAL, NODE = 0x28e01d30, 0x28de8f28, 0x10001328, 0x28e0268c, 0x28e099c4
     SRC, SRC2, INF, OUT = 0x28e80000, 0x28e80100, 0x28e80201, 0x28e80300
 
     def __init__(self, m4emu, e0, counts=(4, 4), model=0):
@@ -508,6 +508,30 @@ class Image:
         shown, saved = self.counts
         m.write(m.reg('r1'), struct.pack('<5I', 0, 0, shown, 0, saved))
         m.reg('r0', 0)
+
+    def view_info(self, preset):
+        """0x28e0ed14, the unit's Edit view's info, for a block of model `preset` (no second model) -> (result, shown, saved)."""
+        def node(m):
+            m.write(m.reg('r1'), bytes(0x50))
+            m.write(m.reg('r1'), b'\x01')
+            m.u32(m.reg('r1') + 0xc, preset)
+            m.u32(m.reg('r1') + 0x10, 0xffffffff)
+            m.reg('r0', 0)
+        if not getattr(self, '_node', False):
+            self.m.stub(self.NODE, node)
+            self._node = True
+        self._preset = preset
+        r = self.m.call(db.VIEW_INFO | 1, 0, self.INF)
+        return r, self.m.u32(self.INF + 0x14), self.m.u32(self.INF + 0x1c)
+
+    def block_info(self, preset):
+        """0x28e0fafc, the info of a block (0x28e0fe94's other nodes; the unit draws the Edit view from it) -> (result, shown, saved)."""
+        self.m.write(self.SRC, bytes(0x40))
+        self.m.write(self.SRC, b'\x01')
+        self.m.u32(self.SRC + 0xc, preset)
+        self.m.u32(self.SRC + 0x10, 0xffffffff)
+        r = self.m.call(db.BLOCK_INFO | 1, self.SRC, self.INF)
+        return r, self.m.u32(self.INF + 0x14), self.m.u32(self.INF + 0x1c)
 
     def info(self, preset):
         """0x28e0fce4 for an Output of model `preset` (no second model) -> (result, shown, saved) in the info it builds."""
@@ -597,6 +621,21 @@ def test_the_built_output_view(m4emu, built_e0):
     assert [im.find_ui(ui) for ui in range(3)] == [0, 1, 3], "a footswitch finds its parameter 3 at the UI's 2"
     assert [im.refresh(ui) for ui in range(3)] == [(0, (-2, 0, 0)), (1, (-2, 1, 0)), (2, (-2, 3, 0))], \
         "the whole refresh: the knob stays selected and its assignment is the knob's (index 3)"
+
+
+@pytest.mark.firmware
+def test_the_units_edit_view_has_three_knobs(m4emu, built_e0):
+    # every builder of a block's info lowers the count: a build with db_info alone (0x28e0fce4) still showed select on the unit,
+    # and so did one with 0x28e0ed14 too (2026-12-06)
+    im = Image(m4emu, built_e0)
+    assert im.view_info(db.OUT_PRESET) == (0, 3, 4)
+    assert [im.map(ui) for ui in range(4)] == [(0, 0), (1, 0), (3, 0), (0, 1)]
+    # the one the unit's Edit view draws from (2026-12-06: Pan, Level, DI Blend once this was hooked too)
+    assert im.block_info(db.OUT_PRESET) == (0, 3, 4)
+    assert [im.map(ui) for ui in range(4)] == [(0, 0), (1, 0), (3, 0), (0, 1)]
+    assert Image(m4emu, built_e0, counts=(6, 6)).block_info(518) == (0, 6, 6)
+    assert Image(m4emu, built_e0, counts=(6, 6)).view_info(518) == (0, 6, 6)
+    assert Image(m4emu, built_e0, counts=(2, 2)).view_info(db.OUT_PRESET) == (0, 2, 2)
 
 
 @pytest.mark.firmware

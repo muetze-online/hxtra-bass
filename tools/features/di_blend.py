@@ -8,7 +8,8 @@ still goes to the stock function, which fails it (-3, cause open: the node count
 after that failure. A preset's load applies only 2 values of path A's Output (0x28e0cc80), so db_load, at the end of its value
 loops, takes the knob from the entry into the node and sends it (src/m4/di_blend.s). HX_DI_BLEND for build.py and a checkbox among
 the page's DSP features (WEB 'dsp'); its DSP code takes Block 3 room (tools/block3.py). The Edit view hides the Output model's
-stock select (index 2, between Level and the knob): db_info lowers the Output's shown count 4 -> 3 in its block info, db_map
+stock select (index 2, between Level and the knob): db_view and db_info lower the Output's shown count 4 -> 3 in its block info
+(the unit's Edit view takes it from 0x28e0fafc; 0x28e0ed14 and, for MIDI and assignment, 0x28e0fce4 build it too), db_map
 moves the UI's index 2 to the knob's 3; db_midi (MIDI CC 75-77), db_sel (controller assignment), db_pick and db_find (two checks
 against the shown count after such a map) do the same where the UI maps with code of its own. The preset keeps all 4 values."""
 import struct
@@ -23,7 +24,11 @@ SET_PARAM = 0x28dfbc48              # (ctx, node, r2, index, [sp] flag, [sp + 4]
 SET_PARAM_STOCK = bytes.fromhex('2de9 f047')        # push.w {r4-r10, lr}
 LOAD_END = 0x28e0d0bc               # in 0x28e0cc80 (a block's preset entry applied): where its value loops end
 LOAD_END_STOCK = bytes.fromhex('ddf8 0cb0')         # ldr.w r11, [sp, #0xc]; then mov r3, r0; b 0x28e0cec0
-INFO = 0x28e0fce4                   # (r0, r1, &info): an Output's (or path node's) block info for the Edit view, shown count at +0x14
+VIEW_INFO = 0x28e0ed14              # (node, &info): a block's info for the unit's Edit view, shown count at +0x14
+VIEW_INFO_STOCK = bytes.fromhex('10b5 9cb0')        # push {r4, lr}; sub sp, #0x70
+BLOCK_INFO = 0x28e0fafc             # (src, &info): the same info of a block (0x28e0fe94's other nodes)
+BLOCK_INFO_STOCK = bytes.fromhex('30b5 0c46')       # push {r4, r5, lr}; mov r4, r1
+INFO = 0x28e0fce4                   # (r0, r1, &info): the same info of a path's Input or Output node (0x28e0fe94: MIDI, assignment)
 INFO_STOCK = bytes.fromhex('70b5 1446')             # push {r4-r6, lr}; mov r4, r2
 MAP = 0x28dbe830                    # (ui, &info, &out): a UI index to the parameter's index in its model, for every Edit view caller
 MAP_STOCK = bytes.fromhex('2de9 f041')              # push.w {r4-r8, lr}
@@ -55,11 +60,13 @@ def apply(p):
         raise SystemExit(f'di_blend: {OUTPUT} has preset ID {preset_id(p, OUTPUT)}, not {OUT_PRESET} (src/m4/di_blend.s)')
     hook = p.own_entry(SET_PARAM, SET_PARAM_STOCK, 'the send of one parameter of a node to the DSP')
     load = p.own_entry(LOAD_END, LOAD_END_STOCK, 'the end of the value loops of a preset entry applied to a block')
-    info = p.own_entry(INFO, INFO_STOCK, "the Edit view's info of an Output or path node")
+    view = p.own_entry(VIEW_INFO, VIEW_INFO_STOCK, "the Edit view's info of a block")
+    block = p.own_entry(BLOCK_INFO, BLOCK_INFO_STOCK, "the info of a block")
+    info = p.own_entry(INFO, INFO_STOCK, "the info of a path's Input or Output node")
     remap = p.own_entry(MAP, MAP_STOCK, "the Edit view's UI index to a parameter's index")
     sel = p.own_entry(SEL, SEL_STOCK, "controller assignment's UI index to a parameter's index")
     m = p.module('src/m4/di_blend.s')
-    for owned, handler in ((hook, 'db_set'), (info, 'db_info'), (remap, 'db_map'), (sel, 'db_sel')):
+    for owned, handler in ((hook, 'db_set'), (view, 'db_view'), (block, 'db_view'), (info, 'db_info'), (remap, 'db_map'), (sel, 'db_sel')):
         a = pm.Asm(p.next())
         a.movw_movt(12, owned.stock | 1)
         a.bw(m[handler])
