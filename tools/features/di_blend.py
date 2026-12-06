@@ -9,7 +9,8 @@ after that failure. A preset's load applies only 2 values of path A's Output (0x
 loops, takes the knob from the entry into the node and sends it (src/m4/di_blend.s). HX_DI_BLEND for build.py and a checkbox among
 the page's DSP features (WEB 'dsp'); its DSP code takes Block 3 room (tools/block3.py). The Edit view hides the Output model's
 stock select (index 2, between Level and the knob): db_info lowers the Output's shown count 4 -> 3 in its block info, db_map
-moves the UI's index 2 to the knob's 3; the preset keeps all 4 values as before."""
+moves the UI's index 2 to the knob's 3; db_midi (MIDI CC 75-77), db_sel (controller assignment), db_pick and db_find (two checks
+against the shown count after such a map) do the same where the UI maps with code of its own. The preset keeps all 4 values."""
 import struct
 
 import patch_amp as pa
@@ -26,6 +27,13 @@ INFO = 0x28e0fce4                   # (r0, r1, &info): an Output's (or path node
 INFO_STOCK = bytes.fromhex('70b5 1446')             # push {r4-r6, lr}; mov r4, r2
 MAP = 0x28dbe830                    # (ui, &info, &out): a UI index to the parameter's index in its model, for every Edit view caller
 MAP_STOCK = bytes.fromhex('2de9 f041')              # push.w {r4-r8, lr}
+MIDI = 0x28d9b39a                   # in 0x28d9b120 (MIDI CC 75-77 set the Edit view's knobs): the read of the mapped parameter
+MIDI_READ = 0x28e11338              # its stock target, MIDI_READ in src/m4/di_blend.s
+SEL = 0x28d96030                    # (ui, shown, special, model, [sp] info words, [sp + 12] &out): controller assignment's UI map
+SEL_STOCK = bytes.fromhex('f0b5 85b0')              # push {r4-r7, lr}; sub sp, #0x14
+PICK = 0x28dbc47c                   # in 0x28dbc418 (the Controller Assign page's refresh): its call of SEL
+FIND = 0x28dd2472                   # in 0x28dd1978 (a footswitch jumps to its assigned parameter): the resolve in its UI search
+FIND_CHECK = 0x28e0f610             # its stock target, FIND_CHECK in src/m4/di_blend.s
 OUTPUT = 'HelixStomp_AppDSPFlowOutputMain'
 OUT_PRESET = 517                    # its preset ID, OUT_PRESET in src/m4/di_blend.s
 
@@ -49,12 +57,16 @@ def apply(p):
     load = p.own_entry(LOAD_END, LOAD_END_STOCK, 'the end of the value loops of a preset entry applied to a block')
     info = p.own_entry(INFO, INFO_STOCK, "the Edit view's info of an Output or path node")
     remap = p.own_entry(MAP, MAP_STOCK, "the Edit view's UI index to a parameter's index")
+    sel = p.own_entry(SEL, SEL_STOCK, "controller assignment's UI index to a parameter's index")
     m = p.module('src/m4/di_blend.s')
-    for owned, handler in ((hook, 'db_set'), (info, 'db_info'), (remap, 'db_map')):
+    for owned, handler in ((hook, 'db_set'), (info, 'db_info'), (remap, 'db_map'), (sel, 'db_sel')):
         a = pm.Asm(p.next())
         a.movw_movt(12, owned.stock | 1)
         a.bw(m[handler])
         owned.to(p.add(a.bytes()))
+    p.own_call(MIDI, MIDI_READ, 'the MIDI knob read of the Edit view', m['db_midi'])
+    p.own_call(PICK, SEL, "the Controller Assign page's map of its knob", m['db_pick'])
+    p.own_call(FIND, FIND_CHECK, "a footswitch's search for its parameter's knob", m['db_find'])
     a = pm.Asm(p.next())
     a.bl(m['db_load'])                  # lr is free there: the function saved its own
     a.bw(load.stock)

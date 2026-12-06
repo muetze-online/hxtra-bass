@@ -258,33 +258,155 @@ db_map:                             @ owns 0x28dbe830(ui, &info, &out), which re
     mov r4, r1
     mov r5, r2
     blx r12
-    ldrb r0, [r5, #8]
-    cbnz r0, db_map_done            @ not a parameter of the model (flag 1)
+    mov r0, r4
+    mov r1, r5
+    bl db_remap
+    pop {r4, r5, r6, pc}
+
+@ The rest of the UI that turns a UI index into a parameter, each with code of its own:
+@ - MIDI CC 75-77 on the base channel set the Edit view's three knobs (0x28d9b120) with an inline copy of 0x28dbe830's code, from
+@   the same info, into {r2 + 4 index, r2 + 8 flag}; 0x28e11338 then reads the parameter, 0x28e0f610 resolves it and 0x28e04864
+@   sets it from that struct. db_midi takes the read's call and remaps the struct first.
+@ - Controller assignment (a knob touched, the Controller Assign page) keeps the knob's UI index at [view + 0x42] and maps it with
+@   0x28d96030(ui, shown, special, model, [sp] info word 0 ... [sp + 12] &out), which gets the info's words, not the info: db_sel.
+@ - The page's refresh (0x28dbc418) sets [view + 0x42] back to 0 if the parameter it maps is not below the info's shown count,
+@   which the knob's index 3 is not: db_pick takes that map's call and counts the knob in the frame's info (read no more after).
+@ - A footswitch that jumps to its assigned parameter (0x28dd1978) looks for the UI index of a parameter not below the shown count
+@   with 0x28e0f610 on {kind, ui, flag} for each shown ui: db_find takes that call and remaps the struct first, so the knob's
+@   index 3 is found at the UI's 2.
+.equ MIDI_READ, 0x28e11339          @ (ctx, node, &param, &out, [sp] 0, [sp + 4] 0): the stock target of db_midi's call
+.equ MIDI_INFO, 0x84                @ [MIDI caller's sp + MIDI_INFO]: the info 0x28e0fe94 built for the node
+.equ FIND_CHECK, 0x28e0f611         @ (ctx, node, &param, 0): the stock target of db_find's call
+.equ FIND_INFO, 0x2c                @ [footswitch caller's sp + FIND_INFO]: its info
+.equ PICK_MAP, 0x28d96031           @ 0x28d96030 (through db_sel), the stock target of db_pick's call
+.equ PICK_INFO, 0x24                @ [refresh's sp + PICK_INFO]: its info
+.equ PICK_MODEL, 0x17               @ [refresh's sp + PICK_MODEL]: the model it maps (u8)
+
+.thumb_func
+db_midi:                            @ owns the bl at 0x28d9b39a: registers and stack arguments go on to MIDI_READ untouched
+    push {r0, r1, r2, r3, r4, lr}
+    add r0, sp, #24 + MIDI_INFO
+    ldr r4, =MIDI_READ
+    b db_struct
+
+.thumb_func
+db_find:                            @ owns the bl at 0x28dd2472, as db_midi
+    push {r0, r1, r2, r3, r4, lr}
+    add r0, sp, #24 + FIND_INFO
+    ldr r4, =FIND_CHECK
+db_struct:                          @ r0 the caller's info, r2 the struct, r4 the stock target; the pushed registers go back to it
+    mov r1, r2
+    bl db_remap
+    mov r12, r4
+    pop {r0, r1, r2, r3, r4, lr}
+    bx r12
+
+.thumb_func
+db_sel:                             @ owns 0x28d96030(ui, shown, special, model, [sp] info word 0, [sp + 4], [sp + 8], [sp + 12] &out)
+    push {r4, r5, r6, r7, r8, lr}
+    mov r4, r1
+    mov r5, r3
+    ldr r6, [sp, #24 + 12]
+    ldr r7, [sp, #24]               @ the info's first word: the dual flag, then the first model's preset ID
+    sub sp, #16                     @ the stack arguments again, for the stock function
+    ldrd r8, lr, [sp, #40]
+    strd r8, lr, [sp]
+    ldrd r8, lr, [sp, #48]
+    strd r8, lr, [sp, #8]
+    blx r12
+    add sp, #16
+    mov r0, r6
+    mov r1, r4
+    ubfx r2, r7, #8, #16
+    mov r3, r5
+    bl db_bump
+    pop {r4, r5, r6, r7, r8, pc}
+
+.thumb_func
+db_pick:                            @ owns the bl at 0x28dbc47c to 0x28d96030, the refresh's stack arguments copied for it
+    push {r4, r5, r6, lr}
+    sub sp, #16
+    ldrd r4, r5, [sp, #32]
+    strd r4, r5, [sp]
+    ldrd r4, r5, [sp, #40]
+    strd r4, r5, [sp, #8]
+    mov r6, r5                      @ &out
+    ldr r12, =PICK_MAP
+    blx r12
+    add sp, #16
+    ldrb r0, [r6, #8]
+    cbnz r0, db_pick_done
+    add r4, sp, #16 + PICK_INFO
+    ldr r1, [r4, #INFO_SHOWN]
+    ldr r0, [r6, #4]
+    cmp r0, r1
+    blo db_pick_done                @ below the count: the check passes as stock
+    cmp r0, #SELECT_INDEX + 1
+    bne db_pick_done                @ not the knob db_sel moved
+    cmp r1, #SELECT_INDEX + 1
+    bne db_pick_done
+    ldrb r0, [r4, #1]
+    ldrb r2, [r4, #2]
+    orr r0, r0, r2, lsl #8
+    movw r2, #OUT_PRESET
+    cmp r0, r2
+    bne db_pick_done
+    ldrb r0, [sp, #16 + PICK_MODEL]
+    cbnz r0, db_pick_done
+    adds r1, #1
+    str r1, [r4, #INFO_SHOWN]
+db_pick_done:
+    pop {r4, r5, r6, pc}
+
+.thumb_func
+db_remap:                           @ (&info, &out): out's index of the Output model one past select, where db_info lowered it
+    push {r4, r5, r6, lr}
+    mov r4, r0
+    mov r5, r1
     ldr r0, [r4, #INFO_SHOWN]
     cmp r0, #SELECT_INDEX + 1
-    bne db_map_done                 @ a count db_info did not lower
+    bne db_remap_done               @ a count db_info did not lower
     ldrb r0, [r4, #1]
     ldrb r1, [r4, #2]
     orr r0, r0, r1, lsl #8
     movw r1, #OUT_PRESET
     cmp r0, r1
-    bne db_map_done
+    bne db_remap_done
     sub sp, #8
     mov r0, sp
     movs r1, #0
     strb r1, [r0]
     ldr r3, =MAP_MODEL
     blx r3
-    ldrb r0, [sp]
+    ldrb r3, [sp]
     add sp, #8
-    cbnz r0, db_map_done            @ the block's second model shown
-    ldr r0, [r5, #4]
-    cmp r0, #SELECT_INDEX
-    blo db_map_done
-    adds r0, #1
-    str r0, [r5, #4]
-db_map_done:
+    mov r0, r5
+    ldr r1, [r4, #INFO_SHOWN]
+    ldrb r2, [r4, #1]
+    ldrb r12, [r4, #2]
+    orr r2, r2, r12, lsl #8
+    bl db_bump
+db_remap_done:
     pop {r4, r5, r6, pc}
+
+.thumb_func
+db_bump:                            @ (&out, shown, preset ID, model): leaf, r0-r3 and r12
+    cmp r1, #SELECT_INDEX + 1
+    bne db_bump_done                @ a count db_info did not lower
+    movw r12, #OUT_PRESET
+    cmp r2, r12
+    bne db_bump_done
+    cbnz r3, db_bump_done           @ the block's second model shown
+    ldrb r12, [r0, #8]
+    cmp r12, #0
+    bne db_bump_done                @ not a parameter of the model (flag 1)
+    ldr r12, [r0, #4]
+    cmp r12, #SELECT_INDEX
+    blo db_bump_done
+    add r12, r12, #1
+    str r12, [r0, #4]
+db_bump_done:
+    bx lr
 
 .ltorg
 .balign 4
