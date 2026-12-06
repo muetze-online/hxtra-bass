@@ -39,6 +39,8 @@ SEL_STOCK = bytes.fromhex('f0b5 85b0')              # push {r4-r7, lr}; sub sp, 
 PICK = 0x28dbc47c                   # in 0x28dbc418 (the Controller Assign page's refresh): its call of SEL
 FIND = 0x28dd2472                   # in 0x28dd1978 (a footswitch jumps to its assigned parameter): the resolve in its UI search
 FIND_CHECK = 0x28e0f610             # its stock target, FIND_CHECK in src/m4/di_blend.s
+REDRAW = 0x28dc094c                 # in 0x28dc06b0 (a parameter's new value redraws its knob): the call before its index check
+REDRAW_CHECK = 0x28e0268c           # its stock target, REDRAW_CHECK in src/m4/di_blend.s
 OUTPUT = 'HelixStomp_AppDSPFlowOutputMain'
 OUT_PRESET = 517                    # its preset ID, OUT_PRESET in src/m4/di_blend.s
 
@@ -74,6 +76,7 @@ def apply(p):
     p.own_call(MIDI, MIDI_READ, 'the MIDI knob read of the Edit view', m['db_midi'])
     p.own_call(PICK, SEL, "the Controller Assign page's map of its knob", m['db_pick'])
     p.own_call(FIND, FIND_CHECK, "a footswitch's search for its parameter's knob", m['db_find'])
+    p.own_call(REDRAW, REDRAW_CHECK, "the Edit view's redraw of a changed parameter's knob", m['db_redraw'])
     a = pm.Asm(p.next())
     a.bl(m['db_load'])                  # lr is free there: the function saved its own
     a.bw(load.stock)

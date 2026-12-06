@@ -259,7 +259,7 @@ def test_firmware():
         assert hw != stock and branch_target(fn, hw) > fn, f'{fn:#x} goes to its stub'
     hw = read(db.SEL, 4)
     assert hw != db.SEL_STOCK and branch_target(db.SEL, hw) > db.SEL, 'SEL goes to its stub'
-    for site, stock in ((db.MIDI, db.MIDI_READ), (db.PICK, db.SEL), (db.FIND, db.FIND_CHECK)):
+    for site, stock in ((db.MIDI, db.MIDI_READ), (db.PICK, db.SEL), (db.FIND, db.FIND_CHECK), (db.REDRAW, db.REDRAW_CHECK)):
         assert branch_target(site, read(site, 4)) > db.FIND_CHECK, f'the call at {site:#x} goes to its handler, not {stock:#x}'
 
 
@@ -390,6 +390,21 @@ class View(DI):
         assert self.checked[0][:3] == (0x11, self.FIND_PARAM, 0), 'the call as it came'
         return self.checked[0][3]
 
+    REDRAW_INDEX, REDRAW_INFO = STACK_TOP + 0x1c, STACK_TOP + 0x54
+
+    def redraw(self, index, shown=3, model=0):
+        """db_redraw as the bl at REDRAW in 0x28dc06b0's frame -> (the index the frame reads after it, REDRAW_CHECK's arguments)."""
+        self.m.write(self.REDRAW_INFO, bytes(0x34))
+        self.m.u32(self.REDRAW_INFO + 0x14, shown)
+        self.m.u32(self.REDRAW_INDEX, index)
+        seen = []
+        self.m.stub(db.REDRAW_CHECK, lambda m: seen.append((m.reg('r0'), m.reg('r1'), m.reg('r2'), m.reg('r3'), m.stack_args(1)[0])))
+        w0 = 0x01 | self.preset << 8
+        self.m.write(STACK_TOP, struct.pack('<I', 0x55))
+        self.m.call(MOD + self.sym['db_redraw'], w0, 0x22, 0x33, model)
+        assert seen == [(w0, 0x22, 0x33, model, 0x55)], 'REDRAW_CHECK with the arguments as they came'
+        return self.m.u32(self.REDRAW_INDEX)
+
 
 @pytest.fixture
 def view(m4emu):
@@ -464,6 +479,20 @@ def test_other_refreshes_stay(view, why, kw, preset):
     view.preset = preset
     shown = kw.get('shown', 3)
     assert view.pick(**kw) == (kw['index'], kw.get('flag', 0), shown), why
+
+
+def test_a_turn_redraws_the_knob(view):
+    assert [view.redraw(i) for i in range(4)] == [0, 1, 2, 2], 'the knob (index 3) redraws at the UI index 2'
+
+
+@pytest.mark.parametrize('why, kw', [('stock count', {'shown': 4}), ('second model', {'model': 1})])
+def test_other_redraws_stay(view, why, kw):
+    assert view.redraw(3, **kw) == 3, why
+
+
+def test_other_models_redraw_as_stock(view):
+    view.preset = 518
+    assert view.redraw(3) == 3
 
 
 def test_a_footswitch_finds_the_knob(view):

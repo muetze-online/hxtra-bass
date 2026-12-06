@@ -310,8 +310,37 @@ db_struct:                          @ r0 the caller's info, r2 the struct, r4 th
     pop {r0, r1, r2, r3, r4, lr}
     bx r12
 
+@ A parameter's new value redraws its knob in 0x28dc06b0 only if its index minus the page's first is below 3 and below the shown
+@ count; the knob's index 3 is neither, so a turn changed the value but not the screen. Every path with flag 0 calls
+@ 0x28e0268c(info words 0-2, model, [sp] &special) at 0x28dc094c and reads the index from [sp + REDRAW_INDEX] after it:
+@ db_redraw writes the knob's UI index 2 there first (select's own index 2 redraws UI 2 too, which shows the knob: harmless).
+.equ REDRAW_CHECK, 0x28e0268d       @ the stock target of db_redraw's call
+.equ REDRAW_INDEX, 0x1c             @ [0x28dc06b0's sp + REDRAW_INDEX]: the changed parameter's index
+.equ REDRAW_SHOWN, 0x54 + INFO_SHOWN @ [its sp + REDRAW_SHOWN]: the shown count of its info at sp + 0x54
+
 .thumb_func
-db_sel:                             @ owns 0x28d96030(ui, shown, special, model, [sp] info word 0, [sp + 4], [sp + 8], [sp + 12] &out)
+db_redraw:                          @ owns the bl at 0x28dc094c: registers and the stack argument go on to REDRAW_CHECK untouched
+    push {r0, r1, r2, r3, r4, lr}
+    cbnz r3, db_redraw_done         @ the block's second model
+    ldr r4, [sp, #24 + REDRAW_SHOWN]
+    cmp r4, #SELECT_INDEX + 1
+    bne db_redraw_done              @ a count db_info did not lower
+    ubfx r0, r0, #8, #16            @ the info's first word: the dual flag, then the first model's preset ID
+    movw r4, #OUT_PRESET
+    cmp r0, r4
+    bne db_redraw_done
+    ldr r4, [sp, #24 + REDRAW_INDEX]
+    cmp r4, #SELECT_INDEX + 1
+    bne db_redraw_done
+    movs r4, #SELECT_INDEX
+    str r4, [sp, #24 + REDRAW_INDEX]
+db_redraw_done:
+    ldr r12, =REDRAW_CHECK
+    pop {r0, r1, r2, r3, r4, lr}
+    bx r12
+
+.thumb_func
+db_sel:                           @ owns 0x28d96030(ui, shown, special, model, [sp] info word 0, [sp + 4], [sp + 8], [sp + 12] &out)
     push {r4, r5, r6, r7, r8, lr}
     mov r4, r1
     mov r5, r3
