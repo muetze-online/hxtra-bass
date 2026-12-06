@@ -10,13 +10,13 @@
 
 </div>
 
-> **HXtra bass v1.2.1-bass.4, by muetze:** a bass player's fork of [HXtra v1.2.1](https://github.com/wisemandenny/hxtra) by wisemandenny. It adds [Distortion Crossover](#-distortion-crossover), [DI Blend](#-di-blend) and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-bass-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny). Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.4) · [Try it from RAM first](RAM_RUN.md)
+> **HXtra bass v1.2.1-bass.4, by muetze:** a bass player's fork of [HXtra v1.2.1](https://github.com/wisemandenny/hxtra) by wisemandenny. It adds [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-bass-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny). Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.4) · [Try it from RAM first](RAM_RUN.md)
 
 ## What HXtra bass adds
 
 *By muetze, for bass. Each feature was measured on a real HX Stomp, reamped over USB against the stock blocks, and run from RAM before it was installed and played on bass.*
 
-### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Crossover
+### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Mix
 
 *Frequency, Mode and Mix knobs on the mono distortions*
 
@@ -356,7 +356,7 @@ The HX Stomp has no SDK, no documentation, no source code and no debug symbols. 
 <td valign="top">
 
 ### AI only writes code
-In HXtra bass, I chose Distortion Crossover, DI Blend and HXtra bass Edit and how each behaves, measured every step on my own HX Stomp by reamping it over USB (`tools/hx_freqresp.py`) against the stock blocks, ran each build from RAM before installing it, and judged the sound by ear on bass. AI wrote the code.
+In HXtra bass, I chose Distortion Mix, DI Blend and HXtra bass Edit and how each behaves, measured every step on my own HX Stomp by reamping it over USB (`tools/hx_freqresp.py`) against the stock blocks, ran each build from RAM before installing it, and judged the sound by ear on bass. AI wrote the code.
 
 HXtra works the same way: one person, wisemandenny, chose every feature and decided how each should look, feel and behave, and shelved ideas that were unsafe or not worth the risk. Every test build went onto wisemandenny's own HX Stomp, was played through with an eye on the screen, which is where most bugs were caught, and animation speeds, colours and the click's volume were tuned by eye and ear. All AI did is write the code.
 
@@ -411,7 +411,7 @@ If you hear crackling, leave those out on the setup page.
 <td valign="top">
 
 ### <img src="docs/assets/icons/faq-choose.svg" width="28" height="28" align="top" alt=""> Can I choose which features I get?
-Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite blocks (3, 2, 1 or none), the gain reduction meter, the Metronome, the FX Loop gate, USB & Send Routing and Input Sidechain. They share the HX Stomp's spare DSP memory, so the page shows what's left as you tick, and fewer NAM blocks leave room for more of the others. Real block names and Distortion crossover are boxes too, and go with any of those choices. Every other feature is always in; to leave one of those out, [build it yourself](docs/building.md).
+Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite blocks (3, 2, 1 or none), the gain reduction meter, the Metronome, the FX Loop gate, USB & Send Routing and Input Sidechain. They share the HX Stomp's spare DSP memory, so the page shows what's left as you tick, and fewer NAM blocks leave room for more of the others. Real block names and Distortion Mix are boxes too, and go with any of those choices. Every other feature is always in; to leave one of those out, [build it yourself](docs/building.md).
 
 &nbsp;
 
@@ -468,8 +468,8 @@ Planned for later versions of this fork (not built yet unless marked done):
 - With the breathing line on, the BPM beat dot sometimes draws half lit.
 - Tapping the tempo doesn't yet move the Metronome's beat onto your taps.
 - A preset made before 1.2 (on stock firmware or an earlier HXtra) that is close to the DSP limit may open empty. With FX Loop Noise Gate in your build, each FX Loop and Return block counts 0.2% more (0.4% stereo); with Input Sidechain, each Noise Gate block counts 0.1% more (0.2% stereo). To fix it, remove a block from the preset on stock firmware, or untick those features on the setup page.
-- Distortion Crossover: the installed HX Edit doesn't show the new knobs (Frequency, Mode, Mix; it has its own list of each block's knobs). A [patched copy](docs/hx-edit.md) does.
-- Distortion Crossover: a preset close to the DSP limit may not load once its distortions count 1% more each; remove a block or leave the feature out of your build.
+- Distortion Mix: the installed HX Edit doesn't show the new knobs (Frequency, Mode, Mix; it has its own list of each block's knobs). A [patched copy](docs/hx-edit.md) does.
+- Distortion Mix: a preset close to the DSP limit may not load once its distortions count 1% more each; remove a block or leave the feature out of your build.
 - **Presets from v1.2.1-bass.2 with a mono distortion or Regal Bass DI don't load on v1.2.1-bass.3.** bass.2 stored Dry Level and Wet Level where bass.3 has Mix, and the HX Stomp drops the whole preset, not just the block. Before you update, export those presets with the installed HX Edit (not a patched copy) and import them afterwards: the blocks stay, and the crossover knobs start at their defaults. The full round trip is not tested yet.
 - **Don't save presets while HXtra bass runs from RAM** (setup page or `tools/hxf_ram.py`). A save can still reach the HX Stomp's preset memory, and on the first RAM run after power-on a saved preset came back empty or with blocks from other presets (seen on an HX Stomp with v1.2.1-bass.3, 2026-12-03). Installed, the same build saved and reloaded every preset normally.
 
@@ -477,7 +477,7 @@ Found something else? [Open an issue](https://github.com/muetze-online/hxtra-bas
 
 ## Acknowledgements
 
-- **[wisemandenny](https://github.com/wisemandenny)**, for [HXtra](https://github.com/wisemandenny/hxtra), which this fork is built on: everything here but Distortion Crossover, DI Blend and HXtra bass Edit comes from there.
+- **[wisemandenny](https://github.com/wisemandenny)**, for [HXtra](https://github.com/wisemandenny/hxtra), which this fork is built on: everything here but Distortion Mix, DI Blend and HXtra bass Edit comes from there.
 - **[Derek Bui (nocaseguy)](https://github.com/nocaseguy)**, for [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), the foundation HXtra is forked from. It brought the SHARC assembler and simulator, the NAM A2 Lite kernel, the firmware container tools, the RAM loader and the setup page, and it showed that the HX Stomp's firmware can be changed safely.
 - **[ghidra-sharc](https://github.com/roblg/ghidra-sharc)**, whose SHARC opcode tables the assembler adapts.
 - **[Neural Amp Modeler](https://github.com/sdatkinson/neural-amp-modeler)**, by Steven Atkinson.
@@ -485,4 +485,4 @@ Found something else? [Open an issue](https://github.com/muetze-online/hxtra-bas
 
 ## License
 
-HXtra bass is [GPL-3.0-or-later](LICENSE). Third-party notices are in [NOTICE](NOTICE). This is a modified version of HXtra v1.2.1: Distortion Crossover was added in November 2026, HXtra bass Edit and DI Blend in December 2026; the changes since v1.2.1 are in the fork's [release notes](https://github.com/muetze-online/hxtra-bass/releases). Line 6, Helix, HX Stomp, HX Effects and HX Edit are trademarks of Yamaha Guitar Group, Inc. HXtra bass is not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group.
+HXtra bass is [GPL-3.0-or-later](LICENSE). Third-party notices are in [NOTICE](NOTICE). This is a modified version of HXtra v1.2.1: Distortion Mix was added in November 2026, HXtra bass Edit and DI Blend in December 2026; the changes since v1.2.1 are in the fork's [release notes](https://github.com/muetze-online/hxtra-bass/releases). Line 6, Helix, HX Stomp, HX Effects and HX Edit are trademarks of Yamaha Guitar Group, Inc. HXtra bass is not affiliated with, endorsed by or supported by Line 6 or Yamaha Guitar Group.

@@ -8,7 +8,7 @@ Added by muetze in this fork.
 
 | Feature | Since |
 |---|---|
-| [Distortion Crossover](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [v1.2.1-bass.2](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2) |
+| [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [v1.2.1-bass.2](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2) |
 | [HXtra bass Edit: HX Edit with HXtra bass knobs](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [v1.2.1-bass.3](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.3) |
 | [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [v1.2.1-bass.4](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.4) |
 
