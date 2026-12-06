@@ -2,7 +2,8 @@ name: pages
 
 # Publishes the setup page (web/) and the features page (web/features.html, whose icons are docs/assets/icons/) for a release, with the files the in-browser build reads (build.py, tools/, src/m4/,
 # src/sharc/: tests/test_web_build.py checks they cover web/firmware-worker.js's SOURCES) in the repository's own layout, and the release's m4cache.json (tools/release.py attaches it) at the root: the page is at /web/.
-# A release publishes it; a manual run can take the page (web/, docs/assets/) from another ref, keeping the release's
+# A release publishes it; a manual run can take the page (web/, docs/assets/, and the HX Edit patcher
+# tools/hxedit_patch.py with tools/hxedit_icon.ps1, which no firmware build reads) from another ref, keeping the release's
 # build files and m4cache.json, so the page never builds firmware the release doesn't have.
 on:
   release:
@@ -13,7 +14,7 @@ on:
         description: The release to publish again
         required: true
       ref:
-        description: Where to take the page (web/, docs/assets/) from, when only the page changed since the release (default, the release); the build files always come from the release
+        description: Where to take the page (web/, docs/assets/, tools/hxedit_patch.py, tools/hxedit_icon.ps1) from, when only those changed since the release (default, the release); the build files always come from the release
         required: false
 
 permissions:
@@ -41,7 +42,12 @@ jobs:
         if: inputs.ref
         env:
           REF: ${{ inputs.ref }}
-        run: git restore --staged --worktree --source "$(git rev-parse --verify -q "origin/$REF" || echo "$REF")" -- web docs/assets
+        run: |
+          src=$(git rev-parse --verify -q "origin/$REF" || echo "$REF")
+          git restore --staged --worktree --source "$src" -- web docs/assets
+          for f in tools/hxedit_patch.py tools/hxedit_icon.ps1; do
+            if git cat-file -e "$src:$f" 2>/dev/null; then git restore --staged --worktree --source "$src" -- "$f"; fi
+          done
       - name: site
         run: |
           mkdir -p _site/src

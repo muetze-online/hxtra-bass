@@ -12,11 +12,13 @@ Step 5 of the [setup page](https://muetze-online.github.io/hxtra-bass/web/#hx-ed
 
 Unzip it and double-click `Install HXtra bass Edit.command`. If macOS says it can't check the file (it didn't on macOS 26 with Chrome), click Done, then System Settings > Privacy & Security > Open Anyway, and Open. The installer finds the HX Edit you dropped (same files, checked by MD5; in `/Applications` or with Spotlight), asks in a window where the copy should go (suggested: `/Applications`; a folder you may not write to is refused), copies HX Edit there as `HXtra bass Edit.app`, lays in the patched files, draws the icon, removes the quarantine flag, signs the copy ad hoc and opens it. An earlier copy in the same folder goes to the Trash. You type nothing; the copy then starts without the first-start steps below.
 
+On Windows (new, tested on few computers so far) choose or drag the folder `HX Edit` instead, usually `C:\Program Files (x86)\Line6\HX Edit` (the one that holds `HX Edit.exe` and `res`). Extract the zip (right-click, Extract All) and double-click `Install HXtra bass Edit.cmd`; if SmartScreen says it protected your PC, click More info, Run anyway. The installer (`install.ps1`, run by the `.cmd`) finds that HX Edit under Program Files (same files, checked by MD5), copies it without its uninstaller to `%LOCALAPPDATA%\Programs\HXtra bass Edit`, lays in the patched files, draws the icon (`icon.ps1`, a copy of `tools/hxedit_icon.ps1`), makes a shortcut **HXtra bass Edit** in that folder and in the Start menu, and starts the copy. An earlier copy there goes to the Recycle Bin; a folder there that this installer didn't make is left alone. `HX Edit.exe` itself is never changed (Line 6 signed it), so the copy's window is still titled HX Edit; tell it apart by the Start-menu entry and the icon. Never run HX Edit and the copy at the same time: only one can talk to the unit, and Windows doesn't stop you.
+
 The rest of this page is the same patch from the command line, plus the check on the unit (`probe`), which the page can't do.
 
 ## What you need
 
-- A Mac. The patched copy is signed ad hoc with `codesign`, which only macOS has. Windows is not supported yet.
+- A Mac, or Windows (new, tested on few computers so far). On the Mac the patched copy is signed ad hoc with `codesign`; on Windows nothing is signed, and the icon and shortcut need Windows PowerShell (part of Windows).
 - HX Edit for firmware 3.80 (tested with HX Edit 3.82). After an HX Edit update, patch a new copy of it.
 - Python 3.10 or newer with `msgpack`, and for the check on the unit `pyusb`: `pip install msgpack pyusb`.
 - This repository (`git clone -b bass https://github.com/muetze-online/hxtra-bass.git`).
@@ -40,6 +42,17 @@ python3 tools/hxedit_patch.py patch "$HOME/Applications/HXtra bass Edit.app" pat
 # check the copy against the build (reads only)
 python3 tools/hxedit_patch.py check "$HOME/Applications/HXtra bass Edit.app" path/to/HXtra_v1.2.1-bass.3.hxf
 ```
+
+On Windows (PowerShell) HX Edit is a folder: give the folder where a `.app` is named above, and a copy outside Program Files (you can't write there without admin rights):
+
+```powershell
+cd hxtra-bass
+$env:HX_STOMP_HXF = "path\to\HX_Stomp_v3.80.0_0x103966115.hxf"
+python tools\hxedit_patch.py patch "$env:LOCALAPPDATA\Programs\HXtra bass Edit" path\to\HXtra_v1.2.1-bass.3.hxf --from "C:\Program Files (x86)\Line6\HX Edit"
+python tools\hxedit_patch.py check "$env:LOCALAPPDATA\Programs\HXtra bass Edit" path\to\HXtra_v1.2.1-bass.3.hxf
+```
+
+There `patch` copies the folder without `HX Edit Uninstaller.exe` (a folder with the uninstaller counts as the installed HX Edit and is refused), patches `res\`, keeps the files' line endings, leaves `HX Edit.exe` as it is, and adds `HXtraBassEdit.ico` and the shortcut **HXtra bass Edit** in the copy and in the Start menu. Start the copy from that shortcut. The note is `res\hxtra-knobs.json`.
 
 `patch` refuses the installed HX Edit and patches a copy only. It removes the copy's quarantine flag and signs it ad hoc. A note in the copy (`Contents/Resources/hxtra-knobs.json`) records which build it was patched for: patching the same copy again changes nothing, and patching it for another build is refused. For a new build or a new HX Edit, make a new copy.
 
