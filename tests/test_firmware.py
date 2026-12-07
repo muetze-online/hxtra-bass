@@ -4,11 +4,15 @@ MD5 is pinned: a change to any byte of the firmware fails here until BUILT_MD5
 is updated on purpose."""
 import hashlib
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+import block3
+import patch_amp as pa
 
 ROOT = Path(__file__).resolve().parent.parent
 pytestmark = pytest.mark.firmware
@@ -16,7 +20,7 @@ pytestmark = pytest.mark.firmware
 # The ten-knob NAM A2 Lite with its tone stack in Amp > NAM on Xenomorph Fuzz Mono's ID 555 (build.py's STEPS),
 # the kernel's --mid-sweep, DSP cost 2275, tools/patch_menu.py's HXtra entry and boot screen.
 BUILT_MD5 = {
-    "HX_STOMP_HXF": "59302060599824c0dc01c0616f402c07",
+    "HX_STOMP_HXF": "a561682562a6f0c17e5d59c3e4487c46",
 }
 
 
@@ -31,4 +35,9 @@ def test_build(tmp_path, env):
     assert r.returncode == 0, r.stdout + r.stderr
     assert "ALL OK" in r.stdout
     assert hashlib.md5(out.read_bytes()).hexdigest() == BUILT_MD5[env]
+    e2 = pa.l6ia.parse(pa.load_l6ia_from_any(str(out))[0])[2]["payload_len"]
+    saved = re.findall(r"\[\+\] Entry 2: .* (\d+) bytes saved;", r.stdout)     # block3 counts Entry 2 before e2_compact
+    assert len(saved) == 1
+    e2 += int(saved[0])
+    assert e2 == block3.entry2(3, []), f"update block3.ENTRY2_BASE[3] to {e2}"
 

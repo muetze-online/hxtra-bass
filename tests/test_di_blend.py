@@ -169,9 +169,12 @@ def test_gain_word(db):
     assert u2f(pd.gain_word(db)) == pytest.approx(10 ** (db / 20), rel=1e-6)
 
 
-def test_dsp_is_last_in_block3():
-    assert block3.FEATURES[-1] == (pd.FLAG, 'patch_diblend')
-    env = {f: '1' for f, _ in block3.FEATURES}
+def test_dsp_is_the_forks_last_in_block3():
+    # the bass fork's own features keep the addresses they had before upstream's MIDI block, Phones block and Hold Sustain
+    feats = [f for f, _ in block3.FEATURES]
+    assert (pd.FLAG, 'patch_diblend') in block3.FEATURES
+    assert feats[feats.index(pd.FLAG) + 1:] == ['HX_MIDI_BLOCK', 'HX_PHONES_BLOCK', 'HX_HOLD_SUSTAIN']
+    env = {f: '1' for f in feats[:feats.index(pd.FLAG) + 1]}
     env['HX_NAM_SLOTS'] = '2'
     dm, pm = block3.place(pd.FLAG, env)
     n_dm, n_pm = pd.dsp_size()

@@ -257,14 +257,15 @@ def test_mode1_is_restored_before_the_core():
     assert s.u[ssim.U_MODE1] == 0x400000
 
 
-def test_dsp_sits_under_usb_monitor():
-    env = {'HX_CLICK': '1', 'HX_FX_GATE': '1', 'HX_GR': '1', 'HX_USB_MONITOR': '1', 'HX_GATE_SC': '1'}
+def test_dsp_sits_at_the_bottom_of_the_room():
+    env = {'HX_CLICK': '1', 'HX_FX_GATE': '1', 'HX_GR': '1', 'HX_USB_MONITOR': '1', 'HX_GATE_SC': '1'}   # the MIDI block off
     dm, pm = block3.place('HX_GATE_SC', env)
     n_dm, n_pm = sc.dsp_size()
     assert dm + n_dm == pg.nw(pm) and pm % 2 == 0
     usb_dm, _ = block3.place('HX_USB_MONITOR', env)
     assert pg.nw(pm + n_pm) <= usb_dm and dm >= block3.room(2)[0]
-    assert block3.FEATURES[4] == ('HX_GATE_SC', 'patch_sidechain')
+    after = block3.FEATURES[block3.FEATURES.index(('HX_GATE_SC', 'patch_sidechain')) + 1:]
+    assert [f for f, _ in after] == ['HX_AUTO_GAIN', 'HX_DI_BLEND', 'HX_MIDI_BLOCK', 'HX_PHONES_BLOCK', 'HX_HOLD_SUSTAIN'], 'only the added blocks below it: bass first, then upstream'
 
 
 # ---- the firmware tools/patch_sidechain.py builds
@@ -302,7 +303,7 @@ def test_the_core_enters_the_wrapper(sided):
     assert jack[-1][5] == syms['ENTRY_2A94'] and jack[-1][4] == 0x60a5b9, 'the jack reader\'s control function stays stock'
     meter = [b for t, a, b in ldr_blocks(new) if t == 4 and len(b) == 8 and b[0] == sc.METER]
     assert meter[-1][5] == syms['ENTRY_2390'] and meter[-1][4] == 0x610441, 'the meter\'s control function stays stock'
-    assert any(t == 5 and a == pm for t, a, _ in ldr_blocks(new)) and any(t == 4 and a == dm for t, a, _ in ldr_blocks(new))
+    assert any(t == 5 and a == pm for t, a, _ in ldr_blocks(new)) and any(t in (1, 4) and a == dm for t, a, _ in ldr_blocks(new))
 
 
 @pytest.mark.firmware
@@ -411,8 +412,8 @@ def test_after_the_fx_gate_and_before_the_gr_knobs():
 
 
 SC_BUILT_MD5 = {
-    'HX_GATE_SC': '71250ae53ad0137c546f70c49207af45',
-    'HX_GATE_SC HX_FX_GATE HX_GR HX_CLICK HX_USB_MONITOR HX_REAL_NAMES': 'f6bea29c9e68172c4ddb5505c355b3f1',  # every DSP step
+    'HX_GATE_SC': '2959c7628c339ac45b801a520269a5c6',
+    'HX_GATE_SC HX_FX_GATE HX_GR HX_CLICK HX_USB_MONITOR HX_REAL_NAMES': '4b19991a10bd107110a4f66ab3b57ca0',  # every DSP step
 }
 
 

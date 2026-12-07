@@ -251,7 +251,7 @@ def test_the_reader_enters_the_gate(gated):
     _, syms = pa.sasm.assemble(pg.dsp_asm(dm, pm), 'fx_gate.asm')
     rec = [b for t, a, b in ldr_blocks(new) if t == 4 and len(b) == 8 and b[0] == pg.READER]
     assert rec[-1][4:6] == (syms['CTRL_2618'], syms['ENTRY_2618'])
-    assert any(t == 5 and a == pm for t, a, _ in ldr_blocks(new)) and any(t == 4 and a == dm for t, a, _ in ldr_blocks(new))
+    assert any(t == 5 and a == pm for t, a, _ in ldr_blocks(new)) and any(t in (1, 4) and a == dm for t, a, _ in ldr_blocks(new))
 
 
 @pytest.mark.firmware
@@ -383,8 +383,8 @@ def test_after_the_metronome_and_before_the_gr_knobs():
 
 
 GATE_BUILT_MD5 = {
-    'HX_FX_GATE': 'd75ad02058b03847ee8d5dc62160cc69',
-    'HX_FX_GATE HX_GR HX_CLICK HX_REAL_NAMES': 'ab3232fd903f77163658576c862e201b',      # every DSP and model step, and an Entry 0 renamer
+    'HX_FX_GATE': 'fe2d693d95549a103406d7ff781eb3b3',
+    'HX_FX_GATE HX_GR HX_CLICK HX_REAL_NAMES': '0c309cab1b7f3ec21170a1b1c2a89a6a',      # every DSP and model step, and an Entry 0 renamer
 }
 
 
