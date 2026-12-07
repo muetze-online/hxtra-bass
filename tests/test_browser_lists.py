@@ -20,7 +20,7 @@ from collections import Counter
 
 import pytest
 
-from test_firmware_tables import FLOOR, entry0, images, segments, table1  # noqa: F401 (images is the fixture)
+from test_firmware_tables import FLOOR, entry0, floor_images, images, segments, table1  # noqa: F401 (images is the fixture)
 
 pytestmark = pytest.mark.firmware
 
@@ -93,13 +93,13 @@ def test_every_item_is_a_model(images):  # noqa: F811
         check_items(e0)
 
 
-def test_floor_stock_browser():
-    """The same check on the Helix Floor's stock image (HELIX_FLOOR_HXF), through its own getters: the getters, the
-    folder counts and the item layout are ready for a Floor build."""
+@pytest.mark.parametrize("var", floor_images() or [pytest.param("HELIX_FLOOR_HXF", marks=pytest.mark.skip("no Floor image"))])
+def test_floor_stock_browser(var):
+    """The same check on a Helix Floor image (HELIX_FLOOR_HXF, HXTRA_FLOOR_HXF), through its own getters: every item
+    names a Table 1 model with its preset ID (Table 1 read through the init's literals, as test_floor_stock_reads_back).
+    Checked 2026-12-07: stock and the Unbound base pass (its NAM A2 Lite items carry ID 380)."""
     import os
-    floor = os.environ.get("HELIX_FLOOR_HXF")
-    if not floor:
-        pytest.skip("HELIX_FLOOR_HXF is not set")
+    floor = os.environ[var]
     pytest.importorskip("unicorn")
     e0 = entry0(floor)
     check_items(e0, FLOOR_LISTS, table1(e0, FLOOR))

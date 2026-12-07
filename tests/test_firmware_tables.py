@@ -35,7 +35,7 @@ DEVICE = {
 }
 # The Helix Floor 3.80.0 (FINDINGS.md, "Where the relocated tables go"): its lookup returns the row's DSP cost.
 # patch_amp doesn't build for it yet, so only its stock image is checked (test_floor_stock_reads_back).
-FLOOR = dict(init=0x28134d84, look=0x28134e30, field=3, t2=0x280e01d4, tab1=(0x2813520c, 823),
+FLOOR = dict(init=0x28134d84, look=0x28134e30, field=3, t2=0x280e01d4, tab1_ptrs=(0x28134d70, 0x28134db8),
              maps=((0x10000000, 0x100000), (0x20000000, 0x10000), (0x28000000, 0x2000000)))
 FLAGS = dict(HX_BPM="1", HX_BREATHING_LINE="1", HX_CC_TAP="1", HX_CLICK="1", HX_DSP_METER="1", HX_FX_GATE="1",
              HX_GATE_SC="1", HX_GR="1", HX_LABEL_COLOR="1", HX_LONG_PRESS="1", HX_MORE_SNAPSHOTS="1",
@@ -61,8 +61,11 @@ def segments(e0):
 
 def table1(e0, dev=None):
     """Table 1 as built: [(name index, preset id, ?, dsp cost)], read statically."""
-    if dev and "tab1" in dev:
-        (base, cnt), segs = dev["tab1"], segments(e0)
+    if dev and "tab1_ptrs" in dev:          # the literals the init loads Table 1's start and end from: a build
+        segs = segments(e0)                  # that moves Table 1 (Unbound: into SRAM, one row more) moves them too
+        lit = lambda va: struct.unpack_from("<I", e0, next(p + va - d for p, n, d in segs if d <= va < d + n))[0]  # noqa: E731
+        base, end = (lit(a) for a in dev["tab1_ptrs"])
+        cnt = (end - base) // 12
         at = next(p + base - d for p, n, d in segs if d <= base < d + n)
         return [struct.unpack_from("<IHHI", e0, at + 12 * i) for i in range(cnt)]
     segs = pa._parse_e0_segments(e0)
@@ -155,12 +158,18 @@ def test_build_changes_only_its_own_models(images):
     assert {cb[ni][1] for ni in new} == {555, 181}               # build.py's NAM and patch_click.PRESET_ID
 
 
-def test_floor_stock_reads_back():
-    """The same harness on the Helix Floor's stock image (HELIX_FLOOR_HXF): every Table 1 row is found with its DSP
-    cost, so the harness and the addresses are ready for a Floor build."""
-    floor = os.environ.get("HELIX_FLOOR_HXF")
-    if not floor:
-        pytest.skip("HELIX_FLOOR_HXF is not set")
+def floor_images():
+    """The Floor images to check: the stock one (HELIX_FLOOR_HXF) and, when set, a Floor build (HXTRA_FLOOR_HXF: the
+    pinned Unbound base or tools/floor_overlay.py's output on it)."""
+    return [v for v in ("HELIX_FLOOR_HXF", "HXTRA_FLOOR_HXF") if os.environ.get(v)]
+
+
+@pytest.mark.parametrize("var", floor_images() or [pytest.param("HELIX_FLOOR_HXF", marks=pytest.mark.skip("no Floor image"))])
+def test_floor_stock_reads_back(var):
+    """The same harness on a Helix Floor image: every Table 1 row is found with its DSP cost, through the firmware's
+    own init and lookup. Table 1 is read where the init's literals point (stock 0x2813520c, 823 rows; the Unbound base
+    moves it to SRAM 0x100119a4 with 824, its NAM row preset ID 380). Checked 2026-12-07: stock and the base pass."""
+    floor = os.environ[var]
     pytest.importorskip("unicorn")
     e0 = entry0(floor)
     rows = table1(e0, FLOOR)
