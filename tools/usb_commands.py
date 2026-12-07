@@ -14,6 +14,7 @@ FREE = (0x13, 0x1d, 0x1f, 0x20, 0x26, 0x2c, 0x36, 0x37, 0x4f, 0x50, 0x51, 0x52, 
 
 COMMANDS = (   # (command, the feature using it or None, what it does)
     (0x51, 'usb_input', 'UI events from the host into the key queue, as the controls give them (src/m4/usb_input.s)'),
+    (0x50, 'gr_probe', 'test probe: the stock GainEvent values of the selected block (src/m4/gr_probe.s), never in a release'),
     (0x52, 'screen_mirror', 'the frame on the LCD, run-length coded (src/m4/screen_mirror.s)'),
 )
 
