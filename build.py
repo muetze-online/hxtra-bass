@@ -177,6 +177,8 @@ def main():
     report = run(py, "tools/l6ia_verify.py", image, "--e3-max", hex(E3_MAX))
     if "ALL OK" not in report:
         sys.exit("build.py: the image failed its check")
+    # every entry against its flash partition: an install writes a too large one over the next data (tools/partition_guard.py)
+    run(py, "tools/partition_guard.py", image, "--stock", stock)
     run(py, "tools/hxf.py", "pack", image, out, "--donor", stock)
     if slots:
         os.remove(base)

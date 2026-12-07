@@ -57,6 +57,7 @@ var SOURCES = [
   "tools/l6ia.py",
   "tools/hxf_ram.py",
   "tools/l6ia_verify.py",
+  "tools/partition_guard.py",
   "tools/patch_amp.py",
   "tools/block3.py",
   "tools/effects.py",
@@ -318,6 +319,9 @@ async function build(stock, flags, slots) {
     var report = step(6, "Checking every checksum and packing the file…",
                       ["tools/l6ia_verify.py", "build/nam_lite.l6ia", "--e3-max", "0x" + E3_MAX.toString(16)]);
     if (report.indexOf("ALL OK") < 0) throw new Error("The built image failed its check.");
+    // as in build.py: every entry against its flash partition
+    step(6, "Checking every entry against its partition…",
+         ["tools/partition_guard.py", "build/nam_lite.l6ia", "--stock", "build/stock.hxf"]);
     var file = "hxtra.hxf";
     step(6, "Checking every checksum and packing the file…",
          ["tools/hxf.py", "pack", "build/nam_lite.l6ia", "build/" + file, "--donor", "build/stock.hxf"]);
