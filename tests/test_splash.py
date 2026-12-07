@@ -316,3 +316,11 @@ def test_emoji_needs_a_picture_or_swift(tmp_path, stock, monkeypatch):
     monkeypatch.setattr(splash_emoji.shutil, "which", lambda name: None)
     with pytest.raises(SystemExit, match="--splash-glyph"):
         build(stock, {"HX_SPLASH_TEXT": "HXS 🎸"})
+
+
+def test_setup_page_names_the_boot_text():
+    """The setup page's install step tells the user which boot text to expect: every language must name splash.TEXT."""
+    import pathlib, re
+    page = (pathlib.Path(__file__).resolve().parents[1] / 'web' / 'index.html').read_text(encoding='utf-8')
+    named = re.findall(r'v\d+\.\d+\.\d+-bass\.\d+', page)
+    assert len(named) == 10 and set(named) == {splash.TEXT}
