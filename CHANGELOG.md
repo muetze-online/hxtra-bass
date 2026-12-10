@@ -4,7 +4,7 @@ Major changes, newest first. The repository has no version numbers, so each entr
 
 ## 2026-12-10
 
-- **Save Fix: saved presets no longer come back one byte short** (in every build, no setting). Before a save, the stock firmware copies each snapshot controller's live value into the snapshot; when that read fails it stores whatever was on the stack, and a value of an unknown type is then written as nothing. The preset is one byte short from there on and HX Edit and the unit can no longer read it. Seen with HX Edit's Save on a preset with two NAM blocks (8 saves of 9), on stock 3.80 too, and only by chance not on the unit's own save, which runs the same code. HXtra now sets the value to nil before the read, which is what a failed read leaves. Tested in unicorn against the stock code (`tests/test_save_fix.py`); not yet run on a unit.
+- **Save Fix: saved presets no longer come back one byte short** (in every build, no setting). Before a save, the stock firmware copies each snapshot controller's live value into the snapshot; when that read fails it stores whatever was on the stack, and a value of an unknown type is then written as nothing. The preset is one byte short from there on and HX Edit and the unit can no longer read it. Seen with HX Edit's Save on a preset with two NAM blocks (8 saves of 9), on stock 3.80 too, and only by chance not on the unit's own save, which runs the same code. HXtra now sets the value to nil before the read, which is what a failed read leaves. Tested in unicorn against the stock code (`tests/test_save_fix.py`). Ran on an HX Stomp, installed: 10 HX Edit saves of the same two-NAM preset, all 10 complete and byte for byte the same as a good save on stock (stock before: 8 of 9 one byte short).
 
 ## 2026-12-06
 
