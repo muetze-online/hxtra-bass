@@ -150,6 +150,12 @@
     <td data-i18n="di-blend.floc">Path A's Output block</td>
     <td data-i18n="di-blend.where">The Output block's DI Blend knob, next to Pan and Level</td>
     </tr>
+    <tr>
+    <td><a href="#save-fix" data-i18n="save-fix.name">Save Fix</a></td>
+    <td data-i18n="save-fix.desc">Fixes a fault in the stock firmware that can save a preset one byte short, so that neither HX Edit nor the HX Stomp can load it again.</td>
+    <td data-i18n="save-fix.floc">Saving a preset, on the HX Stomp or from HX Edit</td>
+    <td>-</td>
+    </tr>
 </tbody>
     </table></div>
     <h3 class="rel" data-i18n="rel.up.name">From HXtra v1.2.1</h3>
@@ -446,6 +452,21 @@
         </table></div>
       </div>
     </section>
+    <section class="card feat" id="save-fix">
+      <h2><img class="ico" src="../docs/assets/icons/save-fix.svg" width="28" height="28" alt=""><span data-i18n="save-fix.name">Save Fix</span></h2>
+      <p data-i18n="save-fix.p1">Before it saves a preset, the HX Stomp copies the live value of each snapshot controller into the snapshot. When it can't read a value, the stock firmware stores whatever was left in memory, and writes a value of a type it doesn't know as nothing: from there on the preset is one byte short, and neither HX Edit nor the HX Stomp can load it. HXtra bass sets the value to empty before the read, so a failed read saves an empty value and the preset stays whole.</p>
+  <ul>
+  <li data-i18n="save-fix.li1"><strong>Where it showed:</strong> HX Edit's Save Preset on a preset with two NAM blocks, on stock 3.80 too: 8 of 9 saves came out one byte short. With the fix, 10 of 10 were complete, byte for byte the same as a good save on stock firmware. The HX Stomp's own save runs the same code.</li>
+  <li data-i18n="save-fix.li2"><strong>Presets</strong> are otherwise saved as before: a value that reads normally is stored unchanged, and the presets open on stock firmware.</li>
+  <li data-i18n="save-fix.li3"><strong>Presets already saved short</strong> stay broken; the fix only prevents new ones.</li>
+  <li data-i18n="save-fix.li4"><strong>Always on:</strong> in every build, with no setting. For the HX Stomp XL the build adds it only where the save code matches the HX Stomp's; not yet tested on an XL.</li>
+  </ul>
+      <div class="settings">
+        <h3 data-i18n="settings">Settings</h3>
+        <p class="where" data-i18n="nosettings">No settings</p>
+      </div>
+    </section>
+
     <h3 class="rel" data-i18n="rel.up.name">From HXtra v1.2.1</h3>
     <p class="note" data-i18n="rel.up.note">By wisemandenny, from <a href="https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1">HXtra v1.2.1</a>; HXtra bass has all of them.</p>
     <section class="card feat" id="bpm">
@@ -1740,6 +1761,14 @@ var LANGS = {
     "di-blend.li6": "<strong>HX Edit:</strong> el HX Edit instalado no muestra el control y sus exportaciones lo descartan; <a href=\"#hx-edit\">HXtra bass Edit</a> lo muestra y lo conserva.",
     "di-blend.li7": "<strong>Volumen:</strong> a +12 dB la DI suena cuatro veces más fuerte que a 0 dB. Baja Output Level si Main suena demasiado fuerte; en el HX Stomp la suma se mantuvo limpia al nivel con que se toca un bajo.",
     "di-blend.what1": "El nivel de la entrada sin procesar que se mezcla bajo el sonido del path A, en dB relativos a Output Level. Off no reproduce DI, exactamente como en el firmware de fábrica.",
+    "save-fix.name": "Corrección al guardar",
+    "save-fix.desc": "Corrige un fallo del firmware original que puede guardar un preset con un byte de menos, de modo que ni HX Edit ni el HX Stomp pueden volver a cargarlo.",
+    "save-fix.floc": "Al guardar un preset, en el HX Stomp o desde HX Edit",
+    "save-fix.p1": "Antes de guardar un preset, el HX Stomp copia en el snapshot el valor actual de cada controlador de snapshot. Si no puede leer un valor, el firmware original guarda lo que había quedado en memoria, y escribe un valor de un tipo que no conoce como nada: desde ahí el preset tiene un byte de menos, y ni HX Edit ni el HX Stomp pueden cargarlo. HXtra bass pone el valor en vacío antes de leerlo, así que una lectura fallida guarda un valor vacío y el preset queda entero.",
+    "save-fix.li1": "<strong>Dónde apareció:</strong> Save Preset de HX Edit en un preset con dos bloques NAM, también con el firmware original 3.80: 8 de 9 guardados salieron con un byte de menos. Con la corrección, 10 de 10 salieron completos, byte a byte iguales a un guardado correcto con el firmware original. El guardado del propio HX Stomp pasa por el mismo código.",
+    "save-fix.li2": "<strong>Los presets</strong> se guardan por lo demás como antes: un valor que se lee con normalidad se guarda sin cambios, y los presets se abren con el firmware original.",
+    "save-fix.li3": "<strong>Los presets ya guardados con un byte de menos</strong> siguen dañados; la corrección solo evita nuevos.",
+    "save-fix.li4": "<strong>Siempre activa:</strong> en todos los builds, sin ajuste. Para el HX Stomp XL el build solo la añade si el código de guardado coincide con el del HX Stomp; aún no probada en un XL.",
     "th.command": "Comando"
   },
   "pt": {
@@ -2111,6 +2140,14 @@ var LANGS = {
     "di-blend.li6": "<strong>HX Edit:</strong> o HX Edit instalado não mostra o controle e suas exportações o descartam; o <a href=\"#hx-edit\">HXtra bass Edit</a> o mostra e o mantém.",
     "di-blend.li7": "<strong>Volume:</strong> a +12 dB a DI soa quatro vezes mais alta que a 0 dB. Baixe o Output Level se o Main ficar alto demais; no HX Stomp a soma continuou limpa no nível em que se toca um baixo.",
     "di-blend.what1": "O nível da entrada sem processamento misturada por baixo do som do path A, em dB em relação ao Output Level. Off não toca DI, exatamente como no firmware de fábrica.",
+    "save-fix.name": "Correção ao salvar",
+    "save-fix.desc": "Corrige uma falha do firmware original que pode salvar um preset com um byte a menos, de modo que nem o HX Edit nem o HX Stomp conseguem carregá-lo de novo.",
+    "save-fix.floc": "Ao salvar um preset, no HX Stomp ou pelo HX Edit",
+    "save-fix.p1": "Antes de salvar um preset, o HX Stomp copia para o snapshot o valor atual de cada controlador de snapshot. Quando não consegue ler um valor, o firmware original guarda o que tinha ficado na memória e grava um valor de um tipo que não conhece como nada: a partir daí o preset fica com um byte a menos, e nem o HX Edit nem o HX Stomp conseguem carregá-lo. O HXtra bass deixa o valor vazio antes da leitura, então uma leitura que falha salva um valor vazio e o preset fica inteiro.",
+    "save-fix.li1": "<strong>Onde apareceu:</strong> Save Preset do HX Edit num preset com dois blocos NAM, também no firmware original 3.80: 8 de 9 gravações saíram com um byte a menos. Com a correção, 10 de 10 saíram completas, byte a byte iguais a uma gravação correta no firmware original. O salvamento no próprio HX Stomp passa pelo mesmo código.",
+    "save-fix.li2": "<strong>Presets</strong> são salvos de resto como antes: um valor lido normalmente fica inalterado, e os presets abrem no firmware original.",
+    "save-fix.li3": "<strong>Presets já salvos com um byte a menos</strong> continuam danificados; a correção só evita novos.",
+    "save-fix.li4": "<strong>Sempre ativa:</strong> em todo build, sem ajuste. Para o HX Stomp XL o build só a inclui onde o código de salvamento é igual ao do HX Stomp; ainda não testada num XL.",
     "th.command": "Comando"
   },
   "fr": {
@@ -2482,6 +2519,14 @@ var LANGS = {
     "di-blend.li6": "<strong>HX Edit :</strong> le HX Edit installé n'affiche pas le réglage et ses exports le suppriment ; <a href=\"#hx-edit\">HXtra bass Edit</a> l'affiche et le conserve.",
     "di-blend.li7": "<strong>Volume :</strong> à +12 dB, la DI est quatre fois plus forte qu'à 0 dB. Baissez Output Level si Main devient trop fort ; sur le HX Stomp, la somme est restée propre au niveau de jeu d'une basse.",
     "di-blend.what1": "Le niveau de l'entrée non traitée mélangée sous le son du path A, en dB par rapport à Output Level. Off ne joue aucune DI, exactement comme sur le firmware d'origine.",
+    "save-fix.name": "Correctif d'enregistrement",
+    "save-fix.desc": "Corrige un défaut du firmware d'origine qui peut enregistrer un preset avec un octet en moins, si bien que ni HX Edit ni le HX Stomp ne peuvent plus le charger.",
+    "save-fix.floc": "À l'enregistrement d'un preset, sur le HX Stomp ou depuis HX Edit",
+    "save-fix.p1": "Avant d'enregistrer un preset, le HX Stomp copie dans le snapshot la valeur actuelle de chaque contrôleur de snapshot. S'il ne peut pas lire une valeur, le firmware d'origine stocke ce qui restait en mémoire, et écrit une valeur d'un type qu'il ne connaît pas comme rien : à partir de là, le preset a un octet en moins, et ni HX Edit ni le HX Stomp ne peuvent le charger. HXtra bass met la valeur à vide avant la lecture : une lecture ratée enregistre une valeur vide et le preset reste entier.",
+    "save-fix.li1": "<strong>Où c'est apparu :</strong> Save Preset de HX Edit sur un preset avec deux blocs NAM, aussi avec le firmware d'origine 3.80 : 8 enregistrements sur 9 avaient un octet en moins. Avec le correctif, 10 sur 10 étaient complets, identiques octet par octet à un enregistrement correct avec le firmware d'origine. L'enregistrement sur le HX Stomp lui-même passe par le même code.",
+    "save-fix.li2": "<strong>Les presets</strong> sont sinon enregistrés comme avant : une valeur lue normalement est stockée sans changement, et les presets s'ouvrent sur le firmware d'origine.",
+    "save-fix.li3": "<strong>Les presets déjà enregistrés avec un octet en moins</strong> restent abîmés ; le correctif n'évite que les nouveaux.",
+    "save-fix.li4": "<strong>Toujours actif :</strong> dans chaque build, sans réglage. Pour le HX Stomp XL, le build ne l'ajoute que si le code d'enregistrement correspond à celui du HX Stomp ; pas encore testé sur un XL.",
     "th.command": "Commande"
   },
   "de": {
@@ -2853,6 +2898,14 @@ var LANGS = {
     "di-blend.li6": "<strong>HX Edit:</strong> Das installierte HX Edit zeigt den Regler nicht, und seine Exporte verwerfen ihn; <a href=\"#hx-edit\">HXtra bass Edit</a> zeigt ihn und behält ihn.",
     "di-blend.li7": "<strong>Lautstärke:</strong> Bei +12 dB ist die DI viermal so laut wie bei 0 dB. Drehe Output Level herunter, wenn Main zu laut wird; auf dem HX Stomp blieb die Summe bei der Spielstärke eines Basses sauber.",
     "di-blend.what1": "Der Pegel des unbearbeiteten Eingangssignals, das unter den Klang von Path A gemischt wird, in dB relativ zu Output Level. Off spielt keine DI, genau wie bei der Original-Firmware.",
+    "save-fix.name": "Speicher-Fix",
+    "save-fix.desc": "Behebt einen Fehler der Original-Firmware, durch den ein Preset ein Byte zu kurz gespeichert werden kann, sodass weder HX Edit noch der HX Stomp es wieder laden können.",
+    "save-fix.floc": "Speichern eines Presets, am HX Stomp oder aus HX Edit",
+    "save-fix.p1": "Bevor er ein Preset speichert, kopiert der HX Stomp den aktuellen Wert jedes Snapshot-Controllers in den Snapshot. Kann er einen Wert nicht lesen, speichert die Original-Firmware, was gerade im Speicher stand, und schreibt einen Wert unbekannten Typs als nichts: Ab dieser Stelle ist das Preset ein Byte zu kurz, und weder HX Edit noch der HX Stomp können es laden. HXtra bass setzt den Wert vor dem Lesen auf leer, sodass ein gescheitertes Lesen einen leeren Wert speichert und das Preset ganz bleibt.",
+    "save-fix.li1": "<strong>Wo es auftrat:</strong> Save Preset in HX Edit bei einem Preset mit zwei NAM-Blöcken, auch mit Original-Firmware 3.80: 8 von 9 Speichervorgängen waren ein Byte zu kurz. Mit dem Fix waren 10 von 10 vollständig, Byte für Byte gleich einem fehlerfreien Speichern mit Original-Firmware. Das Speichern am HX Stomp selbst läuft durch denselben Code.",
+    "save-fix.li2": "<strong>Presets</strong> werden sonst wie bisher gespeichert: Ein normal gelesener Wert bleibt unverändert, und die Presets öffnen sich mit Original-Firmware.",
+    "save-fix.li3": "<strong>Schon zu kurz gespeicherte Presets</strong> bleiben defekt; der Fix verhindert nur neue.",
+    "save-fix.li4": "<strong>Immer aktiv:</strong> in jedem Build, ohne Einstellung. Für den HX Stomp XL baut der Build ihn nur ein, wo der Speichercode dem des HX Stomp entspricht; auf einem XL noch nicht getestet.",
     "th.command": "Befehl"
   },
   "it": {
@@ -3224,6 +3277,14 @@ var LANGS = {
     "di-blend.li6": "<strong>HX Edit:</strong> l'HX Edit installato non mostra il controllo e le sue esportazioni lo scartano; <a href=\"#hx-edit\">HXtra bass Edit</a> lo mostra e lo mantiene.",
     "di-blend.li7": "<strong>Volume:</strong> a +12 dB la DI è quattro volte più forte che a 0 dB. Abbassa Output Level se Main diventa troppo forte; sull'HX Stomp la somma è rimasta pulita al livello a cui si suona un basso.",
     "di-blend.what1": "Il livello dell'ingresso non elaborato mescolato sotto il suono del path A, in dB rispetto a Output Level. Off non riproduce alcuna DI, esattamente come sul firmware originale.",
+    "save-fix.name": "Correzione del salvataggio",
+    "save-fix.desc": "Corregge un difetto del firmware originale che può salvare un preset con un byte in meno, così che né HX Edit né l'HX Stomp riescono più a caricarlo.",
+    "save-fix.floc": "Al salvataggio di un preset, sull'HX Stomp o da HX Edit",
+    "save-fix.p1": "Prima di salvare un preset, l'HX Stomp copia nello snapshot il valore attuale di ogni controller di snapshot. Se non riesce a leggere un valore, il firmware originale memorizza ciò che era rimasto in memoria, e scrive un valore di un tipo che non conosce come niente: da lì il preset ha un byte in meno, e né HX Edit né l'HX Stomp riescono a caricarlo. HXtra bass imposta il valore a vuoto prima della lettura, così una lettura fallita salva un valore vuoto e il preset resta intero.",
+    "save-fix.li1": "<strong>Dove è comparso:</strong> Save Preset di HX Edit su un preset con due blocchi NAM, anche con il firmware originale 3.80: 8 salvataggi su 9 avevano un byte in meno. Con la correzione, 10 su 10 erano completi, identici byte per byte a un salvataggio corretto con il firmware originale. Il salvataggio sull'HX Stomp stesso passa per lo stesso codice.",
+    "save-fix.li2": "<strong>I preset</strong> per il resto vengono salvati come prima: un valore letto normalmente resta invariato, e i preset si aprono sul firmware originale.",
+    "save-fix.li3": "<strong>I preset già salvati con un byte in meno</strong> restano danneggiati; la correzione evita solo quelli nuovi.",
+    "save-fix.li4": "<strong>Sempre attiva:</strong> in ogni build, senza impostazioni. Per l'HX Stomp XL il build la aggiunge solo dove il codice di salvataggio coincide con quello dell'HX Stomp; non ancora provata su un XL.",
     "th.command": "Comando"
   },
   "ja": {
@@ -3595,6 +3656,14 @@ var LANGS = {
     "di-blend.li6": "<strong>HX Edit：</strong>インストール済みの HX Edit はこのノブを表示せず、書き出すと値が失われます。<a href=\"#hx-edit\">HXtra bass Edit</a> なら表示され、値も保持されます。",
     "di-blend.li7": "<strong>音量：</strong>+12 dB の DI は 0 dB のときの 4 倍の音量です。Main が大きくなりすぎるときは Output Level を下げてください。HX Stomp では、ベースの演奏レベルで合計がクリーンなままでした。",
     "di-blend.what1": "パス A の音の下にミックスされる処理前の入力のレベルで、Output Level を基準にした dB で指定します。Off では DI は鳴らず、純正ファームウェアとまったく同じです。",
+    "save-fix.name": "保存の修正",
+    "save-fix.desc": "純正ファームウェアの不具合で、プリセットが 1 バイト欠けて保存され、HX Edit でも HX Stomp でも読み込めなくなることがあります。それを修正します。",
+    "save-fix.floc": "プリセットの保存（HX Stomp 本体または HX Edit から）",
+    "save-fix.p1": "プリセットを保存する前に、HX Stomp は各スナップショット・コントローラーの現在値をスナップショットにコピーします。値を読めなかったとき、純正ファームウェアはメモリに残っていた内容をそのまま保存し、知らない型の値は何も書きません。そこから先のプリセットは 1 バイト欠け、HX Edit でも HX Stomp でも読み込めなくなります。HXtra bass は読み取りの前に値を空にしておくので、読み取りに失敗しても空の値が保存され、プリセットは壊れません。",
+    "save-fix.li1": "<strong>発生した場面：</strong>NAM ブロックを 2 つ含むプリセットで HX Edit の Save Preset を使ったとき。純正 3.80 でも起こり、9 回中 8 回の保存で 1 バイト欠けました。修正後は 10 回中 10 回とも完全で、純正ファームウェアでの正常な保存とバイト単位で同じでした。HX Stomp 本体での保存も同じコードを通ります。",
+    "save-fix.li2": "<strong>プリセット</strong>はそれ以外は従来どおり保存されます。正常に読めた値はそのまま保存され、プリセットは純正ファームウェアでも開けます。",
+    "save-fix.li3": "<strong>すでに 1 バイト欠けて保存されたプリセット</strong>は壊れたままです。修正が防ぐのは新たな破損だけです。",
+    "save-fix.li4": "<strong>常に有効：</strong>すべてのビルドに入り、設定はありません。HX Stomp XL 向けでは、保存のコードが HX Stomp と一致する場合にだけ組み込まれます。XL ではまだテストしていません。",
     "th.command": "コマンド"
   },
   "zh": {
@@ -3966,6 +4035,14 @@ var LANGS = {
     "di-blend.li6": "<strong>HX Edit：</strong>已安装的 HX Edit 不显示该旋钮，其导出也会丢弃它；<a href=\"#hx-edit\">HXtra bass Edit</a> 会显示并保留它。",
     "di-blend.li7": "<strong>响度：</strong>在 +12 dB 时，DI 的响度是 0 dB 时的四倍。如果 Main 太响，请降低 Output Level；在 HX Stomp 上，以贝斯的演奏电平，合成后的信号保持干净。",
     "di-blend.what1": "混在 Path A 声音之下的未处理输入的电平，单位 dB，以 Output Level 为基准。Off 时不播放 DI，与原厂固件完全一样。",
+    "save-fix.name": "保存修复",
+    "save-fix.desc": "修复原厂固件的一个缺陷：它可能把预设少保存一个字节，之后 HX Edit 和 HX Stomp 都无法再加载它。",
+    "save-fix.floc": "保存预设时（在 HX Stomp 上或从 HX Edit）",
+    "save-fix.p1": "保存预设之前，HX Stomp 会把每个快照控制器的当前值复制到快照中。读取某个值失败时，原厂固件会把内存里残留的内容存进去，并把它不认识的类型的值写成空：从这里开始预设就少了一个字节，HX Edit 和 HX Stomp 都无法加载它。HXtra bass 在读取之前先把值清空，因此读取失败时保存的是一个空值，预设保持完整。",
+    "save-fix.li1": "<strong>出现的场合：</strong>在含两个 NAM 模块的预设上使用 HX Edit 的 Save Preset，原厂 3.80 固件同样会出现：9 次保存中有 8 次少了一个字节。加上修复后，10 次全部完整，与原厂固件下一次正确保存的结果逐字节相同。HX Stomp 本机上的保存也走同一段代码。",
+    "save-fix.li2": "<strong>预设</strong>的其他部分照旧保存：正常读取的值原样存储，预设在原厂固件上也能打开。",
+    "save-fix.li3": "<strong>已经少保存一个字节的预设</strong>仍然是坏的；修复只防止新的损坏。",
+    "save-fix.li4": "<strong>始终启用：</strong>包含在每个构建中，没有设置。针对 HX Stomp XL，只有当保存代码与 HX Stomp 一致时构建才会加入它；尚未在 XL 上测试。",
     "th.command": "命令"
   },
   "ko": {
@@ -4337,6 +4414,14 @@ var LANGS = {
     "di-blend.li6": "<strong>HX Edit:</strong> 설치된 HX Edit는 노브를 보여 주지 않고 내보내기에서도 빠집니다. <a href=\"#hx-edit\">HXtra bass Edit</a>는 노브를 보여 주고 유지합니다.",
     "di-blend.li7": "<strong>음량:</strong> +12 dB에서 DI는 0 dB일 때보다 네 배 크게 들립니다. Main이 너무 크면 Output Level을 낮추세요. HX Stomp에서는 베이스를 연주하는 레벨에서 합이 깨끗하게 유지되었습니다.",
     "di-blend.what1": "Path A의 소리 아래에 섞이는 처리되지 않은 입력의 레벨이며, Output Level을 기준으로 한 dB입니다. Off이면 DI를 재생하지 않으며 순정 펌웨어와 똑같습니다.",
+    "save-fix.name": "저장 수정",
+    "save-fix.desc": "순정 펌웨어의 결함으로 프리셋이 1바이트 모자라게 저장되어 HX Edit와 HX Stomp 모두 다시 불러올 수 없게 되는 문제를 고칩니다.",
+    "save-fix.floc": "프리셋 저장 시 (HX Stomp에서 또는 HX Edit에서)",
+    "save-fix.p1": "프리셋을 저장하기 전에 HX Stomp는 각 스냅샷 컨트롤러의 현재 값을 스냅샷에 복사합니다. 값을 읽지 못하면 순정 펌웨어는 메모리에 남아 있던 내용을 그대로 저장하고, 모르는 타입의 값은 아무것도 쓰지 않습니다. 그 지점부터 프리셋은 1바이트가 모자라고, HX Edit도 HX Stomp도 불러올 수 없습니다. HXtra bass는 읽기 전에 값을 비워 두므로, 읽기에 실패해도 빈 값이 저장되고 프리셋은 온전하게 남습니다.",
+    "save-fix.li1": "<strong>나타난 경우:</strong> NAM 블록이 두 개인 프리셋에서 HX Edit의 Save Preset을 쓸 때, 순정 3.80에서도 발생했습니다: 9번 중 8번 저장이 1바이트 모자랐습니다. 수정 후에는 10번 모두 완전했고, 순정 펌웨어에서 정상 저장한 결과와 바이트 단위로 같았습니다. HX Stomp 본체에서 저장할 때도 같은 코드를 거칩니다.",
+    "save-fix.li2": "<strong>프리셋</strong>의 나머지는 전과 같이 저장됩니다: 정상적으로 읽힌 값은 그대로 저장되고, 프리셋은 순정 펌웨어에서도 열립니다.",
+    "save-fix.li3": "<strong>이미 1바이트 모자라게 저장된 프리셋</strong>은 손상된 채로 남습니다; 수정은 새로운 손상만 막습니다.",
+    "save-fix.li4": "<strong>항상 켜짐:</strong> 모든 빌드에 들어가며 설정이 없습니다. HX Stomp XL용 빌드에는 저장 코드가 HX Stomp와 같을 때만 들어갑니다; XL에서는 아직 테스트하지 않았습니다.",
     "th.command": "명령"
   },
   "ru": {
@@ -4708,6 +4793,14 @@ var LANGS = {
     "di-blend.li6": "<strong>HX Edit:</strong> установленный HX Edit не показывает регулятор, а его экспорт его отбрасывает; <a href=\"#hx-edit\">HXtra bass Edit</a> показывает его и сохраняет.",
     "di-blend.li7": "<strong>Громкость:</strong> при +12 dB DI вчетверо громче, чем при 0 dB. Уменьшите Output Level, если Main становится слишком громким; на HX Stomp сумма оставалась чистой на уровне игры на басу.",
     "di-blend.what1": "Уровень необработанного входа, подмешиваемого под звук path A, в dB относительно Output Level. Off не играет DI, точно как на заводской прошивке.",
+    "save-fix.name": "Исправление сохранения",
+    "save-fix.desc": "Исправляет ошибку стоковой прошивки, из-за которой пресет может сохраниться на один байт короче, и тогда ни HX Edit, ни HX Stomp больше не могут его загрузить.",
+    "save-fix.floc": "Сохранение пресета, на HX Stomp или из HX Edit",
+    "save-fix.p1": "Перед сохранением пресета HX Stomp копирует в снапшот текущее значение каждого контроллера снапшотов. Если значение прочитать не удалось, стоковая прошивка сохраняет то, что осталось в памяти, а значение незнакомого ей типа не записывает вовсе: с этого места пресет короче на один байт, и ни HX Edit, ни HX Stomp не могут его загрузить. HXtra bass перед чтением делает значение пустым, поэтому неудачное чтение сохраняет пустое значение, и пресет остаётся целым.",
+    "save-fix.li1": "<strong>Где проявлялось:</strong> Save Preset в HX Edit на пресете с двумя блоками NAM, и на стоковой 3.80 тоже: 8 из 9 сохранений оказались на байт короче. С исправлением все 10 из 10 были полными и побайтно совпадали с правильным сохранением на стоковой прошивке. Сохранение на самом HX Stomp идёт через тот же код.",
+    "save-fix.li2": "<strong>Пресеты</strong> в остальном сохраняются как раньше: нормально прочитанное значение сохраняется без изменений, и пресеты открываются на стоковой прошивке.",
+    "save-fix.li3": "<strong>Пресеты, уже сохранённые на байт короче,</strong> остаются испорченными; исправление лишь предотвращает новые.",
+    "save-fix.li4": "<strong>Всегда включено:</strong> входит в каждую сборку, без настроек. Для HX Stomp XL сборка добавляет его, только если код сохранения совпадает с кодом HX Stomp; на XL пока не проверено.",
     "th.command": "Команда"
   }
 };

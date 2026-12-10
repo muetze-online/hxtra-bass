@@ -99,6 +99,7 @@ Only data files of the copy change: in `Contents/Resources` `Helix.sym`, `HelixM
 - HX Edit shows Xenomorph Fuzz Mono and Stereo through one entry, so the copy shows a Xenomorph Fuzz Stereo block as NAM A2 Lite, with NAM's knob names and value names (tested on the unit). Its values and `.hlx` files stay right; only the labels are NAM's. If you use Xenomorph Fuzz Stereo, patch with `--keep-xenomorph`: the copy then leaves Xenomorph Fuzz as it is, and NAM A2 Lite shows as Xenomorph Fuzz under Distortion > Mono, as in stock HX Edit. Builds without NAM aren't affected.
 - Bank B (snapshots 4–6) and the preset colour travel only in the unit's own preset files. HX Edit never sees them: exports lose them, and HX Edit's Save or Import writes the preset without them.
 - A stereo block shows the mono block's new knobs at their defaults, because HX Edit has one list for both. That's harmless: the unit gets the stereo block's own knobs only.
+- On stock firmware, HX Edit's Save Preset can store a preset one byte short (seen with two NAM blocks), and neither HX Edit nor the unit can load it again. The unit's own save runs the same code. HXtra bass builds include the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix), which prevents it; a preset already saved short stays broken.
 - HX Edit rounds percent knobs to whole percent (Blend 30 % can come back as 29 %) and writes that value when it saves.
 
 ## Don't share the patched app
