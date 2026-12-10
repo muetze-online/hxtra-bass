@@ -28,11 +28,14 @@ sys.path.insert(0, HERE)
 import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
 
-# The pinned base (device block): HX Unbound Floor main at 0a27de5b15e0 (2026-12-06), its setup page with every
-# option off ("" in floor-web/floor-worker.js's REFERENCE), i.e. build_floor2.py with NAM_DSP_OPT=1
+# The pinned base (device block): HX Unbound Floor main at 9a20bfccab9d (2026-12-09), its setup page with every
+# option off (mix ""), i.e. build_floor2.py with NAM_DSP_OPT=1
 # NAM_KERNEL=nam_floor5 NAM_MAX_BLOCKS=16 NAM_DIAG=1 NAM_PAIR=1 NAM_NOSENT=1 NAM_LB_B0=2 NAM_DSP_COST=3250
 # NAM_SCREEN_MIRROR=1 NAM_CLK_STOP=1. Its NAM A2 Lite block has preset ID 380; Table 1 moved to SRAM (824 rows).
-BASE = dict(commit="0a27de5b15e0", md5="574d809dc34413ece835bb6611078217")
+# That commit drops two DSP rewrites that froze the unit when Non-Linear reverb was loaded (Unbound #66). It did not
+# update floor-web/floor-worker.js's REFERENCE[""] (still the older pin's), so the MD5 below is from our own build,
+# checked against the older pin's image: only Entry 2 differs, and every differing byte is the stock one.
+BASE = dict(commit="9a20bfccab9d", md5="a739f2c31de12b8963c8131a3df8843b")
 
 FEATURES = {}          # name -> function(l6ia bytes) -> l6ia bytes, applied in this order
 
