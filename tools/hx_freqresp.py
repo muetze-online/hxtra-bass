@@ -33,7 +33,8 @@ is within 40 dB of its maximum). --expect CSV: "Hz" and one column a case or cas
 
 The edit buffer is saved first and written back at the end. Needs the installed firmware to answer hx_ctl
 (stock 3.80.0 or an HXtra build), HX Edit closed. Each case is one preset write, plus the input block and the
-restore: stock 3.80 stops answering after about 30 a boot, so a run refuses more than --max-writes (28).
+restore: stock 3.80 once stopped answering after about 30 a boot while the notify stream went unread;
+hx_ctl reads it now (80 a boot passed, 3 of 3), so a run refuses more than --max-writes (70).
 
 Helpers (built once; HX_MAC_HELPERS names their folder, default build/):
   swiftc -O tools/mac/noise_mac.swift -o build/noise_mac
@@ -252,7 +253,7 @@ def main():
     ap.add_argument("--secs", type=float, default=8.0, help="seconds recorded a case (default 8)")
     ap.add_argument("--expect", help="CSV of expected curves (Hz, then case or case|variant columns, dB)")
     ap.add_argument("--reanalyse", action="store_true", help="analyse the WAVs in OUTDIR, no device")
-    ap.add_argument("--max-writes", type=int, default=28, help="preset writes allowed a run (default 28)")
+    ap.add_argument("--max-writes", type=int, default=70, help="preset writes allowed a run (default 70)")
     a = ap.parse_args()
     ref, cases = load_cases(a.cases)
     writes = len(cases) + 2
