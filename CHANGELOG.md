@@ -2,6 +2,10 @@
 
 Major changes, newest first. The repository has no version numbers, so each entry is dated and names its commit. Status labels follow the README: "ran on" means a person ran that build on that unit.
 
+## 2026-12-10
+
+- **Save Fix: saved presets no longer come back one byte short** (in every build, no setting). Before a save, the stock firmware copies each snapshot controller's live value into the snapshot; when that read fails it stores whatever was on the stack, and a value of an unknown type is then written as nothing. The preset is one byte short from there on and HX Edit and the unit can no longer read it. Seen with HX Edit's Save on a preset with two NAM blocks (8 saves of 9), on stock 3.80 too, and only by chance not on the unit's own save, which runs the same code. HXtra now sets the value to nil before the read, which is what a failed read leaves. Tested in unicorn against the stock code (`tests/test_save_fix.py`); not yet run on a unit.
+
 ## 2026-12-06
 
 - **DI Blend on one page with Pan and Level.** Path A's Output block now shows Pan, Level and DI Blend as its three knobs; the stock `select` knob, which only says which output the block feeds, is hidden on the unit. Presets keep all four values, so nothing changes in sound or in saved files. The screen redraws the knob when its value changes (a first build changed the sound but left the number standing). Ran on an HX Stomp from RAM: knob 3 turns DI Blend and the screen follows, `select` stays as saved, and the levels match those of v1.2.1-bass.4.

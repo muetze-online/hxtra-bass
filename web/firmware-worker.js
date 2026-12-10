@@ -33,7 +33,7 @@ var STOCK_MD5 = {
   "a2cd8f4ae56f49415380270ebc484bf1": "HX_Stomp",
 };
 var BUILT_MD5 = {
-  "HX_Stomp": "a561682562a6f0c17e5d59c3e4487c46",
+  "HX_Stomp": "0c055f6097affa2e26a84d32d92f9e4d",
 };
 
 // build.py's KERNEL, STEPS and E3_MAX (tests/test_web_build.py keeps them equal): the kernel
@@ -109,6 +109,7 @@ var SOURCES = [
   "tools/features/preset_color.py",
   "tools/features/real_names.py",
   "tools/features/screen_mirror.py",
+  "tools/features/save_fix.py",
   "tools/features/splash.py",
   "tools/features/tap_color.py",
   "tools/features/tap_command.py",
@@ -150,6 +151,7 @@ var SOURCES = [
   "src/m4/preset_color.s",
   "src/m4/preset_color_xl.s",
   "src/m4/preset_keys.s",
+  "src/m4/save_fix.s",
   "src/m4/screen_mirror.s",
   "src/m4/strip.s",
   "src/m4/tap_color.s",
