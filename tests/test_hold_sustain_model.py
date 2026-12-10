@@ -268,4 +268,7 @@ def test_hold_sustain_build(tmp_path, flags):
     for va in (0x28dfc668, 0x28dfd20a):                   # (the later steps keep its name's index)
         assert movws(kit.get_entry_swapped(data, 0), va, 1) == [name_idx]
     assert len(pa.get_entry_swapped(data, 3)) <= DEFAULT_E3
-    assert pa.l6ia.parse(data)[2]['payload_len'] == block3.entry2(block3.slots(env), block3.on(env))
+    # block3 counts Entry 2 before tools/e2_compact.py (each DSP step checks the 512 KiB then); add back what it saved
+    saved = [int(n) for n in re.findall(r'\[\+\] Entry 2: .* (\d+) bytes saved;', r.stdout)]
+    assert len(saved) == 1, f'e2_compact.py reported {len(saved)} times'
+    assert pa.l6ia.parse(data)[2]['payload_len'] + saved[0] == block3.entry2(block3.slots(env), block3.on(env))
