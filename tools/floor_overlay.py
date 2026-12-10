@@ -14,8 +14,13 @@ Steps: unpack, each feature in FEATURES order (Entry 0 and the others as L6IA pa
 pack with the base as donor (Unbound sets the container header itself: with the stock file as donor the same payload
 packs to a different file). With no feature the output is the base byte for byte (tests/test_floor_overlay.py).
 
-Not here yet: any feature. Each one comes as a function taking and returning the L6IA bytes, with its Floor addresses
-in its own device block and an assert on the stock bytes it replaces (Bauen-und-Release: Geräteabhängiges bündeln).
+Each feature is a function taking and returning the L6IA bytes, with its Floor addresses in its own module's device
+block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängiges bündeln):
+
+  dist_mix   Distortion Mix (the Stomp's HX_DIST_XOVER, tools/patch_dist.py): Freq, Mode and Mix on the mono
+             distortions, the same preset ids, knobs and ranges as on the Stomp, so a block copies between the units.
+             Without the Auto-Gain setting (no room for its DSP code beside Unbound's NAM): auto gain always on, the
+             Stomp's default (patch_dist device block).
 """
 import argparse
 import hashlib
@@ -27,6 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
+import patch_dist  # noqa: E402
 
 # The pinned base (device block): HX Unbound Floor main at 9a20bfccab9d (2026-12-09), its setup page with every
 # option off (mix ""), i.e. build_floor2.py with NAM_DSP_OPT=1
@@ -37,7 +43,9 @@ import partition_guard  # noqa: E402
 # checked against the older pin's image: only Entry 2 differs, and every differing byte is the stock one.
 BASE = dict(commit="9a20bfccab9d", md5="a739f2c31de12b8963c8131a3df8843b")
 
-FEATURES = {}          # name -> function(l6ia bytes) -> l6ia bytes, applied in this order
+FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in this order
+    'dist_mix': lambda l6: patch_dist.patch_dist(l6),
+}
 
 
 def md5(path):

@@ -35,6 +35,10 @@ Groups (docs/research/sharc/cores/teemah.md, Rollout D6):
   Entry 2  the SHARC's Blob 0 buffer enlarged (kit_patch_amp.expand_sharc_blob0_buffer, a no-op when done before).
   Entry 0  per model the UI row counts n + 3 and the Static Model Table cost + --cost (100: fits 8 Pocket Fuzz or 6 Dark Dove on the unit).
 
+Entry numbers above are the HX Stomp's. The Helix Floor (tools/floor_overlay.py, feature dist_mix, on the HX Unbound
+Floor base) takes the same steps on its own entries and tables, from the device block below: metadata Entry 4, model
+database Entry 5, Table 1 and 2 in SRAM, composite ids + 1, Entry 2 left as it is, no e3_reclaim; auto gain always on.
+
 Run it after every step that adds models and before patch_comp.py (build.py, HX_DIST_XOVER)."""
 import argparse
 import math
@@ -49,8 +53,121 @@ import entry4_blob as eb  # noqa: E402
 import l6ia  # noqa: E402
 import patch_comp  # noqa: E402
 import patch_gate  # noqa: E402
+import partition_guard  # noqa: E402
 import patch_teemah as pt  # noqa: E402
 import pmap  # noqa: E402
+
+# Device block (Wissen: Geräteabhängiges bündeln). The device is told by Entry 0: the Helix Floor's carries its
+# partition table (partition_guard.floor_table), the HX Stomp's (and XL's) does not. Everything else in this file
+# reads the device through these names.
+#   META, DB      the L6IA entries of the model metadata (Stomp Entry 3) and the model database with Blob 0 (Entry 4);
+#                 on the Floor every entry from 3 on is one higher (its Entry 3 is the UI MCU's program)
+#   COMP_SHIFT    the Floor's composite ids are the Stomp's + 1 (all of them from Teemah!'s on; checked on the image
+#                 by Teemah!'s root, outer_members)
+#   E0            Entry 0's Table 1 (Static Model Table, 12 B rows) and Table 2 (UI Model Info Table, 44 B rows):
+#                 the literal holding each table's start and the movw loading its row count. Stomp: kit_patch_amp's
+#                 E0_DEVICES. Floor (HX Unbound Floor base, both tables moved to SRAM at 0x1001xxxx, 824 rows): the
+#                 Table 1 init 0x28134d84 loads its start from 0x28134d70 and its count (movw r0) at 0x28134dc0; the
+#                 Table 2 reader 0x280e01d4 its start from 0x280e027c and its count (movw r12) at 0x280e01dc (found
+#                 2026-12-10 by running the reader in unicorn and matching its reads; checked in e0_tables: the
+#                 counts agree with Table 1's end literal 0x28134db8, which is also Table 2's start)
+#   BLOB0_MAX     the SHARC's Blob 0 buffer (words). Stomp: expand_sharc_blob0_buffer sets it (Entry 2). Floor: the
+#                 Unbound base has enlarged it already (Entry 2 loads R0 = 0x92946, Unbound's build log: "cap"),
+#                 read from the image (floor_blob0_max); Entry 2 is left as it is
+#   E4_MAX        the model database's partition; Floor: None, floor_overlay's partition guard checks every entry
+#   RECLAIM       patch_comp.e3_reclaim first (the Stomp: NAM's dead stock tables, else past E3_MAX). Floor: no, the
+#                 base's metadata has room (55 672 B free, this step adds about 25 000) and stays as Unbound wrote it
+# The Floor has no Auto-Gain setting (no DSP code: Block 3 is full beside Unbound's NAM). Its mixers read AG_KEY as
+# the stock posts never touch it: 0.0 = On (pmap.POSTED), so auto gain is always on, as the Stomp's default (muetze
+# 2026-12-10: "A: fest An"); mix_exprs and mix_init stay the same on both units.
+STOMP_DEV = dict(name='HX Stomp', META=3, DB=4, COMP_SHIFT=0, E0=None, E4_MAX=kp.E4_MAX, RECLAIM=True)
+FLOOR_DEV = dict(name='Helix Floor', META=4, DB=5, COMP_SHIFT=1, E4_MAX=None, RECLAIM=False,
+                 E0=dict(TAB1_BASE_PTR=0x28134d70, TAB1_END_PTR=0x28134db8, TAB1_CNT_INSN=0x28134dc0,
+                         TAB2_BASE_PTR=0x280e027c, TAB2_CNT_INSN=0x280e01dc))
+FLOOR_BLOB0_SIZE = 0x92946            # the Unbound base's Blob 0 buffer (asserted in floor_blob0_max)
+SHARC_LOAD_R0 = (0x0f000000, 0x1901)  # Entry 2: the 48-bit "R0 = imm32" as two words (kit_patch_amp step 1's form)
+
+
+def device(l6ia_bytes):
+    """STOMP_DEV or FLOOR_DEV for an image, with BLOB0_MAX filled in."""
+    e0 = kp.get_entry_swapped(l6ia_bytes, 0)
+    if partition_guard.floor_table(e0) is None:
+        return dict(STOMP_DEV, BLOB0_MAX=kp.SHARC_BLOB0_MAX_WORDS)
+    return dict(FLOOR_DEV, BLOB0_MAX=floor_blob0_max(l6ia_bytes))
+
+
+def floor_blob0_max(l6ia_bytes):
+    """The Floor base's Blob 0 buffer size: the one R0 = FLOOR_BLOB0_SIZE load in Entry 2 (SharcLoad's form)."""
+    e = l6ia.parse(l6ia_bytes)[2]
+    raw = l6ia_bytes[e['payload_off']: e['payload_off'] + e['payload_len']]
+    w = struct.unpack('<%dI' % (len(raw) // 4), raw)
+    hi, lo = SHARC_LOAD_R0
+    want = (hi | FLOOR_BLOB0_SIZE >> 16, (FLOOR_BLOB0_SIZE & 0xffff) << 16 | lo)
+    hits = [i for i in range(len(w) - 1) if (w[i], w[i + 1]) == want]
+    if len(hits) != 1:
+        raise SystemExit(f'Floor Entry 2: {len(hits)} loads of R0 = {FLOOR_BLOB0_SIZE:#x} (the Unbound base\'s Blob 0 '
+                         f'buffer), not one: not the pinned base?')
+    return FLOOR_BLOB0_SIZE
+
+
+def _e0_segments(e0):
+    """[(file offset, length, address)] of Entry 0's segments, any count (Stomp 7, Floor 4)."""
+    out, off = [], 0x34
+    for _ in range(struct.unpack_from('<I', e0, 16)[0]):
+        n, dst, nxt = struct.unpack_from('<3I', e0, off)
+        out.append((off + 12, n, dst))
+        off = nxt
+    return out
+
+
+def e0_tables(e0):
+    """(fo, Table 1 start, its rows, Table 2 start, its rows) of an Entry 0, either unit; fo(address, length) is the
+    file offset."""
+    segs = _e0_segments(e0)
+
+    def fo(va, ln=4):
+        for p, n, d in segs:
+            if d <= va and va + ln <= d + n:
+                return p + va - d
+        raise SystemExit(f'Entry 0 address {va:#x} (+{ln}) not in its segments')
+    lit = lambda va: struct.unpack_from('<I', e0, fo(va))[0]                     # noqa: E731
+    cnt = lambda va: kp._decode_thumb_movw(e0[fo(va): fo(va) + 4])[1]           # noqa: E731
+    if partition_guard.floor_table(e0) is None:
+        A = kp.e0_device(kp._parse_e0_segments(e0))
+        t = dict(TAB1_BASE_PTR=A.TAB1_BASE_PTRS[0], TAB1_CNT_INSN=A.TAB1_CNT_INSN, TAB2_BASE_PTR=A.TAB2_BASE_PTR,
+                 TAB2_CNT_INSN=A.TAB2_CNT_INSN)
+    else:
+        t = FLOOR_DEV['E0']
+    t1, n1, t2, n2 = lit(t['TAB1_BASE_PTR']), cnt(t['TAB1_CNT_INSN']), lit(t['TAB2_BASE_PTR']), cnt(t['TAB2_CNT_INSN'])
+    if 'TAB1_END_PTR' in t:
+        assert lit(t['TAB1_END_PTR']) == t1 + 12 * n1, 'Floor Table 1: its count and end literal disagree'
+        assert n2 == n1, f'Floor: Table 2 has {n2} rows, Table 1 {n1}'
+    return fo, t1, n1, t2, n2
+
+
+def e0_set_param_counts(e0, name_idx, old, new, hidden_ok=False):
+    """patch_comp.e0_set_param_counts on either unit (e0_tables): the model's Table 2 row counts (bytes 24..35)."""
+    e0 = bytearray(e0)
+    fo, _, _, tab, cnt = e0_tables(e0)
+    rows = [tab + 44 * i for i in range(cnt) if struct.unpack_from('<I', e0, fo(tab + 44 * i))[0] == name_idx]
+    assert len(rows) == 1, f'{len(rows)} rows for string {name_idx} in the UI Model Info Table'
+    r = fo(rows[0] + 24, 12)
+    c = struct.unpack_from('<3I', e0, r)
+    assert c == (old,) * 3 or (hidden_ok and c[0] <= c[1] <= c[2] == old), f'row counts {c}, not {old}'
+    struct.pack_into('<3I', e0, r, *(x + new - old for x in c))
+    return bytes(e0)
+
+
+def e0_add_cost(e0, name_idx, cost):
+    """patch_gate.e0_add_cost on either unit (e0_tables): the model's Table 1 cost + cost. Returns (Entry 0, old)."""
+    e0 = bytearray(e0)
+    fo, t1, cnt, _, _ = e0_tables(e0)
+    rows = [t1 + 12 * i for i in range(cnt) if struct.unpack_from('<I', e0, fo(t1 + 12 * i))[0] == name_idx]
+    assert len(rows) == 1, f'{len(rows)} rows for string {name_idx} in the Static Model Table'
+    r = fo(rows[0] + 8)
+    old = struct.unpack_from('<I', e0, r)[0]
+    struct.pack_into('<I', e0, r, old + cost)
+    return bytes(e0), old
 
 MODELS = None                                          # every candidate (candidates) but SKIP
 # The legacy distortions, all mono, in the order of the unit's Distortion > Legacy browser list (Entry 0 list 10):
@@ -889,12 +1006,8 @@ def candidates(info, rows=None):
 
 
 def table1_names(e0):
-    """Set of the name string indices in Entry 0's Static Model Table (Table 1)."""
-    segs = kp._parse_e0_segments(e0)
-    A = kp.e0_device(segs)
-    fo = lambda va, ln=4: kp._e0_vaddr_to_foff(segs, va, ln)
-    t1 = struct.unpack_from('<I', e0, fo(A.TAB1_BASE_PTRS[0]))[0]
-    _, cnt = kp._decode_thumb_movw(e0[fo(A.TAB1_CNT_INSN): fo(A.TAB1_CNT_INSN) + 4])
+    """Set of the name string indices in Entry 0's Static Model Table (Table 1), either unit."""
+    fo, t1, cnt, _, _ = e0_tables(e0)
     return {struct.unpack_from('<I', e0, fo(t1 + 12 * i))[0] for i in range(cnt)}
 
 
@@ -1015,13 +1128,13 @@ def _composite(b0, cid):
     return h, old
 
 
-def build_xover(b0, root, plan):
+def build_xover(b0, root, plan, shift=0):
     """(members, slot map old -> new, {'hp': slots, 'lp': slots, 'mix': None, 'buffers': n, ..}) of group xover's
     new composite: the stock members and, right after slot plan['at'], HP on the drive buffer and LP on each clean
     one (XOVER: the splitter's drive output and the in-port's buffer, or the in-port's buffer that the drive path
     then takes in place and the buffers the clean paths wrote); no tap, no mixer."""
     h, old = _composite(b0, root)
-    _, tmpl = _composite(b0, pt.STOCK_COMP)                 # Teemah!'s: in-port, 0x102, 0x80 records to copy
+    _, tmpl = _composite(b0, pt.STOCK_COMP + shift)         # Teemah!'s: in-port, 0x102, 0x80 records to copy
     assert [t[0][6] for t in tmpl][:2] == [0, 0x102] and tmpl[5][0][6] == 0x80
     assert old[0][0][4] == 4 and old[-1][0][4] == 8, f'{root:#x}: no in-port first and out-port last'
     assert all(o[0][4] not in (4, 8) for o in old[1:-1]), f'{root:#x}: a port inside'
@@ -1107,7 +1220,7 @@ def sub_record(b0, cid):
             1 + sum(r[16] for r in sub), len(rs) + sum(r[17] for r in sub), h[4] + sum(r[18] for r in sub)]
 
 
-def outer_members(b0, root):
+def outer_members(b0, root, shift=0):
     """Members of group mix's new composite around stock root `root` (Teemah! test build D's layout, its stock
     members now the one composite member at slot S): 1 in-port -> [0], 2 tap [0] -> [1], 3, 4 HP on [0], 5 the
     stock root [0] -> [0], 6, 7 LP on [1], 8 0x84 [wet 0, dry 1] -> [0], 9 out-port [0]. The stock root stays as
@@ -1115,8 +1228,8 @@ def outer_members(b0, root):
     Thrifter Fuzz and Screamer lost the dry path and Pocket Fuzz's followed the high-pass while their members shared
     one composite with it (2026-11-22, measured: dry 0 dB flat, Xover an LR4 low-pass, off -58 dB)."""
     _, old = _composite(b0, root)
-    _, tmpl = _composite(b0, pt.STOCK_COMP)          # Teemah!: in-port, 0x102, 0x6000c2, .., 0x80, out-port
-    assert [t[0][6] for t in tmpl][:3] == [0, 0x102, 0x6000c2] and tmpl[5][0][6] == 0x80
+    _, tmpl = _composite(b0, pt.STOCK_COMP + shift)  # Teemah!: in-port, 0x102, 0x6000c2, .., 0x80, out-port
+    assert [t[0][6] for t in tmpl][:3] == [0, 0x102, 0x6000c2 + shift] and tmpl[5][0][6] == 0x80
     assert old[0][0][4] == 4 and old[-1][0][4] == 8, f'{root:#x}: no in-port first and out-port last'
     assert len(old[0][2]) == 1 and len(old[-1][1]) == 1, f'{root:#x}: not mono'
 
@@ -1255,7 +1368,7 @@ def nest_blob(blob, outer_id):
     blob.root = [blob.root[0], outer_id, [[S, 0xffffffff, blob.root[2]]]]
 
 
-def append_composites(b0, composites):
+def append_composites(b0, composites, blob0_max=kp.SHARC_BLOB0_MAX_WORDS):
     """Blob 0 with one copy of the composite table, len(composites) entries longer, and the new composites after it;
     composites = [(members, n_buf, header word 0, (header words 4, 5))], members as _composite's (a connection is
     written after the member's init, its offset word pointing at its two words). Header words 4/5 are the stock
@@ -1291,7 +1404,7 @@ def append_composites(b0, composites):
                                               list_off if n_list else len(b0), 0]
         ids.append(0x600000 + n_comp + c)
     b0[0xf], b0[0x10] = n_comp + len(composites), new_ctab
-    err = kp.sharc_blob0_check(b0, kp.SHARC_BLOB0_MAX_WORDS)
+    err = kp.sharc_blob0_check(b0, blob0_max)
     if err is not None:
         raise SystemExit(f'the SHARC would refuse this Blob 0 ({len(b0)} words): {err}')
     return b0, ids
@@ -1538,7 +1651,7 @@ def e3_show_all(e3, model_name, k, S):
     return bytes(e3)
 
 
-def e4_write(e4, b0_new, blobs):
+def e4_write(e4, b0_new, blobs, limit=kp.E4_MAX):
     """Entry 4 with Blob 0 replaced by b0_new and each {index: words} of blobs replaced, laid out without gaps as
     e4_compact.compact does: the 6-word header, the directory at word 6, every blob in index order. Writing it compact
     keeps no dead copies (on a compact Entry 4 the old Blob 0 alone would leave ~2 MiB behind), so the partition check
@@ -1556,15 +1669,19 @@ def e4_write(e4, b0_new, blobs):
         out.extend(content[k])
     out[4], out[5] = out[7], len(out)
     b = struct.pack('<%dI' % len(out), *out)
-    if len(b) > kp.E4_MAX:
-        raise SystemExit(f'Entry 4 would be {len(b):#x} bytes; its partition holds {kp.E4_MAX:#x}')
+    if limit is not None and len(b) > limit:
+        raise SystemExit(f'Entry 4 would be {len(b):#x} bytes; its partition holds {limit:#x}')
     return b
 
 
 def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
+    dev = device(l6ia_bytes)
+    META, DB = dev['META'], dev['DB']
     e0 = kp.get_entry_swapped(l6ia_bytes, 0)
-    e3 = patch_comp.e3_reclaim(kp.get_entry_swapped(l6ia_bytes, 3))   # NAM's dead stock tables, before appending
-    e4 = kp.get_entry_swapped(l6ia_bytes, 4)
+    e3 = kp.get_entry_swapped(l6ia_bytes, META)
+    if dev['RECLAIM']:
+        e3 = patch_comp.e3_reclaim(e3)                   # NAM's dead stock tables, before appending
+    e4 = kp.get_entry_swapped(l6ia_bytes, DB)
     w4 = struct.unpack('<%dI' % (len(e4) // 4), e4)
     fw = Fw(e3, w4)
     b0 = fw.b0
@@ -1584,10 +1701,14 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
         key = (p['group'] == 'xover', p['at'])
         assert roots.setdefault(p['root'], (key, p)) [0] == key, \
             f"{name}: {key} on root {p['root']:#x}, which another model has at {roots[p['root']][0]}"
+    teemah = kp.find_model(info, pt.MODEL)
+    assert int(pmap.model_report(fw, teemah)['root'], 16) == pt.STOCK_COMP + dev['COMP_SHIFT'], \
+        f"{dev['name']}: Teemah!'s root is not {pt.STOCK_COMP + dev['COMP_SHIFT']:#x} (COMP_SHIFT)"
     mix_slots = {'hp': HP, 'lp': LP, 'mix': MIX, 'buffers': 2, 'head': 0, 'list': (0, 0)}
-    built = {root: build_xover(b0, root, p) if p['group'] == 'xover' else (outer_members(b0, root), None, mix_slots)
+    built = {root: build_xover(b0, root, p, dev['COMP_SHIFT']) if p['group'] == 'xover' else (outer_members(b0, root, dev['COMP_SHIFT']), None, mix_slots)
              for root, (_, p) in roots.items()}
-    b0_new, ids = append_composites(b0, [(mem, sl['buffers'], sl['head'], sl['list']) for mem, _, sl in built.values()])
+    b0_new, ids = append_composites(b0, [(mem, sl['buffers'], sl['head'], sl['list']) for mem, _, sl in built.values()],
+                                     dev['BLOB0_MAX'])
     new_comp = dict(zip(built, ids))
     e3, meta, sm = mode_meta(e3)
     e3, fmeta = freq_meta(e3)
@@ -1625,14 +1746,14 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
         assert blob.sub_map() == blob.positions(), f"{m['name']}: sub-bindings do not match the node tree"
         blobs[m['blob_index']] = blob.assemble()
         e3 = e3_show_all(e3, m['name'], len(p['knobs']), sm)
-        e0 = patch_comp.e0_set_param_counts(e0, m['words'][2], n, n + len(p['knobs']), hidden_ok=True)
-        e0, old_cost = patch_gate.e0_add_cost(e0, m['words'][2], cost)
+        e0 = e0_set_param_counts(e0, m['words'][2], n, n + len(p['knobs']), hidden_ok=True)
+        e0, old_cost = e0_add_cost(e0, m['words'][2], cost)
         where = ((f"crossover after slot {p['at']}" + (f", tap and mixer at slot {sl['mix']}" if sl['mix'] else ''))
                  if p['group'] == 'xover' else f"stock root nested at slot {S}") + (', dry follows Level' if p['level'] else '')
         log(f"[+] {m['displayName']} ({p['group']}): composite {new_comp[root]:#x} on {root:#x} ({len(members)} "
             f"members), {where}; {len(p['knobs'])} knobs on slots {first}..{first + len(p['knobs']) - 1}; "
             f"DSP cost {old_cost} -> {old_cost + cost}")
-    e4 = e4_write(e4, b0_new, blobs)
+    e4 = e4_write(e4, b0_new, blobs, dev['E4_MAX'])
     chk = kp.parse_entry3_full(e3)
     for m in ms:
         c = kp.find_model(chk, m['name'])
@@ -1641,14 +1762,17 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
         assert [p['slot'] for p in c['params']] == old[:at] + list(range(old[at - 1] + 1, old[at - 1] + 1 + k)) + \
             old[at:], m['name']
         assert not kp.pmap_slots_without_param(e4, m['blob_index'], c['params']), f"{m['name']}: a slot without param"
-    entries = l6ia.parse(l6ia_bytes)
-    e2_raw = l6ia_bytes[entries[2]['payload_off']: entries[2]['payload_off'] + entries[2]['payload_len']]
-    e2_exp, _ = kp.expand_sharc_blob0_buffer(e2_raw)
-    log(f"[+] {len(ms)} models on {len(built)} new composites; Blob 0 {len(b0)} -> {len(b0_new)} words "
-        f"(limit {kp.SHARC_BLOB0_MAX_WORDS}, {kp.SHARC_BLOB0_MAX_WORDS - len(b0_new)} free); Entry 3 "
-        f"{len(kp.get_entry_swapped(l6ia_bytes, 3)):#x} -> {len(e3):#x} bytes; Entry 4 {len(e4)} bytes "
-        f"(limit {kp.E4_MAX})")
-    new, _, _ = l6ia.rebuild_archive(l6ia_bytes, {0: e0, 2: l6ia.swap32(e2_exp), 3: e3, 4: e4})
+    changes = {0: e0, META: e3, DB: e4}
+    if dev is not None and dev['name'] == STOMP_DEV['name']:   # the Stomp: the SHARC's Blob 0 buffer enlarged; Floor: done
+        entries = l6ia.parse(l6ia_bytes)
+        e2_raw = l6ia_bytes[entries[2]['payload_off']: entries[2]['payload_off'] + entries[2]['payload_len']]
+        changes[2] = l6ia.swap32(kp.expand_sharc_blob0_buffer(e2_raw)[0])
+    lim = dev['BLOB0_MAX']
+    log(f"[+] {dev['name']}: {len(ms)} models on {len(built)} new composites; Blob 0 {len(b0)} -> {len(b0_new)} "
+        f"words (limit {lim}, {lim - len(b0_new)} free); Entry {META} "
+        f"{len(kp.get_entry_swapped(l6ia_bytes, META)):#x} -> {len(e3):#x} bytes; Entry {DB} "
+        f"{len(kp.get_entry_swapped(l6ia_bytes, DB))} -> {len(e4)} bytes (limit {dev['E4_MAX']})")
+    new, _, _ = l6ia.rebuild_archive(l6ia_bytes, changes)
     return new
 
 
