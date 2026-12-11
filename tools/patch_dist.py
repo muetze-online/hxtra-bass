@@ -35,9 +35,11 @@ Groups (docs/research/sharc/cores/teemah.md, Rollout D6):
   Entry 2  the SHARC's Blob 0 buffer enlarged (kit_patch_amp.expand_sharc_blob0_buffer, a no-op when done before).
   Entry 0  per model the UI row counts n + 3 and the Static Model Table cost + --cost (100: fits 8 Pocket Fuzz or 6 Dark Dove on the unit).
 
-Entry numbers above are the HX Stomp's. The Helix Floor (tools/floor_overlay.py, feature dist_mix, on the HX Unbound
-Floor base) takes the same steps on its own entries and tables, from the device block below: metadata Entry 4, model
-database Entry 5, Table 1 and 2 in SRAM, composite ids + 1, Entry 2 left as it is, no e3_reclaim; auto gain always on.
+Entry numbers above are the HX Stomp's. The Helix Floor (tools/floor_overlay.py, feature dist_mix, on the Floor's
+stock image or the HX Unbound Floor base) takes the same steps on its own entries and tables, from the device block
+below: metadata Entry 4, model database Entry 5, Table 1 and 2 where the init's literals point (stock: flash, Unbound:
+SRAM), composite ids + 1, Entry 2's Blob 0 buffer enlarged as Unbound does (a no-op on its base), no e3_reclaim; auto
+gain always on.
 
 Run it after every step that adds models and before patch_comp.py (build.py, HX_DIST_XOVER)."""
 import argparse
@@ -66,26 +68,42 @@ import pmap  # noqa: E402
 #                 by Teemah!'s root, outer_members)
 #   E0            Entry 0's Table 1 (Static Model Table, 12 B rows) and Table 2 (UI Model Info Table, 44 B rows):
 #                 the literal holding each table's start and the movw loading its row count. Stomp: kit_patch_amp's
-#                 E0_DEVICES. Floor (HX Unbound Floor base, both tables moved to SRAM at 0x1001xxxx, 824 rows): the
+#                 E0_DEVICES. Floor (stock: tables in flash, Table 1 at 0x2813520c, 823 rows; HX Unbound Floor base:
+#                 both moved to SRAM at 0x1001xxxx, 824 rows; the code reading them is the same on both): the
 #                 Table 1 init 0x28134d84 loads its start from 0x28134d70 and its count (movw r0) at 0x28134dc0; the
 #                 Table 2 reader 0x280e01d4 its start from 0x280e027c and its count (movw r12) at 0x280e01dc (found
 #                 2026-12-10 by running the reader in unicorn and matching its reads; checked in e0_tables: the
-#                 counts agree with Table 1's end literal 0x28134db8, which is also Table 2's start)
-#   BLOB0_MAX     the SHARC's Blob 0 buffer (words). Stomp: expand_sharc_blob0_buffer sets it (Entry 2). Floor: the
-#                 Unbound base has enlarged it already (Entry 2 loads R0 = 0x92946, Unbound's build log: "cap"),
-#                 read from the image (floor_blob0_max); Entry 2 is left as it is
+#                 counts agree with Table 1's end literal 0x28134db8, on the Unbound base also Table 2's start)
+#   BLOB0_MAX     the SHARC's Blob 0 buffer (words). Stomp: expand_sharc_blob0_buffer sets it (Entry 2). Floor, on
+#                 either base (tools/floor_overlay.py): FLOOR_BLOB0_SIZE. The Unbound base has enlarged it already;
+#                 on the stock base floor_expand_blob0 does the same three changes Unbound makes (FLOOR_E2), so both
+#                 bases end with one layout: the stock buffer (0x7a612 words) is full with the stock Blob 0
 #   E4_MAX        the model database's partition; Floor: None, floor_overlay's partition guard checks every entry
 #   RECLAIM       patch_comp.e3_reclaim first (the Stomp: NAM's dead stock tables, else past E3_MAX). Floor: no, the
-#                 base's metadata has room (55 672 B free, this step adds about 25 000) and stays as Unbound wrote it
-# The Floor has no Auto-Gain setting (no DSP code: Block 3 is full beside Unbound's NAM). Its mixers read AG_KEY as
+#                 metadata has room on either base (Unbound 55 672 B free, stock 211 980; this step adds about 25 000)
+# The Floor has no Auto-Gain setting yet (the Stomp's DSP code would reach only DSP0; the Floor's way sets a hidden
+# field per distortion from the M4, Entwicklungsweg Floor 7e2). Its mixers read AG_KEY as
 # the stock posts never touch it: 0.0 = On (pmap.POSTED), so auto gain is always on, as the Stomp's default (muetze
 # 2026-12-10: "A: fest An"); mix_exprs and mix_init stay the same on both units.
 STOMP_DEV = dict(name='HX Stomp', META=3, DB=4, COMP_SHIFT=0, E0=None, E4_MAX=kp.E4_MAX, RECLAIM=True)
 FLOOR_DEV = dict(name='Helix Floor', META=4, DB=5, COMP_SHIFT=1, E4_MAX=None, RECLAIM=False,
                  E0=dict(TAB1_BASE_PTR=0x28134d70, TAB1_END_PTR=0x28134db8, TAB1_CNT_INSN=0x28134dc0,
                          TAB2_BASE_PTR=0x280e027c, TAB2_CNT_INSN=0x280e01dc))
-FLOOR_BLOB0_SIZE = 0x92946            # the Unbound base's Blob 0 buffer (asserted in floor_blob0_max)
+FLOOR_BLOB0_SIZE = 0x92946            # the Floor's Blob 0 buffer once enlarged (either base, FLOOR_E2)
 SHARC_LOAD_R0 = (0x0f000000, 0x1901)  # Entry 2: the 48-bit "R0 = imm32" as two words (kit_patch_amp step 1's form)
+# The Floor's Entry 2 (its SHARC boot stream, firmware 3.80.0): the Blob 0 buffer and Heap 6 behind it, as the Stomp's
+# expand_sharc_blob0_buffer, at the word indices HX Unbound Floor found (helix-floor/docs/FINDINGS.md, "DSP program
+# (Entry 2)"; GPL-3.0, addresses only). {word index: (stock, enlarged)}; the enlarged words are the Unbound base's:
+#   38846/38847  R0 = buffer size        0x7a612 -> 0x92946 (to Heap 7 at 0x2af64c, the buffer starting at 0x21cd06)
+#   43531        R23 = Heap 6 start      0x297318 -> 0x30dac0 (DDR2 past the stock code, which ends at 0x30dabf)
+#   43536        R19 = Heap 6 end        0x2af64b -> 0x325df3 (the same 0x18334 words; Heap c starts at 0x328000)
+#   43540/43541  R4 = Heap 6 clear start 0x297318 -> 0x30dac0
+# Checked 2026-12-11 on both pinned bases: every word is the stock one on the stock base and the enlarged one on the
+# Unbound base, and no LDR block of either writes past 0x30dac0 below 0x328000. The enlarged layout ran on the unit
+# with the Unbound base (Entwicklungsweg Floor 7c0, 7c).
+FLOOR_E2 = {38846: (0x0f000007, 0x0f000009), 38847: (0xa6121901, 0x29461901),
+            43531: (0x00297318, 0x0030dac0), 43536: (0x002af64b, 0x00325df3),
+            43540: (0x0f040029, 0x0f040030), 43541: (0x7318727e, 0xdac0727e)}
 
 
 def device(l6ia_bytes):
@@ -93,21 +111,25 @@ def device(l6ia_bytes):
     e0 = kp.get_entry_swapped(l6ia_bytes, 0)
     if partition_guard.floor_table(e0) is None:
         return dict(STOMP_DEV, BLOB0_MAX=kp.SHARC_BLOB0_MAX_WORDS)
-    return dict(FLOOR_DEV, BLOB0_MAX=floor_blob0_max(l6ia_bytes))
-
-
-def floor_blob0_max(l6ia_bytes):
-    """The Floor base's Blob 0 buffer size: the one R0 = FLOOR_BLOB0_SIZE load in Entry 2 (SharcLoad's form)."""
     e = l6ia.parse(l6ia_bytes)[2]
-    raw = l6ia_bytes[e['payload_off']: e['payload_off'] + e['payload_len']]
-    w = struct.unpack('<%dI' % (len(raw) // 4), raw)
+    floor_expand_blob0(l6ia_bytes[e['payload_off']: e['payload_off'] + e['payload_len']])   # asserts the words
+    return dict(FLOOR_DEV, BLOB0_MAX=FLOOR_BLOB0_SIZE)
+
+
+def floor_expand_blob0(e2_raw):
+    """(Entry 2 raw bytes with the Floor's Blob 0 buffer enlarged and Heap 6 moved (FLOOR_E2), changed?). Every patch
+    point must hold all stock or all enlarged words (the Unbound base: unchanged), else not a known Floor base."""
+    w = list(struct.unpack('<%dI' % (len(e2_raw) // 4), e2_raw))
+    have = tuple(w[i] for i in FLOOR_E2)
+    stock, big = (tuple(v[k] for v in FLOOR_E2.values()) for k in (0, 1))
+    if have not in (stock, big):
+        raise SystemExit(f'Floor Entry 2: the Blob 0 buffer and Heap 6 words are {[hex(x) for x in have]}, neither '
+                         f'the stock nor the enlarged ones: not a known Floor base')
+    for i, (_, v) in FLOOR_E2.items():
+        w[i] = v
     hi, lo = SHARC_LOAD_R0
-    want = (hi | FLOOR_BLOB0_SIZE >> 16, (FLOOR_BLOB0_SIZE & 0xffff) << 16 | lo)
-    hits = [i for i in range(len(w) - 1) if (w[i], w[i + 1]) == want]
-    if len(hits) != 1:
-        raise SystemExit(f'Floor Entry 2: {len(hits)} loads of R0 = {FLOOR_BLOB0_SIZE:#x} (the Unbound base\'s Blob 0 '
-                         f'buffer), not one: not the pinned base?')
-    return FLOOR_BLOB0_SIZE
+    assert (w[38846], w[38847]) == (hi | FLOOR_BLOB0_SIZE >> 16, (FLOOR_BLOB0_SIZE & 0xffff) << 16 | lo)
+    return struct.pack('<%dI' % len(w), *w), have == stock
 
 
 def _e0_segments(e0):
@@ -1763,10 +1785,14 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
             old[at:], m['name']
         assert not kp.pmap_slots_without_param(e4, m['blob_index'], c['params']), f"{m['name']}: a slot without param"
     changes = {0: e0, META: e3, DB: e4}
-    if dev is not None and dev['name'] == STOMP_DEV['name']:   # the Stomp: the SHARC's Blob 0 buffer enlarged; Floor: done
-        entries = l6ia.parse(l6ia_bytes)
-        e2_raw = l6ia_bytes[entries[2]['payload_off']: entries[2]['payload_off'] + entries[2]['payload_len']]
+    entries = l6ia.parse(l6ia_bytes)
+    e2_raw = l6ia_bytes[entries[2]['payload_off']: entries[2]['payload_off'] + entries[2]['payload_len']]
+    if dev['name'] == STOMP_DEV['name']:          # the SHARC's Blob 0 buffer enlarged, on the Floor's stock base too
         changes[2] = l6ia.swap32(kp.expand_sharc_blob0_buffer(e2_raw)[0])
+    else:
+        e2_new, changed = floor_expand_blob0(e2_raw)
+        if changed:                                # the Unbound base: enlarged already, Entry 2 stays as it is
+            changes[2] = l6ia.swap32(e2_new)
     lim = dev['BLOB0_MAX']
     log(f"[+] {dev['name']}: {len(ms)} models on {len(built)} new composites; Blob 0 {len(b0)} -> {len(b0_new)} "
         f"words (limit {lim}, {lim - len(b0_new)} free); Entry {META} "

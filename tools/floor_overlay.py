@@ -1,15 +1,19 @@
 #!/usr/bin/env python3
-"""floor_overlay.py - HXtra bass features for the Helix Floor 3.80.0, laid over a pinned HX Unbound Floor image.
+"""floor_overlay.py - HXtra bass features for the Helix Floor 3.80.0, laid over one of two pinned base images.
 
-The Floor build does not start from Line 6's stock file, as build.py does for the HX Stomp, but from an image built by
-HX Unbound Floor (github.com/Suddl3/hx-unbound-floor): its NAM A2 Lite for the Floor's two DSPs is the base, our
-features are a layer on top (decision 2026-12-07). The base is pinned by commit, build options and MD5 (BASE below):
-build it with that repository's builder (the setup page with every option off, or build_floor2.py with the options
-listed) and pass the file. Any other base is refused, so the addresses each feature checks hold.
+The Floor build is a layer of features on a base, chosen by the file passed (BASES below, pinned by MD5):
+  stock    Line 6's Helix Floor 3.80.0 (the default, muetze 2026-12-11): the SHARC's Block 3 keeps 3 430 words free
+           per DSP for the features' DSP code
+  unbound  an image built by HX Unbound Floor (github.com/Suddl3/hx-unbound-floor), for NAM: its NAM A2 Lite for the
+           Floor's two DSPs fills Block 3 but 36 words, so features with DSP code do not fit there. Build it with that
+           repository's builder (the setup page with every option off, or build_floor2.py with the options listed
+           at BASES) and pass the file
+Any other base is refused, so the addresses each feature checks hold.
 
-  floor_overlay.py <unbound-base.hxf> -o <out.hxf> [--features a,b]   (HX_FLOOR_FEATURES: the same list)
+  floor_overlay.py <base.hxf> -o <out.hxf> [--features a,b]   (HX_FLOOR_FEATURES: the same list)
 
-Steps: unpack, each feature in FEATURES order (Entry 0 and the others as L6IA payloads), every integrity field
+Steps: unpack, the budget (tools/floor_budget.py: the chosen features against the base's free room, refused before
+any change), each feature in FEATURES order (Entry 0 and the others as L6IA payloads), every integrity field
 (tools/l6ia_verify.py), every entry against its flash partition (tools/partition_guard.py, the Floor's own table),
 pack with the base as donor (Unbound sets the container header itself: with the stock file as donor the same payload
 packs to a different file). With no feature the output is the base byte for byte (tests/test_floor_overlay.py).
@@ -19,8 +23,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
 
   dist_mix   Distortion Mix (the Stomp's HX_DIST_XOVER, tools/patch_dist.py): Freq, Mode and Mix on the mono
              distortions, the same preset ids, knobs and ranges as on the Stomp, so a block copies between the units.
-             Without the Auto-Gain setting (no room for its DSP code beside Unbound's NAM): auto gain always on, the
-             Stomp's default (patch_dist device block).
+             On the stock base it enlarges the SHARC's Blob 0 buffer as Unbound does (the stock one is full).
+             Without the Auto-Gain setting yet: auto gain always on, the Stomp's default (patch_dist device block).
 """
 import argparse
 import hashlib
@@ -30,18 +34,31 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import floor_budget  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
 import patch_dist  # noqa: E402
 
-# The pinned base (device block): HX Unbound Floor main at 9a20bfccab9d (2026-12-09), its setup page with every
-# option off (mix ""), i.e. build_floor2.py with NAM_DSP_OPT=1
-# NAM_KERNEL=nam_floor5 NAM_MAX_BLOCKS=16 NAM_DIAG=1 NAM_PAIR=1 NAM_NOSENT=1 NAM_LB_B0=2 NAM_DSP_COST=3250
-# NAM_SCREEN_MIRROR=1 NAM_CLK_STOP=1. Its NAM A2 Lite block has preset ID 380; Table 1 moved to SRAM (824 rows).
-# That commit drops two DSP rewrites that froze the unit when Non-Linear reverb was loaded (Unbound #66). It did not
-# update floor-web/floor-worker.js's REFERENCE[""] (still the older pin's), so the MD5 below is from our own build,
-# checked against the older pin's image: only Entry 2 differs, and every differing byte is the stock one.
-BASE = dict(commit="9a20bfccab9d", md5="a739f2c31de12b8963c8131a3df8843b")
+# The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
+#   block3  words of the SHARC's Block 3 free for new code per DSP: the LDR stream's gaps in 0xe729a..0xe8000 (the
+#           Floor's free Block 3 rest, Unbound FINDINGS "Floor SHARC memory map"), less the gaps the base's own code
+#           addresses (the Unbound kernel's run-time buffers). Measured 2026-12-07/10: stock 3 430 (0xd66, as FINDINGS),
+#           Unbound 36 (in four pieces: 2, 16, 17, 1, so no piece above 17)
+#   m4      bytes of the M4's SRAM free for new code past segment 0 of Entry 0, up to 0x1001ff84: the end of code the
+#           Unbound base booted on a unit (FINDINGS v5). stock: segment 0 ends at 0x10011870, and the Unbound base
+#           runs with its tables in 0x10011870.. (so the stock M4 does not use that SRAM): 59 156 (inferred, not run
+#           with own code). Unbound: segment 0 ends at 0x1001f82c: 1 880
+# unbound: HX Unbound Floor main at 9a20bfccab9d (2026-12-09), its setup page with every option off (mix ""), i.e.
+# build_floor2.py with NAM_DSP_OPT=1 NAM_KERNEL=nam_floor5 NAM_MAX_BLOCKS=16 NAM_DIAG=1 NAM_PAIR=1 NAM_NOSENT=1
+# NAM_LB_B0=2 NAM_DSP_COST=3250 NAM_SCREEN_MIRROR=1 NAM_CLK_STOP=1. Its NAM A2 Lite block has preset ID 380; Table 1
+# moved to SRAM (824 rows). That commit drops two DSP rewrites that froze the unit when Non-Linear reverb was loaded
+# (Unbound #66). It did not update floor-web/floor-worker.js's REFERENCE[""] (still the older pin's), so the MD5 below
+# is from our own build, checked against the older pin's image: only Entry 2 differs, every differing byte the stock one.
+BASES = {
+    'stock': dict(file="Helix_Floor_v3.80.0_0x7d01f5efb.hxf", md5="805caa03e8a30fd6ff7892f32ed5a9f4",
+                  block3=3_430, m4=59_156),
+    'unbound': dict(commit="9a20bfccab9d", md5="a739f2c31de12b8963c8131a3df8843b", block3=36, m4=1_880),
+}
 
 FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in this order
     'dist_mix': lambda l6: patch_dist.patch_dist(l6),
@@ -50,6 +67,16 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
 
 def md5(path):
     return hashlib.md5(open(path, "rb").read()).hexdigest()
+
+
+def base_of(path):
+    """(name, BASES entry) of a base file, by its MD5; any other file is refused."""
+    got = md5(path)
+    for name, b in BASES.items():
+        if b["md5"] == got:
+            return name, b
+    sys.exit(f"{path}: MD5 {got}, not a pinned Floor base ("
+             + ", ".join(f"{n} {b['md5']}" for n, b in BASES.items()) + ")")
 
 
 def overlay(l6ia, names):
@@ -65,15 +92,19 @@ def overlay(l6ia, names):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("base", help="the pinned HX Unbound Floor image (.hxf)")
+    ap.add_argument("base", help="a pinned base image (.hxf): the Floor's stock file or the HX Unbound Floor base")
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--features", default=os.environ.get("HX_FLOOR_FEATURES", ""))
     a = ap.parse_args()
-    got = md5(a.base)
-    if got != BASE["md5"]:
-        sys.exit(f"{a.base}: MD5 {got}, not the pinned HX Unbound Floor base {BASE['md5']} (commit {BASE['commit']})")
+    base_name, base = base_of(a.base)
     names = [n for n in a.features.split(",") if n]
     data, _ = kp.load_l6ia_from_any(a.base)
+    room = floor_budget.free(data, base)
+    print(f"Base {base_name}; budget of {', '.join(names) or 'no feature'}:")
+    print("\n".join(floor_budget.report(room, names)))
+    bad = floor_budget.check(room, names)
+    if bad:
+        sys.exit(f"BUDGET ({base_name} base): " + "; ".join(bad))
     data = overlay(data, names)
     work = a.out + ".l6ia"
     open(work, "wb").write(data)
@@ -88,7 +119,7 @@ def main():
         subprocess.run([sys.executable, os.path.join(HERE, "hxf.py"), "pack", work, a.out, "--donor", a.base], check=True)
     finally:
         os.remove(work)
-    print(f"\nDone: {a.out} (features: {', '.join(names) or 'none'}), MD5 {md5(a.out)}")
+    print(f"\nDone: {a.out} (base {base_name}, features: {', '.join(names) or 'none'}), MD5 {md5(a.out)}")
 
 
 if __name__ == "__main__":

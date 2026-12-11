@@ -178,7 +178,7 @@ def test_keep_xenomorph(copy, image, stock, hxedit):
 
 def test_floor_copy_holds_only_the_builds_features(copy):
     """A Floor build (HXTRA_FLOOR_HXF, floor_overlay) patched against the base it was built on (HXTRA_FLOOR_BASE_HXF,
-    the pinned Unbound base): the copy gets the build's knobs and DSP loads and nothing of the Stomp, no Metronome on
+    stock or Unbound base): the copy gets the build's knobs and DSP loads and nothing of the Stomp, no Metronome on
     preset ID 181 (the Floor's output block), no donor relabel on 555. A Stomp stock against a Floor build is refused:
     a copy patched for the Stomp drops every block the Floor is sent (HX Edit bass.5 on the Floor, 2026-12-11)."""
     image, base = _need('HXTRA_FLOOR_HXF'), _need('HXTRA_FLOOR_BASE_HXF')

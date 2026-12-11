@@ -13,7 +13,7 @@ the stock .hxf) to a COPY of HX Edit, and nothing else:
     probe  <image.hxf> [--slot 0:2] [--all] [--kind PID=K]  check on the unit that it runs this build (edit buffer only)
 
   --stock <stock .hxf>  Stock 3.80 of the same unit (default: $HX_STOMP_HXF), the base the knobs are counted from.
-                        Helix Floor: the base the build sits on (floor_overlay: the pinned Unbound base), so the copy
+                        Helix Floor: the base the build sits on (floor_overlay: stock or Unbound base), so the copy
                         gets this build's knobs and loads only, nothing of the Stomp (no Metronome on 181, the Floor's
                         output block; a Stomp copy makes the Floor drop every block it is sent). Stock and build must
                         be images of the same unit (device_name), else the patch is refused.
@@ -114,7 +114,7 @@ def _device(l6):
 
 
 def device_name(hxf):
-    """'HX Stomp' or 'Helix Floor' (the Floor has its model meta in Entry 4 and Table 1 in SRAM)."""
+    """'HX Stomp' or 'Helix Floor' (the Floor has its model meta in Entry 4 and its partition table in Entry 0)."""
     kp = _fw()
     l6, _ = kp.load_l6ia_from_any(hxf)
     return _device(l6)['name']
