@@ -86,7 +86,7 @@ def test_feature_setting():
     assert s.values == (b'On', b'Off') and s.default == 0
     top, bottom = s.label.split(b'\n')
     assert len(top) <= 8 and len(bottom) <= 9
-    assert (ID, 114, 0, 2) in [(v, c, b, n) for v, c, b, n, who, _ in setting_ids.VIRTUAL if who == 'auto_gain.mix']
+    assert (ID, 114, 14, 2) in [(v, c, b, n) for v, c, b, n, who, _ in setting_ids.VIRTUAL if who == 'auto_gain.mix']
 
 
 @pytest.mark.parametrize('value, off', [(None, 0), (0, 0), (1, 1)])

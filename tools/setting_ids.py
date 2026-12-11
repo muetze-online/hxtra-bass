@@ -74,7 +74,22 @@ VIRTUAL = (   # (virtual ID, container ID, first bit, bits, the '<feature>.<key>
     (0xe3, 107, 4, 4, 'dsp_meter.blocks', "past 0xd1's bits, which units may hold the removed DSP Display in"),
     (0xe4, 107, 8, 4, 'dsp_meter.total', ''),
     (0xe5, 107, 12, 4, 'dsp_meter.browser', ''),
-    (0xe6, 114, 0, 2, 'auto_gain.mix', ''),
+    (0xe6, 114, 0, 2, 'more_snapshots.bank_switch', ''),
+    (0xf0, 105, 4, 2, 'tuner.notes', ''),
+    (0xe7, 115, 0, 2, 'looper.stop_play', ''),
+    (0xe8, 115, 2, 2, 'looper.dbl_press', ''),
+    (0xe9, 113, 8, 4, 'exp_display.left', "past Preset LED Color's bits 0..7"),
+    (0xea, 113, 12, 4, 'exp_display.right', ''),
+    (0xeb, 112, 2, 3, 'phones_block.monitor', 'container 112 bits 2..4 (bit 4 since Dry and Input), beside usb_monitor.path_a'),
+    (0xf1, 111, 4, 4, 'label_color.color', "beside Tap LED Color's bits 0..3; units that stored it read 0 here, so 0 is the default"),
+    (0xf2, 115, 4, 4, 'gr.seg_size', "beside looper's bits 0..3"),
+    (0xf3, 115, 8, 2, 'gr.show_db', ''),
+    (0xf4, 105, 6, 2, 'volume_off.controls', "beside tuner.notes' bits 4..5"),
+    (0xed, 116, 0, 4, 'long_press.fs6_hold', ''),
+    (0xee, 116, 4, 4, 'long_press.fs7_hold', ''),
+    (0xef, 116, 8, 4, 'long_press.fs8_hold', ''),
+    (0xf9, 114, 14, 2, 'auto_gain.mix', "bass fork: 0xe6 at container 114 bits 0..1 until upstream gave both to more_snapshots.bank_switch; "
+                                        "taken from the top of the range, clear of upstream's next IDs and bits"),
 )
 
 
