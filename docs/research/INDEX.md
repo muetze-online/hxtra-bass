@@ -91,6 +91,7 @@ Before writing anything, read [conventions.md](conventions.md): the status tags,
 | [features/volume-off.md](features/volume-off.md) | Volume Off: Volume Controls replaced with Off; the stock 0x9c/0x9d settings, the knob's curve, every send of its level and the boot order | working on the VOLUME knob, Volume Controls or the outputs' levels |
 | [features/screen-mirror.md](features/screen-mirror.md) | the screen on a computer: the command, the frame coding, the Mac viewer and recorder | working on the screen mirror, or recording a demo |
 | [features/usb-input.md](features/usb-input.md) | footswitches, knobs and buttons pressed from a computer: the command, the key queue, `tools/hx_input.py` | driving the unit from a script or a test |
+| [features/save-fix.md](features/save-fix.md) | Save Fix: the stock save's snapshot capture (0x28de3924), its two reads that can fail without writing, the value writer that drops an unknown type, the two before-handlers | working on saving presets, snapshots, or a preset that comes back one byte short |
 
 ## Other docs
 
