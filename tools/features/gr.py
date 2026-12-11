@@ -1,4 +1,4 @@
-"""The gain-reduction meter on the Home screen and a compressor's Edit view (src/m4/gr.s), set by each compressor block's own
+"""In every build, no switch: the gain-reduction meter on the Home screen and a compressor's Edit view (src/m4/gr.s), set by each compressor block's own
 Mtr knobs (tools/patch_comp.py).
 
 Global Settings > GR Meter (HX Stomp only): Segment Size draws it, on Home and in the Edit view, as the ten lights (Large) or as 24
@@ -9,8 +9,6 @@ import types
 import patch_menu as pm
 from features import Setting
 
-FLAG = 'HX_GR'
-WEB = 'opt-in'
 XL_PORTED = True
 TITLE = 'GR Meter'
 SETTINGS = (     # a label's last line shows on top

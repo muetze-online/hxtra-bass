@@ -13,7 +13,7 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import more_snapshots as ms, preset_color as pc, tap_color as tc
-from firmware import assert_virtual, branch_target, built, built_e0, reader, stock_e0, stock_entry
+from firmware import assert_virtual, branch_target, built, built_e0, reader, stock_e0, stock_entry, without_gr
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -498,7 +498,7 @@ def test_build_sends_the_preset_calls_the_home_paint_and_the_key_to_the_module(m
         return real(self, path, inc)
 
     monkeypatch.setattr(pm.Patch, 'module', module)
-    read, on = built({'HX_PRESET_COLOR': '1'})
+    read, on = built({'HX_PRESET_COLOR': '1'}, without_gr())     # GR, in every build, chains the Home paint first
     code, sym = m4emu.assemble(pc.MODULE, MODS, IDS, virt_set=virt[pc.MODULE])
     assert 'preset_color' in on
     module = branch_target(pc.LED_CALL, read(pc.LED_CALL, 4)) - sym['preset_led']

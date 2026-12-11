@@ -11,7 +11,7 @@ import m4cache
 import patch_menu as pm
 import setting_ids
 from features import exp_display as ed, footswitch_view, gr, preset_color
-from firmware import assert_virtual, built, menu_entry0, reader, stock_e0, stock_entry
+from firmware import assert_virtual, built, menu_entry0, reader, stock_e0, stock_entry, without_gr
 from test_hxtra import page_table
 
 MOD, FB, EV, NODES, GR_DATA = 0x28e80000, 0x28d1ce98, 0x28e70000, 0x28e71000, 0x28e7f000
@@ -346,7 +346,7 @@ def test_settings_follow_preset_led_colors_in_displays():
         assert struct.unpack('<9H', read(page_table(read, 5, site), 18)) == want, site
 
 
-def chains_of(env, monkeypatch, owned=None):
+def chains_of(env, monkeypatch, owned=None, mods=None):
     seen, modules = {}, {}
     real_finish, real_module = pm.Patch.finish_chains, pm.Patch.module
 
@@ -361,7 +361,7 @@ def chains_of(env, monkeypatch, owned=None):
         return modules[path][0]
     monkeypatch.setattr(pm.Patch, 'finish_chains', finish)
     monkeypatch.setattr(pm.Patch, 'module', module)
-    menu_entry0(stock_e0(), None, env)
+    menu_entry0(stock_e0(), mods, env)
     return seen, modules
 
 
@@ -409,7 +409,7 @@ def test_more_snapshots_keeps_its_select_calls_beside_the_select_hook(monkeypatc
 
 @pytest.mark.firmware
 def test_a_build_without_the_gr_meter_reads_no_meter(monkeypatch):
-    _, modules = chains_of({'HX_EXP_DISPLAY': '1'}, monkeypatch)
+    _, modules = chains_of({'HX_EXP_DISPLAY': '1'}, monkeypatch, mods=without_gr())
     assert modules[ed.MODULE][1] == exp_inc()
 
 

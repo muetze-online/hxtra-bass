@@ -387,7 +387,7 @@ def page_combo(slots, leave_out=(), add=()):
 
 
 # the default selection, then one of each kind the v1.2.0 cache lacked a module for (issue #163), then the Hold Sustain block
-PAGE_COMBOS = {"default": (2, ()), "no GR": (2, ("HX_GR",)), "no Metronome": (2, ("HX_CLICK",)),
+PAGE_COMBOS = {"default": (2, ()), "no Metronome": (2, ("HX_CLICK",)),
                "no USB Monitor": (2, ("HX_USB_MONITOR",)), "3 NAM slots": (3, ()), "no NAM, no DSP": (0, tuple(m4cache.web_dsp())),
                "Hold Sustain": (1, (), ("HX_HOLD_SUSTAIN",))}
 

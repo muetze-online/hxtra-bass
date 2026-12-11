@@ -1,6 +1,6 @@
 # Resource limits: how much more fits on the HX Stomp
 
-**Read this before planning a feature.** It says which of the HX Stomp's resources are nearly full, what typical changes cost, and where the remaining room is. Measured on 2026-11-03 against stock 3.80.0, the default `build.py` image (NAM A2 Lite, 3 slots) and the GR-meter image (`HX_GR=1 HX_FRAMEPROBE=1`, branch `gr-meter-experiment`). Setting IDs, glyph slots and M4 code were re-measured on 2026-11-04 on main, with an all-features build (`HX_BPM=1 HX_DSP_METER=1`, plus `--splash-text` with an emoji). Status tags are as in [research/conventions.md](research/conventions.md).
+**Read this before planning a feature.** It says which of the HX Stomp's resources are nearly full, what typical changes cost, and where the remaining room is. Measured on 2026-11-03 against stock 3.80.0, the default `build.py` image (NAM A2 Lite, 3 slots) and the GR-meter image of that time (`HX_GR=1 HX_FRAMEPROBE=1`, branch `gr-meter-experiment`; the meter has had no DSP code since 2026-12 and is in every build). Setting IDs, glyph slots and M4 code were re-measured on 2026-11-04 on main, with an all-features build (`HX_BPM=1 HX_DSP_METER=1`, plus `--splash-text` with an emoji). Status tags are as in [research/conventions.md](research/conventions.md).
 
 ## The short version
 
@@ -39,7 +39,7 @@ The HX Stomp has two processors. The **M4** (LPC4350, the CPU) runs the screen, 
 
 - Stock fills internal Blocks 0 (`0x92000..0x9e000`) and 1 (`0xb2000..0xbe000`). It leaves only Block 2's tail (`0xc7674..0xc8000`, 2,444 words) and Block 3 above `0xe4842` (14,270 words).
 - NAM takes those gaps: 13 words are left in Block 2. Block 3 has 555 words left at 3 slots and 2,707 at 2.
-- **The DSP features share one room** in Block 3, between NAM's slots and its cold code (with no NAM, `0xe4850` up to the cold code's end). `tools/block3.py` packs those that are on from the top down (Metronome, FX Loop gate, …), each in whole instruction pairs, so each costs the same whatever else is on, and fails the build when they overflow. `HX_NAM_SLOTS` (3, 2, 1, 0) sets the room; unset, `build.py` takes the most NAM slots that leave room, so `HX_GR=1` alone builds NAM with two.
+- **The DSP features share one room** in Block 3, between NAM's slots and its cold code (with no NAM, `0xe4850` up to the cold code's end). `tools/block3.py` packs those that are on from the top down (Metronome, FX Loop gate, …), each in whole instruction pairs, so each costs the same whatever else is on, and fails the build when they overflow. `HX_NAM_SLOTS` (3, 2, 1, 0) sets the room; unset, `build.py` takes the most NAM slots that leave room. The GR meter takes none of it: it reads the compressors' own GainEvent* events on the M4.
 - DDR2 (external RAM) is plentiful. Heap 4 is `0x328000..0xed7000` (12.2M words; decoded by hand from VISA immediates near Entry 2 word 41908). The other regions are listed in `patch_amp.py` (`HEAP6_MOVED`, `SHARC_BLOB0_*`, `SLOT_SDRAM`).
 
 ### Models [verified offline]
@@ -82,9 +82,8 @@ The HX Stomp has two processors. The **M4** (LPC4350, the CPU) runs the screen, 
 ## Not measured yet
 
 1. M4 CPU headroom (a DWT `CYCCNT` sample shown in a settings value).
-2. The GR wrapper's cycles per call, with several hooked cores in one preset (EMUCLK, as `tools/nam_meter.py` does).
-3. Whether the internal DSP heaps (`0x965ed..`, `0xe1a00..0xe3cf1`) run short in a full preset.
-4. Our own SHARC code running from DDR2.
-5. The complete list of preset-ID bounds checks.
+2. Whether the internal DSP heaps (`0x965ed..`, `0xe1a00..0xe3cf1`) run short in a full preset.
+3. Our own SHARC code running from DDR2.
+4. The complete list of preset-ID bounds checks.
 
 Update this file when a number changes or an item above is measured.

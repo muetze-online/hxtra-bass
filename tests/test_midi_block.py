@@ -226,8 +226,8 @@ def test_firmware():
 
 
 MIDI_BUILT_MD5 = {
-    'HX_MIDI_BLOCK': '90af7dd5eb0e826879708adfa060206e',
-    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': '7794dccabc37a7e6f5856bc390ede472',  # beside every DSP option
+    'HX_MIDI_BLOCK': '34cdfa160c89ce4c8d9006d7a99855b1',
+    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': 'e2c3d7fd963a5440ab1019f66ccb05ec',  # beside every DSP option
 }
 
 

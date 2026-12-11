@@ -7,7 +7,7 @@ Each model in COMP_MODELS gets three more parameters after its own, in the three
            DSP reads them: the M4 reads the knobs through the UI's own getter, and the meter the block's own GainEvent*
            events, which every compressor publishes in stock firmware (src/m4/gr.s).
   Entry 0: the model's row in the UI Model Info Table counts the new parameters.
-Run it after every step that adds models (add-model, add-fx-model, patch_click.py): those rebuild Entry 3's and Entry 4's tails
+build.py runs it in every build, last. Run it after every step that adds models (add-model, add-fx-model, patch_click.py): those rebuild Entry 3's and Entry 4's tails
 from the models they added and would drop what this writes there.
 """
 import argparse
@@ -16,7 +16,6 @@ import zlib
 
 import patch_amp as pa
 
-FLAG = 'HX_GR'
 COMP_MODELS = (   # the models whose blocks get the knobs; the 3-Band Comp publishes GainEventLow, Mid and High, the others GainEvent
     'HD2_CompressorDeluxeCompMono', 'HD2_CompressorDeluxeCompStereo',
     'HD2_CompressorLAStudioCompMono', 'HD2_CompressorLAStudioCompStereo',

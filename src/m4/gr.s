@@ -3,15 +3,20 @@
 @ Top, Left, Bottom, Right) and GR Direction (Normal is left to right or top to bottom, Reverse the other way). Middle, Top and Bottom
 @ are 30 px lights at a 32 px pitch, Middle on the divider line in place of its four segments; Left and Right are 21 px lights at a
 @ 24 px pitch, clear of the divider, which then stays stock.
-@ The lights show the compressor's own gain reduction, as the stock firmware publishes it to the UI ten times a second: the block's
-@ GainEvent, or the deepest of a 3-Band Comp's GainEventLow, Mid and High, the events the Helix Floor's own meter subscribes to. A
-@ paint (sync) finds the preset's compressors, subscribes to their events and reads their knobs through the UI's own knob getter;
-@ the meter shows the selected block when it is one of them, else the first whose Mtr Size is on. 1 2 3 4 6 8 10 14 19 25 dB.
+@ In every build (no switch, no DSP code). The lights show each compressor's own gain reduction, as the stock firmware publishes it
+@ to the UI ten times a second: the block's GainEvent, or a 3-Band Comp's GainEventLow, Mid and High, the events the Helix Floor's
+@ own meter subscribes to. A paint (sync) finds the preset's compressors (MAXC), subscribes to their events and reads their knobs
+@ through the UI's own knob getter; a load that rebuilds a block gives it new event records, so sync checks each slot's key against
+@ the record the block gives now, and a slot silent for STALE frames reads 0 dB and has the next paint subscribe afresh. The
+@ unsubscribe walks the block's own list, so it goes only to blocks still in the preset (live). Each event of each compressor whose
+@ Mtr Size is on is a bar (NBAR), side by side at its Position on Home; the Edit view shows the selected compressor's bars.
+@ 1 2 3 4 6 8 10 14 19 25 dB.
 @ Handlers on shared hooks (tools/features/gr.py): frame before the DSP stream's receive callback (the frame clock), construct after
 @ the Home view's constructor, erase before and draw after its paint function, and edit_top and edit_params after the Edit view's two
 @ paints, which draw the same lights straight into the framebuffer while the selected block is a compressor the meter measures.
 @ Global Settings > GR Meter (HX Stomp only: an XL build assembles the lights alone): Segment Size Small draws 24 segments of 1 dB
-@ instead of the lights, on Home and in the Edit view, straight into the framebuffer after each paint; Show dB adds a -NNdb readout.
+@ instead of the lights, on Home and in the Edit view, straight into the framebuffer after each paint; Show dB adds a -NNdb readout,
+@ for each bar whose readout does not cover the one before it at its Position (bars).
 @ On Home the widgets draw only Large at Middle; every other meter goes into the framebuffer, which gives back what it covered.
 @ Position independent, assembled by tools/m4asm.py at build time.
 @ Integer maths only: the thread has no FPU context of its own, and the events' floats are taken apart by hand.
@@ -36,7 +41,7 @@
 .equ EVS, A_TAB + MAXC * ENT        @ then NSLOT slots
 .equ NBAR, 6                        @ bars at once: one for each event, two 3-Band Comps' worth
 .equ BAR, 32                        @ a bar's record in btab: layout, its compressor's ID, its offset on Home and within the
-                                    @ compressor, the layout and offset drawn into the framebuffer
+                                    @ compressor, the layout and offset drawn into the framebuffer, whether its readout fits
 .if GR_XL
 .equ ESAVE, 10 * 1200
 .else
@@ -597,6 +602,10 @@ ebar:
     ldr r4, [r0, #0]                @ its layout
     ldr r1, [r0, #4]                @ its compressor's ID
     ldr r2, [r0, #12]               @ its offset within the compressor
+    ldr r3, [r0, #24]
+    tst r3, #2
+    it eq
+    biceq r4, r4, #0x10             @ no readout where it does not fit (bars)
     cmp r1, r6
     it ne
     movne r4, #0
@@ -622,6 +631,10 @@ hbar:
     bl barat
     ldr r4, [r0, #0]
     ldr r2, [r0, #8]                @ its offset on Home
+    ldr r3, [r0, #24]
+    tst r3, #1
+    it eq
+    biceq r4, r4, #0x10             @ no readout where it does not fit (bars)
     ldr r0, [r10, #60]
     cbz r0, hnone                   @ the stock divider is hidden or the meter off: as the widgets
     cbnz r5, hput
@@ -1330,13 +1343,13 @@ fclear:
 
 bars:                               @ from the frame: a bar for each event of each compressor whose Mtr Size is on, NBAR at most,
     push {r4-r11, lr}               @ into btab -> r1 bar 0's layout, 0 for none; r0 nonzero when a bar's layout or place changed
-    sub sp, #28                     @ [sp, #0..#16] the room taken at each Position so far, [sp, #20] changed, [sp, #24] bar 0's
-    movs r0, #0                     @ reduction
-    movs r1, #0
+    sub sp, #52                     @ [sp, #0..#16] the room taken at each Position so far, [sp, #20] changed, [sp, #24] bar 0's
+    movs r0, #0                     @ reduction, [sp, #28..#44] the offset + 1 of the last readout on Home at each Position, [sp, #48]
+    movs r1, #0                     @ the offset + 1 of the last readout within the compressor (0: none yet)
 bclear:
     str r0, [sp, r1]
     adds r1, #4
-    cmp r1, #28
+    cmp r1, #52
     bne bclear
     bl abo_at
     mov r9, r0
@@ -1354,6 +1367,8 @@ bcomp:
     ldr r6, [r4, #16]               @ its first slot
     ldr r8, [r4, #20]               @ its events
     movs r5, #0                     @ the room its bars before took: the offset within it
+    movs r0, #0
+    str r0, [sp, #48]
 bev:
     cmp r8, #0
     beq bnextc
@@ -1415,6 +1430,41 @@ bsame:
     str r1, [r10, #4]
     str r3, [r10, #8]
     str r5, [r10, #12]
+    ubfx r1, r0, #8, #8             @ Show dB: does its readout fit? Across the bar it takes 10 px, at Left and Right 40; a bar
+    movs r12, #10                   @ closer than that to the last one with a readout gets none (+ 24: bit 0 on Home, bit 1 in Edit)
+    cmp r1, #2
+    it eq
+    moveq r12, #40
+    cmp r1, #4
+    it eq
+    moveq r12, #40
+    movs r0, #0
+    add.w r1, sp, r1, lsl #2
+    ldr lr, [r1, #28]
+    cmp lr, #0
+    beq bhfit
+    sub.w lr, r3, lr
+    add.w lr, lr, #1
+    cmp lr, r12
+    blt bhnot
+bhfit:
+    orr r0, r0, #1
+    add.w lr, r3, #1
+    str lr, [r1, #28]
+bhnot:
+    ldr lr, [sp, #48]
+    cmp lr, #0
+    beq befit
+    sub.w lr, r5, lr
+    add.w lr, lr, #1
+    cmp lr, r12
+    blt benot
+befit:
+    orr r0, r0, #2
+    add.w lr, r5, #1
+    str lr, [sp, #48]
+benot:
+    str r0, [r10, #24]
     add r5, r2
     adds r10, #BAR
     adds r11, #1
@@ -1445,7 +1495,7 @@ bsdone:
     it eq
     moveq r2, #0
     ldr r0, [sp, #20]
-    add sp, #28
+    add sp, #52
     pop {r4-r11, pc}
 
 fdb:                                @ r0 a float, dB -> r0 its magnitude in 1/256 octaves (x 256 / 6.0206), 0..1500; keeps r2

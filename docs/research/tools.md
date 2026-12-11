@@ -4,7 +4,7 @@ The repository's tools and the build switches. Status tags as in [conventions.md
 
 | Tool | Purpose |
 | --- | --- |
-| `build.py` | Whole pipeline. `HX_NAM_SLOTS` (3, 2, 1, 0) sets NAM's slots; unset, the most that leave Block 3 room for the DSP features on (`HX_GR=1`: two). Runs `tools/patch_comp.py` last. |
+| `build.py` | Whole pipeline. `HX_NAM_SLOTS` (3, 2, 1, 0) sets NAM's slots; unset, the most that leave Block 3 room for the DSP features on. Runs `tools/patch_comp.py` last, in every build. |
 | `tools/block3.py` | The Block 3 room each NAM slot count leaves, each DSP feature's cost and place in it; the Entry 2 room and costs. |
 | `tools/l6ia.py`, `tools/l6ia_verify.py`, `tools/hxf.py` | Container parse/rebuild/verify/pack. |
 | `tools/patch_amp.py` | Add models, IR titles, NAM's Model as a whole number (`model-int`), SHARC kernel, `--wrap-prim`. |
@@ -14,7 +14,7 @@ The repository's tools and the build switches. Status tags as in [conventions.md
 | `tools/setting_ids.py` | The Global Settings IDs HXtra uses, one line each; `free` lists candidates. |
 | `tools/usb_commands.py` | The HX Edit editor commands HXtra adds, one line per number, and the numbers stock 3.80 leaves free; a feature's M4 code gets its number as `CMD` from `usb.inc`. |
 | `tools/patch_divider.py` | Home divider 2 px green. |
-| `tools/patch_comp.py` | GR knobs (Mtr Pos, Dir, Size) on the compressor models (`HX_GR=1` builds; after add-model and add-fx-model). |
+| `tools/patch_comp.py` | GR knobs (Mtr Pos, Dir, Size) on the compressor models (every build; after add-model and add-fx-model). |
 | `tools/patch_splash.py` | Boot pictures: a 320x181 or full-screen 320x240 PNG as is, any other picture converted with macOS `sips` (fill or fit), packed for the image store; `export` saves the picture an image has now. The feature that builds them in, with the text and the renderer hook, is `tools/features/splash.py` (`build.py --splash`, `--splash-fit`, `--splash-text`; `hxsplash <picture> ["text"]` in the author's shell builds and RAM-runs it). |
 | `tools/splash_emoji.py` | Emoji for the boot line: text split into emoji, an emoji's picture as a glyph of `hx21_regularFont`; used by `tools/features/splash.py`. |
 | `tools/splash_topo.py` | A 320x240 boot picture: neon contour lines of a seeded random terrain. |
@@ -49,8 +49,6 @@ Build commands:
 ```sh
 # normal build
 python3 build.py HX_Stomp_v3.80.0_0x103966115.hxf
-# gain-reduction meter (NAM takes two slots, the most that leave it room)
-HX_GR=1 python3 build.py HX_Stomp_v3.80.0_0x103966115.hxf
 # per-block DSP usage meter
 HX_DSP_METER=1 python3 build.py HX_Stomp_v3.80.0_0x103966115.hxf
 # BPM on the Home screen

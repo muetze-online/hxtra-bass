@@ -130,8 +130,8 @@ def test_comp_patch_refuses_a_second_run(comp_patched):
 # ---- the whole GR build, pinned as tests/test_firmware.py pins the default one
 
 GR_BUILT_MD5 = {
-    'HX_GR': '47e4a4e4b65d9e4ac190ec78c5b1d887',
-    'HX_GR HX_CLICK': '8dc757edef649a95eef8d1a472119549',    # patch_click.py adds a model, which would drop knobs written before it
+    'HX_GR': '20200a4b04921752994255e0d0f330b0',
+    'HX_GR HX_CLICK': '61147b0d35d1555ba6ff1cf0db63d2a7',    # patch_click.py adds a model, which would drop knobs written before it
 }
 
 
@@ -198,7 +198,7 @@ def test_gr_feature_chains_its_five_hooks():
     e0 = pa.get_entry_swapped(stock_l6ia(), 0)
     mods = features.load()
     others = lambda n: pa.get_entry_swapped(stock_l6ia(), n)     # the boot picture reads Entry 8
-    plain, _ = pm.menu_entry0(e0, mods, {}, others=others)
+    plain, _ = pm.menu_entry0(e0, [m for m in mods if features.name(m) != 'gr'], {}, others=others)     # GR is in every build
     new, on = pm.menu_entry0(e0, mods, {'HX_GR': '1'}, others=others)
     assert 'gr' in [features.name(m) for m in on]
     segs, psegs = pa._parse_e0_segments(new), pa._parse_e0_segments(plain)
@@ -731,6 +731,41 @@ def test_bars_one_for_each_compressor_with_its_meter_on(m4emu):
     sync(e)
     frames(e, (6.0, 6.0, 6.0))
     assert [(b[1], b[2]) for b in bars(e)] == [(1, 0), (3, 0)], 'Left and Top: each at its own edge'
+
+
+def readouts(e):
+    """Each bar's (ID, whether its readout fits on Home, in Edit): btab + 24, bits 0 and 1."""
+    return [(b[1], e.m.u32(MODULE + e.sym['btab'] + BAR * k + 24) & 3) for k, b in enumerate(bars(e))]
+
+
+@pytest.mark.parametrize('pos, thk, fits', [
+    (1, 1, 0),      # Top, S: 7 px apart, a readout 10 px high
+    (1, 3, 1),      # Top, L: 17 px apart
+    (3, 2, 1),      # Bottom, M: 12 px apart
+    (2, 4, 0),      # Left, XL: 22 px apart, a readout 40 px wide
+    (4, 4, 0),      # Right
+])
+def test_a_readout_only_where_it_fits(m4emu, pos, thk, fits):
+    """PR #352 review, item 4: on Home the readouts of bars side by side at one Position overlap unless they are far enough
+    apart; the first always gets one, the next only past the readout before it. In its own Edit view each compressor's first
+    bar has one."""
+    e = Edit(m4emu)
+    e.block(0, COMP_NAMES[0])                           # ID 1
+    e.block(1, COMP_NAMES[2], handle=8)                 # ID 2
+    e.knobs = {1: (pos, 0, thk), 2: (pos, 0, thk)}
+    sync(e)
+    frames(e, (6.0, 6.0))
+    assert readouts(e) == [(1, 3), (2, 2 | fits)]
+
+
+def test_a_three_band_comps_readouts_at_left(m4emu):
+    e = Edit(m4emu)
+    e.block(0, COMP_NAMES[12])                          # 3-Band Comp Mono, ID 1
+    e.events = {0x500: EVENT_NAMES[1:]}
+    e.knobs = {1: (2, 0, 4)}
+    sync(e)
+    frames(e, (3.5, 9.0, 5.0))
+    assert readouts(e) == [(1, 3), (1, 0), (1, 3)], 'Left at 22 px apart: Low, and High 44 px from it'
 
 
 def test_bars_none_without_a_compressor_on(m4emu):

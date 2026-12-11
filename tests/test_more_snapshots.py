@@ -13,7 +13,7 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import Setting, long_press, more_snapshots as ms
-from firmware import assert_virtual, branch_target, built, built_e0, reader, stock_e0
+from firmware import assert_virtual, branch_target, built, built_e0, reader, stock_e0, without_gr
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -3061,7 +3061,7 @@ def test_the_built_cc_handler_selects_all_six_snapshots_by_cc_69(m4emu, sel):
 @pytest.mark.firmware
 def test_build_draws_the_numbers_after_the_top_and_home_paints(m4emu):
     code, sym = m4emu.assemble('src/m4/more_snapshots.s', MODS, IDS)
-    read, _ = built({'HX_MORE_SNAPSHOTS': '1'})
+    read, _ = built({'HX_MORE_SNAPSHOTS': '1'}, without_gr())     # GR, in every build, chains the Home paint first
     module = module_of(read, sym)
     for lit, fn, handler in ((ms.TOP_PAINT_LIT, ms.TOP_PAINT, 'snaps_paint'), (ms.HOME_PAINT_LIT, ms.HOME_PAINT, 'snaps_home_paint')):
         stub = struct.unpack('<I', read(lit, 4))[0]

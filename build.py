@@ -30,7 +30,7 @@ Steps:
      with HX_PHONES_BLOCK=1, tools/patch_phones.py: the Phones block and HP Block;
      with HX_FX_GATE=1, tools/patch_gate.py: the gate in
      the FX Loop and Return blocks; with HX_GATE_SC=1, tools/patch_sidechain.py: the Noise Gate's Input Sidechain;
-     with HX_GR=1, last, tools/patch_comp.py: the GR meter's compressor knobs)
+     and always, last, tools/patch_comp.py: the GR meter's compressor knobs)
   4. tools/l6ia_verify.py: every checksum of the result
   5. tools/hxf.py pack: the .hxf
 """
@@ -162,10 +162,9 @@ def main():
     if os.environ.get("HX_USB_MONITOR"):
         run(py, "tools/patch_usbmon.py", image, titled)
         os.replace(titled, image)
-    if os.environ.get("HX_GR"):
-        # last: every step that adds a model rebuilds the Entry 3 and 4 tails the knobs live in
-        run(py, "tools/patch_comp.py", image, titled)
-        os.replace(titled, image)
+    # always, last: every step that adds a model rebuilds the Entry 3 and 4 tails the knobs live in
+    run(py, "tools/patch_comp.py", image, titled)
+    os.replace(titled, image)
     verify = [py, "tools/l6ia_verify.py", image]
     if unit == "HX_Stomp":
         verify += ["--e3-max", hex(E3_MAX)]

@@ -141,7 +141,8 @@ def stock():
 
 def build(stock, env, cwd=None):
     """{entry: bytes} and the enabled feature names, as patch_menu.py makes them with env set."""
-    entries, on = pm.menu_entries(lambda n: pa.get_entry_swapped(stock, n), env=env, cwd=cwd)
+    entries, on = pm.menu_entries(lambda n: pa.get_entry_swapped(stock, n), [m for m in features.load() if features.name(m) != 'gr'],
+                                  env=env, cwd=cwd)     # the GR meter, in every build, draws its own strip icons in Entries 7 and 8
     return entries, [features.name(m) for m in on]
 
 
