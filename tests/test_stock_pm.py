@@ -1,5 +1,5 @@
-"""tools/block3.py STOCK_PM: the GR meter's fc_slot and Input Sidechain's CTRL_2720 in the stock process code of primitives no stock
-graph runs (0x100, and 0x105 and 0x104 back to back), out of Block 3's room. That the code there is dead in the stock file, that
+"""tools/block3.py STOCK_PM: Input Sidechain's CTRL_2720 in the stock process code of primitives no stock graph runs (0x105 and
+0x104 back to back), out of Block 3's room. That the code there is dead in the stock file, that
 each routine fits, that the build writes it there once and points nothing else at it."""
 import hashlib
 import os
@@ -10,13 +10,12 @@ import pytest
 import block3
 import kit_patch_amp as kit
 import patch_amp as pa
-import patch_comp as pc
 import patch_sidechain as sc
 import sasm
 import visa_dis
 
-ROUTINE = {'HX_GR': (pc, 'fc_slot'), 'HX_GATE_SC': (sc, 'CTRL_2720')}
-PRIMS = {0x100: (0x2000a0, 0x8cfdc), 0x105: (0x200550, 0x8e938), 0x104: (0x200558, 0x8e959)}   # registry row, process code
+ROUTINE = {'HX_GATE_SC': (sc, 'CTRL_2720')}
+PRIMS = {0x105: (0x200550, 0x8e938), 0x104: (0x200558, 0x8e959)}   # registry row, process code
 QUIET = dict(log=lambda *_: None)
 
 
@@ -36,8 +35,8 @@ def inside(a):
 
 # ---- the placement
 
-def test_the_ranges_are_the_three_primitives_process_code_back_to_back():
-    assert sorted(ranges()) == [(0x8cfdc, 0x8d002), (0x8e938, 0x8e971)]
+def test_the_ranges_are_the_two_primitives_process_code_back_to_back():
+    assert sorted(ranges()) == [(0x8e938, 0x8e971)]
     assert {p for p, _ in kit.UNUSED_SHARC_PRIMS} >= set(PRIMS)
     assert {r for p, r in kit.UNUSED_SHARC_PRIMS if p in PRIMS} == {r for r, _ in PRIMS.values()}
     assert all(inside(proc) for _, proc in PRIMS.values())
@@ -64,8 +63,8 @@ def test_the_room_counts_the_rest(flag):
     assert all(s.addr != at for s in secs if s.kind == 'dm')
 
 
-def test_block3s_room_gains_126_words():
-    assert {f: block3.cost(f) for f in block3.STOCK_PM} == {'HX_GR': 732, 'HX_GATE_SC': 249}     # 783 and 324 in Block 3 alone
+def test_block3s_room_gains_75_words():
+    assert {f: block3.cost(f) for f in block3.STOCK_PM} == {'HX_GATE_SC': 249}     # 324 in Block 3 alone
 
 
 @pytest.mark.parametrize('flag', block3.STOCK_PM)
@@ -162,11 +161,3 @@ def test_the_control_function_is_the_moved_one():
     img = visa_dis.parse_entry2(entry2(sc.patch_dsp(stock_l6ia(), **QUIET)))
     row = next(a for a in range(0x200000, 0x200610, 8) if img.dm[a] == sc.CORE)
     assert (img.dm[row + 4], img.dm[row + 5]) == (block3.stock_pm('HX_GATE_SC'), sections('HX_GATE_SC')[1]['ENTRY_2720'])
-
-
-def test_gr_calls_reach_the_moved_fc_slot():
-    secs, _ = sections('HX_GR')
-    text = [visa_dis.isa_text(w, s.addr + k) for s in secs if s.kind == 'pm' for k, w in enumerate(s.words)]
-    at = block3.stock_pm('HX_GR')
-    assert text.count(f'CALL {at:#x}') == open(pc.ASM).read().count('CALL fc_slot;') == 2
-    assert not [x for x in text if f'{at:#x}' in x and x != f'CALL {at:#x}']

@@ -127,13 +127,13 @@ def test_everything_else_reaches_the_stock_control_function_unchanged(pid, word)
     assert s.rd(syms['USB_MODE']) == 1, 'the mode as it was'
 
 
-def test_dsp_is_under_the_gr_meter_in_block3():
-    assert block3.FEATURES[3] == ('HX_USB_MONITOR', 'patch_usbmon')
-    env = {'HX_CLICK': '1', 'HX_FX_GATE': '1', 'HX_GR': '1', 'HX_USB_MONITOR': '1'}
+def test_dsp_is_under_the_fx_loop_gate_in_block3():
+    assert block3.FEATURES[2] == ('HX_USB_MONITOR', 'patch_usbmon')
+    env = {'HX_CLICK': '1', 'HX_FX_GATE': '1', 'HX_USB_MONITOR': '1'}
     dm, pm = block3.place('HX_USB_MONITOR', env)
     n_dm, n_pm = pu.dsp_size()
-    gr_dm, gr_pm = block3.place('HX_GR', env)
-    assert dm + n_dm == block3.nw(pm) and block3.nw(pm + n_pm) <= gr_dm and pm % 2 == 0
+    gate_dm, gate_pm = block3.place('HX_FX_GATE', env)
+    assert dm + n_dm == block3.nw(pm) and block3.nw(pm + n_pm) <= gate_dm and pm % 2 == 0
     assert dm >= block3.room(block3.slots(env))[0]
     assert pu.mode_word(env) == dm, 'USB_MODE is the first data word'
 

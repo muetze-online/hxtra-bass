@@ -3,7 +3,7 @@
 
 usage: block3.py    (prints the room for each NAM slot count, each feature's cost, and their Entry 2 bytes)
 
-The DSP features' code (the Metronome's kernel, the FX Loop gate, the GR meter's wrapper) all goes in one room of Block 3:
+The DSP features' code (the Metronome's kernel, the FX Loop gate, the side-chain gate's) all goes in one room of Block 3:
 between NAM A2 Lite's slots and its cold code (tools/sharc/nam_multi.py Layout), or, with no NAM, all of Block 3 from B3 to the
 cold code's end. place() packs the features that are on from the top of the room down, in FEATURES order: each one's code from
 an even 48-bit address, its data right under it, the next feature under a whole instruction pair. So a feature takes cost()
@@ -15,7 +15,7 @@ fails a build past it). ENTRY2 records each feature's bytes there. A selection f
 most and entry2() is within the partition: the web setup page checks both with the numbers tools/m4cache.py writes.
 
 HX_NAM_SLOTS: how many NAM blocks play at once, 3, 2, 1 or 0 (no NAM A2 Lite at all); unset, the most that leave room for the
-features that are on (HX_GR=1 alone: 2).
+features that are on.
 """
 import functools
 import hashlib
@@ -34,14 +34,14 @@ import nam_multi
 VAR = 'HX_NAM_SLOTS'
 SLOTS = (3, 2, 1, 0)
 # (switch, the tool whose dsp_size() gives its (data words, instructions)), from the top of the room down
-FEATURES = (('HX_CLICK', 'patch_click'), ('HX_FX_GATE', 'patch_gate'), ('HX_GR', 'patch_comp'), ('HX_USB_MONITOR', 'patch_usbmon'),
+FEATURES = (('HX_CLICK', 'patch_click'), ('HX_FX_GATE', 'patch_gate'), ('HX_USB_MONITOR', 'patch_usbmon'),
             ('HX_GATE_SC', 'patch_sidechain'), ('HX_MIDI_BLOCK', 'patch_midi'), ('HX_PHONES_BLOCK', 'patch_phones'),
             ('HX_HOLD_SUSTAIN', 'patch_hold_sustain'))
 # Entry 2, the DSP boot stream: its partition, the build's bytes with no DSP feature by NAM slot count, and the bytes each
 # feature's LDR blocks add (measured; tests/test_block3.py's firmware tests build them)
 ENTRY2_MAX = 0x80000
 ENTRY2_BASE = {3: 512260, 2: 512188, 1: 512164, 0: 490648}
-ENTRY2 = {'HX_CLICK': 908, 'HX_FX_GATE': 980, 'HX_GR': 3300, 'HX_USB_MONITOR': 996, 'HX_GATE_SC': 1068, 'HX_MIDI_BLOCK': 236,
+ENTRY2 = {'HX_CLICK': 908, 'HX_FX_GATE': 980, 'HX_USB_MONITOR': 996, 'HX_GATE_SC': 1068, 'HX_MIDI_BLOCK': 236,
           'HX_PHONES_BLOCK': 2200, 'HX_HOLD_SUSTAIN': 9772}
 ENTRY2_SHARED = 268         # what USB monitoring leaves out beside the Phones block: the registry rows its wrappers take (the Level
 #                             gain's, USB out's: 44 bytes each) and CTRL_80's LDR block (180)
@@ -51,8 +51,7 @@ BESIDE = {'HX_USB_MONITOR': 'HX_PHONES_BLOCK'}
 # Stock process code that no stock graph runs, of UNUSED_SHARC_PRIMS' 0x100 and of 0x105 and 0x104 back to back: nothing branches
 # into it or points at it but their registry rows (docs/research/sharc/registry.md). {switch: (PM address, instructions there,
 # their SHA-256 in the stock file)}: the feature's code section at that address goes there, not in the room.
-STOCK_PM = {'HX_GR': (0x8cfdc, 38, 'ae998841140bd1c33e3657dd299eb3046787cd08cb01174a4c47126b31bab25f'),
-            'HX_GATE_SC': (0x8e938, 57, '5a0a7d8afe5239d57e1bda298d7a8def1512000ae098fa31584cb3e5ef1fe382')}
+STOCK_PM = {'HX_GATE_SC': (0x8e938, 57, '5a0a7d8afe5239d57e1bda298d7a8def1512000ae098fa31584cb3e5ef1fe382')}
 
 
 def nw(pm):

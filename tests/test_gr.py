@@ -1,436 +1,30 @@
-"""The gain-reduction meter: the DSP wrapper (src/sharc/gr.asm) in ssim, the compressor knobs (tools/patch_comp.py),
-its place beside the NAM and Metronome kernels, --wrap-prim (tools/patch_amp.py), the M4 meter (src/m4/gr.s) in unicorn and its feature (tools/features/gr.py)."""
+"""The gain-reduction meter: the compressor knobs (tools/patch_comp.py), the M4 meter (src/m4/gr.s) in unicorn, which reads the
+compressors' own GainEvent* events and their knobs through the UI's getter, and its feature (tools/features/gr.py)."""
 import math
 import os
-import re
 import struct
 from pathlib import Path
 
 import pytest
 
-import block3
 import features
 from firmware import reader
-import nam_multi
 import patch_amp as pa
 import patch_click
 import patch_comp as pc
 import patch_menu as pm
 import setting_ids
-import sasm
-import setting_ids
-import ssim
 
 ROOT = Path(__file__).resolve().parent.parent
-f2u = ssim.f2b
+
+
+def f2u(x):
+    return struct.unpack('<I', struct.pack('<f', x))[0]
 
 
 def u2f(u):
     return struct.unpack('<f', struct.pack('<I', u))[0]
 
-
-# ---- the DSP wrapper, in ssim
-
-CORE, CTRL, FRAME = 0x90100, 0x90300, 0xa0000           # the stand-in core and control function; one frame, the whole scan
-IN1, OUT, IN3, PMW = 0x7000, 0x7100, 0x7200, 0x7300     # the core's buffers (I1, I2, I3) and pm words (I8)
-SCALE = 0.25                                            # the stand-in core: I2 = I1 * SCALE * its state word 10, as 0x8d342 scales
-
-
-def probe(span=256, image=None):
-    """(sim, symbol lookup) of gr.asm, with a stand-in core and control function and the scan over `span` words from FRAME;
-    with the stock Entry 2 `image` (visa_dis.Image), the stock cores' own code instead of the stand-in core."""
-    src = pc.dsp_asm(0xe4850, 0xc4ef8)
-    cores = (('ORIG', CORE), ('ORIG_2719', CORE)) if image is None else ()
-    for k, v in cores + (('ORIG_CTRL_271A', CTRL), ('ORIG_CTRL_2719', CTRL),
-                         ('ORIG_CTRL_2710', CTRL), ('SCAN_A', FRAME), ('SCAN_B', FRAME + span), ('SCAN_C', FRAME + span),
-                         ('SCAN_D', FRAME + span)):
-        src, n = re.subn(r'(\.equ %s,\s*)0x[0-9a-fA-F]+' % k, r'\g<1>%#x' % v, src)
-        assert n == 1, k
-    ret = 'fc_ret:\n    I12 = DM(M7, I6);\n    JUMP (M14, I12) (DB);\n    NOP;\n    RFRAME;'
-    assert ret in src
-    src = src.replace(ret, 'fc_ret:\n    RTS;')     # the C return needs the caller's frame
-    src += f"""
-.section dm 0x6f00
-FAKE_CTRL: .space 1
-.section pm {CORE:#x}
-FAKE_CORE:
-    I4 = I1;
-    I5 = I2;
-    R2 = {f2u(SCALE):#x};
-    F3 = DM(10, I0);
-    F2 = F2 * F3;
-    LCNTR = 16, DO fk UNTIL LCE;
-      F0 = DM(I4, 1);
-      F0 = F0 * F2;
-fk:   DM(I5, 1) = F0;
-    RTS;
-.section pm {CTRL:#x}
-    R0 = 0x777;
-    DM(FAKE_CTRL) = R0;
-    RTS;
-"""
-    secs, syms = sasm.assemble(src, 'frame_probe_test')
-    s = ssim.Sim()
-    if image is not None:
-        s.pm.update(image.pm)
-        s.dm.update(image.dm)
-    s.load(secs)
-    s.wr(FRAME, 0xFACEF00D)
-    s.wr(FRAME + 255, 0xD00FECAF)
-    return s, lambda n: syms.get(n, syms.get(n.lower()))
-
-
-def ctrl(s, sym, entry, state, pid, value):
-    """The control function as the framework calls it: pid R4, a pointer to the value R8, the state R12 (its first word the core's I0)."""
-    s.wr(0x5000, value)
-    s.wr(0x6000, state)
-    s.u[4], s.u[8], s.u[12], s.u[3] = pid, 0x5000, 0x6000, 0x1234
-    s.call(sym(entry))
-    assert s.u[3] == 0x1234
-
-
-def block(s, sym, entry, state, peak, gain=1.0, out_gain=1.0):
-    """One block of 16 samples peaking at `peak` through the wrapped core; out_gain is its state word 10 (pid 6 as a gain)."""
-    s.wr(state + 10, f2u(out_gain))
-    for k in range(16):
-        s.wr(IN1 + k, f2u(peak * (-1) ** k * (1 - k / 32)))
-        s.wr(IN3 + k, f2u(peak))
-        s.wr(OUT + k, 0)
-    s.wr(PMW + 1, f2u(gain))
-    s.u[0x10], s.u[0x11], s.u[0x12], s.u[0x13], s.u[0x18] = state, IN1, OUT, IN3, PMW
-    s.call(sym(entry))
-
-
-def knobs(s, sym, entry, state, pos, dir_, thk):
-    for pid, v in ((100, pos), (101, dir_), (102, thk)):
-        ctrl(s, sym, entry, state, pid, v)
-
-
-def test_probe_keeps_the_core_output_and_registers():
-    """The wrapped core's output and the registers it returns are those of the core called alone."""
-    alone, sym = probe()
-    for r in range(8):
-        alone.u[r] = 0x100 + r
-    block(alone, sym, 'FAKE_CORE', 0x96000, 0.5)
-    wrapped, sym = probe()
-    knobs(wrapped, sym, 'CTRL_2719', 0x96000, 0, 0, 20)
-    for r in range(8):
-        wrapped.u[r] = 0x100 + r
-    block(wrapped, sym, 'ENTRY_2719', 0x96000, 0.5)
-    assert [wrapped.rd(OUT + k) for k in range(16)] == [alone.rd(OUT + k) for k in range(16)]
-    assert [wrapped.rd(IN1 + k) for k in range(16)] == [alone.rd(IN1 + k) for k in range(16)]
-    assert [wrapped.u[r] for r in range(8)] == [alone.u[r] for r in range(8)]
-
-
-@pytest.mark.parametrize('entry', ['ENTRY_271A', 'ENTRY_2719', 'ENTRY_2710'])
-@pytest.mark.parametrize('metered', [False, True])
-def test_probe_other_cores_go_straight_to_the_stock_code(entry, metered):
-    """Issue #84: two 3-Band Comps (nine 0x271a cores) in a preset near the DSP limit froze the unit, so a core the meter does
-    not show costs a few instructions over the stock core alone, during the frame scan too, and leaves its output and registers as the core's."""
-    alone, sym = probe(span=4096)
-    for r in range(8):
-        alone.u[r] = 0x100 + r
-    c0 = alone.cycles
-    block(alone, sym, 'FAKE_CORE', 0x97000, 0.5)
-    stock = alone.cycles - c0
-    s, sym = probe(span=4096)
-    if metered:
-        knobs(s, sym, 'CTRL_271A', 0x96000, 0, 0, 20)
-    for r in range(8):
-        s.u[r] = 0x100 + r
-    c0 = s.cycles
-    block(s, sym, entry, 0x97000, 0.5)
-    assert s.cycles - c0 - stock <= 16
-    assert [s.rd(OUT + k) for k in range(16)] == [alone.rd(OUT + k) for k in range(16)]
-    assert [s.u[r] for r in range(8)] == [alone.u[r] for r in range(8)]
-
-
-def test_probe_window_peaks_and_frame_tail():
-    """After 64 blocks the frame carries the window peaks of input (216) and output (217), the knobs (218) and the window count (250)."""
-    s, sym = probe()
-    knobs(s, sym, 'CTRL_2719', 0x96000, 2, 1, 20)
-    for k in range(64):
-        block(s, sym, 'ENTRY_2719', 0x96000, 0.5 if k != 40 else 0.8)
-    assert s.rd(FRAME + 200) == 0x600DF00D
-    assert u2f(s.rd(FRAME + 216)) == pytest.approx(0.8)
-    assert u2f(s.rd(FRAME + 217)) == pytest.approx(0.8 * SCALE)
-    assert s.rd(FRAME + 218) == 0x6B020114
-    assert s.rd(FRAME + 250) == 1
-    assert s.rd(FRAME + 255) == 0xD00FECAF
-
-
-def test_probe_measures_only_the_metered_core():
-    """Another core's blocks (another compressor, an amp sharing the core) neither scan nor write a frame; the M4 times the meter out."""
-    s, sym = probe(span=4096)
-    knobs(s, sym, 'CTRL_2719', 0x96000, 0, 0, 20)
-    for _ in range(65):
-        block(s, sym, 'ENTRY_2719', 0x97000, 0.5)
-    assert s.rd(sym('FP_CUR')) == 0
-    assert [s.rd(FRAME + w) for w in (200, 216, 217, 218, 250, 251)] == [0] * 6
-    block(s, sym, 'ENTRY_2719', 0x96000, 0.5)
-    assert s.rd(FRAME + 218) == 0x6B000014
-
-
-def test_probe_meter_follows_the_last_core_switched_on():
-    s, sym = probe()
-    knobs(s, sym, 'CTRL_271A', 0x96000, 1, 0, 10)
-    knobs(s, sym, 'CTRL_271A', 0x97000, 3, 0, 5)
-    assert s.rd(sym('GR_CORE')) == 0x97000
-    ctrl(s, sym, 'CTRL_271A', 0x97000, 102, 0)
-    assert s.rd(sym('GR_CORE')) == 0x96000
-    assert s.rd(sym('FAKE_CTRL')) == 0, 'the GR pids reach the stock control function'
-    ctrl(s, sym, 'CTRL_271A', 0x97000, 5, 0)
-    assert s.rd(sym('FAKE_CTRL')) == 0x777, 'a stock pid does not reach the stock control function'
-
-
-def test_probe_deluxe_reads_the_core_gain():
-    """For the Deluxe Comp the window is A = 1 / the core's gain (its pm word 1), B = 1."""
-    s, sym = probe()
-    knobs(s, sym, 'CTRL_271A', 0x96000, 0, 0, 20)
-    for _ in range(64):
-        block(s, sym, 'ENTRY_271A', 0x96000, 0.5, gain=0.25)
-    assert u2f(s.rd(FRAME + 216)) == pytest.approx(4.0, rel=1 / 64)
-    assert u2f(s.rd(FRAME + 217)) == 1.0
-
-
-def test_probe_kinky_meter_uses_its_release():
-    """Kinky Comp Release (pid 3) in ms becomes the window's coefficient, word 251; Attack (pid 2) only reaches the core."""
-    s, sym = probe()
-    knobs(s, sym, 'CTRL_2710', 0x96000, 0, 0, 20)
-    ctrl(s, sym, 'CTRL_2710', 0x96000, 2, f2u(10.0))
-    assert s.rd(sym('FAKE_CTRL')) == 0x777, 'Attack reaches the stock control function'
-    s.wr(sym('FAKE_CTRL'), 0)
-    ctrl(s, sym, 'CTRL_2710', 0x96000, 3, f2u(100.0))
-    assert s.rd(sym('FAKE_CTRL')) == 0x777, 'Release reaches the stock control function'
-    for _ in range(64):
-        block(s, sym, 'ENTRY_2710', 0x96000, 0.5)
-    rel = 1 - 2 * math.pi / 48 / 100
-    assert u2f(s.rd(FRAME + 251)) == pytest.approx(rel ** 1024, rel=1e-3)
-    assert s.rd(FRAME + 252) == 0, 'word 252 is no longer written'
-
-
-def test_probe_opto_meter_takes_its_release():
-    """The Ampeg Opto Comp's knobs send its core Release (pid 3): the meter's coefficient follows it."""
-    s, sym = probe()
-    knobs(s, sym, 'CTRL_2710', 0x96000, 0, 0, 20)
-    ctrl(s, sym, 'CTRL_2710', 0x96000, 3, f2u(100.0))
-    for _ in range(64):
-        block(s, sym, 'ENTRY_2710', 0x96000, 0.5)
-    rel = 1 - 2 * math.pi / 48 / 100
-    assert u2f(s.rd(FRAME + 251)) == pytest.approx(rel ** 1024, rel=1e-3)
-
-
-def test_probe_red_squeeze_meter_takes_la_release_without_any():
-    """No Red Squeeze knob reaches its core: Release stays the LA Studio Comp's 500 ms."""
-    s, sym = probe()
-    knobs(s, sym, 'CTRL_2710', 0x96000, 0, 0, 20)
-    for _ in range(64):
-        block(s, sym, 'ENTRY_2710', 0x96000, 0.5)
-    rel = u2f(s.rd(sym('LA_REL')))
-    assert u2f(s.rd(FRAME + 251)) == pytest.approx(rel ** 1024, rel=1e-3)
-
-
-@pytest.mark.parametrize('entry', ['ENTRY_2710', 'ENTRY_2719'])
-def test_probe_core_output_gain_is_no_reduction(entry):
-    """Issue #184: the shared code scales its output by state word 10, pid 6 in dB (Red Squeeze -10 dB); the meter showed it as
-    10 dB of reduction at any level. The window's input peak takes the same gain, so only the core's own reduction is left."""
-    s, sym = probe()
-    knobs(s, sym, entry.replace('ENTRY', 'CTRL'), 0x96000, 0, 0, 20)
-    for _ in range(64):
-        block(s, sym, entry, 0x96000, 0.5, out_gain=10 ** (-10 / 20))
-    assert u2f(s.rd(FRAME + 217)) / u2f(s.rd(FRAME + 216)) == pytest.approx(SCALE)
-
-
-def test_probe_deluxe_ignores_state_word_10():
-    """The Deluxe core's reading is its gain alone, whatever its state word 10 holds."""
-    s, sym = probe()
-    knobs(s, sym, 'CTRL_271A', 0x96000, 0, 0, 20)
-    for _ in range(64):
-        block(s, sym, 'ENTRY_271A', 0x96000, 0.5, gain=0.25, out_gain=10 ** (-10 / 20))
-    assert u2f(s.rd(FRAME + 216)) == pytest.approx(4.0, rel=1 / 64)
-    assert u2f(s.rd(FRAME + 217)) == 1.0
-
-
-def test_probe_writes_only_the_words_the_m4_reads():
-    """Frame words 200, 216..218, 250 and 251 (src/m4/gr.s's); the rest of the tail is left as it was."""
-    s, sym = probe()
-    for k in range(1, 255):
-        s.wr(FRAME + k, 0x5A5A0000 + k)
-    knobs(s, sym, 'CTRL_2719', 0x96000, 2, 1, 20)
-    for _ in range(64):
-        block(s, sym, 'ENTRY_2719', 0x96000, 0.5)
-    written = {200, 216, 217, 218, 250, 251}
-    assert all(s.rd(FRAME + k) == 0x5A5A0000 + k for k in range(1, 255) if k not in written)
-    assert s.rd(FRAME + 200) == 0x600DF00D and s.rd(FRAME + 250) == 1
-
-
-def test_probe_keeps_only_whole_frames():
-    """A first word without its last word 255 on is no frame: neither listed nor written."""
-    s, sym = probe(span=1024)
-    s.wr(FRAME + 512, 0xFACEF00D)                         # no D00FECAF at +255
-    s.wr(FRAME + 600, 0xF00DFACE)                         # the halfword-swapped frame, closed
-    s.wr(FRAME + 600 + 255, 0xECAFD00F)
-    knobs(s, sym, 'CTRL_2719', 0x96000, 0, 0, 20)
-    for _ in range(64):
-        block(s, sym, 'ENTRY_2719', 0x96000, 0.5)
-    assert s.rd(sym('FP_N')) == 2
-    assert s.rd(FRAME + 200) == 0x600DF00D and s.rd(FRAME + 600 + 200) == 0xF00D600D
-    assert s.rd(FRAME + 512 + 200) == 0
-
-
-def test_probe_full_core_table_replaces_entries_in_turn():
-    s, sym = probe()
-    for k in range(18):
-        ctrl(s, sym, 'CTRL_271A', 0x90000 + k, 100, 1)
-    states = [s.rd(sym('CORES') + 6 * e) for e in range(16)]
-    assert states == [0x90010, 0x90011] + [0x90000 + k for k in range(2, 16)]
-
-
-def test_probe_output_in_i1_for_a_core_that_says_so():
-    """pid 103 = 1: the core's output overwrites its first input, so B is I1 after the call."""
-    s, sym = probe()
-    knobs(s, sym, 'CTRL_2719', 0x96000, 0, 0, 20)
-    ctrl(s, sym, 'CTRL_2719', 0x96000, 103, 1)
-    for _ in range(64):
-        block(s, sym, 'ENTRY_2719', 0x96000, 0.5)
-    assert u2f(s.rd(FRAME + 217)) == pytest.approx(0.5)  # the stand-in core leaves I1 as it was
-
-
-def test_dsp_stays_small():
-    """The GR meter's room in Block 3 (normal words), fc_slot in stock code (tools/block3.py STOCK_PM): other DSP features need
-    what is left."""
-    n_dm, n_pm = pc.dsp_size()
-    assert n_dm + (n_pm + (n_pm & 1)) * 3 // 2 <= 740
-
-
-# ---- --wrap-prim
-
-def registry(entries):
-    """An Entry 2 with an LDR block of tag 4 at 0x200000 holding 8-word primitive records."""
-    words = [0] * 384 + [4, 8 * len(entries), 0x200000] + [w for e in entries for w in e] + [0, 0, 0]
-    return struct.pack(f'<{len(words)}I', *words)
-
-
-def test_wrap_prim_points_the_entry_at_ours():
-    e2 = registry([[0x2700, 0, 0, 0, 0x600000, 0x8d000, 0, 0], [0x271a, 0, 0, 0, 0x6100bd, 0x8d9c9, 0, 0]])
-    out = pa.wrap_primitive(e2, '0x271a:0x8d9c9', 0xc4ef8, ctrl=(0x6100bd, 0xc5000))
-    assert out == pa.pack_init_l32(0x200008, [0x271a, 0, 0, 0, 0xc5000, 0xc4ef8, 0, 0])
-
-
-def test_wrap_prim_refuses_a_stock_address_that_differs():
-    e2 = registry([[0x271a, 0, 0, 0, 0x6100bd, 0x8d9c9, 0, 0]])
-    with pytest.raises(SystemExit, match='process address'):
-        pa.wrap_primitive(e2, '0x271a:0x8d342', 0xc4ef8)
-    with pytest.raises(SystemExit, match='control function'):
-        pa.wrap_primitive(e2, '0x271a:0x8d9c9', 0xc4ef8, ctrl=(0x60cc71, 0xc5000))
-    with pytest.raises(SystemExit, match='not in the registry'):
-        pa.wrap_primitive(e2, '0x2719:0x8d342', 0xc4ef8)
-
-
-# ---- the DSP wrapper's place, beside NAM A2 Lite's kernel and the Metronome's
-
-def dsp_ranges():
-    """[start, end) normal-word ranges of the wrapper's data and code, beside two NAM slots."""
-    dm, pm = block3.place('HX_GR', {})
-    secs, _ = sasm.assemble(pc.dsp_asm(dm, pm), 'gr.asm')
-    (n_dm,), (n_pm,) = ([len(s.words) for s in secs if s.kind == k and s.addr in (dm, pm)] for k in ('dm', 'pm'))
-    return (dm, dm + n_dm), (pc.nw(pm), pc.nw(pm + n_pm + (n_pm & 1)))
-
-
-def overlap(a, b):
-    return a[0] < b[1] and b[0] < a[1]
-
-
-def test_dsp_sits_in_the_room_nam_leaves():
-    lo, hi = block3.room(2)
-    (data, code) = dsp_ranges()
-    assert lo <= data[0] and data[1] <= code[0] and code[1] <= hi
-    assert not any(overlap(r, c) for r in (data, code) for c in block3.layout(2).claims())
-
-
-def test_dsp_sits_under_the_metronome():
-    env = {'HX_CLICK': '1', 'HX_GR': '1'}
-    click = block3.place('HX_CLICK', env)[1]
-    dm, pm = block3.place('HX_GR', env)
-    n_pm = pc.dsp_size()[1]
-    assert pc.nw(pm + n_pm + (n_pm & 1)) <= pc.nw(click) and 0x0e302c <= pm
-
-
-def test_dsp_does_not_fit_beside_three_slots():
-    assert block3.cost('HX_GR') > block3.words(3)
-    assert block3.slots({'HX_GR': '1'}) == 2
-    with pytest.raises(SystemExit, match='3 NAM slots leave 512'):
-        block3.slots({'HX_GR': '1', 'HX_NAM_SLOTS': '3'})
-
-
-def test_wraps_call_the_stock_code_the_wrapper_calls():
-    _, syms = sasm.assemble(pc.dsp_asm(*pc.dsp_place()), 'gr.asm')
-    assert dict(pc.WRAPS) == {0x271a: syms['ORIG'], 0x2719: syms['ORIG_2719'], 0x2710: syms['ORIG_2719']}
-    assert {prim for _, prim in pc.COMP_MODELS} == set(dict(pc.WRAPS))
-
-
-# ---- the stock 0x2710 core behind the wrapper, on the stock firmware
-
-STATE, STACK = 0x7400, 0x7800                           # the core's state (I0), free of stock data; the C stack (I7)
-
-
-def core_state(init):
-    """State words 0..16 of a 0x2710 core as the stock init and control functions (0x60cf8e, VISA, which ssim does not run) leave
-    them after the blob's init values: the control function takes pids 1..9 only."""
-    lin = lambda v: 10 ** (v / 20) if v > -119 else 0.0     # noqa: E731
-    coef = lambda ms: math.exp(-1 / (96 * ms))               # noqa: E731
-    w = {0: -18.0, 1: 0.001, 5: coef(5), 6: coef(5), 7: coef(1000), 8: coef(1000), 9: coef(10), 10: 1.0, 12: 1.0, 13: 1.0,
-         15: coef(20)}
-    for pid, v in init.items():
-        if pid == 1:
-            w[0] = v
-        elif pid in (2, 3, 7):
-            w[{2: 5, 3: 7, 7: 9}[pid]] = coef(v)
-        elif pid == 4:
-            w[1] = max(0.001, lin(v))
-        elif pid == 5:
-            w[11] = lin(v)
-        elif pid == 6:
-            w[10] = lin(v)
-        elif pid == 8:
-            w[2] = 1 - v
-        elif pid == 9:
-            w[3], w[4] = v / 2, 1 / (2 * v) if v > 0 else 2 * v
-    return [f2u(w.get(k, 0.0)) for k in range(16)] + [300]
-
-
-@pytest.fixture(scope='module')
-def stock_code():
-    """(the stock Entry 2 as visa_dis.Image, the stock models as pmap.Firmware)."""
-    import pmap
-    import visa_dis
-    stock_l6ia()
-    return visa_dis.load(), pmap.Firmware(os.environ['HX_STOMP_HXF'])
-
-
-@pytest.mark.firmware
-@pytest.mark.parametrize('model', [m for m, prim in pc.COMP_MODELS if prim == 0x2710])
-def test_stock_0x2710_core_reads_no_reduction_below_threshold(model, stock_code):
-    """Issue #184: the Red Squeeze's core has init pid 6 = -10 dB, its output gain, and the meter read it as 10 dB of reduction
-    from -75 dBFS up. The stock core with each model's init values, a -60 dBFS 220 Hz sine on both inputs: no reduction."""
-    import pmap
-    image, fw = stock_code
-    init = next(c['init'] for c in pmap.model_report(fw, pa.find_model(fw.e3, model))['chain'] if c['type'] == '0x2710')
-    s, sym = probe(image=image)
-    for k, v in enumerate(core_state(init)):
-        s.wr(STATE + k, v)
-    s.wr(PMW, f2u(1.0))
-    s.wr(PMW + 1, f2u(1.0))
-    knobs(s, sym, 'CTRL_2710', STATE, 0, 0, 20)
-    ctrl(s, sym, 'CTRL_2710', STATE, 103, 1)
-    for b in range(128):
-        for k in range(16):
-            x = f2u(10 ** (-60 / 20) * math.sin(2 * math.pi * 220 * (16 * b + k) / 48000))
-            s.wr(IN1 + k, x)
-            s.wr(IN1 + 16 + k, x)                         # the core reads its second input 16 words on, from B1
-        s.u[0x10], s.u[0x11], s.u[0x12], s.u[0x18], s.u[0x41], s.u[0x17] = STATE, IN1, IN1, PMW, IN1, STACK
-        s.call(sym('ENTRY_2710'))
-    assert u2f(s.rd(FRAME + 217)) / u2f(s.rd(FRAME + 216)) == pytest.approx(1.0, abs=0.012)   # within 0.1 dB
 
 # ---- the compressor knobs, on the stock firmware
 
@@ -455,8 +49,8 @@ def comp_patched():
 
 
 @pytest.mark.firmware
-@pytest.mark.parametrize('model, prim', pc.COMP_MODELS)
-def test_comp_models_get_the_three_knobs(comp_patched, model, prim):
+@pytest.mark.parametrize('model', pc.COMP_MODELS)
+def test_comp_models_get_the_three_knobs(comp_patched, model):
     data, new = comp_patched
     old_m = pa.find_model(pa.parse_entry3_full(pa.get_entry_swapped(data, 3)), model)
     m = pa.find_model(pa.parse_entry3_full(pa.get_entry_swapped(new, 3)), model)
@@ -469,88 +63,13 @@ def test_comp_models_get_the_three_knobs(comp_patched, model, prim):
     size = m['params'][n + 2]['meta']
     assert (size['displayNameShort'], size['0'], size['4'], size.get('5')) == ('Mtr Size', 'Off', 'XL', None)
 
-    e4 = pa.get_entry_swapped(new, 4)
-    w4 = struct.unpack(f'<{len(e4) // 4}I', e4)
-    b = pa.entry4_blob.blob(w4, m['blob_index'])
-    po, pl, pin, npin = b[6], b[7], b[10], b[11]
-    pmw = b[po:po + pl]
-    cores = pc.core_paths(b, pmw, [pmw[pmw[0] + 10 * k:pmw[0] + 10 * k + 10] for k in range(pmw[18])],
-                          pa.entry4_blob.blob(w4, 0), prim)
-    for pid in (100, 101, 102):     # a writer {the first core's path, pid, 1} for each knob
-        assert any(tuple(pmw[k:k + 3]) == (cores[0][0], pid, 1) for k in range(len(pmw) - 2)), pid
-    oris = [b[pin + 4 * k:pin + 4 * k + 4] for k in range(npin) if b[pin + 4 * k + 1] == pc.GR_PID + 3]
-    assert len(oris) == len(cores) >= 1, 'one output record (pid 103) per compressor core'
+    e4, old4 = pa.get_entry_swapped(new, 4), pa.get_entry_swapped(data, 4)
+    pmap = lambda e, k: (lambda b: b[b[6]:b[6] + b[7]])(pa.entry4_blob.blob(struct.unpack(f'<{len(e) // 4}I', e), k))
+    pmw, old = pmap(e4, m['blob_index']), pmap(old4, old_m['blob_index'])
+    nodes = lambda w: [w[w[0] + 10 * k:w[0] + 10 * k + 10] for k in range(w[18])]
+    assert nodes(pmw)[:old[18]] == nodes(old), 'the stock nodes stay as they were'
+    assert [nd[3] for nd in nodes(pmw)[old[18]:]] == [pc.INT_INPUT_OP] * 3, 'one int input per knob, and nothing in the DSP reads it'
     assert not pa.pmap_slots_without_param(e4, m['blob_index'], m['params'])
-
-
-@pytest.mark.firmware
-def test_kinky_core_is_0x2710_in_the_node_tree():
-    """The Kinky Comp's composite says 0x2719, its node tree 0x2710: patch_comp finds its core only as 0x2710."""
-    data = stock_l6ia()
-    e3, e4 = pa.get_entry_swapped(data, 3), pa.get_entry_swapped(data, 4)
-    m = pa.find_model(pa.parse_entry3_full(e3), 'HD2_CompressorKinkyCompMono')
-    w4 = struct.unpack(f'<{len(e4) // 4}I', e4)
-    b, b0 = pa.entry4_blob.blob(w4, m['blob_index']), pa.entry4_blob.blob(w4, 0)
-    pmw = b[b[6]:b[6] + b[7]]
-    nodes = [pmw[pmw[0] + 10 * k:pmw[0] + 10 * k + 10] for k in range(pmw[18])]
-    assert pc.core_paths(b, pmw, nodes, b0, 0x2710)
-    assert pc.core_paths(b, pmw, nodes, b0, 0x2719) == []
-
-
-
-@pytest.mark.firmware
-@pytest.mark.parametrize('model, n', (('HD2_CompressorOptoCompMono', 1), ('HD2_CompressorOptoCompStereo', 2),
-                                      ('HD2_CompressorRedSqueezeMono', 1), ('HD2_CompressorRedSqueezeStereo', 2)))
-def test_0x2710_cores_write_over_their_first_input(model, n):
-    """The Opto's and Red Squeeze's node trees run 0x2710 on (audio, sidechain), its output over the audio, before the dry mix."""
-    data = stock_l6ia()
-    e3, e4 = pa.get_entry_swapped(data, 3), pa.get_entry_swapped(data, 4)
-    m = pa.find_model(pa.parse_entry3_full(e3), model)
-    w4 = struct.unpack(f'<{len(e4) // 4}I', e4)
-    b, b0 = pa.entry4_blob.blob(w4, m['blob_index']), pa.entry4_blob.blob(w4, 0)
-    pmw = b[b[6]:b[6] + b[7]]
-    nodes = [pmw[pmw[0] + 10 * k:pmw[0] + 10 * k + 10] for k in range(pmw[18])]
-    assert [(first, path is None) for path, first, _ in pc.core_paths(b, pmw, nodes, b0, 0x2710)] == [(1, 'RedSqueeze' in model)] * n
-
-
-@pytest.mark.firmware
-@pytest.mark.parametrize('model, slots', (('HD2_CompressorRochesterCompMono', [12]),
-                                          ('HD2_CompressorRochesterCompStereo', [29, 22])))
-def test_rochester_cores_are_the_deluxe_core_its_knobs_drive(model, slots):
-    """The Rochester Comp runs 0x271a with no node-tree override, and Threshold, Ratio, Attack, Release and Knee reach each
-    core as pids 1, 2, 3, 4 and 8, as on the Deluxe Comp, whose state the meter reads."""
-    data = stock_l6ia()
-    e3, e4 = pa.get_entry_swapped(data, 3), pa.get_entry_swapped(data, 4)
-    m = pa.find_model(pa.parse_entry3_full(e3), model)
-    w4 = struct.unpack(f'<{len(e4) // 4}I', e4)
-    b, b0 = pa.entry4_blob.blob(w4, m['blob_index']), pa.entry4_blob.blob(w4, 0)
-    assert all(t == 0xffffffff for _, t, _, _ in list(pa.entry4_blob.nodes(b))[1:])
-    pmw = b[b[6]:b[6] + b[7]]
-    nodes = [pmw[pmw[0] + 10 * k:pmw[0] + 10 * k + 10] for k in range(pmw[18])]
-    cores = pc.core_paths(b, pmw, nodes, b0, 0x271a)
-    assert [b[path + 1] for path, _, _ in cores] == slots
-    for path, _, _ in cores:
-        pids = {pmw[nd[0] + 1] for nd in nodes if nd[3] == 1 and pmw[nd[0]] == path}
-        assert pids == {1, 2, 3, 4, 8}
-
-
-def e2_words(data):
-    e = pa.l6ia.parse(data)[2]
-    raw = data[e['payload_off']: e['payload_off'] + e['payload_len']]
-    return raw, list(struct.unpack(f'<{len(raw) // 4}I', raw))
-
-
-@pytest.mark.firmware
-def test_dsp_patch_points_each_core_and_its_control_function_at_the_wrapper():
-    data = stock_l6ia()
-    stock, _ = e2_words(data)
-    _, words = e2_words(pc.patch_dsp(data, log=lambda *_: None))
-    _, syms = sasm.assemble(pc.dsp_asm(*pc.dsp_place()), 'gr.asm')
-    joined = f",{','.join(map(str, words))},"
-    for prim, orig in pc.WRAPS:
-        block = pa.wrap_primitive(stock, f'{prim:#x}:{orig:#x}', syms[f'ENTRY_{prim:X}'],
-                                  (syms[f'ORIG_CTRL_{prim:X}'], syms[f'CTRL_{prim:X}']))
-        assert f",{','.join(map(str, block))}," in joined, f'{prim:#x}'
 
 
 DEFAULT_E3 = 0xf0d00            # the default build's Entry 3: amps load [verified on unit]; 0xf3888 drops every amp and preamp
@@ -586,7 +105,7 @@ def test_comp_patch_grows_a_tail_string_section_in_place(gated_then_comp):
     h0, h1 = struct.unpack_from('<10I', before, 0), struct.unpack_from('<10I', after, 0)
     assert h0[3] > pc.STOCK_E3_END and h0[6] < h0[3] and (h1[3], h1[6]) == (h0[3], h0[6]) and h1[5] > h0[5]
     assert len(after) < DEFAULT_E3
-    comps = {m for m, _ in pc.COMP_MODELS}
+    comps = set(pc.COMP_MODELS)
     view = lambda e3: [pc.models_view({'models': [m]}) for m in pa.parse_entry3_full(e3)['models'] if m['name'] not in comps]
     assert view(before) == view(after)
     assert pc.slot_lists(before) == pc.slot_lists(after)
@@ -595,7 +114,7 @@ def test_comp_patch_grows_a_tail_string_section_in_place(gated_then_comp):
 @pytest.mark.firmware
 def test_comp_patch_keeps_every_other_model_and_slot_list(added_then_comp):
     before, after = added_then_comp
-    comps = {m for m, _ in pc.COMP_MODELS}
+    comps = set(pc.COMP_MODELS)
     view = lambda e3: [pc.models_view({'models': [m]}) for m in pa.parse_entry3_full(e3)['models'] if m['name'] not in comps]
     assert view(before) == view(after)
     assert pc.slot_lists(before) == pc.slot_lists(after)
@@ -611,8 +130,8 @@ def test_comp_patch_refuses_a_second_run(comp_patched):
 # ---- the whole GR build, pinned as tests/test_firmware.py pins the default one
 
 GR_BUILT_MD5 = {
-    'HX_GR': '70d85020052ed987416e1cc4906d66e7',
-    'HX_GR HX_CLICK': '25657b34639a2ec84ed76c6ebe97a021',    # patch_click.py adds a model, which would drop knobs written before it
+    'HX_GR': '22cddc35e569e29a40f1589dcb0956f7',
+    'HX_GR HX_CLICK': '710dbcc65a4f0989fb7448b522bda89f',    # patch_click.py adds a model, which would drop knobs written before it
 }
 
 
@@ -662,18 +181,13 @@ def build_steps(tmp_path, monkeypatch, unit, env):
 
 
 @pytest.mark.parametrize('env', [{}, {'HX_CLICK': '1'}])
-def test_gr_keeps_nam_on_two_slots_and_patches_last(tmp_path, monkeypatch, env):
+def test_gr_leaves_nam_three_slots_and_patches_last(tmp_path, monkeypatch, env):
+    """The meter has no DSP code: NAM keeps its three slots, and patch_comp still runs after every step that adds models."""
     ran = build_steps(tmp_path, monkeypatch, 'HX_Stomp', {'HX_GR': '1'} | env)
-    kernel = next(a for a in ran if a[0] == 'tools/sharc/nam_multi.py')
-    assert kernel[kernel.index('--slots') + 1] == '2'
+    assert '--slots' not in next(a for a in ran if a[0] == 'tools/sharc/nam_multi.py')
     patch = next(a for a in ran if a[:2] == ('tools/patch_amp.py', 'patch'))
     assert '--wrap-prim' not in patch and patch[patch.index('--asm') + 1].endswith('nam_lite.asm')
     assert [a[0] for a in ran][-3:] == ['tools/patch_comp.py', 'tools/l6ia_verify.py', 'tools/hxf.py']
-
-
-def test_without_gr_nam_keeps_three_slots(tmp_path, monkeypatch):
-    ran = build_steps(tmp_path, monkeypatch, 'HX_Stomp', {})
-    assert '--slots' not in next(a for a in ran if a[0] == 'tools/sharc/nam_multi.py')
 
 
 # ---- the feature: its hooks on the stock firmware
@@ -734,7 +248,7 @@ def test_comp_names_are_the_models_in_the_model_table():
 # ---- the M4 meter, in unicorn
 
 MODULE, FRAME_VA = 0x28e60000, 0x28e80000                # where the module and a frame sit in the emulator's SDRAM
-COMP_NAMES = (671, 2699, 656, 2700, 1317, 2985, 1981, 3085, 1508, 3010, 669, 2701)     # gr.comp_names() of the stock Entry 3
+COMP_NAMES = (671, 2699, 656, 2700, 1317, 2985, 1981, 3085, 1508, 3010, 669, 2701, 969, 2790)     # gr.comp_names() of the stock Entry 3
 SET_COLOR, SET_POS, SET_SIZE, GET_VALUE, REDRAW = 0x28e24b98, 0x28e24af0, 0x28e24b28, 0x28e1f844, 0x28db8508
 LOCK, UNLOCK = 0x28e24970, 0x28e24ae8
 SETTERS = (SET_COLOR, SET_POS, SET_SIZE)
@@ -742,13 +256,49 @@ DIVIDER = 0x2812a594
 OCT = 256 / (20 * math.log10(2))                         # 1/256 octaves per dB
 
 
-def rot16(u):
-    """A word as the M4 reads it from a frame: halfwords swapped."""
-    return ((u << 16) | (u >> 16)) & 0xffffffff
+EVENT_NAMES = (11, 12, 13, 14)                           # stand-ins for gr.event_names(): GainEvent, Low, Mid, High
+A_NC, A_NS, A_TAB, ENT, EVS, SLOT = 0, 4, 8, 32, 104, 0x78           # gr.s's abo: its header, compressors, slots
+NBAR, BAR = 6, 32                                                   # gr.s's btab: layout, ID, offset on Home, within its block, drawn
+S_REC, S_SUB, S_VAL = 0x10, 0x50, 0x70
 
 
-def swapped(x):
-    return rot16(f2u(x))
+def inc(names=COMP_NAMES, knobs=None):
+    import features.gr as gr
+    return gr.inc(names, knobs, EVENT_NAMES)
+
+
+def show(m, sym, db, pos=0, dir_=0, thk=4, knobs=True, block=3):
+    """What a paint's sync and the event callback leave in the module at MODULE (symbols sym): one compressor, ID block, with
+    these knobs (knobs=False: none), its GainEvent at -db."""
+    data, abo = MODULE + sym['data'], MODULE + sym['abo']
+    m.u32(data + 12, 1)
+    m.u32(abo + A_NC, 1 if knobs else 0)
+    m.u32(abo + A_NS, 1 if knobs else 0)
+    m.write(abo + A_TAB, struct.pack('<7I', block, 0x500, 0, 0, abo + EVS, 1, 0x6B000000 | pos << 16 | dir_ << 8 | thk))
+    m.u32(abo + EVS + S_VAL, f2u(-db))
+
+
+def bars(e):
+    """btab: each bar's (layout, ID, offset on Home, offset within its block), up to the first without a layout."""
+    out = []
+    for k in range(NBAR):
+        rec = struct.unpack('<4I', e.m.read(MODULE + e.sym['btab'] + BAR * k, 16))
+        if not rec[0]:
+            break
+        out.append(rec)
+    return out
+
+
+def stub_sync(m, xl=False, getter=None, events=lambda handle: EVENT_NAMES[:1]):
+    """The firmware functions sync calls for the events and knobs: a block has the events events(its handle) names (by default
+    a GainEvent alone), subscribing does nothing, and the knob getter is getter(m), by default -3 (no block)."""
+    import features.gr as gr
+    at = {name: va[xl] for name, (va, _, _) in gr.CALLED.items()}
+    m.stub(at['event'], lambda m: m.reg('r0', 0 if m.reg('r2') in events(m.reg('r1')) else 0xffffffff))
+    m.stub(at['subscribe'])
+    m.stub(at['unsubscribe'])
+    m.stub(at['ctx'], lambda m: m.reg('r0', 0x28c00000))
+    m.stub(at['knob_get'], getter or (lambda m: m.reg('r0', 0xfffffffd)))
 
 
 class Meter:
@@ -757,7 +307,7 @@ class Meter:
     def __init__(self, m4emu):
         import features.gr as gr
         code, self.sym = m4emu.assemble('src/m4/gr.s', [gr], setting_ids.by_name(),
-                        inc={**gr.inc(COMP_NAMES), 'gr_profile.inc': gr.profile_inc(gr.STOMP)})
+                        inc={**inc(), 'gr_profile.inc': gr.profile_inc(gr.STOMP)})
         m = self.m = m4emu.M4(code, MODULE)
         self.values = {}                                # setting ID -> the value GET_VALUE gives, 0 for any other
         m.stub(SET_COLOR, lambda m: m.u32(m.reg('r0'), m.reg('r1')))
@@ -767,6 +317,26 @@ class Meter:
         m.stub(REDRAW)
         m.stub(LOCK)
         m.stub(UNLOCK)
+        self.id, self.knobs = 0, None                   # the selected block's ID; its Mtr knobs as the getter gives them, None: no block
+        m.stub(SELECTED, lambda m: m.reg('r0', self.id))
+        m.stub(DSP_LOCK)
+        m.stub(DSP_UNLOCK)
+        self.events = {}                                # a block's event handle -> its events' names; any other: a GainEvent
+        stub_sync(m, getter=self.getter, events=lambda handle: self.events.get(handle, EVENT_NAMES[:1]))
+
+    def getter(self, m):
+        """The UI's knob getter: req + 4 the parameter's index, req + 0x10 its position (0..1); -3 for no block."""
+        knobs = self.knobs.get(m.reg('r1')) if isinstance(self.knobs, dict) else self.knobs    # a dict: by block ID
+        if knobs is None:
+            m.reg('r0', 0xfffffffd)
+            return
+        k = m.u32(m.reg('r2') + 4)
+        m.u32(m.reg('r2') + 0x10, f2u(knobs[k] / (1 if k == 1 else 4)))
+        m.reg('r0', 0)
+
+    @property
+    def abo(self):
+        return MODULE + self.sym['abo']
 
     def call(self, sym, *args):
         """(r0, r2) after the module's function sym."""
@@ -780,15 +350,15 @@ class Meter:
         """The widget setters the last frame called."""
         return [at for at, _ in self.m.log if at in SETTERS]
 
-    def frame(self, a_peak, b_peak, window, pos=0, dir_=0, thk=4, release=0.5, knobs=True):
-        w = [0] * 256
-        w[200] = 0xf00d600d
-        w[218] = rot16(0x6B000000 | pos << 16 | dir_ << 8 | thk) if knobs else 0
-        w[216], w[217], w[250], w[251] = swapped(a_peak), swapped(b_peak), window, swapped(release)
-        self.m.write(FRAME_VA, struct.pack('<256I', *w))
+    def set(self, db, pos=0, dir_=0, thk=4, knobs=True):
+        show(self.m, self.sym, db, pos, dir_, thk, knobs)
+
+    def frame(self, db, pos=0, dir_=0, thk=4, knobs=True):
+        """A frame with the shown compressor's reduction at db, then the paint that the frame's redraw request brings."""
+        self.set(db, pos, dir_, thk, knobs)
         self.m.log.clear()
         self.call('frame', 0, FRAME_VA)
-        self.call('layout')                             # the paint that the frame's redraw request brings
+        self.call('layout')
 
     def colours(self, pos):
         """The colours of the ten lights, left to right, of Top (1) or Middle (0, the divider's four segments then ours)."""
@@ -808,40 +378,15 @@ def lit(m, pos=1):
     return layout & 15 if layout >> 31 else 0
 
 
-def test_m4_log_maths(m4emu):
-    m = Meter(m4emu)
-    for x in (1.0, 0.5, 0.3, 1e-3, 1.7):
-        got, _ = m.call('lg', swapped(x))
-        assert got == pytest.approx(256 * math.log2(x) + 32512, abs=0.14 * OCT)
-
-
-@pytest.mark.parametrize('db', [0.0, 3.0, 6.0, 12.0, 30.0])
-def test_m4_grdb(db, m4emu):
-    m = Meter(m4emu)
-    _, r2 = m.call('grdb', swapped(0.5), swapped(0.5 * 10 ** (-db / 20)))
-    assert r2 == pytest.approx(min(db * OCT, 1500), abs=0.3 * OCT)
-
-
-def test_m4_grdb_gate_at_minus_72_db(m4emu):
-    m = Meter(m4emu)
-    _, r2 = m.call('grdb', swapped(10 ** (-75 / 20)), swapped(10 ** (-80 / 20)))
-    assert r2 == 0xffffffff
-    _, r2 = m.call('grdb', swapped(10 ** (-70 / 20)), swapped(10 ** (-75 / 20)))
-    assert r2 == pytest.approx(5 * OCT, abs=0.3 * OCT)
-
-
-def test_xl_gr_frame_uses_xl_window_order_and_redraw_profile(m4emu):
+def test_xl_gr_frame_uses_the_xl_redraw_profile(m4emu):
     import features.gr as gr
     code, symbols = m4emu.assemble('src/m4/gr.s', [], {},
-                                   inc={**gr.inc(COMP_NAMES), 'gr_profile.inc': gr.profile_inc(gr.XL)},
+                                   inc={**inc(), 'gr_profile.inc': gr.profile_inc(gr.XL)},
                                    layout=pm.XL_MENU)
     m = m4emu.M4(code, MODULE)
     m.stub(gr.XL.redraw)
-    words = [0] * 256
-    words[200] = 0xf00d600d
-    words[218] = rot16(0x6b000000 | 20)
-    words[216], words[217], words[250], words[251] = swapped(1.0), swapped(10 ** (-6 / 20)), rot16(1), swapped(0.5)
-    m.write(FRAME_VA, struct.pack('<256I', *words))
+    data, abo = MODULE + symbols['data'], MODULE + symbols['abo']
+    show(m, symbols, 6.0, thk=4)
     for _ in range(64):
         m.call(MODULE + symbols['frame'], 0, FRAME_VA)
     data = MODULE + symbols['data']
@@ -854,9 +399,12 @@ def test_xl_gr_frame_uses_xl_window_order_and_redraw_profile(m4emu):
 def test_xl_gr_play_overlay_draws_lights_into_the_framebuffer(m4emu):
     import features.gr as gr
     code, symbols = m4emu.assemble('src/m4/gr.s', [], {},
-                                   inc={**gr.inc(COMP_NAMES), 'gr_profile.inc': gr.profile_inc(gr.XL)},
+                                   inc={**inc(), 'gr_profile.inc': gr.profile_inc(gr.XL)},
                                    layout=pm.XL_MENU)
     m = m4emu.M4(code, MODULE)
+    for fn in (gr.XL.selected, gr.XL.dsp_lock, gr.XL.dsp_unlock):     # no DSP model yet: sync finds no compressor
+        m.stub(fn)
+    stub_sync(m, xl=True)
     m.write(FB, bytes(320 * 240 * 2))
     data = MODULE + symbols['data']
     layout = 0x80000000 | (1 << 8) | (20 << 24) | 3
@@ -932,34 +480,33 @@ def test_m4_light_thresholds(n, m4emu):
     """Light n + 1 comes on between 0.25 dB below its step and 0.25 dB above it, in its colour."""
     for db, lights in ((LIGHTS_DB[n] - 0.25, n), (LIGHTS_DB[n] + 0.25, n + 1)):
         m = Meter(m4emu)
-        m.frame(1.0, 10 ** (-db / 20), window=1, pos=0)
+        m.frame(db, pos=0)
         assert lit(m, 0) == lights, db
         assert m.colours(0)[:lights] == [m.word('colours', k) for k in range(lights)]
 
 
 def test_m4_reverse_fills_from_the_other_end(m4emu):
     m = Meter(m4emu)
-    m.frame(1.0, 10 ** (-4.5 / 20), window=1, pos=0, dir_=1)
+    m.frame(4.5, pos=0, dir_=1)
     assert [bool(c) for c in m.colours(0)] == [False] * 6 + [True] * 4
 
 
-def test_m4_rise_is_instant_and_silence_decays_at_release(m4emu):
+def test_m4_shows_the_events_value_as_it_comes(m4emu):
+    """The block's own GainEvent is already smoothed by its detector: the meter shows each value as it is, up and down."""
     m = Meter(m4emu)
-    m.frame(1.0, 10 ** (-12 / 20), window=1)
+    m.frame(12)
     assert (m.word('data') >> 16) == pytest.approx(12 * OCT, abs=0.3 * OCT)
-    m.frame(1e-5, 1e-5, window=2, release=0.5)            # below -72 dB: the reduction recovers at the Release coefficient
-    assert (m.word('data') >> 16) == pytest.approx(6 * OCT, abs=0.3 * OCT)
-    m.frame(1e-5, 1e-5, window=2, release=0.5)            # a repeated window changes nothing
-    assert (m.word('data') >> 16) == pytest.approx(6 * OCT, abs=0.3 * OCT)
+    m.frame(0)
+    assert m.word('data') >> 16 == 0
 
 
 def test_m4_setters_only_on_a_change(m4emu):
     m = Meter(m4emu)
-    m.frame(1.0, 10 ** (-6.5 / 20), window=1, pos=0)
+    m.frame(6.5, pos=0)
     assert m.setters()
-    m.frame(1.0, 10 ** (-6.5 / 20), window=2, pos=0)
+    m.frame(6.5, pos=0)
     assert m.setters() == []
-    m.frame(1.0, 10 ** (-8.5 / 20), window=3, pos=0)
+    m.frame(8.5, pos=0)
     assert m.setters() == [SET_COLOR]
 
 
@@ -968,15 +515,13 @@ def test_m4_widgets_change_only_in_the_paint_under_the_widget_lock(m4emu, pos):
     """The frame runs on the DSP stream's thread: it only records the layout, and the paint applies it inside one lock and unlock."""
     m = Meter(m4emu)
     widget_calls = (LOCK, UNLOCK) + SETTERS
-    for window, b in ((1, 10 ** (-8.5 / 20)), (2, 10 ** (-20 / 20)), (3, 1.0)):
-        m.frame(1.0, b, window=window, pos=pos)
+    for db in (8.5, 20, 0):
+        m.frame(db, pos=pos)
         seq = [at for at, _ in m.m.log if at in widget_calls]
         assert seq[0] == LOCK and seq[-1] == UNLOCK and seq.count(LOCK) == seq.count(UNLOCK) == 1
         assert [at for at, _ in m.m.log if at in (GET_VALUE, LOCK)] == [GET_VALUE] * 3 + [LOCK], 'the settings are read outside the lock'
     m.m.log.clear()
-    w = [0] * 256
-    w[200], w[218], w[216], w[217], w[250] = 0xf00d600d, rot16(0x6B000000 | pos << 16 | 20), swapped(1.0), swapped(0.1), 9
-    m.m.write(FRAME_VA, struct.pack('<256I', *w))
+    m.set(20, pos=pos, thk=4)
     m.call('frame', 0, FRAME_VA)
     assert not [at for at, _ in m.m.log if at in widget_calls], 'the frame calls no setter and takes no lock'
     assert m.word('data', 4) == 1 or m.m.calls(REDRAW), 'a changed layout asks for a repaint'
@@ -986,13 +531,13 @@ def test_m4_shown_word_says_whether_the_meter_shows(m4emu):
     """The breathing line reads data + gr.SHOWN (tools/features/breathing_line.py): nonzero while the meter shows."""
     import features.gr as gr
     m = Meter(m4emu)
-    m.frame(1.0, 0.5, window=1, pos=1)
+    m.frame(6.02, pos=1)
     assert m.word('data', gr.SHOWN // 4) == 1
-    m.frame(1.0, 0.5, window=2, pos=1, thk=0)
+    m.frame(6.02, pos=1, thk=0)
     assert m.word('data', gr.SHOWN // 4) == 0
-    m.frame(1.0, 0.5, window=3, pos=0)
+    m.frame(6.02, pos=0)
     assert m.word('data', gr.SHOWN // 4) == 1
-    m.frame(1.0, 0.5, window=4, knobs=False)
+    m.frame(6.02, knobs=False)
     assert m.word('data', gr.SHOWN // 4) == 0
 
 
@@ -1002,18 +547,16 @@ def test_m4_layout_word_says_where_the_meter_shows_and_how_thick(m4emu):
     import features.gr as gr
     assert gr.POSITIONS == ('Middle', 'Top', 'Left', 'Bottom', 'Right')
     m = Meter(m4emu)
-    window = 0
     for pos, want in ((0, 0), (1, 1), (2, 2), (3, 3), (4, 4), (6, 4)):
         for thk, px in ((1, 5), (2, 10), (3, 15), (4, 20), (7, 20)):
-            window += 1
-            m.frame(1.0, 0.5, window=window, pos=pos, thk=thk)
+            m.frame(6.02, pos=pos, thk=thk)
             layout = m.word('data', gr.LAYOUT // 4)
             assert m.word('data', gr.SHOWN // 4) == 1 and layout >> 31 == 1
             assert (layout >> 8 & 0xff, layout >> 24 & 0x7f) == (want, px), (pos, thk)
-    m.frame(1.0, 0.5, window=window + 1, pos=2, thk=0)
+    m.frame(6.02, pos=2, thk=0)
     assert m.word('data', gr.SHOWN // 4) == 0 and m.word('data', gr.LAYOUT // 4) == 0
-    m.frame(1.0, 0.5, window=window + 2, pos=2, thk=4)
-    m.frame(1.0, 0.5, window=window + 3, knobs=False)
+    m.frame(6.02, pos=2, thk=4)
+    m.frame(6.02, knobs=False)
     assert m.word('data', gr.SHOWN // 4) == 0 and m.word('data', gr.LAYOUT // 4) == 0
 
 
@@ -1022,8 +565,8 @@ def test_m4_middle_rows_are_the_rows_the_middle_lights_fill(m4emu):
     t px high, which the rectangle widgets' layer 6 (the ROM fill's anchor 6) fills over rows [y - t, y)."""
     import features.gr as gr
     m = Meter(m4emu)
-    for window, (thk, t) in enumerate(zip((1, 2, 3, 4), gr.SIZES), 1):
-        m.frame(1.0, 0.5, window=window, pos=0, thk=thk)
+    for thk, t in zip((1, 2, 3, 4), gr.SIZES):
+        m.frame(6.02, pos=0, thk=thk)
         widgets = [DIVIDER + 0x1c * k for k in range(4)] + [MODULE + m.sym['widgets'] + 0x1c * (40 + k) for k in range(6)]
         for w in widgets:
             y, _, h = struct.unpack('<3I', m.m.read(w + 8, 12))
@@ -1032,9 +575,9 @@ def test_m4_middle_rows_are_the_rows_the_middle_lights_fill(m4emu):
 
 def test_m4_off_without_knobs_or_at_thickness_0(m4emu):
     m = Meter(m4emu)
-    m.frame(1.0, 0.1, window=1, pos=1, thk=0)
+    m.frame(20, pos=1, thk=0)
     assert lit(m) == 0
-    m.frame(1.0, 0.1, window=2, pos=1, knobs=False)
+    m.frame(20, pos=1, knobs=False)
     assert lit(m) == 0
 
 
@@ -1042,7 +585,7 @@ def test_m4_off_without_knobs_or_at_thickness_0(m4emu):
 def test_m4_mtr_size_steps_are_5_px(m4emu, thk, px):
     # 7: a preset saved when the knob was Mtr Thk 0..20
     m = Meter(m4emu)
-    m.frame(1.0, 0.1, window=1, pos=0, thk=thk)
+    m.frame(20, pos=0, thk=thk)
     assert m.m.u32(DIVIDER + 16) == px
 
 
@@ -1067,6 +610,107 @@ def test_m4_handlers_through_the_chain_stubs(m4emu):
     order = [at for at, _ in m.log if at in (erase, draw, gr.HOME_PAINT & ~1)]
     assert order == [erase] * 46 + [gr.HOME_PAINT & ~1] + [draw] * 46
     assert m.calls(gr.HOME_PAINT) == [(0x1234, home, 5, 6)]
+
+
+# ---- the events and knobs: their floats taken apart by hand, and sync
+
+@pytest.mark.parametrize('db', [0.0, 0.1, 1.0, 3.0, 6.0, 12.0, 30.0, 35.2, 60.0, 200.0])
+def test_fdb_is_the_magnitude_in_256ths_of_an_octave(m4emu, db):
+    m = Meter(m4emu)
+    for sign in (1, -1):
+        got, _ = m.call('fdb', f2u(sign * db))
+        assert got == pytest.approx(min(db * OCT, 1500), abs=0.3 * OCT), sign * db
+
+
+@pytest.mark.parametrize('n', [2, 5])
+def test_fstep_rounds_a_knobs_position_to_its_step(m4emu, n):
+    m = Meter(m4emu)
+    for v in (0.0, 0.25, 0.5, 0.75, 1.0, 0.3, 0.6):
+        got, _ = m.call('fstep', f2u(v), n - 1)
+        assert got == round(v * (n - 1) + 1e-9), v
+
+
+def subscribed(e):
+    import features.gr as gr
+    return len(e.m.calls(gr.CALLED['subscribe'][0][0])), len(e.m.calls(gr.CALLED['unsubscribe'][0][0]))
+
+
+def sync(e):
+    e.m.log.clear()
+    e.call('sync')
+    return [e.m.u32(e.abo + k) for k in (A_NC, A_NS)]
+
+
+def test_sync_subscribes_to_each_compressors_events_and_only_on_a_change(m4emu):
+    e = Edit(m4emu)
+    e.id = 1
+    e.block(0, COMP_NAMES[0])                           # Deluxe Comp, ID 1
+    e.block(1, 1234, handle=8)                          # no compressor
+    e.block(9, COMP_NAMES[2], handle=9)                 # LA Studio Comp, ID 12
+    e.knobs = {1: (1, 0, 2), 12: (3, 1, 4)}
+    assert sync(e) == [2, 2]
+    assert subscribed(e) == (2, 0)
+    assert [e.m.u32(e.abo + A_TAB + ENT * k) for k in range(2)] == [1, 12]
+    assert [e.m.u32(e.abo + EVS + SLOT * k) for k in range(2)] == [0x500, 0x509], 'each slot keyed by its block'
+    assert [e.m.u32(e.abo + A_TAB + ENT * k + 24) for k in range(2)] == [0x6B010002, 0x6B030104], 'each its knobs'
+    assert sync(e) == [2, 2] and subscribed(e) == (0, 0), 'the same compressors: nothing again'
+    e.block(9, COMP_NAMES[4], handle=9)                 # another model in that slot
+    sync(e)
+    assert subscribed(e) == (2, 2)
+
+
+def frames(e, dbs):
+    """The events at -dbs, slot by slot, then a frame."""
+    for k, db in enumerate(dbs):
+        e.m.u32(e.abo + EVS + SLOT * k + S_VAL, f2u(-db))
+    e.m.log.clear()
+    return e.call('frame', 0, FRAME_VA)
+
+
+def test_bars_one_for_each_compressor_with_its_meter_on(m4emu):
+    e = Edit(m4emu)
+    e.block(0, COMP_NAMES[0])                           # ID 1
+    e.block(1, COMP_NAMES[2], handle=8)                 # ID 2, Mtr Size Off
+    e.block(2, COMP_NAMES[4], handle=9)                 # ID 3
+    e.knobs = {1: (1, 0, 2), 2: (1, 0, 0), 3: (1, 0, 3)}
+    sync(e)
+    frames(e, (6.0, 6.0, 6.0))
+    got = bars(e)
+    assert [(b[1], b[2], b[3]) for b in got] == [(1, 0, 0), (3, 12, 0)], 'Top: the second below the first, 10 px and 2 apart'
+    assert [b[0] >> 24 & 0x7f for b in got] == [10, 15]
+    assert e.word('data', 10) == got[0][0], "bar 0's layout for the Home widgets"
+    e.knobs = {1: (2, 0, 2), 2: (1, 0, 0), 3: (1, 0, 3)}
+    sync(e)
+    frames(e, (6.0, 6.0, 6.0))
+    assert [(b[1], b[2]) for b in bars(e)] == [(1, 0), (3, 0)], 'Left and Top: each at its own edge'
+
+
+def test_bars_none_without_a_compressor_on(m4emu):
+    e = Edit(m4emu)
+    e.block(0, COMP_NAMES[0])
+    e.knobs = {1: (1, 0, 0)}
+    sync(e)
+    frames(e, (6.0,))
+    assert bars(e) == [] and e.word('data', 10) == 0 and e.word('data', 5) == 0 and e.word('data') == 0
+
+
+def test_sync_finds_no_compressor_without_a_dsp_model(m4emu):
+    m = Meter(m4emu)
+    assert sync(m) == [0, 0] and subscribed(m) == (0, 0)
+    assert m.word('data', 3) == 1, 'a paint has run'
+
+
+def test_three_band_comp_has_a_bar_for_each_band(m4emu):
+    e = Edit(m4emu)
+    e.id = 1
+    e.block(0, COMP_NAMES[12])                          # 3-Band Comp Mono
+    e.events = {0x500: EVENT_NAMES[1:]}
+    e.knobs = {1: (1, 0, 4)}
+    assert sync(e) == [1, 3]
+    frames(e, (3.5, 9.0, 5.0))                          # Low, Mid, High
+    got = bars(e)
+    assert [(b[1], b[2], b[3]) for b in got] == [(1, 0, 0), (1, 22, 22), (1, 44, 44)]
+    assert [b[0] & 15 for b in got] == [3, 6, 4], 'each its own band: 3.5, 9 and 5 dB'
 
 
 # ---- the Edit view's lights, straight into the framebuffer
@@ -1102,9 +746,7 @@ class Edit(Meter):
         super().__init__(m4emu)
         m = self.m
         self.id, self.name = 3, COMP_NAMES[0]
-        m.stub(SELECTED, lambda m: m.reg('r0', self.id))
-        m.stub(DSP_LOCK)
-        m.stub(DSP_UNLOCK)
+        self.knobs = (1, 0, 4)
         self.views(EDIT_A, EDIT_B)
         m.u32(0x28449e78, DSP)
         m.u32(DSP + 0x4400, BLOCKS)
@@ -1120,15 +762,32 @@ class Edit(Meter):
             self.m.u32(head, off)
 
     def block(self, record, name, handle=7):
+        """A block in record (ID record + 1, or + 3 on the second row): its node handle, its model's name and, at + 0x34, its
+        handle among the events' owners, 0x500 + record."""
         self.m.u32(DSP + 0x14 + 0x54 * record, handle)
         obj = 0x28b30000 + 0x100 * record
         self.m.u32(BLOCKS + 0x24 + 4 * handle, obj)
         self.m.write(obj + 5, b'\x01')
         self.m.u32(obj + 0x54, name)
+        self.m.u32(obj + 0x34, 0x500 + record)
 
-    def paint(self, half=EDIT_B):
+    def place(self):
         rows = {i: i - 1 for i in range(1, 9)} | {i: i - 3 for i in range(11, 19)}
         self.block(rows.get(self.id, 2), self.name)         # a compressor in record 2 for an ID that is no block
+
+    def frame(self, db, pos=0, dir_=0, thk=4, knobs=True):
+        """A paint's sync with these knobs, the block's GainEvent at -db, then a frame and the paint it brings."""
+        self.knobs = (pos, dir_, thk) if knobs else None
+        self.place()
+        self.call('sync')
+        for k in range(self.m.u32(self.abo + A_NS)):
+            self.m.u32(self.abo + EVS + SLOT * k + S_VAL, f2u(-db))
+        self.m.log.clear()
+        self.call('frame', 0, FRAME_VA)
+        self.call('layout')
+
+    def paint(self, half=EDIT_B):
+        self.place()
         self.m.log.clear()
         self.call('edit_top' if half == EDIT_B else 'edit_params', FB, half)
 
@@ -1154,7 +813,7 @@ def lights(e, pos, t, n, dir_=0):
 @pytest.mark.parametrize('pos', range(5))
 def test_edit_lights_follow_mtr_pos(m4emu, pos):
     e = Edit(m4emu)
-    e.frame(1.0, 10 ** (-4.5 / 20), window=1, pos=pos, thk=3)
+    e.frame(4.5, pos=pos, thk=3)
     e.paint()
     lights(e, pos, 15, 4)
     inside = {(x + dx, y + dy) for x, y, w, h in rects(pos, 15) for dx in range(w) for dy in range(h)}
@@ -1163,17 +822,17 @@ def test_edit_lights_follow_mtr_pos(m4emu, pos):
 
 def test_edit_lights_follow_mtr_dir_and_size(m4emu):
     e = Edit(m4emu)
-    e.frame(1.0, 10 ** (-4.5 / 20), window=1, pos=2, dir_=1, thk=4)
+    e.frame(4.5, pos=2, dir_=1, thk=4)
     e.paint()
     lights(e, 2, 20, 4, dir_=1)
 
 
 def test_edit_lights_go_and_leave_the_screen_as_it_was(m4emu):
     e = Edit(m4emu)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=1, thk=4)
+    e.frame(12, pos=1, thk=4)
     e.paint()
     assert e.screen() != e.pattern
-    e.frame(1.0, 10 ** (-12 / 20), window=2, pos=1, thk=0)          # Mtr Size Off
+    e.frame(12, pos=1, thk=0)          # Mtr Size Off
     e.paint()
     assert e.screen() == e.pattern
 
@@ -1181,14 +840,14 @@ def test_edit_lights_go_and_leave_the_screen_as_it_was(m4emu):
 def test_edit_lights_keep_what_a_stock_paint_drew_under_them(m4emu):
     """A knob value redrawn under a lit light shows when the light dims, and the dimmed light leaves the text alone after that."""
     e = Edit(m4emu)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=3, thk=4)
+    e.frame(12, pos=3, thk=4)
     e.paint()
     x, y = rects(3, 20)[2][:2]
     e.m.write(FB + 2 * (240 * x + y), b'\x34\x12')                   # a stock paint draws over light 3
     e.m.write(FB + 2 * (240 * (x + 1) + y), b'\x00\x00')             # and a stock erase leaves black
     e.paint()
     lights(e, 3, 20, 7)
-    e.frame(1.0, 10 ** (-1.5 / 20), window=2, pos=3, thk=4)         # fewer lights lit
+    e.frame(1.5, pos=3, thk=4)         # fewer lights lit
     e.paint()
     assert e.px(x, y) == 0x1234 and e.px(x + 1, y) == 0 and e.px(x + 2, y) == e.stock(x + 2, y)
     e.m.write(FB + 2 * (240 * (x + 3) + y), b'\x78\x56')             # text redrawn under the unlit light
@@ -1199,7 +858,7 @@ def test_edit_lights_keep_what_a_stock_paint_drew_under_them(m4emu):
 def test_edit_lights_leave_what_a_stock_paint_drew_since(m4emu):
     """The paint that selects another block may draw under a lit light before the lights go: those pixels stay."""
     e = Edit(m4emu)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=1, thk=4)
+    e.frame(12, pos=1, thk=4)
     e.paint()
     x, y = rects(1, 20)[0][:2]
     e.m.write(FB + 2 * (240 * x + y), b'\xbc\x9a')
@@ -1211,9 +870,9 @@ def test_edit_lights_leave_what_a_stock_paint_drew_since(m4emu):
 def test_edit_unlit_lights_never_touch_the_screen(m4emu):
     """Text under an unlit light is never covered, though it changes while the meter shows."""
     e = Edit(m4emu)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=1, thk=4)
+    e.frame(12, pos=1, thk=4)
     e.paint()
-    e.frame(1.0, 10 ** (-1.5 / 20), window=2, pos=1, thk=4)        # one light lit: light 6 has saved pixels to give back
+    e.frame(1.5, pos=1, thk=4)        # one light lit: light 6 has saved pixels to give back
     e.paint()
     x, y, w, h = rects(1, 20)[5]
     text = struct.pack(f'<{h}H', *[0 if k % 2 else 0x4321 for k in range(h)])    # black between strokes
@@ -1224,9 +883,9 @@ def test_edit_unlit_lights_never_touch_the_screen(m4emu):
 
 def test_edit_lights_move_with_mtr_pos(m4emu):
     e = Edit(m4emu)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=1, thk=4)
+    e.frame(12, pos=1, thk=4)
     e.paint()
-    e.frame(1.0, 10 ** (-12 / 20), window=2, pos=4, thk=4)
+    e.frame(12, pos=4, thk=4)
     e.paint()
     lights(e, 4, 20, 7)
     for x, y, w, h in rects(1, 20):
@@ -1237,7 +896,7 @@ def test_edit_lights_move_with_mtr_pos(m4emu):
 def test_edit_lights_for_a_compressor_on_either_row(m4emu, block_id, record):
     e = Edit(m4emu)
     e.id, e.name = block_id, COMP_NAMES[-1]
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=1, thk=4)
+    e.frame(12, pos=1, thk=4)
     e.paint()
     lights(e, 1, 20, 7)
     assert e.m.calls(DSP_LOCK) and len(e.m.calls(DSP_LOCK)) == len(e.m.calls(DSP_UNLOCK))
@@ -1249,7 +908,7 @@ def test_edit_no_lights_for_another_block(m4emu, block_id, name):
     # IDs 0, 9, 10 and 19 are the input, output, split and merge: no block record
     e = Edit(m4emu)
     e.id, e.name = block_id, name
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=1, thk=4)
+    e.frame(12, pos=1, thk=4)
     e.paint()
     assert e.screen() == e.pattern
 
@@ -1258,14 +917,14 @@ def test_edit_no_lights_for_another_block(m4emu, block_id, name):
 def test_edit_no_lights_unless_both_halves_are_the_edit_view(m4emu, a, b):
     e = Edit(m4emu)
     e.views(a, b)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=1, thk=4)
+    e.frame(12, pos=1, thk=4)
     e.paint(EDIT_A)
     assert e.screen() == e.pattern
 
 
 def test_edit_params_skips_every_other_view(m4emu):
     e = Edit(m4emu)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=1, thk=4)
+    e.frame(12, pos=1, thk=4)
     e.m.log.clear()
     e.call('edit_params', FB, 0x2812a05c)
     assert e.screen() == e.pattern and not e.m.log
@@ -1277,7 +936,7 @@ def test_edit_handlers_through_the_chain_stubs(m4emu):
     """The stock paints still run once with their arguments, and the lights go on after them."""
     import features.gr as gr
     e = Edit(m4emu)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=1, thk=4)
+    e.frame(12, pos=1, thk=4)
     e.block(2, COMP_NAMES[0])
     m, cave = e.m, 0x28e70000
     for k, (stock, sym, view) in enumerate(((gr.EDIT_PAINT, 'edit_top', EDIT_B), (gr.VIEW_PAINT, 'edit_params', EDIT_A))):
@@ -1414,7 +1073,7 @@ def test_meter_and_readout_fit_the_screen_apart(pos, dir_, t, small):
 @pytest.mark.parametrize('dir_', [0, 1])
 def test_edit_small_with_readout_follows_mtr_pos_and_dir(m4emu, pos, dir_):
     e = meter(m4emu, small=1, show=1)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=pos, dir_=dir_, thk=3)
+    e.frame(12, pos=pos, dir_=dir_, thk=3)
     e.paint()
     segments(e, pos, 15, 12, dir_)
     shows(e, readout_rects(pos, 15, dir_, 1), 12)
@@ -1425,7 +1084,7 @@ def test_edit_small_with_readout_follows_mtr_pos_and_dir(m4emu, pos, dir_):
 @pytest.mark.parametrize('dir_', [0, 1])
 def test_edit_large_readout_sits_beside_the_lights_at_their_far_end(m4emu, pos, dir_):
     e = meter(m4emu, small=0, show=1)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=pos, dir_=dir_, thk=3)
+    e.frame(12, pos=pos, dir_=dir_, thk=3)
     e.paint()
     lights(e, pos, 15, 7, dir_)
     shows(e, readout_rects(pos, 15, dir_, 0), 12)
@@ -1435,7 +1094,7 @@ def test_edit_large_readout_sits_beside_the_lights_at_their_far_end(m4emu, pos, 
 @pytest.mark.parametrize('small', [0, 1])
 def test_edit_without_show_db_draws_no_readout(m4emu, small):
     e = meter(m4emu, small=small, show=0)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=1, thk=3)
+    e.frame(12, pos=1, thk=3)
     e.paint()
     if small:
         segments(e, 1, 15, 12)
@@ -1447,7 +1106,7 @@ def test_edit_without_show_db_draws_no_readout(m4emu, small):
 @pytest.mark.parametrize('thk, t', [(1, 5), (2, 10), (4, 20)])
 def test_edit_small_follows_mtr_size(m4emu, thk, t):
     e = meter(m4emu, small=1, show=1)
-    e.frame(1.0, 10 ** (-7 / 20), window=1, pos=0, thk=thk)
+    e.frame(7, pos=0, thk=thk)
     e.paint()
     segments(e, 0, t, 7)
     shows(e, readout_rects(0, t, 0, 1), 7)
@@ -1456,7 +1115,7 @@ def test_edit_small_follows_mtr_size(m4emu, thk, t):
 @pytest.mark.parametrize('db, lit', [(0.0, 0), (0.3, 0), (0.8, 1), (5.0, 5), (23.7, 24), (30.0, 24)])
 def test_small_lights_one_segment_a_db_to_24(m4emu, db, lit):
     e = meter(m4emu, small=1, show=1)
-    e.frame(1.0, 10 ** (-db / 20), window=1, pos=1, thk=2)
+    e.frame(db, pos=1, thk=2)
     e.paint()
     shown = (e.word('data', 10) >> 18) & 63
     assert shown == round(db)
@@ -1469,7 +1128,7 @@ def test_db_is_the_reduction_rounded(m4emu):
     """The readout is the measured reduction (1/256 octaves) in dB, rounded; within 0.01 dB of a half it may go either way."""
     e = meter(m4emu, show=1)
     for k, db in enumerate((0.49, 0.51, 1.0, 9.6, 14.5, 25.0, 35.0)):
-        e.frame(1.0, 10 ** (-db / 20), window=k + 1, pos=1, thk=2)
+        e.frame(db, pos=1, thk=2)
         g = e.word('data') >> 16
         shown = (e.word('data', 10) >> 18) & 63
         assert shown == round(g * DB) or abs(g * DB % 1 - 0.5) < 0.01
@@ -1478,8 +1137,8 @@ def test_db_is_the_reduction_rounded(m4emu):
 def test_default_settings_leave_the_layout_word_as_before(m4emu):
     """Large and Show dB Off: lights, Position, Direction, Mtr Size and shown, as before these settings."""
     m = Meter(m4emu)
-    for window in (1, 2):
-        m.frame(1.0, 10 ** (-12 / 20), window=window, pos=2, dir_=1, thk=3)
+    for _ in (1, 2):
+        m.frame(12, pos=2, dir_=1, thk=3)
         assert m.word('data', 10) == 0x80000000 | 15 << 24 | 1 << 16 | 2 << 8 | 7
 
 
@@ -1488,13 +1147,13 @@ def test_settings_reach_the_frame_through_a_paint(m4emu):
     them back at their defaults."""
     m = Meter(m4emu)
     m.values[SEG], m.values[SHOW] = 1, 1
-    m.frame(1.0, 10 ** (-12 / 20), window=1, pos=1, thk=4)
+    m.frame(12, pos=1, thk=4)
     assert not m.word('data', 10) & 0xfe0010
-    m.frame(1.0, 10 ** (-12 / 20), window=2, pos=1, thk=4)
+    m.frame(12, pos=1, thk=4)
     assert m.word('data', 10) & 0xfe0030 == 0x20000 | 0x10 | 12 << 18
     m.values[SEG], m.values[SHOW] = 0, 0
-    m.frame(1.0, 10 ** (-12 / 20), window=3, pos=1, thk=4)
-    m.frame(1.0, 10 ** (-12 / 20), window=4, pos=1, thk=4)
+    m.frame(12, pos=1, thk=4)
+    m.frame(12, pos=1, thk=4)
     assert not m.word('data', 10) & 0xfe0030
 
 
@@ -1502,8 +1161,8 @@ def test_settings_reach_the_frame_through_a_paint(m4emu):
 def test_home_middle_lights_with_show_db(m4emu, dir_):
     """The dB packed beside Direction leaves the Home widgets at Middle as they are, Normal and Reverse."""
     e = meter(m4emu, show=1)
-    for window in (1, 2):
-        e.frame(1.0, 10 ** (-12 / 20), window=window, pos=0, dir_=dir_, thk=4)
+    for _ in (1, 2):
+        e.frame(12, pos=0, dir_=dir_, thk=4)
     assert [bool(c) for c in e.colours(0)] == ([True] * 7 + [False] * 3)[::-1 if dir_ else 1]
 
 
@@ -1514,8 +1173,8 @@ def test_home_large_at_an_edge_draws_its_lights_into_the_framebuffer(m4emu, pos,
     """Off Middle the widgets stay parked (a widget's erase would black out what an unlit light covered, the preset number and the
     snapshot icons at Top); the after-handler draws the lights, and the readout with Show dB."""
     e = meter(m4emu, small=0, show=show)
-    for window in (1, 2):
-        e.frame(1.0, 10 ** (-12 / 20), window=window, pos=pos, dir_=dir_, thk=3)
+    for _ in (1, 2):
+        e.frame(12, pos=pos, dir_=dir_, thk=3)
     assert not any(e.colours(pos)), 'the edge widgets stay parked'
     home(e)
     lights(e, pos, 15, 7, dir_)
@@ -1527,13 +1186,13 @@ def test_home_large_at_an_edge_draws_its_lights_into_the_framebuffer(m4emu, pos,
 def test_home_large_at_an_edge_gives_back_what_an_unlit_light_covered(m4emu):
     """The preset number under the Top band shows whole again when its lights go out."""
     e = meter(m4emu)
-    e.frame(1.0, 10 ** (-26 / 20), window=1, pos=1, thk=4)
-    e.frame(1.0, 10 ** (-26 / 20), window=2, pos=1, thk=4)
+    e.frame(26, pos=1, thk=4)
+    e.frame(26, pos=1, thk=4)
     home(e)
     assert e.screen() != e.pattern
-    e.frame(1e-5, 1e-5, window=3, pos=1, thk=4)
+    e.frame(0, pos=1, thk=4)
     e.m.u32(MODULE + e.sym['data'], 0)                              # the reduction gone: every light out
-    e.frame(1e-5, 1e-5, window=3, pos=1, thk=4)
+    e.frame(0, pos=1, thk=4)
     home(e)
     assert e.screen() == e.pattern
 
@@ -1542,8 +1201,8 @@ def test_home_large_at_an_edge_gives_back_what_an_unlit_light_covered(m4emu):
 @pytest.mark.parametrize('dir_', [0, 1])
 def test_home_small_draws_segments_and_readout_into_the_framebuffer(m4emu, pos, dir_):
     e = meter(m4emu, small=1, show=1)
-    for window in (1, 2):
-        e.frame(1.0, 10 ** (-12 / 20), window=window, pos=pos, dir_=dir_, thk=3)
+    for _ in (1, 2):
+        e.frame(12, pos=pos, dir_=dir_, thk=3)
     if pos:
         assert not any(e.colours(pos)), 'Small leaves the Home widgets parked'
     else:
@@ -1559,8 +1218,8 @@ def test_home_small_draws_segments_and_readout_into_the_framebuffer(m4emu, pos, 
 def test_home_large_at_middle_with_show_db_draws_the_readout_alone(m4emu, dir_):
     """At Middle the Home widgets light the lights in the divider's place; the after-handler adds only the readout above them."""
     e = meter(m4emu, small=0, show=1)
-    for window in (1, 2):
-        e.frame(1.0, 10 ** (-12 / 20), window=window, pos=0, dir_=dir_, thk=3)
+    for _ in (1, 2):
+        e.frame(12, pos=0, dir_=dir_, thk=3)
     assert lit(e, 0) == 7
     home(e)
     shows(e, readout_rects(0, 15, dir_, 0), 12)
@@ -1570,8 +1229,8 @@ def test_home_large_at_middle_with_show_db_draws_the_readout_alone(m4emu, dir_):
 @pytest.mark.parametrize('pos, show, shown', [(0, 0, 1), (0, 1, 0), (1, 0, 0)])
 def test_home_draws_nothing_for_large_at_middle_or_while_hidden(m4emu, pos, show, shown):
     e = meter(m4emu, small=0, show=show)
-    for window in (1, 2):
-        e.frame(1.0, 10 ** (-12 / 20), window=window, pos=pos, thk=3)
+    for _ in (1, 2):
+        e.frame(12, pos=pos, thk=3)
     e.m.u32(MODULE + e.sym['data'] + 60, shown)
     e.call('home_fb', FB, 0)
     assert e.screen() == e.pattern
@@ -1581,12 +1240,12 @@ def test_a_view_change_forgets_the_other_views_drawing(m4emu):
     """Home's paint after the Edit view drew Small repaints the whole screen: what the Edit view saved is not this screen's, so
     Home never writes it back, even where Home's own pixels happen to be in the segments' colours."""
     e = meter(m4emu, small=1, show=1)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=0, thk=3)
+    e.frame(12, pos=0, thk=3)
     e.paint()
     home_screen = e.screen()                    # Home's paint, drawn where the segments were, in their colours
     e.values[SEG], e.values[SHOW] = 0, 0
     e.call('layout')
-    e.frame(1.0, 10 ** (-12 / 20), window=2, pos=0, thk=3)
+    e.frame(12, pos=0, thk=3)
     home(e)                                     # Large at Middle: the widgets, nothing into the framebuffer
     assert e.screen() == home_screen
 
@@ -1598,23 +1257,23 @@ def test_edit_switches_sizes_and_readout_whole(m4emu):
     for window, (small, show) in enumerate(steps, 1):
         e.values[SEG], e.values[SHOW] = small, show
         e.paint()
-        e.frame(1.0, 10 ** (-12 / 20), window=window, pos=3, thk=4)
+        e.frame(12, pos=3, thk=4)
         e.paint()
         bars = segment_rects(3, 20, 0) if small else rects(3, 20)
         segments(e, 3, 20, 12) if small else lights(e, 3, 20, 7)
         if show:
             shows(e, readout_rects(3, 20, 0, small), 12)
         untouched(e, bars, readout_rects(3, 20, 0, small) if show else [])
-    e.frame(1.0, 10 ** (-12 / 20), window=9, pos=3, thk=0)
+    e.frame(12, pos=3, thk=0)
     e.paint()
     assert e.screen() == e.pattern
 
 
 def test_edit_small_goes_and_leaves_the_screen_as_it_was(m4emu):
     e = meter(m4emu, small=1, show=1)
-    e.frame(1.0, 10 ** (-20 / 20), window=1, pos=4, dir_=1, thk=2)
+    e.frame(20, pos=4, dir_=1, thk=2)
     e.paint()
-    e.frame(1.0, 10 ** (-3 / 20), window=2, pos=4, dir_=1, thk=2)      # fewer lit, another readout
+    e.frame(3, pos=4, dir_=1, thk=2)      # fewer lit, another readout
     e.paint()
     segments(e, 4, 10, 3, dir_=1)
     shows(e, readout_rects(4, 10, 1, 1), 3)
@@ -1625,7 +1284,7 @@ def test_edit_small_goes_and_leaves_the_screen_as_it_was(m4emu):
 
 def test_edit_small_keeps_what_a_stock_paint_drew_under_it(m4emu):
     e = meter(m4emu, small=1, show=1)
-    e.frame(1.0, 10 ** (-12 / 20), window=1, pos=1, thk=4)
+    e.frame(12, pos=1, thk=4)
     e.paint()
     x, y = segment_rects(1, 20, 0)[3][:2]
     gx, gy = readout_rects(1, 20, 0, 1)[15][:2]                     # the tens' top left pixel
@@ -1633,9 +1292,46 @@ def test_edit_small_keeps_what_a_stock_paint_drew_under_it(m4emu):
     e.m.write(FB + 2 * (240 * gx + gy), b'\x78\x56')                 # and over the readout
     e.paint()
     segments(e, 1, 20, 12)
-    e.frame(1.0, 10 ** (-2 / 20), window=2, pos=1, thk=4)           # segment 4 goes out
+    e.frame(2, pos=1, thk=4)           # segment 4 goes out
     e.paint()
     assert e.px(x, y) == 0x1234 and e.px(x + 1, y) == e.stock(x + 1, y)
-    e.frame(1.0, 10 ** (-2 / 20), window=3, pos=1, thk=0)
+    e.frame(2, pos=1, thk=0)
     e.paint()
     assert e.px(gx, gy) == 0x5678 and e.px(gx + 1, gy) == e.stock(gx + 1, gy)
+
+
+def bar_lit(e, pos, t, off, n):
+    """The bar of thickness t at Top or Left, off px in from the edge, shows n lights lit and the rest as the stock paint left them."""
+    for j, (x, y, w, h) in enumerate(rects(pos, t)):
+        x, y = (x + off, y) if pos == 2 else (x, y - off)
+        want = rgb565(e.word('colours', j)) if j < n else e.stock(x + 1, y + 1)
+        assert e.px(x + 1, y + 1) == want, (off, j)
+
+
+def test_edit_three_band_comp_draws_a_bar_for_each_band(m4emu):
+    e = Edit(m4emu)
+    e.id, e.name = 1, COMP_NAMES[12]
+    e.events = {0x500: EVENT_NAMES[1:]}
+    e.frame(0, pos=1, thk=2)
+    frames(e, (3.5, 9.0, 5.0))
+    e.call('layout')
+    e.paint()
+    for k, n in enumerate((3, 6, 4)):
+        bar_lit(e, 1, 10, 12 * k, n)
+    e.id = 2                                            # another block selected: every bar comes off
+    e.paint()
+    assert e.screen() == e.pattern
+
+
+def test_home_draws_a_bar_for_each_compressor(m4emu):
+    e = meter(m4emu)
+    e.block(0, COMP_NAMES[0])
+    e.block(1, COMP_NAMES[2], handle=8)
+    e.knobs = {1: (2, 0, 1), 2: (2, 0, 2)}               # both Left: 5 and 10 px
+    e.call('sync')
+    for _ in (1, 2):
+        frames(e, (6.0, 12.0))
+        e.call('layout')
+    home(e)
+    bar_lit(e, 2, 5, 0, 5)
+    bar_lit(e, 2, 10, 7, 7)

@@ -20,8 +20,8 @@ import pytest
 import patch_amp as pa
 import setting_ids
 from firmware import stock_e0
-from test_gr import (COMP_NAMES, DIVIDER, FRAME_VA, GET_VALUE, LIGHTS_DB, MODULE, REDRAW, SET_COLOR, SET_POS, SET_SIZE,
-                     Meter, rot16, swapped)
+from test_gr import (DIVIDER, DSP_LOCK, DSP_UNLOCK, FRAME_VA, GET_VALUE, LIGHTS_DB, MODULE, REDRAW, SELECTED, SET_COLOR,
+                     SET_POS, SET_SIZE, Meter, inc, show, stub_sync)
 
 HOME, FB = 0x2812a05c, 0x28d1ce98                       # the Home view; framebuffer 0, 320 columns of 240 pixels, bottom-up
 INIT, LAYER, SET_VISIBLE = 0x28e24988, 0x28e24a18, 0x28e24b00
@@ -42,16 +42,18 @@ class Home:
     def __init__(self, m4emu):
         import features.gr as gr
         code, self.sym = m4emu.assemble('src/m4/gr.s', [gr], setting_ids.by_name(),
-                                        inc={**gr.inc(COMP_NAMES), 'gr_profile.inc': gr.profile_inc(gr.STOMP)})
+                                        inc={**inc(), 'gr_profile.inc': gr.profile_inc(gr.STOMP)})
         m = self.m = m4emu.M4(code, MODULE)
         e0 = stock_e0()
         for _, off, n, dst, _ in pa._parse_e0_segments(e0):
             if dst == ROM_CODE or dst >= 0x28000000:        # the boot ROM's functions; the app's data and code
                 m.load(dst, e0[off:off + n])
-        self.mode, self.window = STOMP, 0
+        self.mode = STOMP
         m.stub(GET_VALUE, lambda m: (m.u32(m.reg('r1') + 4, self.mode if m.reg('r0') == 0x15 else 0), m.reg('r0', 0)))
-        for fn in (REDRAW, LABELS, PRESET_LABELS, ROM_LOCK, ROM_UNLOCK):
+        for fn in (REDRAW, LABELS, PRESET_LABELS, ROM_LOCK, ROM_UNLOCK, SELECTED, DSP_LOCK, DSP_UNLOCK):
             m.stub(fn)
+        m.u32(gr.STOMP.dsp_ptr, 0)                          # no DSP model: the paint's sync finds no compressor, frame() sets one
+        stub_sync(m)
         m.write(HOME, bytes(0xa80))                         # the Home view, up to the end of its divider's nodes
         for k in range(4):
             w = DIVIDER + 0x1c * k
@@ -69,14 +71,8 @@ class Home:
         self.paint()                                        # with the divider clean, each node's damage is its own place again
 
     def frame(self, lit, pos=MIDDLE, dir_=0, size=SIZES['M']):
-        """A frame from the DSP with a new window, its reduction half a dB over light `lit`'s step."""
-        self.window += 1
-        w = [0] * 256
-        w[200] = 0xf00d600d
-        w[218] = rot16(0x6B000000 | pos << 16 | dir_ << 8 | size)
-        b = 10 ** (-(LIGHTS_DB[lit - 1] + 0.5) / 20)
-        w[216], w[217], w[250], w[251] = swapped(1.0), swapped(b), self.window, swapped(0.5)
-        self.m.write(FRAME_VA, struct.pack('<256I', *w))
+        """A frame with the shown compressor's reduction half a dB over light `lit`'s step."""
+        show(self.m, self.sym, LIGHTS_DB[lit - 1] + 0.5, pos, dir_, size)
         self.m.call(MODULE + self.sym['frame'], 0, FRAME_VA)
 
     def meter(self, lit, pos=MIDDLE, dir_=0, size=SIZES['M']):
@@ -240,7 +236,7 @@ def stock_sizes(m):
 @pytest.mark.parametrize('db, marked', [(8.5, [1, 1, 0, 0, 0, 0]), (15, [1, 1, 1, 1, 0, 0]), (26, [1] * 6)])
 def test_m4_middle_marks_its_lit_lights_after_a_stock_layout(m4emu, db, marked):
     m = Meter(m4emu)
-    m.frame(1.0, 10 ** (-db / 20), window=1, pos=MIDDLE)
+    m.frame(db, pos=MIDDLE)
     clean(m)
     stock_sizes(m)
     m.call('layout')
@@ -249,16 +245,16 @@ def test_m4_middle_marks_its_lit_lights_after_a_stock_layout(m4emu, db, marked):
 
 def test_m4_middle_marks_nothing_for_a_colour(m4emu):
     m = Meter(m4emu)
-    m.frame(1.0, 10 ** (-8.5 / 20), window=1, pos=MIDDLE)
+    m.frame(8.5, pos=MIDDLE)
     clean(m)
-    m.frame(1.0, 10 ** (-10.5 / 20), window=2, pos=MIDDLE)     # one more light
+    m.frame(10.5, pos=MIDDLE)     # one more light
     assert m.setters() == [SET_COLOR]
     assert dirty(m) == [0] * 6
 
 
 def test_m4_top_marks_nothing_after_a_stock_layout(m4emu):
     m = Meter(m4emu)
-    m.frame(1.0, 10 ** (-8.5 / 20), window=1, pos=TOP)
+    m.frame(8.5, pos=TOP)
     stock_sizes(m)
     m.call('layout')
     assert dirty(m) == [0] * 6

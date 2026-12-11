@@ -3,35 +3,28 @@
 
 Each model in COMP_MODELS gets three more parameters after its own, in the three places that must agree:
   Entry 3: the parameter records, their state records and the strings they name (the string section grows in place).
-  Entry 4: the model's blob gets one parameter-map input node per knob, a default for each on the root, and a writer
-           handing it to the compressor core as pid 100, 101, 102, which the DSP wrapper's control function keeps;
-           and for each core an init record, pid 103, saying whether its output overwrites its first input or its second.
+  Entry 4: the model's blob gets one parameter-map input node per knob and a default for each on the root. Nothing in the
+           DSP reads them: the M4 reads the knobs through the UI's own getter, and the meter the block's own GainEvent*
+           events, which every compressor publishes in stock firmware (src/m4/gr.s).
   Entry 0: the model's row in the UI Model Info Table counts the new parameters.
-  Entry 2: the DSP wrapper src/sharc/gr.asm in Block 3 where tools/block3.py places it, but for fc_slot, which goes in
-           stock code no stock graph runs (block3.STOCK_PM), and each core of WRAPS entering it.
 Run it after every step that adds models (add-model, add-fx-model, patch_click.py): those rebuild Entry 3's and Entry 4's tails
 from the models they added and would drop what this writes there.
 """
 import argparse
-import os
 import struct
 import zlib
 
-import block3
 import patch_amp as pa
-import nam_multi
 
 FLAG = 'HX_GR'
-ASM = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'sharc', 'gr.asm')
-
-WRAPS = ((0x271a, 0x8d9c9), (0x2719, 0x8d342), (0x2710, 0x8d342))    # (primitive, its stock process code): gr.asm's ORIG..
-COMP_MODELS = (   # (model, its compressor core's primitive: one of WRAPS)
-    ('HD2_CompressorDeluxeCompMono', 0x271a), ('HD2_CompressorDeluxeCompStereo', 0x271a),
-    ('HD2_CompressorLAStudioCompMono', 0x2719), ('HD2_CompressorLAStudioCompStereo', 0x2719),
-    ('HD2_CompressorKinkyCompMono', 0x2710), ('HD2_CompressorKinkyCompStereo', 0x2710),
-    ('HD2_CompressorOptoCompMono', 0x2710), ('HD2_CompressorOptoCompStereo', 0x2710),
-    ('HD2_CompressorRochesterCompMono', 0x271a), ('HD2_CompressorRochesterCompStereo', 0x271a),
-    ('HD2_CompressorRedSqueezeMono', 0x2710), ('HD2_CompressorRedSqueezeStereo', 0x2710),
+COMP_MODELS = (   # the models whose blocks get the knobs; the 3-Band Comp publishes GainEventLow, Mid and High, the others GainEvent
+    'HD2_CompressorDeluxeCompMono', 'HD2_CompressorDeluxeCompStereo',
+    'HD2_CompressorLAStudioCompMono', 'HD2_CompressorLAStudioCompStereo',
+    'HD2_CompressorKinkyCompMono', 'HD2_CompressorKinkyCompStereo',
+    'HD2_CompressorOptoCompMono', 'HD2_CompressorOptoCompStereo',
+    'HD2_CompressorRochesterCompMono', 'HD2_CompressorRochesterCompStereo',
+    'HD2_CompressorRedSqueezeMono', 'HD2_CompressorRedSqueezeStereo',
+    'HD2_Compressor3BandCompMono', 'HD2_Compressor3BandCompStereo',
 )
 GR_KNOBS = (   # (name, displayName, displayNameShort, value labels, default): integer lists, as Ratio
     ('GRPosition', 'Mtr Position', 'Mtr Pos', ('Middle', 'Top', 'Left', 'Bottom', 'Right'), 0),
@@ -39,7 +32,6 @@ GR_KNOBS = (   # (name, displayName, displayNameShort, value labels, default): i
     ('GRThickness', 'Mtr Size', 'Mtr Size', ('Off', 'S', 'M', 'L', 'XL'), 0),    # gr.s draws 5 px a step; Off: the meter is opt-in
 )
 INT_INPUT_OP = 0x0b
-GR_PID = 100                    # src/sharc/gr.asm's GR_PID: past every core's own pids (the LA Studio Comp's go to 14)
 STOCK_E3_END = 0xcadb4
 STR_HOME = 0x200                # where the stock string section is
 
@@ -192,40 +184,18 @@ def pmap_sizes(pm):
     return [sum(n[5] for n in nodes), nA, nD + sum(n[4] for n in nodes) + inputs, nC + nD + inputs, nD, nE]
 
 
-def core_paths(b, pm, nodes, b0, prim):
-    """(path word, output-is-first-input, member slot) of each member running primitive `prim`, the compressor cores,
-    by the path words of the writers to them, then by slot those no writer reaches (path None: the Red Squeeze's knobs
-    don't reach its core); the first is the GR knobs' target. The blob's node tree may override a member's primitive
-    (the Kinky Comp's core is 0x2710 there, 0x2719 in the composite) [verified on unit]."""
-    members = pa.entry4_blob.parse_composite(b0, pa.entry4_blob.top_type(b))['members']
-    types = [m['type_id'] for m in members]
-    for slot, t, _, _ in list(pa.entry4_blob.nodes(b))[1:]:
-        if t != 0xffffffff:
-            types[slot - 1] = t
-    out = {}
-    for nd in nodes:
-        path = pm[nd[0]] if nd[3] == 1 else None
-        if path is not None and b[path] == 1 and types[b[path + 1] - 1] == prim:
-            m = members[b[path + 1] - 1]
-            out.setdefault(b[path + 1], (path, int(b0[m['out_off']] == b0[m['in_off']]), b[path + 1]))
-    for k, (t, m) in enumerate(zip(types, members)):
-        if t == prim:
-            out.setdefault(k + 1, (None, int(b0[m['out_off']] == b0[m['in_off']]), k + 1))
-    return list(out.values())
-
-
-def blob_add_knobs(b, first_slot, b0, prim):
-    """A model blob with one int input node per GR_KNOBS entry (slots first_slot..) and a root default for each,
-    each feeding a writer that hands its value to the compressor core as pid GR_PID + k (the DSP wrapper's).
-    The parameter map, init records and relocation list are rebuilt after the node tree, in stock order; the old
+def blob_add_knobs(b, first_slot):
+    """A model blob with one int input node per GR_KNOBS entry (slots first_slot..) and a root default for each. Nothing in the
+    DSP reads them. The parameter map, init records and relocation list are rebuilt after the node tree, in stock order; the old
     copies' space is dropped and nothing before the parameter map moves."""
     assert b[0] == 3 and b[6] < b[10] < b[4] < b[8] and b[8] + 2 * b[9] == len(b), 'unexpected blob layout'
     po, pl, pin, npin, ini, nini, sub, nsub = b[6], b[7], b[10], b[11], b[4], b[5], b[8], b[9]
     pm = list(b[po: po + pl])
     assert pmap_sizes(pm) == pm[12:18], 'the parameter map\'s sizes do not follow its tables'
-    a, d, e = pm[0], pm[6], pm[8]
-    nA, nD, nE = pm[18], pm[21], pm[22]
+    a, c, d, e = pm[0], pm[4], pm[6], pm[8]
+    nA, nC, nD, nE = pm[18], pm[20], pm[21], pm[22]
     nodes = [pm[a + 10 * k: a + 10 * k + 10] for k in range(nA)]
+    ct = [pm[c + 4 * k: c + 4 * k + 4] for k in range(nC)]
     dt = [pm[d + 4 * k: d + 4 * k + 4] for k in range(nD)]
     et = [pm[e + 4 * k: e + 4 * k + 4] for k in range(nE)]
     assert sorted(r[2] for r in dt) == list(range(1, first_slot)), 'slot map is not slots 1..n'
@@ -233,27 +203,11 @@ def blob_add_knobs(b, first_slot, b0, prim):
     root = {r[0] for r in pins if r[3] == 1 and b[r[0]: r[0] + 2] == [1, 0]}
     assert len(root) == 1, 'no single root path among the init records'
     root = root.pop()
-    c, nC = pm[4], pm[20]
-    ct = [pm[c + 4 * k: c + 4 * k + 4] for k in range(nC)]
-    cores = []
-    for p, first_in, slot in core_paths(b, pm, nodes, b0, prim):
-        if p is None:                               # a top-level member's path {1, slot}, in the parameter map's data
-            p = po + len(pm)
-            pm += [1, slot]
-        cores.append((p, first_in))
-    if not cores:
-        raise SystemExit(f'no member runs primitive {prim:#x}')
-    path = cores[0][0]
     n = len(GR_KNOBS)
-    data = len(pm)                                  # the writers' data {path, pid, 1}, after the old tables
-    pm += [w for k in range(n) for w in (path, GR_PID + k, 1)]
     for k in range(n):
         nodes.append([nodes[0][0], 0, nA + k, INT_INPUT_OP, 1, 2, 0, 0, 1, 0])
         dt.append([nA + k, nE + k, first_slot + k, 0])
         et.append([nA + k, nE + k, nE + k, 0])
-    for k in range(n):
-        nodes.append([data + 3 * k, 0, nA + n + k, 1, 0, 3, 3, 3, 0, 0])
-        ct.append([nA + k, nA + n + k, 0, 0])
     # the new tables go after the old ones; the old A, C, D and E stay unused in place
     pm[0] = len(pm)
     pm += [w for nd in nodes for w in nd]
@@ -270,14 +224,11 @@ def blob_add_knobs(b, first_slot, b0, prim):
     new_po = len(out)
     out += pm
     new_pin = len(out)
-    nc = len(cores)                                 # one init record per core: which input its output overwrites
-    vals = new_pin + 4 * (npin + n + nc) + 2 * (nini + 2 * n + nc) + 2 * nsub
+    vals = new_pin + 4 * (npin + n) + 2 * (nini + n) + 2 * nsub
     for r in pins:
         out += r
-    for k, (_, _, _, _, dflt) in enumerate(GR_KNOBS):
+    for k in range(n):
         out += [root, first_slot + k, vals + 2 * k, 1]
-    for k, (p, _) in enumerate(cores):
-        out += [p, GR_PID + n, vals + 2 * (n + k), 1]
     new_ini = len(out)
     for k in range(nini):
         t, off = b[ini + 2 * k: ini + 2 * k + 2]
@@ -289,8 +240,6 @@ def blob_add_knobs(b, first_slot, b0, prim):
             assert off < po, f'relocation at {off:#x} is in no table this moves'
         out += [t, off]
     for k in range(n):
-        out += [1, new_po + data + 3 * k]
-    for k in range(n + nc):
         out += [1, new_pin + 4 * (npin + k)]
     new_sub = len(out)
     out += b[sub: sub + 2 * nsub]
@@ -298,10 +247,8 @@ def blob_add_knobs(b, first_slot, b0, prim):
     assert len(out) == vals
     for _, _, _, _, dflt in GR_KNOBS:
         out += [1, dflt]
-    for _, first_in in cores:
-        out += [1, first_in]
-    out[4], out[5], out[6], out[7] = new_ini, nini + 2 * n + nc, new_po, len(pm)
-    out[8], out[10], out[11] = new_sub, new_pin, npin + n + nc
+    out[4], out[5], out[6], out[7] = new_ini, nini + n, new_po, len(pm)
+    out[8], out[10], out[11] = new_sub, new_pin, npin + n
     return out
 
 
@@ -334,46 +281,6 @@ def e0_set_param_counts(e0, name_idx, old, new):
     return bytes(e0)
 
 
-def dsp_asm(dm, pm):
-    """gr.asm with its data at dm and its code at pm, fc_slot at block3.STOCK_PM's."""
-    return (open(ASM).read().replace('GR_DM_BASE', f'{dm:#x}').replace('GR_PM_BASE', f'{pm:#x}')
-            .replace('GR_SLOT_PM', f'{block3.stock_pm(FLAG):#x}'))
-
-
-def nw(pm):
-    """The normal-word address of Block 3's 48-bit address pm (even)."""
-    return nam_multi.NW3 + (pm - nam_multi.NW3) * 3 // 2
-
-
-def dsp_size():
-    """(data words, instructions) of gr.asm in Block 3."""
-    secs, _ = pa.sasm.assemble(dsp_asm(nam_multi.B3, nam_multi.NW3), 'gr.asm')
-    return block3.in_room(FLAG, secs)
-
-
-def dsp_place():
-    """(DM base, PM base) of gr.asm (tools/block3.py)."""
-    return block3.place(FLAG)
-
-
-def patch_dsp(l6ia_bytes, log=print):
-    """Entry 2: gr.asm at dsp_place(), and each core of WRAPS entering it, its control function too."""
-    dm, pm = dsp_place()
-    secs, syms = pa.sasm.assemble(dsp_asm(dm, pm), 'gr.asm')
-    entries = pa.l6ia.parse(l6ia_bytes)
-    e2 = l6ia_bytes[entries[2]['payload_off']: entries[2]['payload_off'] + entries[2]['payload_len']]
-    block3.check_stock_pm(FLAG, e2, secs)
-    ldr = []
-    for sec in secs:
-        ldr += (pa.pack_init_l48 if sec.kind == 'pm' else pa.pack_init_l32)(sec.addr, sec.words)
-        log(f"[+] Entry 2: GR {len(sec.words)} {'instructions' if sec.kind == 'pm' else 'words'} @ {sec.kind.upper()} {sec.addr:#x}")
-    for prim, orig in WRAPS:
-        ldr += pa.wrap_primitive(e2, f'{prim:#x}:{orig:#x}', syms[f'ENTRY_{prim:X}'],
-                                 (syms[f'ORIG_CTRL_{prim:X}'], syms[f'CTRL_{prim:X}']))
-    new, _, _ = pa.l6ia.rebuild_archive(l6ia_bytes, {2: pa.l6ia.swap32(pa.inject_sharc_ldr_blocks(e2, ldr))})
-    return new
-
-
 def patch_comp(l6ia_bytes, models=COMP_MODELS, log=print):
     e0 = pa.get_entry_swapped(l6ia_bytes, 0)
     e3 = pa.get_entry_swapped(l6ia_bytes, 3)
@@ -383,11 +290,11 @@ def patch_comp(l6ia_bytes, models=COMP_MODELS, log=print):
     mid = pa.parse_entry3_full(e3)
     assert models_view(before) == models_view(mid), 'the string section move changed a model'
     assert slot_lists(before_e3) == slot_lists(e3), 'the string section move changed a slot list'
-    for name, prim in models:
+    for name in models:
         m = pa.find_model(pa.parse_entry3_full(e3), name)
         e3, first, old = e3_add_knobs(e3, name, S)
         w4 = struct.unpack('<%dI' % (len(e4) // 4), e4)
-        b = blob_add_knobs(pa.entry4_blob.blob(w4, m['blob_index']), first, pa.entry4_blob.blob(w4, 0), prim)
+        b = blob_add_knobs(pa.entry4_blob.blob(w4, m['blob_index']), first)
         e4 = e4_replace_blob(e4, m['blob_index'], b)
         e0 = e0_set_param_counts(e0, m['words'][2], old, old + len(GR_KNOBS))
         chk = pa.parse_entry3_full(e3)['models'][m['idx']]
@@ -406,7 +313,7 @@ def main():
     ap.add_argument('--donor', help='Stock .hxf of the unit, when input is a raw L6IA and output a .hxf')
     a = ap.parse_args()
     data, is_hxf = pa.load_l6ia_from_any(a.input)
-    pa.save_l6ia_to_any(patch_comp(patch_dsp(data)), a.output, donor_hxf=a.input if is_hxf else a.donor)
+    pa.save_l6ia_to_any(patch_comp(data), a.output, donor_hxf=a.input if is_hxf else a.donor)
     print(f'[+] Wrote {a.output}')
 
 

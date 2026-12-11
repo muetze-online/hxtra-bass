@@ -53,7 +53,7 @@ def hxtra_params(e0_read, e0_u32, segs, e3):
         name_idx, preset_id, _, _ = struct.unpack('<IHHI', e0_read(tab1 + 12 * i, 12))
         pid[name_idx] = preset_id
     models = {m['name']: m for m in pa.parse_entry3_full(e3)['models']}
-    out = [(pid[models[name]['words'][2]], len(models[name]['params'])) for name, _ in patch_comp.COMP_MODELS]
+    out = [(pid[models[name]['words'][2]], len(models[name]['params'])) for name in patch_comp.COMP_MODELS]
     if NAM in models and models[NAM]['words'][2] in pid:
         out.append((pid[models[NAM]['words'][2]], 0))
     if METRONOME not in pid.values():

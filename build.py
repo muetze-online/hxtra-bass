@@ -12,7 +12,7 @@ or in --work's directory: builds that run at once each need their own (tools/m4c
 
 NAM A2 Lite runs as up to three blocks at once, each playing its own capture from a User IR slot.
 HX_NAM_SLOTS=3, 2, 1 or 0 sets how many (0: no NAM A2 Lite); unset, the most that
-leave room in Block 3 for the DSP features that are on (tools/block3.py: HX_GR=1 gives 2). The block's title shows the selected IR's name.
+leave room in Block 3 for the DSP features that are on (tools/block3.py). The block's title shows the selected IR's name.
 Amp > NAM > NAM A2 Lite, ten knobs: Input, Treble, Output, Polarity, Bass,
 Mid, Model, Mid Freq, Q, High Cut. See STEPS.
 
@@ -30,7 +30,7 @@ Steps:
      with HX_PHONES_BLOCK=1, tools/patch_phones.py: the Phones block and HP Block;
      with HX_FX_GATE=1, tools/patch_gate.py: the gate in
      the FX Loop and Return blocks; with HX_GATE_SC=1, tools/patch_sidechain.py: the Noise Gate's Input Sidechain;
-     with HX_GR=1, last, tools/patch_comp.py: the GR meter's compressor knobs and DSP code)
+     with HX_GR=1, last, tools/patch_comp.py: the GR meter's compressor knobs)
   4. tools/l6ia_verify.py: every checksum of the result
   5. tools/hxf.py pack: the .hxf
 """

@@ -154,7 +154,6 @@ var SOURCES = [
   "src/sharc/midi_block.asm",
   "src/sharc/phones_block.asm",
   "src/sharc/phones_send.asm",
-  "src/sharc/gr.asm",
   "src/sharc/fx_gate.asm",
   "src/sharc/gate_sidechain.asm",
   "src/sharc/usb_monitor.asm",
