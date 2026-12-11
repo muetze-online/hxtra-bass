@@ -130,8 +130,8 @@ def test_comp_patch_refuses_a_second_run(comp_patched):
 # ---- the whole GR build, pinned as tests/test_firmware.py pins the default one
 
 GR_BUILT_MD5 = {
-    'HX_GR': '22cddc35e569e29a40f1589dcb0956f7',
-    'HX_GR HX_CLICK': '710dbcc65a4f0989fb7448b522bda89f',    # patch_click.py adds a model, which would drop knobs written before it
+    'HX_GR': '47e4a4e4b65d9e4ac190ec78c5b1d887',
+    'HX_GR HX_CLICK': '8dc757edef649a95eef8d1a472119549',    # patch_click.py adds a model, which would drop knobs written before it
 }
 
 
@@ -289,12 +289,19 @@ def bars(e):
     return out
 
 
-def stub_sync(m, xl=False, getter=None, events=lambda handle: EVENT_NAMES[:1]):
+def stub_sync(m, xl=False, getter=None, events=lambda handle: EVENT_NAMES[:1], record=lambda handle: 0):
     """The firmware functions sync calls for the events and knobs: a block has the events events(its handle) names (by default
-    a GainEvent alone), subscribing does nothing, and the knob getter is getter(m), by default -3 (no block)."""
+    a GainEvent alone), each a record whose word + 0x10 is record(its handle), subscribing does nothing, and the knob getter is
+    getter(m), by default -3 (no block)."""
     import features.gr as gr
     at = {name: va[xl] for name, (va, _, _) in gr.CALLED.items()}
-    m.stub(at['event'], lambda m: m.reg('r0', 0 if m.reg('r2') in events(m.reg('r1')) else 0xffffffff))
+
+    def event(m):
+        found = m.reg('r2') in events(m.reg('r1'))
+        if found:
+            m.u32(m.reg('r3') + 0x10, record(m.reg('r1')))
+        m.reg('r0', 0 if found else 0xffffffff)
+    m.stub(at['event'], event)
     m.stub(at['subscribe'])
     m.stub(at['unsubscribe'])
     m.stub(at['ctx'], lambda m: m.reg('r0', 0x28c00000))
@@ -322,7 +329,9 @@ class Meter:
         m.stub(DSP_LOCK)
         m.stub(DSP_UNLOCK)
         self.events = {}                                # a block's event handle -> its events' names; any other: a GainEvent
-        stub_sync(m, getter=self.getter, events=lambda handle: self.events.get(handle, EVENT_NAMES[:1]))
+        self.records = {}                               # a block's event handle -> its events' record word + 0x10; any other: 0
+        stub_sync(m, getter=self.getter, events=lambda handle: self.events.get(handle, EVENT_NAMES[:1]),
+                  record=lambda handle: self.records.get(handle, 0))
 
     def getter(self, m):
         """The UI's knob getter: req + 4 the parameter's index, req + 0x10 its position (0..1); -3 for no block."""
@@ -536,16 +545,13 @@ def test_m4_repaints_wait_while_footswitch_view_holds_the_meter(m4emu):
     def frames(n):
         asked = 0
         for k in range(n):
-            w = [0] * 256
-            w[200], w[218] = 0xf00d600d, rot16(0x6B000000 | 1 << 16 | 4)
-            w[216], w[217], w[250], w[251] = swapped(1.0), swapped(10 ** (-(k % 20) / 20)), k + 2, swapped(0.5)
-            m.m.write(FRAME_VA, struct.pack('<256I', *w))
+            m.m.u32(m.abo + EVS + S_VAL, f2u(-float(k % 20)))           # the GainEvent moving: bars change
             m.m.log.clear()
             m.call('frame', 0, FRAME_VA)
             asked += len(m.m.calls(REDRAW))
         return asked
 
-    m.frame(1.0, 0.5, window=1, pos=1)
+    m.frame(1.0, pos=1)
     assert frames(64) > 0
     m.m.u32(MODULE + m.sym['data'] + gr.HELD, 1)
     assert frames(64) == 0

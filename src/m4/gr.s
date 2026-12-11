@@ -27,6 +27,8 @@
 .equ S_REC, 0x10
 .equ S_SUB, 0x50
 .equ S_VAL, 0x70
+.equ S_AGE, 0x74                    @ frames since its last event
+.equ STALE, 1024                    @ a slot silent that long reads 0 dB and has sync subscribe afresh (about 1 s: [hypothesis] ~1 kHz frames)
 .equ ENT, 32                        @ a compressor's room in abo: ID, handle, model, first GR knob, first slot, events, knobs
 .equ A_NC, 0                        @ abo: compressors subscribed to
 .equ A_NS, 4                        @ slots subscribed
@@ -1191,7 +1193,7 @@ knobat:                             @ the index of each one's first GR knob (Mtr
 events:                             @ the events' names, from gr.inc
     EVENTS
 .balign 4
-data:                               @ 0 shown reduction (Q16), 4 and 8 spare, 12 a paint has run, 16 repaint,
+data:                               @ 0 shown reduction (Q16), 4 a slot gone silent (bars -> sync), 8 spare, 12 a paint has run, 16 repaint,
     .space 52                       @ 20 ours shown, 24 spare, 28 frames, 32 the shown compressor's knobs (sync), 36 relayout at frame, 40 layout,
                                     @ 44 the selected divider segment, 48 the layout drawn into the framebuffer, 52 GR Meter's settings,
 .if !GR_XL                          @ 56 the view that drew it (1 Edit, 2 Home), 60 the Home widgets shown, 64 held by Footswitch View
@@ -1357,7 +1359,24 @@ bev:
     beq bnextc
     cmp r11, #NBAR
     beq brest
+    ldr r1, [r6, #S_AGE]
+    cmp r1, #STALE
+    bhs bquiet                      @ silent for a second: 0 dB, as sync's resubscribing will bring the events back
+    adds r1, #1
+    str r1, [r6, #S_AGE]
     ldr r0, [r6, #S_VAL]
+    cmp r1, #STALE
+    bne bread
+    ldr r2, =data - farbase         @ the first silent frame: ask for a paint, whose sync subscribes afresh
+    adr.w r3, farbase
+    add r2, r3
+    movs r3, #1
+    str r3, [r2, #4]
+    str r3, [r2, #16]
+    b bread
+bquiet:
+    movs r0, #0
+bread:
     bl fdb
     mov r2, r0
     cmp r11, #0
@@ -1518,29 +1537,77 @@ kzero:
     add sp, #0x50
     pop {r4-r6, pc}
 
-drop:                               @ r9 abo: every subscription off
-    push {r4-r6, lr}
+live:                               @ r0 the DSP model, r1 a handle, under its lock -> r0 1 when a block of the preset has it
+    push {r4, lr}
+    movs r4, #0
+lnext:
+    movs r2, #0x54
+    mla r3, r4, r2, r0
+    ldr r3, [r3, #0x14]
+    cmp r3, #0x4b
+    bhi lskip
+    add.w r2, r0, #0x4400
+    ldr r2, [r2]
+    add.w r2, r2, r3, lsl #2
+    ldr r2, [r2, #0x24]
+    cbz r2, lskip
+    ldrb r3, [r2, #5]
+    cmp r3, #1
+    bne lskip
+    ldr r3, [r2, #0x34]
+    cmp r3, r1
+    beq lyes
+lskip:
+    adds r4, #1
+    cmp r4, #16
+    bne lnext
+    movs r0, #0
+    pop {r4, pc}
+lyes:
+    movs r0, #1
+    pop {r4, pc}
+
+drop:                               @ r9 abo, r0 the DSP model (0 for none): every subscription off. The unsubscribe walks the
+    push {r4-r8, lr}                @ block's own subscriber list, so only a block still in the preset gets one; a block gone
+    mov r8, r0                      @ from it took its list with it
     ldr r5, [r9, #A_NS]
     movs r0, #0
     str r0, [r9, #A_NC]
     str r0, [r9, #A_NS]
     add.w r6, r9, #EVS
-dnext:
     cbz r5, ddone
+    cmp r8, #0
+    beq ddone
+    movs r0, #0
+    ldr r3, =GR_DSP_LOCK
+    blx r3
+dnext:
+    cbz r5, dunlock
+    mov r0, r8
+    ldr r1, [r6]                    @ the slot's key: its block's handle
+    bl live
+    cbz r0, dskip
     movs r0, #0
     add.w r1, r6, #S_SUB
     ldr r3, =GR_UNSUBSCRIBE
     blx r3
+dskip:
     adds r6, #SLOT
     subs r5, #1
     b dnext
+dunlock:
+    movs r0, #0
+    ldr r3, =GR_DSP_UNLOCK
+    blx r3
 ddone:
-    pop {r4-r6, pc}
+    pop {r4-r8, pc}
 
 .thumb_func
 event:                              @ r0 the message: +0xc the event's value, a float in dB; r1 its slot
     ldr r2, [r0, #0xc]
     str r2, [r1, #S_VAL]
+    movs r2, #0
+    str r2, [r1, #S_AGE]
     bx lr
 
 sync:                               @ from a paint, under no lock of ours: the preset's compressors, their events and knobs
@@ -1617,13 +1684,19 @@ sunlock:
     ldr r3, =GR_DSP_UNLOCK
     blx r3
 scanned:
+    ldr r0, [r10, #4]               @ a slot silent for a second (bars): subscribe afresh
+    cbz r0, quiet
+    movs r0, #0
+    str r0, [r10, #4]
+    b resub
+quiet:
     ldr r0, [r9, #A_NC]             @ the same compressors as subscribed to: keep their subscriptions
     cmp r0, r6
     bne resub
     movs r7, #0
 same:
     cmp r7, r6
-    beq knobs
+    beq keyck
     add.w r0, sp, #8
     add.w r0, r0, r7, lsl #4
     add.w r1, r9, #A_TAB
@@ -1642,7 +1715,77 @@ same:
     bne resub
     adds r7, #1
     b same
+keyck:                              @ the same ID, handle and model are no proof that its events are: a preset or an edit buffer
+    cmp r6, #0
+    beq knobs                       @ loaded over USB rebuilds the block, whose events are new records. Each slot's key (handle,
+    movs r0, #0                     @ record + 0x10, record + 0xc's byte) against the record the block gives now
+    ldr r3, =GR_DSP_LOCK
+    blx r3
+    add.w r0, r5, #0x4400
+    ldr r8, [r0, #8]
+    movs r7, #0
+kkcomp:
+    add.w r4, r9, #A_TAB
+    add.w r4, r4, r7, lsl #5
+    ldr r11, [r4, #16]              @ its first slot
+    movs r0, #0
+    str r0, [sp, #0x40]             @ the events found again
+    ldr r10, =events - farbase
+    adr.w r0, farbase
+    add r10, r0
+    movs r0, #EV_COUNT
+    str r0, [sp, #0x44]
+kkev:
+    ldr r1, [sp, #0x40]
+    ldr r0, [r4, #20]
+    cmp r1, r0
+    bhs kkdone                      @ every subscribed event checked
+    movs r2, #SLOT
+    mla r3, r1, r2, r11
+    add.w r3, r3, #S_REC
+    ldrh r2, [r10], #2
+    mov r0, r8
+    ldr r1, [r4, #4]
+    ldr r12, =GR_EVENT
+    blx r12
+    cmp r0, #0
+    blt kkskip
+    ldr r1, [sp, #0x40]
+    movs r2, #SLOT
+    mla r2, r1, r2, r11
+    ldr r0, [r2, #0x20]
+    ldr r3, [r2, #4]
+    cmp r0, r3
+    bne kkbad
+    ldrb r0, [r2, #0x1c]
+    ldrb r3, [r2, #8]
+    cmp r0, r3
+    bne kkbad
+    adds r1, #1
+    str r1, [sp, #0x40]
+kkskip:
+    ldr r0, [sp, #0x44]
+    subs r0, #1
+    str r0, [sp, #0x44]
+    bne kkev
+kkdone:
+    ldr r1, [sp, #0x40]
+    ldr r0, [r4, #20]
+    cmp r1, r0
+    blo kkbad                       @ an event the block no longer has
+    adds r7, #1
+    cmp r7, r6
+    bne kkcomp
+    movs r0, #0
+    ldr r3, =GR_DSP_UNLOCK
+    blx r3
+    b knobs
+kkbad:
+    movs r0, #0
+    ldr r3, =GR_DSP_UNLOCK
+    blx r3
 resub:
+    mov r0, r5
     bl drop
     cmp r6, #0
     beq knobs
@@ -1694,6 +1837,7 @@ subev:
     strb r0, [r11, #8]
     movs r0, #0
     str r0, [r11, #S_VAL]
+    str r0, [r11, #S_AGE]
     str r11, [sp]                   @ the callback's context, fifth argument: its slot
     add.w r1, r11, #S_SUB
     mov r2, r11
