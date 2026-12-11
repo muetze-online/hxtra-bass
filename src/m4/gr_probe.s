@@ -33,7 +33,10 @@
 .equ UNSUBSCRIBE, 0x28df3621        @ (-, sub) (Floor 0x281167f4)
 .equ OBJ_HANDLE, 0x34               @ the block object's handle among the events' owners (Floor 0x2814e2f0: local_7c + 0x34)
 .equ SLOT, 0x80                     @ a subscription's room: key 16, record 0x40, sub 0x20, then 16 spare
-.equ D_BYTES, 0x60                  @ the reply
+.equ D_BYTES, 0xd8                  @ the reply: 0x60, then KN_COUNT x {status, req + 0xc, req + 0x10} from the knob getter
+.equ KN_COUNT, 10                   @ parameter indices 0..9 of the selected block's first model
+.equ CTX, 0x28e0eb85                @ () -> the UI's model context (the knob drawer 0x28dbf5c4's)
+.equ KNOB_GET, 0x28e11339           @ (ctx, ID, req[0x30], out[5], buf, 9): req {-2 first model, index, flag}, the value from req + 0xc
 
 .thumb_func
 gp_register:
@@ -72,6 +75,7 @@ gp_cmd:                             @ r0 the editor's stream, r1 the request -> 
     bl gp_drop
     bl gp_subscribe
 gp_reply:
+    bl gp_knobs
     ldr r3, =CLOCK
     blx r3
     str r0, [r4, #28]               @ 28: µs of this reply
@@ -139,6 +143,44 @@ gp_reply:
     mov r0, r4
     add sp, #20
     pop {r4-r11, pc}
+gp_knobs:                           @ r4 data: each parameter of the selected block through the knob drawer's getter -> data + 0x60
+    push {r4-r8, lr}
+    sub sp, #0x50                   @ 0 buf, 4 its length, 8 req (0x30), 0x38 out, 0x40 buf
+    add.w r8, r4, #0x60
+    movs r6, #0
+gp_kn_each:
+    add r0, sp, #8
+    movs r1, #0
+    movs r2, #12
+gp_kn_zero:
+    str r1, [r0], #4
+    subs r2, #1
+    bne gp_kn_zero
+    mvn r0, #1
+    str r0, [sp, #8]                @ -2: the first model
+    str r6, [sp, #12]               @ the index in it; flag 0 at +8
+    ldr r3, =CTX
+    blx r3
+    ldr r1, [r4, #8]
+    add r2, sp, #8
+    add r3, sp, #0x38
+    add r5, sp, #0x40
+    str r5, [sp]
+    movs r5, #9
+    str r5, [sp, #4]
+    ldr r5, =KNOB_GET
+    blx r5
+    str r0, [r8], #4
+    ldr r0, [sp, #0x14]
+    str r0, [r8], #4
+    ldr r0, [sp, #0x18]
+    str r0, [r8], #4
+    adds r6, #1
+    cmp r6, #KN_COUNT
+    blt gp_kn_each
+    add sp, #0x50
+    pop {r4-r8, pc}
+
 gp_write:                           @ r1 bytes, r2 how many: to the stream, r10
     mov r0, r10
     ldr r3, [r10]

@@ -19,6 +19,8 @@ CALLED = (
     (0x28e07328, '132838d838b5', 'the ID to block descriptor (Floor 0x2813dfb8)'),
     (0x28e06624, 'f8b50c461546', 'the descriptor to node index (Floor 0x2813d05c)'),
     (0x28dfa864, '4b2943680cd8', 'the node index to block object (Floor 0x2811d630)'),
+    (0x28e0eb84, '014b18687047', "the UI's model context"),
+    (0x28e11338, '2de9f04385b0', "the knob drawer's parameter getter"),
 )
 
 
