@@ -172,3 +172,24 @@ def test_keep_xenomorph(copy, image, stock, hxedit):
         did = orig.defs_id(donor)
         assert hp.def_types(after, did) == hp.def_types(orig, did)
         assert after.json_occ(did) == orig.json_occ(did) and after.bin_occ(did) == orig.bin_occ(did)
+
+
+# ---------------------------------------------------------------- Helix Floor (floor_overlay builds)
+
+def test_floor_copy_holds_only_the_builds_features(copy):
+    """A Floor build (HXTRA_FLOOR_HXF, floor_overlay) patched against the base it was built on (HXTRA_FLOOR_BASE_HXF,
+    the pinned Unbound base): the copy gets the build's knobs and DSP loads and nothing of the Stomp, no Metronome on
+    preset ID 181 (the Floor's output block), no donor relabel on 555. A Stomp stock against a Floor build is refused:
+    a copy patched for the Stomp drops every block the Floor is sent (HX Edit bass.5 on the Floor, 2026-12-11)."""
+    image, base = _need('HXTRA_FLOOR_HXF'), _need('HXTRA_FLOOR_BASE_HXF')
+    assert hp.device_name(image) == hp.device_name(base) == 'Helix Floor'
+    before = symbols(copy)
+    plan = patched(copy, image, base)
+    assert not plan['add'] and not plan['relabel'], (plan['add'], plan['relabel'])
+    assert plan['models'] and all(n.startswith(('HD2_Dist', 'HD2_DM4', 'KillerZ', 'Line6Bronze')) for n in plan['models'])
+    assert symbols(copy) == before
+    assert hp.check(str(copy), image, base) == []
+    stomp = os.environ.get('HX_STOMP_HXF')
+    if stomp:
+        with pytest.raises(hp.PatchError):
+            hp.plan_inputs(stomp, image)

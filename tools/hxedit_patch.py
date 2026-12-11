@@ -13,6 +13,10 @@ the stock .hxf) to a COPY of HX Edit, and nothing else:
     probe  <image.hxf> [--slot 0:2] [--all] [--kind PID=K]  check on the unit that it runs this build (edit buffer only)
 
   --stock <stock .hxf>  Stock 3.80 of the same unit (default: $HX_STOMP_HXF), the base the knobs are counted from.
+                        Helix Floor: the base the build sits on (floor_overlay: the pinned Unbound base), so the copy
+                        gets this build's knobs and loads only, nothing of the Stomp (no Metronome on 181, the Floor's
+                        output block; a Stomp copy makes the Floor drop every block it is sent). Stock and build must
+                        be images of the same unit (device_name), else the patch is refused.
 
 The patch must fit the build that runs on the unit exactly: the unit drops a whole preset when a block carries more
 values than it knows for the model, and a patched HX Edit sends the patched count with every block of that model.
@@ -100,12 +104,29 @@ def _fw():
     return kp
 
 
-def e3_models(hxf):
-    """Entry 3 models of an image (.hxf or L6IA): [{name, model_id, words, params: [{name, type, slot, min, max,
-    default, displayName, meta}]}], parameters in list order (the order of the values in a preset block)."""
+def _device(l6):
+    """patch_dist's device block for an L6IA (stock or build; no check of the Floor build's base)."""
+    import partition_guard
+    import patch_dist
+    kp = _fw()
+    floor = partition_guard.floor_table(kp.get_entry_swapped(l6, 0)) is not None
+    return patch_dist.FLOOR_DEV if floor else patch_dist.STOMP_DEV
+
+
+def device_name(hxf):
+    """'HX Stomp' or 'Helix Floor' (the Floor has its model meta in Entry 4 and Table 1 in SRAM)."""
     kp = _fw()
     l6, _ = kp.load_l6ia_from_any(hxf)
-    return kp.parse_entry3_full(kp.get_entry_swapped(l6, 3))['models']
+    return _device(l6)['name']
+
+
+def e3_models(hxf):
+    """Model meta of an image (.hxf or L6IA; Entry 3 on the Stomp, Entry 4 on the Floor): [{name, model_id, words,
+    params: [{name, type, slot, min, max, default, displayName, meta}]}], parameters in list order (the order of the
+    values in a preset block)."""
+    kp = _fw()
+    l6, _ = kp.load_l6ia_from_any(hxf)
+    return kp.parse_entry3_full(kp.get_entry_swapped(l6, _device(l6)['META']))['models']
 
 
 _TABLE1 = {}
@@ -118,12 +139,9 @@ def table1(hxf):
     if key not in _TABLE1:
         kp = _fw()
         l6, _ = kp.load_l6ia_from_any(hxf)
+        import patch_dist
         e0 = kp.get_entry_swapped(l6, 0)
-        segs = kp._parse_e0_segments(e0)
-        A = kp.e0_device(segs)
-        fo = lambda va, ln=4: kp._e0_vaddr_to_foff(segs, va, ln)
-        t1 = struct.unpack_from('<I', e0, fo(A.TAB1_BASE_PTRS[0]))[0]
-        _, cnt = kp._decode_thumb_movw(e0[fo(A.TAB1_CNT_INSN): fo(A.TAB1_CNT_INSN) + 4])
+        fo, t1, cnt, _, _ = patch_dist.e0_tables(e0)    # Stomp and Floor (patch_dist's device block)
         rows = []
         for i in range(cnt):
             name, pid, _, cost = struct.unpack_from('<IHHI', e0, fo(t1 + 12 * i, 12))
@@ -1107,6 +1125,9 @@ def resources(app):
 
 def plan_inputs(stock, image):
     """make_plan's stock models, image models and preset ids, from the two .hxf."""
+    ds, di = device_name(stock), device_name(image)
+    if ds != di:
+        raise PatchError(f'stock is a {ds} image, the build a {di} image: patch from the stock of the same unit')
     sm, im = e3_models(stock), e3_models(image)
     return sm, im, (model_pids(stock, sm), model_pids(image, im))
 

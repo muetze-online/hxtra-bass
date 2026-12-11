@@ -148,6 +148,7 @@ def fake_firmware(monkeypatch):
     pids = {m['name']: i for i, m in enumerate(STOCK)} | {'HD2_NewOne': 6}
     monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: pids[m['name']] for m in models})
     monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: {})          # no DSP costs: loads stay (test_dsp_load sets them)
+    monkeypatch.setattr(hp, 'device_name', lambda hxf: 'HX Stomp')     # the stub images are no firmware
 
 
 def files(app):
