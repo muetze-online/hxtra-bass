@@ -28,16 +28,16 @@ pytestmark = pytest.mark.firmware
 # The ten-knob NAM A2 Lite with its tone stack in Amp > NAM on Xenomorph Fuzz Mono's ID 555 (build.py's STEPS),
 # the kernel's --mid-sweep, DSP cost 2275, tools/patch_menu.py's HXtra entry and boot screen.
 BUILT_MD5 = {
-    "HX_STOMP_HXF": "a070c1ddaf5d656d195f16d3e784a540",
+    "HX_STOMP_HXF": "79cf37b4ebd927b5580d762c320963f8",
 }
 STOMP_FEATURE_ENTRY0_MD5 = {
-    "HX_BPM": "6eb9bbfb5b1afc7864f3fcf24a7b4f39",
-    "HX_BREATHING_LINE": "ee8eb9725952ab059fe4f167ee402106",
-    "HX_DSP_METER": "5a8d5d23ce0b950187450fd7dd6b1534",
-    "HX_LONG_PRESS": "c75b61ba487c5a3d7eaf4c0887cf716f",
-    "HX_MORE_SNAPSHOTS": "43712408d407191b1b08cb76161aaf3b",
-    "HX_CC_TAP": "8db5c0aa70e85750833c1305a73a56ac",
-    "all": "8b3cf9b39e90ca2a91e89c08af873449",
+    "HX_BPM": "163249e73201c073f19156120cc6a0ac",
+    "HX_BREATHING_LINE": "683cd7da4495f2603648e2692990c0bc",
+    "HX_DSP_METER": "26e2d42432ebd6fe15ffb25bb25e196c",
+    "HX_LONG_PRESS": "c56ea63fc8cdd8bc405fd6e8f235ed13",
+    "HX_MORE_SNAPSHOTS": "bdaff348ec67a18c5aa245846648a1dd",
+    "HX_CC_TAP": "76ed4566893b2ab11535bf705e5e1283",
+    "all": "0833f4260e614bb46709d212f0eb1421",
 }
 
 
@@ -74,7 +74,7 @@ def test_xl_ported_features_build_together(tmp_path):
     flags = {"HX_TUNER": "1", "HX_LABEL_COLOR": "1", "HX_REAL_NAMES": "1", "HX_USB_MONITOR": "1"}
     entries, enabled = pm.menu_entries(lambda index: pa.get_entry_swapped(archive, index),
                                        features.load(), flags, layout=pm.XL_MENU)
-    assert {features.name(feature) for feature in enabled} == {"label_color", "real_names", "splash", "tuner", "usb_monitor"}
+    assert {features.name(feature) for feature in enabled} == {"label_color", "real_names", "save_fix", "splash", "tuner", "usb_monitor"}
     image = l6ia.rebuild_archive(archive, entries)[0]
     image = patch_usbmon.patch_dsp(image, log=lambda *_: None)
     output = tmp_path / "xl.l6ia"
@@ -114,7 +114,7 @@ def test_xl_nam_and_ported_features_build_together(tmp_path, monkeypatch):
     entries, enabled = pm.menu_entries(lambda index: pa.get_entry_swapped(archive, index),
                                        features.load(), flags, layout=pm.XL_MENU)
     assert {features.name(feature) for feature in enabled} == {
-        "label_color", "real_names", "splash", "tuner", "usb_monitor", "metronome", "fx_gate", "gate_sidechain"}
+        "label_color", "real_names", "save_fix", "splash", "tuner", "usb_monitor", "metronome", "fx_gate", "gate_sidechain"}
     menu = tmp_path / "menu.l6ia"
     menu.write_bytes(l6ia.rebuild_archive(archive, entries)[0])
     kernel = tmp_path / "kernel.l6ia"
