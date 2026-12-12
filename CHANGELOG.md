@@ -2,6 +2,10 @@
 
 Major changes, newest first. The repository has no version numbers, so each entry is dated and names its commit. Status labels follow the README: "ran on" means a person ran that build on that unit.
 
+## 2026-12-12: v1.2.1-bass.6
+
+- **Release v1.2.1-bass.6:** the Save Fix in every build, and upstream `next` up to `a0c6633` (2026-12-04): the MIDI and Phones blocks, Hold Sustain, Volume Off, Phones Monitor Dry and Input, Main+Snd, More snapshots' BankSel and bank B list, Label Color in Global Settings > Displays, and the GR meter's Segment Size and Show dB. These parts of `next` are not in an upstream release yet (the latest is v1.2.1).
+
 ## 2026-12-11
 
 - **Known issues corrected again:** HX Edit's full backup (`.hxb`) doesn't fail because of firmware 3.80. On a Mac it shows nothing when the backup folder it remembers is missing; the README says how to fix that.
