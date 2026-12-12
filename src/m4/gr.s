@@ -16,7 +16,7 @@
 @ paints, which draw the same lights straight into the framebuffer while the selected block is a compressor the meter measures.
 @ Global Settings > GR Meter (HX Stomp only: an XL build assembles the lights alone): Segment Size Small draws 24 segments of 1 dB
 @ instead of the lights, on Home and in the Edit view, straight into the framebuffer after each paint; Show dB adds a -NNdb readout,
-@ for each bar whose readout does not cover the one before it at its Position (bars).
+@ for each bar no later bar at its Position comes close enough to cover (bars).
 @ On Home the widgets draw only Large at Middle; every other meter goes into the framebuffer, which gives back what it covered.
 @ Position independent, assembled by tools/m4asm.py at build time.
 @ Integer maths only: the thread has no FPU context of its own, and the events' floats are taken apart by hand.
@@ -1343,13 +1343,15 @@ fclear:
 
 bars:                               @ from the frame: a bar for each event of each compressor whose Mtr Size is on, NBAR at most,
     push {r4-r11, lr}               @ into btab -> r1 bar 0's layout, 0 for none; r0 nonzero when a bar's layout or place changed
-    sub sp, #52                     @ [sp, #0..#16] the room taken at each Position so far, [sp, #20] changed, [sp, #24] bar 0's
-    movs r0, #0                     @ reduction, [sp, #28..#44] the offset + 1 of the last readout on Home at each Position, [sp, #48]
-    movs r1, #0                     @ the offset + 1 of the last readout within the compressor (0: none yet)
+    sub sp, #76                     @ [sp, #0..#16] the room taken at each Position so far, [sp, #20] changed, [sp, #24] bar 0's
+    movs r0, #0                     @ reduction, [sp, #28..#44] the bar with the last readout on Home at each Position, [sp, #48]
+    movs r1, #0                     @ the bar with the last readout within the compressor (0: none yet),
+                                    @ [sp, #52..#72] each bar's readout flags, written into btab once all are known (a paint
+                                    @ between would see a flag set that a later bar takes back)
 bclear:
     str r0, [sp, r1]
     adds r1, #4
-    cmp r1, #52
+    cmp r1, #76
     bne bclear
     bl abo_at
     mov r9, r0
@@ -1361,7 +1363,7 @@ bclear:
 bcomp:
     ldr r0, [r9, #A_NC]
     cmp r7, r0
-    bhs brest
+    bhs bflags
     add.w r4, r9, #A_TAB
     add.w r4, r4, r7, lsl #5
     ldr r6, [r4, #16]               @ its first slot
@@ -1373,7 +1375,7 @@ bev:
     cmp r8, #0
     beq bnextc
     cmp r11, #NBAR
-    beq brest
+    beq bflags
     ldr r1, [r6, #S_AGE]
     cmp r1, #STALE
     bhs bquiet                      @ silent for a second: 0 dB, as sync's resubscribing will bring the events back
@@ -1430,41 +1432,48 @@ bsame:
     str r1, [r10, #4]
     str r3, [r10, #8]
     str r5, [r10, #12]
-    ubfx r1, r0, #8, #8             @ Show dB: does its readout fit? Across the bar it takes 10 px, at Left and Right 40; a bar
-    movs r12, #10                   @ closer than that to the last one with a readout gets none (+ 24: bit 0 on Home, bit 1 in Edit)
-    cmp r1, #2
-    it eq
-    moveq r12, #40
+    ubfx r1, r0, #8, #8             @ Show dB: does its readout fit? It lies beyond the bar's room, 10 px across, at Left and Right
+    add.w r12, r2, #10              @ 40; when a later bar comes closer than that, its lights would cover the readout, so the
+    cmp r1, #2                      @ earlier bar gives it up: of the bars at one Position the last shows it, beyond the stack
+    it eq                           @ (+ 24: bit 0 on Home, bit 1 in Edit)
+    addeq.w r12, r2, #40
     cmp r1, #4
     it eq
-    moveq r12, #40
-    movs r0, #0
+    addeq.w r12, r2, #40
+    movs r0, #3
+    add.w lr, sp, #52
+    str.w r0, [lr, r11, lsl #2]
     add.w r1, sp, r1, lsl #2
-    ldr lr, [r1, #28]
+    ldr lr, [r1, #28]               @ the bar with the last readout on Home at its Position
     cmp lr, #0
     beq bhfit
-    sub.w lr, r3, lr
-    add.w lr, lr, #1
-    cmp lr, r12
-    blt bhnot
+    ldr r0, [lr, #8]
+    subs r0, r3, r0
+    cmp r0, r12
+    bge bhfit
+    sub.w r0, lr, r10               @ its flags: (its index - this bar's) * BAR bytes back
+    add.w r0, sp, r0, asr #3
+    add.w r0, r0, r11, lsl #2
+    ldr lr, [r0, #52]
+    bic lr, lr, #1
+    str lr, [r0, #52]
 bhfit:
-    orr r0, r0, #1
-    add.w lr, r3, #1
-    str lr, [r1, #28]
-bhnot:
-    ldr lr, [sp, #48]
+    str r10, [r1, #28]
+    ldr lr, [sp, #48]               @ the bar with the last readout within the compressor
     cmp lr, #0
     beq befit
-    sub.w lr, r5, lr
-    add.w lr, lr, #1
-    cmp lr, r12
-    blt benot
+    ldr r0, [lr, #12]
+    subs r0, r5, r0
+    cmp r0, r12
+    bge befit
+    sub.w r0, lr, r10               @ its flags: (its index - this bar's) * BAR bytes back
+    add.w r0, sp, r0, asr #3
+    add.w r0, r0, r11, lsl #2
+    ldr lr, [r0, #52]
+    bic lr, lr, #2
+    str lr, [r0, #52]
 befit:
-    orr r0, r0, #2
-    add.w lr, r5, #1
-    str lr, [sp, #48]
-benot:
-    str r0, [r10, #24]
+    str r10, [sp, #48]
     add r5, r2
     adds r10, #BAR
     adds r11, #1
@@ -1474,6 +1483,18 @@ benot:
 bnextc:
     adds r7, #1
     b bcomp
+bflags:                             @ the flags into btab, one write each
+    sub.w r0, r10, r11, lsl #5
+    add r1, sp, #52
+    movs r2, #0
+bflag:
+    cmp r2, r11
+    beq brest
+    ldr.w r3, [r1, r2, lsl #2]
+    str r3, [r0, #24]
+    adds r0, #BAR
+    adds r2, #1
+    b bflag
 brest:                              @ the bars left over: none
     cmp r11, #NBAR
     beq bsdone
@@ -1495,7 +1516,7 @@ bsdone:
     it eq
     moveq r2, #0
     ldr r0, [sp, #20]
-    add sp, #52
+    add sp, #76
     pop {r4-r11, pc}
 
 fdb:                                @ r0 a float, dB -> r0 its magnitude in 1/256 octaves (x 256 / 6.0206), 0..1500; keeps r2

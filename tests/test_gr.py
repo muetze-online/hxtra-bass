@@ -130,8 +130,8 @@ def test_comp_patch_refuses_a_second_run(comp_patched):
 # ---- the whole GR build, pinned as tests/test_firmware.py pins the default one
 
 GR_BUILT_MD5 = {
-    'HX_GR': '20200a4b04921752994255e0d0f330b0',
-    'HX_GR HX_CLICK': '61147b0d35d1555ba6ff1cf0db63d2a7',    # patch_click.py adds a model, which would drop knobs written before it
+    'HX_GR': 'd3c35f228cdb03653db92e0c4c5f9065',
+    'HX_GR HX_CLICK': '9a40c5a11dee2c700bf6915d720fc9e0',    # patch_click.py adds a model, which would drop knobs written before it
 }
 
 
@@ -738,16 +738,10 @@ def readouts(e):
     return [(b[1], e.m.u32(MODULE + e.sym['btab'] + BAR * k + 24) & 3) for k, b in enumerate(bars(e))]
 
 
-@pytest.mark.parametrize('pos, thk, fits', [
-    (1, 1, 0),      # Top, S: 7 px apart, a readout 10 px high
-    (1, 3, 1),      # Top, L: 17 px apart
-    (3, 2, 1),      # Bottom, M: 12 px apart
-    (2, 4, 0),      # Left, XL: 22 px apart, a readout 40 px wide
-    (4, 4, 0),      # Right
-])
-def test_a_readout_only_where_it_fits(m4emu, pos, thk, fits):
-    """PR #352 review, item 4: on Home the readouts of bars side by side at one Position overlap unless they are far enough
-    apart; the first always gets one, the next only past the readout before it. In its own Edit view each compressor's first
+@pytest.mark.parametrize('pos, thk', [(1, 1), (1, 3), (3, 2), (2, 4), (4, 4)])     # Top S and L, Bottom M, Left and Right XL
+def test_a_readout_only_where_it_fits(m4emu, pos, thk):
+    """PR #352 review, item 4: on Home a bar's readout lies beyond its room, where the next bar at its Position draws its lights;
+    so the earlier bar has none and the last one shows its readout, beyond the stack. In its own Edit view each compressor's one
     bar has one."""
     e = Edit(m4emu)
     e.block(0, COMP_NAMES[0])                           # ID 1
@@ -755,7 +749,7 @@ def test_a_readout_only_where_it_fits(m4emu, pos, thk, fits):
     e.knobs = {1: (pos, 0, thk), 2: (pos, 0, thk)}
     sync(e)
     frames(e, (6.0, 6.0))
-    assert readouts(e) == [(1, 3), (2, 2 | fits)]
+    assert readouts(e) == [(1, 2), (2, 3)]
 
 
 def test_a_three_band_comps_readouts_at_left(m4emu):
@@ -765,7 +759,34 @@ def test_a_three_band_comps_readouts_at_left(m4emu):
     e.knobs = {1: (2, 0, 4)}
     sync(e)
     frames(e, (3.5, 9.0, 5.0))
-    assert readouts(e) == [(1, 3), (1, 0), (1, 3)], 'Left at 22 px apart: Low, and High 44 px from it'
+    assert readouts(e) == [(1, 0), (1, 0), (1, 3)], 'Left at 22 px apart: Mid covers Low\'s readout, High Mid\'s; High shows its own'
+
+
+@pytest.mark.parametrize('pos', [2, 0])
+def test_home_three_band_readout_is_not_covered_by_the_other_bands(m4emu, pos):
+    """PR #352 review, item 4, on the pixels: three full bands side by side, Show dB on; the one readout drawn reads whole, as no
+    other band's lights cover it (on the HX Stomp the earlier version drew Low's readout under Mid's and High's lights)."""
+    e = meter(m4emu, show=1)
+    e.block(0, COMP_NAMES[12])                          # 3-Band Comp Mono, ID 1
+    e.events = {0x500: EVENT_NAMES[1:]}
+    e.knobs = {1: (pos, 0, 2)}                          # Mtr Size M: 12 px apart
+    sync(e)
+    frames(e, (30.0, 30.0, 30.0))
+    assert readouts(e) == [(1, 0), (1, 0), (1, 3)]
+    home(e)
+    room = 12
+    shown = []
+    for k in range(3):
+        if pos == 2:
+            rs = [(x + room * k, y, w, h) for x, y, w, h in readout_rects(pos, 10, 0, 0)]
+        else:
+            rs = [(x, y + room * k, w, h) for x, y, w, h in readout_rects(pos, 10, 0, 0)]
+        try:
+            shows(e, rs, 30)
+            shown.append(k)
+        except AssertionError:
+            pass
+    assert shown == [2], shown
 
 
 def test_bars_none_without_a_compressor_on(m4emu):

@@ -27,7 +27,7 @@ var STOCK_MD5 = {
   "329e3a26d60d3de1988b6785fa833ee1": "HX_Stomp_XL",
 };
 var BUILT_MD5 = {
-  "HX_Stomp": "20200a4b04921752994255e0d0f330b0",
+  "HX_Stomp": "d3c35f228cdb03653db92e0c4c5f9065",
 };
 
 // build.py's KERNEL, STEPS and E3_MAX (tests/test_web_build.py keeps them equal): the kernel
