@@ -375,6 +375,24 @@ def test_new_model(new_app):
     assert json.loads(after['hxtra-knobs.json'])['added']['HD2_NewOneMono']['replaces'] == 'HD2_Other'
 
 
+
+def test_new_model_bare_name_gets_mono(new_app, monkeypatch):
+    """An image model without Mono/Stereo (upstream's HD2_Midi): Helix.sym gets name + Mono, so HX Edit finds the
+    symbol again from the definition id it writes to .hlx files and sends knob changes (on the unit 2026-12-12)."""
+    image = [m for m in IMAGE if m['name'] != 'HD2_NewOne'] + [model('HD2_NewOne', NEW_ONE)]
+    monkeypatch.setattr(hp, 'e3_models', lambda p: {'stock.hxf': STOCK}.get(os.path.basename(str(p)), image))
+    pids = {m['name']: i for i, m in enumerate(STOCK)} | {'HD2_NewOne': 6}
+    monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: pids[m['name']] for m in models})
+    monkeypatch.setattr(hp, 'NEW_MODEL_PLACES', {'HD2_NewOne': ('Distortion', 'Mono', 'HD2_Like')})
+    assert hp.check(str(new_app), str(new_app.parent / 'image.hxf'), str(new_app.parent / 'stock.hxf'))
+    plan = patch(new_app)
+    assert 'HD2_NewOne' in plan['add']
+    cat = hp.Catalog(str(new_app / 'Contents' / 'Resources'))
+    assert json.loads(files(new_app)['Helix.sym'])[6]['symbol'] == 'HD2_NewOneMono'
+    assert 'HD2_NewOne' not in cat.sym and cat.defs_id('HD2_NewOneMono') == 'HD2_NewOne'
+    bad = hp.check(str(new_app), str(new_app.parent / 'image.hxf'), str(new_app.parent / 'stock.hxf'))
+    assert not any(b.startswith('HD2_NewOne') for b in bad), bad
+
 def test_new_model_on_stock_id_refused(new_app, monkeypatch):
     monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: (5 if m['name'] == 'HD2_NewOneMono' else i)
                                                                for i, m in enumerate(models)})

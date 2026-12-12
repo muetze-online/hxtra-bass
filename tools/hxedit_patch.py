@@ -426,6 +426,14 @@ NEW_MODEL_PLACES = {'HD2_ClickMetronomeMono': ('Looper', 'Mono', 'HD2_Tremolo60s
                     'HD2_Phone': ('Send/Return', 'Mono', 'HD2_VolPanGain'),
                     'HD2_PitchHoldSustainMono': ('Pitch/Synth', 'Mono', 'L6SPB_PolyPitch')}
 SYNC_PAIR = ('TempoSync1', 'SyncSelect1')
+
+
+def new_model_symbol(name):
+    """Helix.sym's symbol for a model of NEW_MODEL_PLACES: its image name, with Mono where the name has no suffix
+    (upstream's HD2_Midi, HD2_Phone). HX Edit writes a block's definition id to .hlx files and finds a mono-only
+    model's symbol again as id + Mono: under the bare name it drops the block on import and sends no knob changes
+    to the unit (tested on the unit 2026-12-12). The unit knows models by preset id, so the name is HX Edit's own."""
+    return name if name.endswith(SUFFIXES) else name + 'Mono'
 # models shown on a donor's entry (donor_plan) that the unit lists elsewhere: the entry moves there, the subcategory
 # is made if HX Edit has none (upstream's NAM A2 Lite: the Stomp lists it under Amp > NAM)
 DONOR_PLACES = {'HD2_DistNAMLite': ('Amp', 'NAM')}
@@ -470,7 +478,7 @@ def new_model_plan(m, pid, stock_pids, entries, cat, learned, labels_mode, types
         return None, f'preset id {pid} is a stock model\'s'
     if pid >= len(entries):
         return None, f'preset id {pid} beyond Helix.sym ({len(entries)} entries)'
-    if m['name'] in cat.sym or base in cat.defs_by_id or cat.json_occ(base):
+    if m['name'] in cat.sym or new_model_symbol(m['name']) in cat.sym or base in cat.defs_by_id or cat.json_occ(base):
         return None, 'HX Edit already has a model of that name'
     if like_def is None or not like_occ:
         return None, f'{like} not in HX Edit'
@@ -502,7 +510,7 @@ def new_model_plan(m, pid, stock_pids, entries, cat, learned, labels_mode, types
             shown.append([{n: like_labels.get(n)} for n in SYNC_PAIR] + [{p['name']: None}])
         else:
             shown.append({p['name']: None})
-    entry = {'pid': pid, 'symbol': m['name'], 'names': names, 'did': base, 'place': (cname, sname),
+    entry = {'pid': pid, 'symbol': new_model_symbol(m['name']), 'names': names, 'did': base, 'place': (cname, sname),
              'def': {'params': knobs, 'name': m.get('displayName') or base, 'symbolicID': base, 'stereo': False,
                      'category': like_def.get(z('category')), 'mono': True, 'load': like_def.get(z('load'))},
              'enabled': enabled, 'replaces': entries[pid][0],
@@ -1431,9 +1439,11 @@ def check(app, image, stock):
             continue
         pid, names = pids[name], [p['name'] for p in m['params']]
         base = next((name[:-len(s)] for s in SUFFIXES if name.endswith(s)), name)
-        if pid >= len(entries) or entries[pid] != (name, names):
-            bad.append(f'{name}: Helix.sym[{pid}] is {entries[pid] if pid < len(entries) else None}, image {names}')
-        if cat.defs_id(name) != base or cat.def_names(base)[:len(names)] != names:
+        sym = new_model_symbol(name)
+        if pid >= len(entries) or entries[pid] != (sym, names):
+            bad.append(f'{name}: Helix.sym[{pid}] is {entries[pid] if pid < len(entries) else None}, '
+                       f'want {(sym, names)}')
+        if cat.defs_id(sym) != base or cat.def_names(base)[:len(names)] != names:
             bad.append(f'{name}: no HelixModelDefs entry {base} with its knobs')
         if not cat.json_occ(base) or not cat.bin_occ(base):
             bad.append(f'{name}: not in the block browser')

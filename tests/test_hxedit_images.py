@@ -104,7 +104,7 @@ def test_hlx_symbols_stay_stock(copy, image, stock, hxedit):
     changed = {i: (b, a) for i, (b, a) in enumerate(zip(before, after)) if a != b}
     assert set(changed) == {a['pid'] for a in plan['add'].values()}, changed
     for name, a in plan['add'].items():
-        assert changed[a['pid']] == (a['replaces'], name)
+        assert changed[a['pid']] == (a['replaces'], hp.new_model_symbol(name))
 
 
 def test_installed_hx_edit_untouched(copy, image, stock, hxedit):
