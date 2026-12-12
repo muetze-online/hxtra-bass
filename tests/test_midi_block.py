@@ -226,8 +226,8 @@ def test_firmware():
 
 
 MIDI_BUILT_MD5 = {
-    'HX_MIDI_BLOCK': '4728da83c627019260613835b5d7fed7',
-    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': '7c797eb85100fba291f75fa5c537d19d',  # beside every DSP option
+    'HX_MIDI_BLOCK': '854b1d28a3cb6d0a8c6d86931069d128',
+    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': 'a8ea90acab3562cf96e3642ce43c34a0',  # beside every DSP option
 }
 
 
@@ -241,7 +241,7 @@ def test_midi_build(tmp_path, flags):
     out = tmp_path / 'midi.hxf'
     env = {k: v for k, v in os.environ.items() if not k.startswith('HX_') or k == 'HX_STOMP_HXF'}
     env |= dict(f.split('=') if '=' in f else (f, '1') for f in flags.split())
-    r = subprocess.run([sys.executable, str(ROOT / 'build.py'), stock, '-o', str(out), '--no-check'],
+    r = subprocess.run([sys.executable, str(ROOT / 'build.py'), stock, '-o', str(out), '--no-check', '--work', str(tmp_path / 'work')],
                        capture_output=True, text=True, cwd=ROOT, env=env)
     assert r.returncode == 0, r.stdout + r.stderr
     assert 'ALL OK' in r.stdout and 'strings and model table back home' in r.stdout
