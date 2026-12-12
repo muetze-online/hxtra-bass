@@ -263,6 +263,15 @@ def test_sym_count_mismatch_skipped(app):
     assert 'HD2_FooMono' not in plan['sym']
 
 
+def test_display_type_off_at_minimum():
+    # Hold Sustain's levels: dB with "Off" at -60, which no stock knob's Entry 3 says; the type of a plain dB knob
+    # (volume), not generic_knob (HX Edit showed -3 dB as -30.0)
+    learned = {(0, (3, 'db', None, None)): {'volume': 5, 'generic_knob': 1}}
+    p = knob('FXLevel', lo=-60, hi=6, de=-6, displayType='db', valueMinString='Off')
+    assert hp.display_type(p, learned, None, 'own', {}) == 'volume'
+    assert hp.display_type(knob('F', lo=19.9, hi=1000, de=19.9, **HZ), learned, None, 'own', {}) == 'generic_knob'
+
+
 def test_probe_cases_typed():
     cases = {n: (v, s) for n, v, s in hp.probe_cases(STOCK, IMAGE, all_models=True)}
     v, s = cases['HD2_FooMono']

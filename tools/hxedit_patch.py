@@ -386,7 +386,12 @@ def display_type(p, learned, cat, labels_mode, new_types):
         c = learned.get((lv, e3_sig(p, lv)))
         if c:
             return max(c, key=lambda k: (c[k], k is not None, k or ''))
-    if p['type'] == 3 and p['meta'].get('displayType') == 'dynamicList' and labels_mode == 'own':
+    m = p['meta']
+    if p['type'] == 3 and m.get('valueMinString'):      # "Off" at the minimum (Hold Sustain's levels): no stock knob's
+        c = learned.get((0, (3, m.get('displayType'), m.get('units'), None)))     # Entry 3 says so; the type of the
+        if c:                                                                    # same knob without it (dB: volume),
+            return max(c, key=lambda k: (c[k], k is not None, k or ''))          # not generic_knob (shows dB x 10)
+    if p['type'] == 3 and m.get('displayType') == 'dynamicList' and labels_mode == 'own':
         new_types[INDEX_TYPE] = {'format': '%.0f', 'step': {'fine': 1, 'coarse': 10}}     # the number the unit steps
         return INDEX_TYPE
     return {1: 'off_on', 3: 'generic_knob'}.get(p['type'])
@@ -411,9 +416,15 @@ def def_entry(p, dtype, stereo_only):
 
 # Where HX Edit's block browser lists a model only HXtra has (Entry 3 name: category, subcategory), and the stock
 # model whose HelixModelDefs entry lends category and DSP load and whose browser entry lends picture and labels.
-# Names only: every value comes from the user's files. tools/patch_click.py: the Metronome (Looper > Metronome on
-# the unit, a copy of a mono tremolo).
-NEW_MODEL_PLACES = {'HD2_ClickMetronomeMono': ('Looper', 'Mono', 'HD2_Tremolo60sBiasTrem')}
+# Names only: every value comes from the user's files. HX Edit has no list of the unit's own folders (Volume/Pan >
+# Metronome, Modulation > MIDI, Send/Return > Phones), so each goes into the Mono list nearest to it.
+# tools/patch_click.py: the Metronome (Looper > Mono, a copy of a mono tremolo). tools/patch_midi.py: the MIDI block
+# (Modulation > Mono, a tremolo's picture). tools/patch_phones.py: the Phones block (Send/Return > Mono, the Gain
+# block's picture and load). tools/patch_hold_sustain.py: Hold Sustain (Pitch/Synth > Mono, a copy of Poly Pitch).
+NEW_MODEL_PLACES = {'HD2_ClickMetronomeMono': ('Looper', 'Mono', 'HD2_Tremolo60sBiasTrem'),
+                    'HD2_Midi': ('Modulation', 'Mono', 'HD2_Tremolo60sBiasTrem'),
+                    'HD2_Phone': ('Send/Return', 'Mono', 'HD2_VolPanGain'),
+                    'HD2_PitchHoldSustainMono': ('Pitch/Synth', 'Mono', 'L6SPB_PolyPitch')}
 SYNC_PAIR = ('TempoSync1', 'SyncSelect1')
 # models shown on a donor's entry (donor_plan) that the unit lists elsewhere: the entry moves there, the subcategory
 # is made if HX Edit has none (upstream's NAM A2 Lite: the Stomp lists it under Amp > NAM)
