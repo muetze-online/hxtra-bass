@@ -264,6 +264,46 @@ def test_sym_count_mismatch_skipped(app):
     assert 'HD2_FooMono' not in plan['sym']
 
 
+def unlist_smart(app):
+    """HX Edit lists HD2_BarMono without the firmware's last param, as the Floor's Output block without PeakEventPeriodMs."""
+    r = app / 'Contents' / 'Resources' / 'Helix.sym'
+    r.write_text(sym_text([(s, ['Gain'] if s == 'HD2_BarMono' else p) for s, p in SYM]))
+
+
+def test_unlisted_last_param(app):
+    unlist_smart(app)
+    assert any('HD2_BarMono' in b for b in hp.check(str(app), 'image.hxf', 'stock.hxf'))
+    plan = patch(app)
+    assert 'HD2_BarMono' not in plan['skipped']
+    assert plan['sym']['HD2_BarMono'] == ['Gain', 'Frequency', 'Wet Level', 'Mode']
+    assert hp.Catalog(hp.resources(str(app))).def_names('HD2_Bar') == ['Gain', 'Frequency', 'Wet Level', 'Mode', '@enabled']
+    assert not any('HD2_Bar' in b for b in hp.check(str(app), 'image.hxf', 'stock.hxf'))
+
+
+def test_check_finds_a_knob_the_image_lacks(app, monkeypatch):
+    """The copy of a build with the knob against a build without it: HX Edit's list is as long as stock's by chance."""
+    unlist_smart(app)
+    one = [model('HD2_BarMono', [GAIN(), NEW()[0], knob('Smart', de=0.5)]) if m['name'] == 'HD2_BarMono' else m for m in IMAGE]
+    without = [next(s for s in STOCK if s['name'] == 'HD2_BarMono') if m['name'] == 'HD2_BarMono' else m for m in IMAGE]
+    table = {'stock.hxf': STOCK, 'image.hxf': one, 'other.hxf': without}
+    monkeypatch.setattr(hp, 'e3_models', lambda p: table[os.path.basename(str(p))])
+    patch(app)
+    assert not any('HD2_BarMono' in b for b in hp.check(str(app), 'image.hxf', 'stock.hxf'))
+    assert any('HD2_BarMono' in b and 'Frequency' in b for b in hp.check(str(app), 'other.hxf', 'stock.hxf'))
+
+
+def test_unlisted_params_only_where_the_places_are_clear():
+    n = lambda *names: [{'name': x} for x in names]
+    sp = n('pan', 'gain', 'select', 'Peak')
+    ip = n('pan', 'gain', 'DIBlend', 'select', 'Peak')
+    assert hp.as_listed(sp, ip, [2], ['pan', 'gain', 'select']) == (sp[:3], ip[:4], [2])
+    assert hp.as_listed(sp, ip, [2], ['pan', 'gain', 'select', 'Peak']) == (sp, ip, [2])       # all listed
+    assert hp.as_listed(sp, ip, [2], ['pan', 'level', 'select']) == (sp, ip, [2])              # other names
+    assert hp.as_listed(sp, ip, [2], ['gain', 'select', 'Peak']) == (sp, ip, [2])              # not the last one missing
+    late = n('pan', 'gain', 'select', 'Peak', 'DIBlend')
+    assert hp.as_listed(sp, late, [4], ['pan', 'gain', 'select']) == (sp, late, [4])           # new knob behind it
+
+
 def test_probe_cases_typed():
     cases = {n: (v, s) for n, v, s in hp.probe_cases(STOCK, IMAGE, all_models=True)}
     v, s = cases['HD2_FooMono']

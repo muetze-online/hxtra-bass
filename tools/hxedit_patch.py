@@ -226,6 +226,24 @@ def added_knobs(stock, image):
     return out
 
 
+def as_listed(sp, ip, extra, names):
+    """added_knobs' (stock params, image params, new) without the trailing stock params HX Edit does not list: the
+    Floor's Output block ends in PeakEventPeriodMs, which no preset stores, and HX Edit's list stops before it. Only where
+    the rest of the list is the firmware's by name and the image ends in the same params; else unchanged."""
+    k = len(sp) - len(names)
+    if k <= 0 or not names or names != [p['name'] for p in sp[:-k]]:
+        return sp, ip, extra
+    if [p['name'] for p in ip[-k:]] != [p['name'] for p in sp[-k:]] or any(i >= len(ip) - k for i in extra):
+        return sp, ip, extra
+    return sp[:-k], ip[:-k], extra
+
+
+def stock_listed(names, ip, extra):
+    """A patched copy's list without the image's new knobs: what stock HX Edit lists."""
+    new = {ip[i]['name'] for i in extra}
+    return [n for n in names if n not in new]
+
+
 # ---------------------------------------------------------------- HX Edit side (the catalog files)
 
 def z(s):
@@ -703,6 +721,8 @@ def make_plan(stock, image, cat, labels_mode='own', pids=None, costs=None, share
         names = cat.sym.get(name)
         did = cat.defs_id(name)
         why = None
+        if names is not None:
+            sp, ip, extra = as_listed(sp, ip, extra, names)
         if names is None or did is None:
             why = 'HX Edit does not know the model'
         elif len(names) != len(sp):
@@ -1304,14 +1324,19 @@ def check(app, image, stock):
     st = {m['name']: m for m in e3_models(stock)}
     add = added_knobs(list(st.values()), e3_models(image))
     add.pop(None)
+    mk = os.path.join(resources(app), MARKER)
+    note = json.load(open(mk)) if os.path.exists(mk) else {}
     bad = []
     for name, names in cat.sym.items():
         if name not in st:
             continue
         if name in add:
             sp, ip, extra = add[name]
+            sp, ip, extra = as_listed(sp, ip, extra, stock_listed(names, ip, extra))
             if len(names) != len(ip) or any(names[i] != ip[i]['name'] for i in extra):
                 bad.append(f'{name}: Helix.sym {names}, image {[p["name"] for p in ip]}')
+        elif name in note.get('models', {}):     # the counts can agree by chance (Output: a stock param HX Edit leaves out)
+            bad.append(f'{name}: the copy has {note["models"][name]["new"]}, the image does not')
         elif len(names) != len(st[name]['params']) and any(n not in [p['name'] for p in st[name]['params']]
                                                             for n in names):
             bad.append(f'{name}: Helix.sym has names stock does not: {names}')
@@ -1351,8 +1376,6 @@ def check(app, image, stock):
     # Xenomorph Fuzz Mono): the donor's entry relabeled, no other list pointing to it
     stock_pids = model_pids(stock, list(st.values()))
     donor_at = {pid: st[n] for n, pid in stock_pids.items() if n in st and pids.get(n) != pid}
-    mk = os.path.join(resources(app), MARKER)
-    note = json.load(open(mk)) if os.path.exists(mk) else {}
     mode = note.get('shared', 'donor')
     for name, m in image_models.items():
         if name in st or name in NEW_MODEL_PLACES or pids.get(name) not in donor_at:
@@ -1568,6 +1591,10 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
             pid = pid_of.get(name)
             if pid is None:
                 log(f'{name}: no preset id in the image (not in Table 1)')
+                continue
+            if '_AppDSPFlow' in name:             # in, out, split, join: fixed places, not a block to put in a slot
+                results.append((name, pid, len(values), None))
+                log(f'{name} (pid {pid}): NOT TESTED, part of the signal path, not a block')
                 continue
             if pid not in kind:
                 results.append((name, pid, len(values), None))

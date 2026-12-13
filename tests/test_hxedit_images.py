@@ -186,7 +186,9 @@ def test_floor_copy_holds_only_the_builds_features(copy):
     before = symbols(copy)
     plan = patched(copy, image, base)
     assert not plan['add'] and not plan['relabel'], (plan['add'], plan['relabel'])
-    assert plan['models'] and all(n.startswith(('HD2_Dist', 'HD2_DM4', 'KillerZ', 'Line6Bronze')) for n in plan['models'])
+    assert plan['models'] and all(n.startswith(('HD2_Dist', 'HD2_DM4', 'KillerZ', 'Line6Bronze')) or n == 'HD2_AppDSPFlowOutput'
+                                  for n in plan['models'])
+    assert not plan['skipped'], plan['skipped']
     assert symbols(copy) == before
     assert hp.check(str(copy), image, base) == []
     stomp = os.environ.get('HX_STOMP_HXF')
