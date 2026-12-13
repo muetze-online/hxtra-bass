@@ -44,12 +44,15 @@ NEEDS = {
     'dist_mix': dict(blob0=14_205, meta=25_280, db=843_536),
     # the Auto-Gain setting (patch_floor_auto_gain): its M4 code, and dist_mix's hidden parameter in 57 models
     'auto_gain': dict(m4=456, meta=19_720, db=47_036),
+    # DI Blend (patch_floor_diblend): DSP code in Block 3 and its LDR blocks, M4 code, the knob's records; Entry 4's string
+    # section is copied to its end once (105 KB, patch_comp.e3_add_strings): a later feature's strings only add to it
+    'di_blend': dict(entry2=1_892, meta=105_432, block3=414, m4=876),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
     'screen_mirror': dict(m4=1_572),
 }
 
 PLANNED = {           # HX Stomp feature -> Block 3 words on the Stomp (Featureliste Floor, measured on the Stomp)
-    'auto_gain (Stomp way)': 144, 'click': 213, 'di_blend': 297, 'fx_gate': 291, 'gr': 780, 'gate_sc': 324,
+    'auto_gain (Stomp way)': 144, 'click': 213, 'fx_gate': 291, 'gr': 780, 'gate_sc': 324,
     'usb_monitor': 414,
 }
 

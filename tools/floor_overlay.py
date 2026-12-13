@@ -27,6 +27,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              Without auto_gain its auto gain is always on, the Stomp's default (patch_dist device block).
   auto_gain  Global Settings > Preferences > Dist Mix Auto-Gain, On or Off, for dist_mix (tools/patch_floor_auto_gain.py; the
              Stomp's HX_AUTO_GAIN): the M4 sets it in every distortion block on both DSPs, no DSP code.
+  di_blend   DI Blend (the Stomp's HX_DI_BLEND, tools/patch_floor_diblend.py): a knob on each of the four Output blocks
+             that adds the unprocessed Input 1A to what the block sends on. Stock base only: its DSP code needs Block 3.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON).
@@ -45,6 +47,7 @@ import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
 import patch_dist  # noqa: E402
 import patch_floor_auto_gain  # noqa: E402
+import patch_floor_diblend  # noqa: E402
 import patch_floor_mirror  # noqa: E402
 
 # The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
@@ -80,6 +83,7 @@ def screen_mirror(l6ia_bytes):
 FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in this order
     'dist_mix': patch_dist.patch_dist,
     'auto_gain': patch_floor_auto_gain.patch,         # dist_mix gives its models the parameter this one sets
+    'di_blend': patch_floor_diblend.patch,
     'screen_mirror': screen_mirror,
 }
 

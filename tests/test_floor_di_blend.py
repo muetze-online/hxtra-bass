@@ -1,0 +1,670 @@
+"""floor_overlay feature di_blend (tools/patch_floor_diblend.py, src/sharc/floor_di_blend.asm, src/m4/floor/floor_di_blend.s) on the
+stock Floor base (HELIX_FLOOR_HXF), built through floor_overlay's main.
+
+The DSP: the built image's own Entry 2 runs in ssim, our code and the stock bus writer, meter and bus readers it hands on to; the
+same calls on the stock image are the Gegenprobe (registers, memory and sound differ by the DI alone). Stubbed: the Level gain's
+stock control function (VISA code ssim doesn't run), which only notes what reached it.
+The M4: the built image's own Entry 0 runs in the emulator, our code and the firmware's value setter, target setter, defaults,
+node search, Model Info Table and preset entry. Stubbed: the parameter functions under the model (they answer from the image's
+Entry 4), locks, log, the preset entry's two callees (they go straight on to the firmware's target and value setters).
+End to end: the codes the M4 sends set the bus gains of the DSP.
+Not covered: the graph itself (its order is checked in the data), the UI, saving, Snapshots, the unit (muetze's test).
+Checked 2026-12-13."""
+import os
+import struct
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+for d in ('tools', 'tools/sharc'):
+    sys.path.insert(0, str(ROOT / d))
+import entry4_blob as eb  # noqa: E402
+import floor_budget as bud  # noqa: E402
+import floor_overlay as fo  # noqa: E402
+import kit_patch_amp as kp  # noqa: E402
+import m4asm  # noqa: E402
+import patch_diblend  # noqa: E402
+import patch_dist as pd  # noqa: E402
+import patch_floor_diblend as fd  # noqa: E402
+import sasm  # noqa: E402
+import ssim  # noqa: E402
+import visa_dis  # noqa: E402
+from patch_autogain import registry_row  # noqa: E402
+from test_floor_mirror import machine  # noqa: E402
+
+pytestmark = pytest.mark.firmware
+
+
+def f2u(x):
+    return struct.unpack('<I', struct.pack('<f', x))[0]
+
+
+def u2f(u):
+    return struct.unpack('<f', struct.pack('<I', u))[0]
+
+
+class Image:
+    def __init__(self, data):
+        self.data = data
+        self.entries = [data[e['payload_off']:e['payload_off'] + e['payload_len']] for e in fd.l6ia.parse(data)]
+        self.e0, self.e3, e4 = (kp.get_entry_swapped(data, i) for i in (0, 4, 5))
+        self.words = struct.unpack('<%dI' % (len(e4) // 4), e4)
+        self.e2 = visa_dis.parse_entry2(self.entries[2])
+        self.rows = {rid: registry_row(self.entries[2], rid)[1] for rid, *_ in fd.ROWS}
+        self.model = kp.find_model(kp.parse_entry3_full(self.e3), fd.MODEL)
+
+
+@pytest.fixture(scope='module')
+def images(tmp_path_factory):
+    """(stock, di_blend)"""
+    stock = os.environ.get('HELIX_FLOOR_HXF')
+    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
+        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
+    out, argv = str(tmp_path_factory.mktemp('floor') / 'out.hxf'), sys.argv
+    sys.argv = ['floor_overlay.py', stock, '-o', out, '--features', 'di_blend']
+    try:
+        fo.main()
+    finally:
+        sys.argv = argv
+    return [Image(kp.load_l6ia_from_any(p)[0]) for p in (stock, out)]
+
+
+# ------------------------------------------------------------------ the image
+def test_only_its_entries_change(images):
+    a, b = (i.entries for i in images)
+    assert len(a) == len(b) and [k for k, (x, y) in enumerate(zip(a, b)) if x != y] == [0, 2, 4]
+
+
+def test_dsp_memory(images):
+    """Entry 2 differs in our own Block 3 words and one word of each registry row."""
+    a, b = (i.e2 for i in images)
+    dm, pm = fd.place()
+    assert a.sw == b.sw and {k: v for k, v in b.pm.items() if k < pm} == a.pm
+    rows = {registry_row(images[0].entries[2], rid)[0] + k: rid for rid, k, *_ in fd.ROWS}
+    new = {k for k in b.dm if a.dm.get(k) != b.dm[k]}
+    assert {k for k in new if not dm <= k < fd.BLOCK3[1]} == set(rows) and not {k for k in a.dm if dm <= k < fd.BLOCK3[1]}
+    for rid, k, stock, *_ in fd.ROWS:
+        ra, rb = (i.rows[rid] for i in images)
+        assert ra[k] == stock and rb[k] >= pm and ra[:k] + ra[k + 1:] == rb[:k] + rb[k + 1:]
+
+
+def test_needs(images):
+    """floor_budget's numbers for the feature are the built image's."""
+    need = bud.NEEDS['di_blend']
+    assert need['block3'] == fd.cost() and need['m4'] == len(m4asm.assemble_module(fd.SRC)[0])
+    grown = [len(b) - len(a) for a, b in zip(*(i.entries for i in images))]
+    assert grown[2] == need['entry2'] and 0 <= need['meta'] - grown[4] < 8, grown
+
+
+def test_knob(images):
+    """The Output model's third parameter is the HX Stomp's knob under its names, the block shows and saves it, all else as stock."""
+    stock, new = (i.model for i in images)
+    par = [(p['slot'], p['name'], p['displayName'], p['min'], p['max'], p['default']) for p in new['params']]
+    old = [(p['slot'], p['name'], p['displayName'], p['min'], p['max'], p['default']) for p in stock['params']]
+    knob = (4, patch_diblend.KNOB_NAME, patch_diblend.KNOB_LABEL, -120.0, 12.0, -120.0)
+    assert repr(par) == repr(old[:2] + [knob] + old[2:]) and [p[1] for p in old[:3]] == ['pan', 'gain', 'select']
+    assert {**stock['meta'], 'displayParamCount': '3', 'presetParamCount': '3'} == new['meta']
+    ms, mn = ({m['name']: (m['words'][2], repr(m['params']), m['meta']) for m in kp.parse_entry3_full(i.e3)['models']} for i in images)
+    assert [n for n in ms if ms[n] != mn[n]] == [fd.MODEL] and list(ms) == list(mn)
+
+    def counts(i):
+        f, _, _, t2, n2 = pd.e0_tables(i.e0)
+        return [struct.unpack_from('<3I', i.e0, f(t2 + 44 * k + 24, 12)) for k in range(n2)
+                if struct.unpack_from('<I', i.e0, f(t2 + 44 * k))[0] == i.model['words'][2]]
+    assert [counts(i) for i in images] == [[(2, 2, 4)], [(3, 3, 5)]]
+
+
+def test_refused_on_unbound():
+    """The Unbound base keeps its NAM in Block 3: refused by the budget, before a byte is changed."""
+    base = os.environ.get('HXTRA_FLOOR_BASE')
+    if not base or not os.path.exists(base):
+        pytest.skip('HXTRA_FLOOR_BASE not set')
+    argv, sys.argv = sys.argv, ['floor_overlay.py', base, '-o', '/dev/null', '--features', 'di_blend']
+    try:
+        with pytest.raises(SystemExit) as e:
+            fo.main()
+    finally:
+        sys.argv = argv
+    assert 'block3' in str(e.value).lower() or 'block 3' in str(e.value).lower(), e.value
+
+
+def test_graph(images):
+    """What floor_di_blend.asm counts on: in DSP 0's root graph the bus 8 writer runs once, the next two meters are Input 1A's (in the
+    composite right after it, 0x600002) with no bus reader between, and each bus a target can take is read there once; DSP 1 has no
+    bus 8 writer."""
+    b0 = eb.blob(images[1].words, 0)
+
+    def flat(rec, top):
+        ini = [b0[rec[12] + 2 * k + 1] for k in range(rec[11])] if rec[11] else []
+        if rec[6] >> 20 == 6 and rec[6] >= 0x600000:
+            h = b0[b0[0x10] + (rec[6] - 0x600000) * 7:][:7]
+            for k in range(h[2]):
+                yield from flat(b0[h[3] + 20 * k:h[3] + 20 * k + 20], top)
+        elif rec[6]:
+            yield top, rec[6], ini
+
+    def root(at):
+        out, k = [], 0
+        while b0[at + 20 * k] == k:
+            rec = b0[at + 20 * k:at + 20 * k + 20]
+            out += flat(rec, (k, rec[6]))
+            k += 1
+        return out
+    dsp0, dsp1 = root(0xcbe), root(0x1fed)
+    arm = [i for i, (_, r, ini) in enumerate(dsp0) if r == 0x25e6 and ini[:1] == [8]]
+    assert len(arm) == 1 and not [1 for _, r, ini in dsp1 if r == 0x25e6 and ini[:1] == [8]]
+    meters = [i for i, (_, r, _) in enumerate(dsp0) if r == 0x2390 and i > arm[0]][:2]
+    top = dsp0[arm[0]][0][0]
+    assert [dsp0[i][0][1] for i in meters] == [0x600002] * 2 and dsp0[meters[0]][0] == dsp0[meters[1]][0]
+    assert not [1 for t, r, _ in dsp0[arm[0] + 1:meters[1]] if r in (0x261a, 0x2618)] and dsp0[meters[0]][0][0] == top + 2
+    for rid, n in ((0x261a, fd_equ('STEREO')), (0x2618, fd_equ('MONO'))):
+        at = [(ini[0], i) for i, (_, r, ini) in enumerate(dsp0) if r == rid and ini and ini[0] < n]
+        assert sorted(b for b, _ in at) == list(range(n)) and min(i for _, i in at) > meters[1], (hex(rid), at)
+
+
+def fd_equ(name):
+    line = next(x for x in open(fd.ASM) if x.startswith(f'.equ {name},'))
+    return int(line.split(',')[1].split('//')[0], 0)
+
+
+# ------------------------------------------------------------------ the DSP
+INST, IN, OUT, MST, HOST, STACK = 0xd0000, 0xd0100, 0xd0200, 0xd0300, 0xa0000, 0xd0800
+SEEN = 0xd0400                          # the stub control function's calls, pid, value word
+BUS_ST, BUS_MO = 0xe70d2, 0xe7012       # the stock buses: 32 words each, 16 words each
+TARGETS = [(), tuple(range(2, 8)), (0,), (1,), (0, 1), (2,), (3,), (10, 11), (12, 13), (4, 5, 6), (7,), (8,), (9,)]
+#          none  Multi: all its buses                              Send 1/2  Send 3/4
+X_L = [0.5 * ((-1) ** k) * (k + 1) / 16 for k in range(16)]
+X_R = [0.25 * (k % 4) for k in range(16)]
+DI = [0.5 * (a + b) for a, b in zip(X_L, X_R)]
+
+
+class Dsp:
+    """Entry 2 of an image as the SHARC holds it after the boot; calls as the graph makes them."""
+
+    def __init__(self, image):
+        self.rows, self.s = image.rows, ssim.Sim()
+        self.s.pm, self.s.dm = dict(image.e2.pm), dict(image.e2.dm)
+        self.s.load(sasm.assemble(f"""
+.section pm {HOST:#x}
+    CJUMP {self.rows[0x80][4]:#x} (DB);
+    DM(I7, M7) = R2;
+    DM(I7, M7) = h1 - 1;
+h1: RTS;
+.section pm 0x61095d
+    R0 = DM({SEEN:#x});
+    R0 = R0 + 1;
+    DM({SEEN:#x}) = R0;
+    DM({SEEN + 1:#x}) = R4;
+    I4 = R8;
+    R0 = DM(0, I4);
+    DM({SEEN + 2:#x}) = R0;
+    R0 = 0;
+    I12 = DM(M7, I6);
+    JUMP (M14, I12) (DB);
+    NOP;
+    RFRAME;
+""", 'host')[0])
+        for k in range(0x140 + 0x180):
+            self.s.wr(BUS_MO + k, 0)
+
+    def registers(self, i1, i2):
+        """As the graph leaves them: the instance in I0, its state in I8, input and output in I1 and I2 with their bases."""
+        u = self.s.u
+        for k in range(16):
+            u[k], u[0x10 + k], u[0x30 + k], u[0x40 + k] = 0x300 + k, 0xd0500 + k, 0, 0
+            u[0x20 + k] = {5: 0, 6: 1, 7: 0xffffffff}.get(k & 7, 0)
+        u[0x10], u[0x11], u[0x12], u[0x18] = INST, i1, i2, MST
+        u[0x41], u[0x42] = i1, i2
+
+    def process(self, rid, bus, i1=None, i2=None):
+        """One instance of a primitive -> every register after it."""
+        s = self.s
+        self.registers(i1 or 0xd0600, i2 or 0xd0640)
+        s.wr(INST, bus)
+        s.call(self.rows[rid][5])
+        return list(s.u)
+
+    def put(self, at, xs):
+        for k, x in enumerate(xs):
+            self.s.wr(at + k, f2u(x))
+
+    def get(self, at, n):
+        return [u2f(self.s.rd(at + k)) for k in range(n)]
+
+    def capture(self, left=X_L, right=X_R):
+        """DSP 0's root graph up to Input 1A's meters."""
+        r = [self.process(0x25e6, 8, i1=IN)]
+        for x in (left, right):
+            self.put(IN, x)
+            self.meter()
+        return r
+
+    def meter(self):
+        self.s.wr(INST + 1, 0)
+        self.s.wr(MST, 0), self.s.wr(MST + 1, 0), self.s.wr(MST + 2, 0)
+        s = self.s
+        self.registers(IN, 0xd0640)
+        s.wr(INST, 1000)
+        s.call(self.rows[0x2390][5])
+        return list(s.u)
+
+    def read(self, bus):
+        """Bus 0..9 (stereo) or 10..13 (mono 0..3), read as the graph does -> its output words."""
+        mono = bus >= 10
+        n = 16 if mono else 32
+        self.put(OUT, [9.0] * 40)
+        self.process(0x2618 if mono else 0x261a, bus - 10 if mono else bus, i2=OUT)
+        assert self.get(OUT + n, 8) == [9.0] * 8                 # nothing behind its words
+        return self.get(OUT, n)
+
+    def ctrl(self, value, pid=1):
+        """The Level gain's control function -> did the stock one get it."""
+        s = self.s
+        for k, v in ((0x25, 0), (0x26, 1), (0x27, 0xffffffff), (0x2d, 1), (0x2e, 1), (0x16, STACK), (0x17, STACK), (3, 0x1234),
+                     (0x15, 0x4321), (5, 0x55), (6, 0x66), (7, 0x77)):
+            s.u[k] = v
+        for k in range(3):
+            s.wr(SEEN + k, 0)
+        s.wr(IN, f2u(value))
+        s.u[4], s.u[8], s.u[12] = pid, IN, 0xd0700
+        s.call(HOST)
+        assert (s.u[0x16], s.u[0x17], s.u[0]) == (STACK, STACK, 0)
+        assert [s.u[k] for k in (3, 0x15, 5, 6, 7)] == [0x1234, 0x4321, 0x55, 0x66, 0x77]
+        calls, got, word = (s.rd(SEEN + k) for k in range(3))
+        assert calls == 0 or (calls, got, word) == (1, pid, f2u(value))
+        return bool(calls)
+
+
+def code(o, select, db):
+    """What floor_di_blend.s sends for Output block o (0 1A, 1 1B, 2 2A, 3 2B) with that target and DI level (None: Off)."""
+    return float(1 << 21 | o << 19 | select << 15 | (0 if db is None else int(100 * db + 16001.5)))
+
+
+def lin(db):
+    return 10 ** (db / 20)
+
+
+def near(xs):
+    return pytest.approx(xs, abs=2e-6)
+
+
+@pytest.fixture
+def dsp(images):
+    return Dsp(images[1])
+
+
+def test_stock_readers_run(images):
+    """Gegenprobe: the stock image's writer and reader in ssim carry a signal, and never any DI."""
+    d = Dsp(images[0])
+    d.put(BUS_ST + 32 * 3, [0.01 * k for k in range(32)])
+    d.capture()
+    assert d.read(3) == near([0.01 * k for k in range(32)]) and d.read(3) == [0.0] * 32
+    assert d.get(BUS_MO + 16 * 8, 16) == near([0.0] * 16)
+
+
+@pytest.mark.parametrize('select', range(13))
+def test_each_target(dsp, select):
+    """The DI lands on the target's buses, on both sides, on top of what the bus carries, and on no other bus."""
+    assert not dsp.ctrl(code(0, select, -6.0))
+    dry = [0.01 * k for k in range(32)]
+    for b in range(10):
+        dsp.put(BUS_ST + 32 * b, dry)
+    for b in range(4):
+        dsp.put(BUS_MO + 16 * b, dry[:16])
+    dsp.capture()
+    for b in range(14):
+        got = dsp.read(b)
+        di = [lin(-6.0) * x for x in DI] * 2 if b in TARGETS[select] else [0.0] * 32
+        assert got == near([a + x for a, x in zip(dry, di)][:len(got)]), (select, b)
+
+
+def test_four_outputs_add_up(dsp):
+    """1A and 2A on Multi, 1B on the 1/4" (its buses are Multi's too), 2B Off: each bus gets the sum of who feeds it."""
+    levels = {0: (1, -12.0), 1: (2, 0.0), 2: (1, -20.0), 3: (7, None)}
+    for o, (select, db) in levels.items():
+        dsp.ctrl(code(o, select, db))
+    for _ in range(2):                                          # and the same in the next block
+        dsp.capture()
+        for b in range(14):
+            g = sum(lin(db) for s, db in levels.values() if db is not None and b in TARGETS[s])
+            assert dsp.read(b)[:16] == near([g * x for x in DI]), b
+    dsp.ctrl(code(0, 1, None))
+    dsp.capture()
+    assert dsp.read(2)[:16] == near([lin(-20.0) * x for x in DI])
+
+
+def test_once_a_capture(dsp):
+    """Without a new capture (DSP 1, the tuner) nothing is added, and an arm nobody took doesn't catch a later meter."""
+    dsp.ctrl(code(0, 1, 0.0))
+    assert dsp.read(2) == [0.0] * 32                            # none yet: the code as it boots, DSP 1 for good
+    dsp.capture()
+    assert dsp.read(2)[:16] == near(DI) and dsp.read(2) == [0.0] * 32
+    dsp.process(0x25e6, 8, i1=IN)                               # armed, but Input 1A isn't there
+    dsp.read(0)
+    dsp.put(IN, [0.7] * 16)
+    dsp.meter(), dsp.meter()
+    assert dsp.read(2) == [0.0] * 32
+    for bus in (0, 4, 5, 6, 7, 9, 11):
+        dsp.process(0x25e6, bus, i1=IN)
+        dsp.meter(), dsp.meter()
+        assert dsp.read(2) == [0.0] * 32, bus
+
+
+def test_off_is_the_stock(images):
+    """Booted, or with every knob Off, the same calls leave the same registers and memory as the stock image's."""
+    a, b = (Dsp(i) for i in images)
+    for o in range(4):
+        b.ctrl(code(o, 1, None))
+    dm, _ = fd.place()
+    for d in (a, b):
+        d.put(IN, X_L)
+    for rid, bus in ((0x25e6, 8), (0x25e6, 3), (0x2618, 2), (0x261a, 3), (0x261a, 11), (0x2618, 11), (0x261a, 12), (0x25e6, 12)):
+        assert a.process(rid, bus, i1=IN, i2=OUT) == b.process(rid, bus, i1=IN, i2=OUT), (hex(rid), bus)
+    for _ in range(3):
+        assert a.meter() == b.meter()
+    mine = set(range(STACK - 16, STACK + 1)) | {registry_row(images[0].entries[2], r[0])[0] + r[1] for r in fd.ROWS}
+    mine |= {IN} | set(range(SEEN, SEEN + 3))
+    keys = {k for k in set(a.s.dm) | set(b.s.dm) if k < dm} - mine
+    assert [hex(k) for k in keys if a.s.dm.get(k, 0) != b.s.dm.get(k, 0)] == []
+
+
+def test_registers_with_the_di_on(images):
+    """With the DI on the registers still come back as the stock's do."""
+    a, b = (Dsp(i) for i in images)
+    for o in range(4):
+        b.ctrl(code(o, 1, 3.0))
+    for d in (a, b):
+        d.put(IN, X_L)
+    assert a.process(0x25e6, 8, i1=IN) == b.process(0x25e6, 8, i1=IN)
+    assert a.meter() == b.meter() and a.meter() == b.meter()
+    for rid, bus in ((0x261a, 2), (0x261a, 2), (0x2618, 1), (0x261a, 9), (0x261a, 7)):
+        assert a.process(rid, bus, i2=OUT) == b.process(rid, bus, i2=OUT), (hex(rid), bus)
+
+
+@pytest.mark.parametrize('db', [-160.0, -119.0, -60.0, -40.5, -12.34, -6.0, -0.01, 0.0, 0.01, 3.3, 12.0, 32.0, 40.0])
+def test_level(dsp, db):
+    dsp.ctrl(code(0, 2, db))
+    dsp.capture([1.0] * 16, [1.0] * 16)
+    assert dsp.read(0) == pytest.approx([lin(db)] * 32, rel=1e-5), db
+
+
+def test_other_values_go_on(dsp):
+    """Every value the firmware sends (a level in dB, the HX Stomp features' codes) and pid 0 and 2 reach the stock function."""
+    dsp.ctrl(code(0, 1, -6.0))
+    for v in (-120.0, 0.0, 20.0, 100000.0, 134000.0, float((1 << 21) - 1), float(1 << 22), 1e9, -float(1 << 21)):
+        assert dsp.ctrl(v), v
+    assert all(dsp.ctrl(code(0, 1, 0.0), pid) for pid in (0, 2))
+    dsp.capture()
+    assert dsp.read(2)[:16] == near([lin(-6.0) * x for x in DI])
+    assert not dsp.ctrl(float(1 << 21)) and not dsp.ctrl(float((1 << 22) - 1))      # the band's ends are ours
+
+
+# ------------------------------------------------------------------ the M4
+CTX_M, APPS, TABLES, SCRATCH, PCTX, VALUE, REC, DESC, ARGS = (0x29e00000 + 0x20000 * i for i in range(9))
+CTX = CTX_M + 0x505c
+APP, PATH = 0xb424, 0x150
+LOCK, UNLOCK, SEND, SEND_N, FIND, TRIM = 0x2811d67c, 0x2811d750, 0x281167bc, 0x281167c8, 0x28116768, 0x77
+SET, TARGET, INIT, ENTRY = (va for va, *_ in fd.JUMPS)
+STACK_TOP = 0x28f00000
+
+
+class Unit:
+    """The emulated M4 with the four Output blocks the DSP model holds: handles 0x10..0x13, instances 0x7000..; an amp block 0x20."""
+
+    def __init__(self, m4emu, image):
+        self.image, self.m, self.events = image, machine(m4emu, image.e0), []
+        m, w, self.fail = self.m, image.model['words'], None
+        m.u32(CTX_M + 0x505c, APPS)
+        m.u32(CTX + 4, TABLES)
+        m.u32(CTX + 8, SCRATCH)
+        m.u32(CTX + 0xc, PCTX)
+        m.u8(APPS + 2 * APP + 0x30, 2)                          # how many DSPs
+        for d in range(2):
+            app = APPS + APP * d
+            m.u32(app + 0xac8, 0x9000 + d)
+            for k in range(8):
+                m.u32(app + 0xacc + 4 * k, 0x50 + k)
+            for p in range(2):
+                o = 2 * d + p
+                m.u32(self.node(o), 0x10 + o)
+                m.u8(self.node(o) + 5, 5)
+                m.u32(self.node(o) + 0x24, 0x7000 + o)
+                m.u32(TABLES + 0x24 + 4 * (0x10 + o), self.node(o))
+        self.info = {}
+
+        def param_at(m):                                        # (ctx, instance, out, index)
+            i = m.reg('r3')
+            assert m.reg('r1') >> 4 == 0x700 and i < w[7]
+            m.write(m.reg('r2'), image.e3[w[11] + 32 * i: w[11] + 32 * i + 32])
+            m.reg('r0', 0)
+
+        def send(m):
+            t, v = m.read(m.reg('r3'), 1)[0], m.u32(m.reg('r3') + 4)
+            self.events.append(('send', m.reg('r1'), m.reg('r2'), t, v))
+            m.reg('r0', 0 if self.fail != (m.reg('r1'), m.reg('r2')) else 0xfffffffb)
+
+        def send_n(m):
+            q = m.reg('r1')
+            assert m.reg('r2') == 1
+            at = m.u32(q + 8)
+            self.events.append(('send', m.u32(q), m.u32(q + 4), m.read(at, 1)[0], m.u32(at + 4)))
+            m.reg('r0', 0)
+
+        def find(m):
+            assert (m.reg('r1'), string(image.e3, m.reg('r2'))) == (0x9000, 'usbInGain0_1')
+            m.u32(m.reg('r3'), TRIM)
+            m.reg('r0', 0)
+
+        def lock(what):
+            return lambda m: (self.events.append((what,)), m.reg('r0', 0))
+
+        def target(m):                                          # the preset entry's target setter -> the firmware's
+            o = m.u32(m.reg('r1') + 4)
+            s = m.reg('r2')
+            m.reg('r0', CTX), m.reg('r1', APPS + APP * (o >> 1)), m.reg('r2', o & 1), m.reg('r3', s), m.reg('r12', TARGET | 1)
+
+        def value(m):                                           # the preset entry's value setter -> the firmware's
+            o, i = m.u32(m.reg('r1') + 4), m.u32(m.reg('r2') + 4)
+            rec = m.read(m.reg('r3'), 5)
+            m.write(ARGS, bytes([rec[0], 0, 0, 0]) + rec[1:])
+            m.reg('r0', CTX), m.reg('r1', 0x10 + o), m.reg('r2', 0), m.reg('r3', i), m.reg('r12', ARGS)
+        zero = lambda m: m.reg('r0', 0)                         # noqa: E731
+        # push {r4-r6, lr}; mov r5, r12; movs r4, #1; push {r4, r5}; ldr r6, =SET; blx r6; add sp, #8; pop {r4-r6, pc}
+        go_on = struct.pack('<8HI', 0xb570, 0x4665, 0x2401, 0xb430, 0x4e01, 0x47b0, 0xb002, 0xbd70, SET | 1)
+        for fn, h, c in ((0x28116734, param_at, None), (SEND, send, None), (SEND_N, send_n, None), (FIND, find, None),
+                         (LOCK, lock('lock'), None), (UNLOCK, lock('unlock'), None), (0x28125f88, lock('lock'), None),
+                         (0x28125f90, lock('unlock'), None), (0x2811d7dc, zero, None), (0x10088de0, zero, None),
+                         (0x28109430, None, None), (0x2814e8b4, None, None), (0x2814e9c4, None, None),
+                         (0x281418e0, target, struct.pack('<H', 0x4760)), (0x2813f3f4, value, go_on)):
+            m.stub(fn, h, *([c] if c else []))
+
+    def node(self, o):
+        return APPS + APP * (o >> 1) + PATH * (o & 1) + 0x2a4
+
+    def values(self, o):
+        n = self.m.u32(self.node(o) + 0x3c)
+        return [u2f(self.m.u32(self.node(o) + 0x48 + 0x2c * i + 8)) for i in range(n)]
+
+    def sent(self):
+        """(codes to the DSP, everything else sent)"""
+        s = [e[1:] for e in self.events if e[0] == 'send']
+        self.events.clear()
+        assert all(t == 3 for i, p, t, _ in s if p == TRIM and i == 0x9000)
+        return [u2f(v) for i, p, _, v in s if (i, p) == (0x9000, TRIM)], [e for e in s if e[:2] != (0x9000, TRIM)]
+
+    def init(self, o, send=1):
+        return s32(self.m.call(INIT, CTX, self.node(o), send))
+
+    def set(self, handle, index, x, kind=3):
+        self.m.write(VALUE, struct.pack('<II', kind, f2u(x) if kind == 3 else x))
+        self.m.write(STACK_TOP, struct.pack('<II', 1, VALUE))
+        return s32(self.m.call(SET, CTX, handle, 0, index))
+
+    def target(self, o, select):
+        return s32(self.m.call(TARGET, CTX, APPS + APP * (o >> 1), o & 1, select))
+
+    def entry(self, o, select, values, shown=None, kinds=None, kind=1):
+        """A preset's entry for Output block o, as it lies in the load buffer."""
+        n = len(values)
+        rec = bytes([kind, 0, 0, 0, 0, select, n, n if shown is None else shown])
+        rec += b''.join(struct.pack('<BI', k, f2u(v) if k == 3 else v) for k, v in zip(kinds or [3] * n, values))
+        self.m.write(REC + 1, rec.ljust(0x80, b'\xee'))
+        self.m.write(DESC, struct.pack('<B3xI', kind, o))
+        return s32(self.m.call(ENTRY, CTX_M, DESC, REC + 1))
+
+
+def s32(x):
+    return x - (1 << 32) if x >> 31 else x
+
+
+def string(e3, i):
+    return kp.parse_entry3_full(e3)['strings'][i]
+
+
+@pytest.fixture
+def unit(m4emu, images):
+    u = Unit(m4emu, images[1])
+    for o in range(4):
+        assert u.init(o) >= 0
+    u.events.clear()
+    return u
+
+
+def test_defaults(m4emu, images):
+    """The defaults function is ours as a whole: it leaves the nodes and sends what the firmware's does, plus the knob at Off in the node
+    and the four codes."""
+    a, b = (Unit(m4emu, i) for i in images)
+    for send in (0, 1):
+        for o in range(4):
+            assert a.init(o, send) == b.init(o, send) == 0
+            (ca, sa), (cb, sb) = a.sent(), b.sent()
+            assert sa == sb and len(sa) == 2 * send and ca == []
+            sel = [0] * 4
+            assert cb == ([code(k, sel[k], None) for k in range(4)] if send else [])
+            assert b.values(o) == a.values(o) + [-120.0] and len(a.values(o)) == 2
+            na, nb = (u.m.read(u.node(o), 0x48 + 2 * 0x2c) for u in (a, b))
+            diff = {k & ~3 for k in range(len(na)) if na[k] != nb[k]}
+            assert diff == {0x34, 0x3c} and (nb[0x34], nb[0x3c]) == (3, 3), diff    # the counts of the Model Info Table
+
+
+def test_knob_and_level(unit):
+    for o in range(4):
+        unit.target(o, 1)
+    assert unit.sent()[0] == [code(o, 1, None) for o in range(4)]
+    for o, h in enumerate(range(0x10, 0x14)):
+        assert unit.set(h, 2, -6.0) == 0
+        assert unit.sent() == ([code(o, 1, -6.0)], []) and unit.values(o)[2] == -6.0
+        assert unit.set(h, 2, -6.0) == 0 and unit.sent() == ([], [])            # the same again: nothing
+        assert unit.set(h, 1, -10.0) == 0                                       # Level: to the DSP as ever, then the code
+        assert unit.sent() == ([code(o, 1, -16.0)], [(0x7000 + o, 2, 3, f2u(-10.0))]) and unit.values(o)[1] == -10.0
+        assert unit.set(h, 0, 0.25) == 0 and unit.sent() == ([], [(0x7000 + o, 1, 3, f2u(0.25))])
+        assert unit.set(h, 2, -120.0) == 0 and unit.sent()[0] == [code(o, 1, None)]
+    assert unit.set(0x10, 2, 5, kind=2) == -3 and unit.sent() == ([], []) and unit.values(0)[2] == -120.0
+
+
+@pytest.mark.parametrize('knob, level, db', [(-119.6, 20.0, None), (-119.4, 0.0, -119.4), (12.0, 20.0, 32.0), (0.0, -120.0, -120.0),
+                                             (-100.0, -120.0, -160.0), (-0.01, 0.0, -0.01)])
+def test_code(unit, knob, level, db):
+    unit.set(0x11, 2, 1.0)
+    unit.set(0x11, 1, level)
+    unit.set(0x11, 2, knob)
+    assert unit.sent()[0][-1] == code(1, 0, db)
+
+
+def test_set_level_error(unit):
+    """What the firmware refuses stays refused, and sends no code."""
+    unit.set(0x10, 2, -6.0)
+    unit.sent()
+    assert unit.set(0x10, 3, 1.0) < 0 and unit.sent() == ([], [])               # past its values
+
+
+@pytest.mark.parametrize('select', range(13))
+def test_target(unit, images, m4emu, select):
+    stock = Unit(m4emu, images[0])
+    for o in range(4):
+        unit.set(0x10 + o, 2, -3.0)
+        unit.sent()
+        assert unit.target(o, select) == stock.target(o, select) == 0
+        c, rest = unit.sent()
+        assert (c, rest) == ([code(o, select, -3.0)] if select else [], stock.sent()[1]) and len(rest) == 1
+    assert unit.target(0, 13) == stock.target(0, 13) == -3 and unit.sent()[0] == []
+
+
+def test_preset(unit):
+    """A preset saved with the knob brings it back on all four blocks; a stock one (two values) leaves Off after the defaults."""
+    for o in range(4):
+        assert unit.entry(o, 1, [0.5, -10.0, -6.0]) == 0
+        c, rest = unit.sent()
+        assert c[-1] == code(o, 1, -16.0) and unit.values(o) == [0.5, -10.0, -6.0], o
+        assert [e[1] for e in rest if e[0] == 0x7000 + o] == [1, 2]             # the knob never goes to its instance
+    for o in range(4):
+        unit.init(o)
+        unit.sent()
+        assert unit.entry(o, 1, [0.5, 0.0]) == 0
+        assert unit.values(o) == [0.5, 0.0, -120.0] and unit.sent()[0] in ([], [code(o, 1, None)])
+
+
+def test_preset_as_stock(m4emu, images):
+    """Stock presets: the same sends and node values as the stock image's, codes aside."""
+    a, b = (Unit(m4emu, i) for i in images)
+    for u in (a, b):
+        for o in range(4):
+            u.init(o)
+        u.sent()
+    for o in range(4):
+        for select, v in ((1, [0.5, 0.0]), (5, [0.0, -12.5]), (0, [1.0, 20.0])):
+            assert a.entry(o, select, v) == b.entry(o, select, v) == 0
+            assert a.sent()[1] == b.sent()[1] and b.values(o)[:2] == a.values(o) == v
+
+
+def test_preset_odd_entries(unit):
+    """The knob counts only as a shown float value of an Output block's own entry."""
+    unit.set(0x10, 2, -30.0)
+    unit.sent()
+    for kw in (dict(shown=2), dict(kinds=[3, 3, 2])):
+        v = [0.5, 0.0, 7 if 'kinds' in kw else -6.0]
+        unit.entry(0, 0, v, **kw)
+        assert unit.values(0)[2] == -30.0, kw
+    assert unit.events.count(('lock',)) == unit.events.count(('unlock',))
+
+
+def test_other_blocks(m4emu, images):
+    """A block that is no Output: the same sends as the stock's, no code."""
+    res = []
+    for i in images:
+        u = Unit(m4emu, i)
+        node = 0x29e00000 + 0x20000 * 9
+        u.m.write(node, struct.pack('<I2B', 0x20, 1, 2))
+        u.m.u32(node + 0x24, 0x7100)
+        u.m.u32(node + 0x44, 4)
+        for k in range(4):
+            u.m.u8(node + 0x50 + 0x2c * k + 4, 3)
+            u.m.u32(node + 0x50 + 0x2c * k + 0x1c, 0x30 + k)
+        u.m.u32(TABLES + 0x24 + 4 * 0x20, node)
+        r = [u.set(0x20, k, 0.5 + k) for k in (0, 1, 2, 3, 4)]
+        res.append((r, u.sent(), u.m.read(node, 0x200)))
+    assert res[0] == res[1] and res[1][0] == [0, 0, 0, 0, -3] and res[1][1][0] == [] and len(res[1][1][1]) == 4
+
+
+def test_lost_send_goes_again(unit):
+    unit.fail = (0x9000, TRIM)
+    unit.set(0x10, 2, -6.0)
+    unit.fail = None
+    unit.sent()
+    unit.set(0x10, 2, -6.0)
+    assert unit.sent()[0] == [code(0, 0, -6.0)]
+
+
+def test_end_to_end(unit, dsp):
+    """Knobs, levels and targets as the M4 sends them are what the buses get."""
+    want = {0: (1, -6.0, -3.0), 1: (2, 0.0, -10.0), 2: (7, 12.0, 0.0), 3: (12, -20.0, 5.0)}
+    for o, (select, knob, level) in want.items():
+        assert unit.entry(o, select, [0.5, level, knob]) == 0
+    for c in unit.sent()[0]:
+        assert not dsp.ctrl(c)
+    dsp.capture()
+    for b in range(14):
+        g = sum(lin(k + x) for s, k, x in want.values() if b in TARGETS[s])
+        assert dsp.read(b)[:16] == near([g * x for x in DI]), b
