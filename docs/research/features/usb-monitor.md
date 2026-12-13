@@ -4,7 +4,7 @@ Global Settings > Ins/Outs > Path A Out (`HX_USB_MONITOR`, `tools/features/usb_m
 
 ## How it works [verified offline, unicorn: tests/test_usb_monitor.py]
 
-- **The setting**: virtual ID `0xe0`, container 112 bits 0..1, in Ins/Outs' last empty slot (page 3, slot 3). Ins/Outs is stock category 0, with page table `0x28e3b55c` and 3 pages (`patch_menu.STOCK_CATEGORIES`).
+- **The setting**: virtual ID `0xe0`, container 112 bits 0..1, on Ins/Outs page 4, slot 1: Volume Off (in every build) and the Phones block replace stock settings on page 3, and `patch_menu` starts a new page after a replaced setting. Built without both, it takes the last empty slot (page 3, slot 3). Ins/Outs is stock category 0, with page table `0x28e3b55c` and 3 pages (`patch_menu.STOCK_CATEGORIES`).
 - **The swap**: the feature owns `0x28df5760(ctx, app, path, value)`, which sends a path's destination to the DSP. For path 0 with value 1 (Main) it reads the setting and sends 6 (Send) instead when the setting is Send/USB. Every other path and value goes through unchanged. It notes the value it sent for path A in `um_sent`.
 - **A change takes effect at once**:
   - After CHANGED `0x28dceb30(view, ID)` with ID `0xe0` (a turn), and after the page repaint `0x28dce854(view)` (a click's reset), `um_apply` compares the setting with `um_sent`.

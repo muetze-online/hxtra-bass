@@ -250,7 +250,7 @@ The meter also shows while you edit the compressor, so you can dial in Threshold
 
 ### <img src="docs/assets/icons/usb-monitor.svg" width="28" height="28" align="top" alt=""> USB & Send Routing
 
-*Global Settings › Ins/Outs, page 3*
+*Global Settings › Ins/Outs, page 4*
 
 - **Path A Out**: where path A's output goes, in every preset.
   - **Main L/R**: as stock.
