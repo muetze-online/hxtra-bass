@@ -7,7 +7,7 @@ is built on the stock base and refused on the Unbound base before anything is wr
 but not together are refused. test_dist_mix: the first real feature, on each base; on the stock base Entry 2 changes
 in exactly the six Blob 0 buffer and Heap 6 words, and the measured growth stays within floor_budget.NEEDS.
 Not covered: what it does on the unit (muetze's device test). Each case runs for the bases whose variable is set.
-Checked 2026-12-11: 16 passed with both set."""
+Checked 2026-12-13: 16 passed with both set."""
 import hashlib
 import os
 import struct

@@ -25,9 +25,13 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              distortions, the same preset ids, knobs and ranges as on the Stomp, so a block copies between the units.
              On the stock base it enlarges the SHARC's Blob 0 buffer as Unbound does (the stock one is full).
              Without the Auto-Gain setting yet: auto gain always on, the Stomp's default (patch_dist device block).
+  screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
+             aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
+             to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON).
 """
 import argparse
 import hashlib
+import json
 import os
 import subprocess
 import sys
@@ -38,6 +42,7 @@ import floor_budget  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
 import patch_dist  # noqa: E402
+import patch_floor_mirror  # noqa: E402
 
 # The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
 #   block3  words of the SHARC's Block 3 free for new code per DSP: the LDR stream's gaps in 0xe729a..0xe8000 (the
@@ -60,8 +65,18 @@ BASES = {
     'unbound': dict(commit="9a20bfccab9d", md5="a739f2c31de12b8963c8131a3df8843b", block3=36, m4=1_880),
 }
 
+LIVE = {}             # addresses of the image being built, for the host tools: <out.hxf>.live.json
+
+
+def screen_mirror(l6ia_bytes):
+    out, addresses = patch_floor_mirror.patch(l6ia_bytes)
+    LIVE.update(addresses)
+    return out
+
+
 FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in this order
     'dist_mix': lambda l6: patch_dist.patch_dist(l6),
+    'screen_mirror': screen_mirror,
 }
 
 
@@ -105,6 +120,7 @@ def main():
     bad = floor_budget.check(room, names)
     if bad:
         sys.exit(f"BUDGET ({base_name} base): " + "; ".join(bad))
+    LIVE.clear()
     data = overlay(data, names)
     work = a.out + ".l6ia"
     open(work, "wb").write(data)
@@ -119,6 +135,9 @@ def main():
         subprocess.run([sys.executable, os.path.join(HERE, "hxf.py"), "pack", work, a.out, "--donor", a.base], check=True)
     finally:
         os.remove(work)
+    if LIVE:
+        with open(a.out + ".live.json", "w") as f:
+            json.dump({**{k: f"{v:#x}" for k, v in LIVE.items()}, "hxf_md5": md5(a.out)}, f, indent=1)
     print(f"\nDone: {a.out} (base {base_name}, features: {', '.join(names) or 'none'}), MD5 {md5(a.out)}")
 
 
