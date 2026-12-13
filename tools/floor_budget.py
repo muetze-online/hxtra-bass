@@ -42,6 +42,8 @@ NEEDS = {
     # on the stock base (the Unbound base's has dead copies, written compactly it shrinks by 1.17 MB); the stock
     # base's Entry 2 changes words only (patch_dist.floor_expand_blob0)
     'dist_mix': dict(blob0=14_205, meta=25_280, db=843_536),
+    # the Auto-Gain setting (patch_floor_auto_gain): its M4 code, and dist_mix's hidden parameter in 57 models
+    'auto_gain': dict(m4=456, meta=19_720, db=47_036),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
     'screen_mirror': dict(m4=1_572),
 }

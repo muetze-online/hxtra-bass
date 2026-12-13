@@ -81,10 +81,10 @@ import pmap  # noqa: E402
 #   E4_MAX        the model database's partition; Floor: None, floor_overlay's partition guard checks every entry
 #   RECLAIM       patch_comp.e3_reclaim first (the Stomp: NAM's dead stock tables, else past E3_MAX). Floor: no, the
 #                 metadata has room on either base (Unbound 55 672 B free, stock 211 980; this step adds about 25 000)
-# The Floor has no Auto-Gain setting yet (the Stomp's DSP code would reach only DSP0; the Floor's way sets a hidden
-# field per distortion from the M4, Entwicklungsweg Floor 7e2). Its mixers read AG_KEY as
-# the stock posts never touch it: 0.0 = On (pmap.POSTED), so auto gain is always on, as the Stomp's default (muetze
-# 2026-12-10: "A: fest An"); mix_exprs and mix_init stay the same on both units.
+# The Auto-Gain setting: the Stomp's DSP code would reach only the Floor's DSP0. There, with floor_overlay's auto_gain
+# (patch_dist's hidden_ag), every auto-gain distortion gets a hidden parameter AG_PARAM the M4 sets
+# (tools/patch_floor_auto_gain.py), and its mixer reads that instead of AG_KEY. Without it the Floor's mixers read AG_KEY,
+# which nothing posts there: 0.0 = On (pmap.POSTED), auto gain always on, the Stomp's default (muetze 2026-12-10).
 STOMP_DEV = dict(name='HX Stomp', META=3, DB=4, COMP_SHIFT=0, E0=None, E4_MAX=kp.E4_MAX, RECLAIM=True)
 FLOOR_DEV = dict(name='Helix Floor', META=4, DB=5, COMP_SHIFT=1, E4_MAX=None, RECLAIM=False,
                  E0=dict(TAB1_BASE_PTR=0x28134d70, TAB1_END_PTR=0x28134db8, TAB1_CNT_INSN=0x28134dc0,
@@ -167,8 +167,9 @@ def e0_tables(e0):
     return fo, t1, n1, t2, n2
 
 
-def e0_set_param_counts(e0, name_idx, old, new, hidden_ok=False):
-    """patch_comp.e0_set_param_counts on either unit (e0_tables): the model's Table 2 row counts (bytes 24..35)."""
+def e0_set_param_counts(e0, name_idx, old, new, hidden_ok=False, hidden=0):
+    """patch_comp.e0_set_param_counts on either unit (e0_tables): the model's Table 2 row counts (bytes 24..35: shown,
+    saved, all); hidden more parameters count in the last only, as stock's Smart and IrData."""
     e0 = bytearray(e0)
     fo, _, _, tab, cnt = e0_tables(e0)
     rows = [tab + 44 * i for i in range(cnt) if struct.unpack_from('<I', e0, fo(tab + 44 * i))[0] == name_idx]
@@ -176,7 +177,7 @@ def e0_set_param_counts(e0, name_idx, old, new, hidden_ok=False):
     r = fo(rows[0] + 24, 12)
     c = struct.unpack_from('<3I', e0, r)
     assert c == (old,) * 3 or (hidden_ok and c[0] <= c[1] <= c[2] == old), f'row counts {c}, not {old}'
-    struct.pack_into('<3I', e0, r, *(x + new - old for x in c))
+    struct.pack_into('<3I', e0, r, *(x + new - old + h for x, h in zip(c, (0, 0, hidden))))
     return bytes(e0)
 
 
@@ -1544,6 +1545,10 @@ def _sum(terms):
 # is Off, 0 while On; every auto mixer's wet gain takes it in an op 0x2 node and leaves out -D and E while it is 1.
 # Stock keys are (1, odd 13..111, 0 or 1) (docs/research/sharc/model-blobs.md, Messages)
 AG_KEY = (1, 201, 1)
+# The Floor's way (hidden_ag): a hidden float parameter, 0.0 On (its default), 1.0 Off, last in the model's list behind a
+# stock Smart (slot 10000). Not saved, not shown, not counted in a block's parameters, so blocks and presets stay the
+# Stomp's. Its name is an Entry 3 string no stock model has a parameter by.
+AG_PARAM, AG_SLOT = 'AutoState', pt.HIDDEN_SLOT + 1
 
 
 def mix_exprs(plan):
@@ -1610,7 +1615,8 @@ def mix_exprs(plan):
         ag = ('curve', z([0.0 - d for d in plan['delta']]), g)      # Auto-Gain: -D, and with Freq on its E
         if e is not None:
             ag = ('add', ag, ('sel', on, ('const', 0.0), e))
-        wet = ('add', wdb, ('sel', ('recv', AG_KEY), ag, ('const', 0.0)))   # Global Setting Auto-Gain Off: none
+        off = ('knob', AG_SLOT) if plan.get('hidden_ag') else ('recv', AG_KEY)
+        wet = ('add', wdb, ('sel', off, ag, ('const', 0.0)))   # Global Setting Auto-Gain Off: none
         if plan.get('bits') is not None:                   # Bitcrusher below 8 bits (MIX_BITS_TOP), else 0
             kb = ('knob', plan['bits'])
             b = ('mul', kb, ('curve', [1.0 / MIX_BITS_TOP] * 9, m))
@@ -1673,6 +1679,33 @@ def e3_show_all(e3, model_name, k, S):
     return bytes(e3)
 
 
+def e3_add_hidden(e3, model_name, S):
+    """Entry 3 with the hidden parameter AG_PARAM at the end of model_name's list: a float 0..1, default 0, without a
+    state and without units (Smart's meta), its parameter and meta tables copied once. The meta gets displayParamCount and
+    presetParamCount where the model has none (HX Edit counts every parameter then), the parameters without the hidden ones."""
+    e3 = bytearray(e3)
+    info = kp.parse_entry3_full(bytes(e3))
+    m = kp.find_model(info, model_name)
+    assert all(p['slot'] < AG_SLOT and p['name'] != AG_PARAM for p in m['params']), f'{model_name} has {AG_PARAM} already'
+    smart = kp.find_model(info, KILLER_Z)
+    j = [p['slot'] for p in smart['params']].index(HIDDEN_SLOT)
+    n_meta, meta_off = struct.unpack_from('<2I', e3, smart['words'][11] + 32 * j)
+    d = list(m['words'])
+    e3 += bytes((-len(e3)) % 4)
+    have, shown = {key for _, key, *_ in m['meta_recs']}, str(insert_at(m['params']))
+    new = [key for key in SHOWN_META if key not in have]
+    if new:
+        rows = bytes(e3[d[1]: d[1] + 12 * d[0]])
+        d[0], d[1] = d[0] + len(new), len(e3)
+        e3 += rows + b''.join(struct.pack('<3I', S[key], 7, S[shown]) for key in new)
+    params = bytes(e3[d[11]: d[11] + 32 * d[7]])
+    d[7], d[11] = d[7] + 1, len(e3)
+    e3 += params + struct.pack('<5I3f', n_meta, meta_off, S[AG_PARAM], 3, AG_SLOT, 0.0, 1.0, 0.0)
+    struct.pack_into('<14I', e3, m['off'], *d)
+    struct.pack_into('<I', e3, 8, len(e3))
+    return bytes(e3)
+
+
 def e4_write(e4, b0_new, blobs, limit=kp.E4_MAX):
     """Entry 4 with Blob 0 replaced by b0_new and each {index: words} of blobs replaced, laid out without gaps as
     e4_compact.compact does: the 6-word header, the directory at word 6, every blob in index order. Writing it compact
@@ -1696,7 +1729,8 @@ def e4_write(e4, b0_new, blobs, limit=kp.E4_MAX):
     return b
 
 
-def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
+def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print, hidden_ag=False):
+    """The image with the crossover and Mix on models. hidden_ag (the Floor, device block): the auto-gain models get AG_PARAM."""
     dev = device(l6ia_bytes)
     META, DB = dev['META'], dev['DB']
     e0 = kp.get_entry_swapped(l6ia_bytes, 0)
@@ -1718,6 +1752,8 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
     ms = [kp.find_model(info, name) for name in models]
     assert [m['name'] for m in ms] == list(models)
     plans = {m['name']: plan_model(fw, m) for m in ms}
+    for p in plans.values():
+        p['hidden_ag'] = bool(hidden_ag and p.get('auto'))
     roots = {}
     for name, p in plans.items():
         key = (p['group'] == 'xover', p['at'])
@@ -1753,6 +1789,8 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
             blob.renumber(smap, new_comp[root], old_comp=root)
         else:
             nest_blob(blob, new_comp[root])
+        if p['hidden_ag']:                                 # first: Mix's expression reads it
+            blob.add_param(AG_SLOT, f2u(0.0), [])
         blob.add_param(s['freq'], f2u(FREQ), [(k, 2, None) for k in sl['hp']] + [(k, 2, LP_FREQ) for k in sl['lp']] +
                        [(k, 1, ('gt_select', FREQ_ON, 0, HP_TYPE)) for k in sl['hp']])
         blob.add_param(s['mode'], MODE, [(k, 1, ('select', 0, LP_TYPE)) for k in sl['lp']],
@@ -1768,7 +1806,9 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
         assert blob.sub_map() == blob.positions(), f"{m['name']}: sub-bindings do not match the node tree"
         blobs[m['blob_index']] = blob.assemble()
         e3 = e3_show_all(e3, m['name'], len(p['knobs']), sm)
-        e0 = e0_set_param_counts(e0, m['words'][2], n, n + len(p['knobs']), hidden_ok=True)
+        if p['hidden_ag']:
+            e3 = e3_add_hidden(e3, m['name'], sm)
+        e0 = e0_set_param_counts(e0, m['words'][2], n, n + len(p['knobs']), hidden_ok=True, hidden=int(p['hidden_ag']))
         e0, old_cost = e0_add_cost(e0, m['words'][2], cost)
         where = ((f"crossover after slot {p['at']}" + (f", tap and mixer at slot {sl['mix']}" if sl['mix'] else ''))
                  if p['group'] == 'xover' else f"stock root nested at slot {S}") + (', dry follows Level' if p['level'] else '')
@@ -1782,7 +1822,7 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
         old = [p['slot'] for p in m['params']]
         k, at = len(plans[m['name']]['knobs']), insert_at(m['params'])
         assert [p['slot'] for p in c['params']] == old[:at] + list(range(old[at - 1] + 1, old[at - 1] + 1 + k)) + \
-            old[at:], m['name']
+            old[at:] + [AG_SLOT] * plans[m['name']]['hidden_ag'], m['name']
         assert not kp.pmap_slots_without_param(e4, m['blob_index'], c['params']), f"{m['name']}: a slot without param"
     changes = {0: e0, META: e3, DB: e4}
     entries = l6ia.parse(l6ia_bytes)

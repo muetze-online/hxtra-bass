@@ -130,7 +130,7 @@ def model_report(fw, m):
     def expr(mp, nid, slotname, memo):
         if nid not in memo:
             nd = mp['nodes'][nid]
-            if nd['input']:
+            if nd['input'] or nid in mp['slots'].values():      # a hidden parameter's node has no input mark
                 memo[nid] = slotname(next((s for s, n in mp['slots'].items() if n == nid), None))
             else:
                 ins = {dp: expr(mp, src, slotname, memo) for src, dst, _, dp in mp['edges'] if dst == nid}

@@ -305,6 +305,17 @@ def test_block_values_drops_hidden_slot():
     assert hp.block_values([0.5, 1.0], stock, None) == [0.5]
 
 
+def test_added_knobs_leaves_out_a_new_hidden_one():
+    """The Floor's AutoState (slot 10001) is no value of a block: a copy that counted it would send one value too many."""
+    smart, state = knob('Smart') | {'slot': 10000}, knob('AutoState') | {'slot': 10001}
+    stock = [model('A', [GAIN(), smart]), model('B', [GAIN()]), model('C', [GAIN()])]
+    mix = knob('Mix') | {'slot': 7}
+    add = hp.added_knobs(stock, [model('A', [GAIN(), mix, smart, state]), model('B', [GAIN(), mix, state]),
+                                 model('C', [GAIN(), state])])
+    assert {n: ([p['name'] for p in v[1]], v[2]) for n, v in add.items() if n} == {
+        'A': (['Gain', 'Mix', 'Smart'], [1]), 'B': (['Gain', 'Mix'], [1])}
+
+
 NEW_ONE = [knob('Time', lo=0, hi=8, de=0.5, displayType='time', sync='1', coupledIndex='3'),
            knob('Accent', t=2, lo=1, hi=3, de=1, displayType='list', **{'1': 'Off', '2': '2', '3': '3'}),
            knob('SyncSelect1', t=2, lo=1, hi=2, de=1, displayType='list', **{'1': '1/1', '2': '1/2'}),

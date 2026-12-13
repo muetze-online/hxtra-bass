@@ -24,7 +24,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   dist_mix   Distortion Mix (the Stomp's HX_DIST_XOVER, tools/patch_dist.py): Freq, Mode and Mix on the mono
              distortions, the same preset ids, knobs and ranges as on the Stomp, so a block copies between the units.
              On the stock base it enlarges the SHARC's Blob 0 buffer as Unbound does (the stock one is full).
-             Without the Auto-Gain setting yet: auto gain always on, the Stomp's default (patch_dist device block).
+             Without auto_gain its auto gain is always on, the Stomp's default (patch_dist device block).
+  auto_gain  Global Settings > Preferences > Dist Mix Auto-Gain, On or Off, for dist_mix (tools/patch_floor_auto_gain.py; the
+             Stomp's HX_AUTO_GAIN): the M4 sets it in every distortion block on both DSPs, no DSP code.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON).
@@ -42,6 +44,7 @@ import floor_budget  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
 import patch_dist  # noqa: E402
+import patch_floor_auto_gain  # noqa: E402
 import patch_floor_mirror  # noqa: E402
 
 # The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
@@ -75,7 +78,8 @@ def screen_mirror(l6ia_bytes):
 
 
 FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in this order
-    'dist_mix': lambda l6: patch_dist.patch_dist(l6),
+    'dist_mix': patch_dist.patch_dist,
+    'auto_gain': patch_floor_auto_gain.patch,         # dist_mix gives its models the parameter this one sets
     'screen_mirror': screen_mirror,
 }
 
@@ -101,7 +105,7 @@ def overlay(l6ia, names):
         raise SystemExit(f"floor_overlay.py: unknown feature(s) {', '.join(unknown)}; known: {', '.join(FEATURES) or 'none'}")
     for name, fn in FEATURES.items():
         if name in names:
-            l6ia = fn(l6ia)
+            l6ia = fn(l6ia, hidden_ag=True) if name == 'dist_mix' and 'auto_gain' in names else fn(l6ia)
     return l6ia
 
 

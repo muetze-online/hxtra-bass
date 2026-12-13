@@ -193,10 +193,14 @@ def value_of(p, which):
     return v
 
 
+PRESET_HIDDEN_SLOT = 10000      # Entry 3 slot of params a preset does not store (Killer Z, Bronze Master: Smart)
+
+
 def added_knobs(stock, image):
     """{model name: (stock params, image params, [index in image params of each new knob])} for every model the
     image gives knobs the stock one lacks. Stock knobs must keep their order (new ones may sit between them, as
-    patch_dist puts its knobs before a hidden Smart). Models only the image has are listed under None."""
+    patch_dist puts its knobs before a hidden Smart). A hidden one the image adds (the Floor's AutoState) is left out of
+    both lists: no preset stores it. Models only the image has are listed under None."""
     st = {m['name']: m for m in stock}
     out, new_models = {}, []
     for m in image:
@@ -204,7 +208,9 @@ def added_knobs(stock, image):
         if s is None:
             new_models.append(m['name'])
             continue
-        sp, ip = s['params'], m['params']
+        sp = s['params']
+        own = {p['name'] for p in sp}
+        ip = [p for p in m['params'] if p['slot'] < PRESET_HIDDEN_SLOT or p['name'] in own]
         if [p['name'] for p in sp] == [p['name'] for p in ip]:
             continue
         j, extra = 0, []
@@ -1490,8 +1496,6 @@ def preset_count(model):
     c = model.get('meta', {}).get('presetParamCount')
     return int(c) if c else len(model['params'])
 
-
-PRESET_HIDDEN_SLOT = 10000      # Entry 3 slot of params a preset does not store (Killer Z, Bronze Master: Smart)
 
 
 def block_values(values, stock_model, factory_values, model=None):
