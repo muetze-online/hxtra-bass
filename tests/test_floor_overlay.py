@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import floor_budget as fb  # noqa: E402
 import floor_overlay as fo  # noqa: E402
+import hxf  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import l6ia  # noqa: E402
 import partition_guard as pg  # noqa: E402
@@ -85,6 +86,21 @@ def test_feature_changes_one_byte(monkeypatch, tmp_path, base):
     diff = [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
     assert len(a) == len(b) and [i for i in diff if not 8 <= i < 12] == [len(a) - 1]   # + the image CRC at 8..11
     assert any(8 <= i < 12 for i in diff)
+
+
+def test_container_length_follows_the_payload(monkeypatch, tmp_path, base):
+    """A grown image's one dinf names the whole payload: with the base's shorter length Line 6 Updater stopped with an
+    error three times (2026-12-14)."""
+    def grow(data):
+        return l6ia.rebuild_archive(data, {2: kp.get_entry_swapped(data, 2) + bytes(64)})[0]
+    monkeypatch.setattr(fo, "FEATURES", {"grow": grow})
+    out = tmp_path / "out.hxf"
+    run(monkeypatch, base[1], out, ["grow"])
+    n = len(kp.load_l6ia_from_any(str(out))[0])
+    assert n > len(kp.load_l6ia_from_any(base[1])[0])
+    chunks = {c: b for c, _, _, b in hxf._chunks(out.read_bytes())}
+    assert struct.unpack(">4I", chunks[b"dinf"][:16])[::2] == (0, 0) and struct.unpack(">I", chunks[b"dinf"][12:16])[0] == n
+    assert struct.unpack(">I", chunks[b"HEAD"][16:20])[0] == n
 
 
 def test_partition_guard_refuses(monkeypatch, tmp_path, base):

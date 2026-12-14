@@ -16,7 +16,8 @@ Steps: unpack, the budget (tools/floor_budget.py: the chosen features against th
 any change), each feature in FEATURES order (Entry 0 and the others as L6IA payloads), every integrity field
 (tools/l6ia_verify.py), every entry against its flash partition (tools/partition_guard.py, the Floor's own table),
 pack with the base as donor (Unbound sets the container header itself: with the stock file as donor the same payload
-packs to a different file). With no feature the output is the base byte for byte (tests/test_floor_overlay.py).
+packs to a different file), then the container's dinf length set to the payload's (fix_dinf: hxf.py does that only
+for the Stomp's two-dinf files, and the updater fails on a length that is too short). With no feature the output is the base byte for byte (tests/test_floor_overlay.py).
 
 Each feature is a function taking and returning the L6IA bytes, with its Floor addresses in its own module's device
 block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängiges bündeln):
@@ -37,12 +38,14 @@ import argparse
 import hashlib
 import json
 import os
+import struct
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import floor_budget  # noqa: E402
+import hxf  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
 import patch_dist  # noqa: E402
@@ -113,6 +116,17 @@ def overlay(l6ia, names):
     return l6ia
 
 
+def fix_dinf(raw):
+    """The .hxf bytes with the Floor's one dinf (kind 0, offset 0) as long as the payload HEAD names."""
+    out = bytearray(raw)
+    at = {c: pos + 8 for c, pos, _, _ in hxf._chunks(raw)}
+    assert sum(c == b'dinf' for c, *_ in hxf._chunks(raw)) == 1, "not the Floor's one-dinf container"
+    kind, _, off = struct.unpack_from('>III', raw, at[b'dinf'])
+    assert (kind, off) == (0, 0), "the Floor's dinf should have kind 0 and offset 0"
+    out[at[b'dinf'] + 12:at[b'dinf'] + 16] = raw[at[b'HEAD'] + 16:at[b'HEAD'] + 20]
+    return bytes(out)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("base", help="a pinned base image (.hxf): the Floor's stock file or the HX Unbound Floor base")
@@ -141,6 +155,10 @@ def main():
         if bad:
             sys.exit("PARTITION GUARD: " + "; ".join(bad))
         subprocess.run([sys.executable, os.path.join(HERE, "hxf.py"), "pack", work, a.out, "--donor", a.base], check=True)
+        with open(a.out, "rb") as f:
+            raw = f.read()
+        with open(a.out, "wb") as f:
+            f.write(fix_dinf(raw))
     finally:
         os.remove(work)
     if LIVE:
