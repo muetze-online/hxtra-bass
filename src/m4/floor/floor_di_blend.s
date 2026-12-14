@@ -3,8 +3,13 @@
 @ to. DSP 0 adds it on the buses (src/sharc/floor_di_blend.asm); level and target ride there inside USB Input Trim, one code a
 @ block, as the level does on the HX Stomp (src/m4/di_blend.s):
 @   2^21 + (o << 19 | select << 15 | n), o the block, select its target, n 0 Off or 100 * (knob + Output Level) dB + 16001
-@ The knob's record sits right behind Pan's and Level's, before the hidden select's, and a block holds, shows and saves its
-@ model's first records (two in the stock firmware, three here), so no UI code changes. The DSP's Output map knows no slot 4, so the knob never
+@ After the codes the trim's own value goes out again: at the start the firmware fills its I/O settings (0x28150f48) from the
+@ parameter's current value, and a code left there would show, and be stored, as USB In 1/2 Trim (unit, 2026-12-14). That
+@ value is the one in those settings, TRIM_SETTING: their setter (0x2814f448) keeps it there once it is sent. Not asked of the DSP:
+@ the parameter's getter (0x281167d0) waits for the DSP's answer, and called here it hung the unit at a preset load (2026-12-14).
+@ The knob's record sits right behind Pan's and Level's, before the hidden select's, and a block holds and saves its model's first
+@ records (two in the stock firmware, three here). The UI counts them too, but for the Output view's first page, which has a fixed
+@ two (patch_floor_diblend.py UI). The DSP's Output map knows no slot 4, so the knob never
 @ goes to the DSP as a parameter: it lives in the block's node, where the UI, a save and db_refresh read it.
 @   db_set     every value for a block (a knob, a snapshot, a controller, a preset): the knob is taken here, Level is followed
 @   db_target  an Output block's target: followed
@@ -24,6 +29,7 @@
                                     @   default +0x1c
 .equ PARAM_FIND, 0x28116769         @ (parameter context, instance, name's string, &slot), < 0 when it has none
 .equ SEND, 0x281167bd               @ (parameter context, instance, slot, {u8 type, u32 value}*): a parameter to its DSP
+.equ TRIM_SETTING, 0x284e6784        @ the I/O settings' record 3 (ID 0x99, USB In 1/2 Trim), from its {u8 type, float dB}; 0 until set up
 .equ LOCK, 0x2811d67d               @ (ctx, 8 bytes): the DSP model's lock, as the stock's locked parameter setter takes it
 .equ UNLOCK, 0x2811d751             @ (ctx, the 8 bytes, result)
 .equ OUTPUT_MODEL, 3998             @ HD2_AppDSPFlowOutput
@@ -295,12 +301,12 @@ db_node_next:
 db_node_out:
     pop {r4-r6, pc}
 
-db_refresh:                         @ (ctx): each Output block's code to DSP 0 when it is not the one sent last
+db_refresh:                         @ (ctx): each Output block's code to DSP 0 when it is not the one sent last, then the trim again
     push.w {r4-r8, lr}
     sub sp, #16                     @ the value {type, value} at sp, the trim's slot at sp + 8
     mov r4, r0
     movs r5, #0
-    movs r8, #0                     @ the trim's slot not looked up yet
+    mov.w r8, #0                    @ the trim not looked up yet
 db_refresh_next:
     mov r0, r4
     mov r1, r5
@@ -355,7 +361,8 @@ db_refresh_code:
     ldr r0, [r4]
     movw r1, #APP_INSTANCE
     ldr r6, [r0, r1]
-    cbz r6, db_refresh_out
+    cmp r6, #0
+    beq db_refresh_out
     cmp.w r8, #0
     bne db_refresh_send
     ldr r0, [r4, #PARAM_CTX]
@@ -363,10 +370,11 @@ db_refresh_code:
     mov r1, r6
     ldr r2, db_trim
     add r3, sp, #8
-    ldr r8, =PARAM_FIND
-    blx r8                          @ looked up each time: a rebuilt app may get new ones
+    ldr r12, =PARAM_FIND
+    blx r12                         @ looked up each time: a rebuilt app may get new ones
     cmp r0, #0
     blt db_refresh_out
+    mov.w r8, #1
 db_refresh_send:
     movs r0, #FLOAT
     str r0, [sp]
@@ -376,16 +384,48 @@ db_refresh_send:
     mov r1, r6
     ldr r2, [sp, #8]
     mov r3, sp
-    ldr r6, =SEND
-    blx r6
+    ldr r12, =SEND
+    blx r12
     cmp r0, #0
-    blt db_refresh_out
+    blt db_refresh_trim
     adr r3, db_sent
     str.w r7, [r3, r5, lsl #2]
 db_refresh_step:
     adds r5, #1
     cmp r5, #4
     bne db_refresh_next
+db_refresh_trim:
+    cmp.w r8, #0
+    beq db_refresh_out              @ no code sent
+    movs r0, #0                     @ 0 dB without a good one
+    str r0, [sp, #4]
+    ldr r1, =TRIM_SETTING
+    ldrb r0, [r1]
+    cmp r0, #FLOAT
+    bne db_refresh_trim_send
+    vldr s0, [r1, #4]
+    adr r3, db_floats
+    vldr s1, [r3, #20]
+    vcmp.f32 s0, s1
+    vmrs APSR_nzcv, fpscr
+    blt db_refresh_trim_send        @ below its range, or NaN
+    vldr s1, [r3, #24]
+    vcmp.f32 s0, s1
+    vmrs APSR_nzcv, fpscr
+    bgt db_refresh_trim_send        @ above: a code from a build before this
+    vstr s0, [sp, #4]
+db_refresh_trim_send:
+    movs r0, #FLOAT
+    str r0, [sp]
+    ldr r0, [r4]
+    movw r1, #APP_INSTANCE
+    ldr r1, [r0, r1]
+    ldr r0, [r4, #PARAM_CTX]
+    adds r0, #4
+    ldr r2, [sp, #8]
+    mov r3, sp
+    ldr r12, =SEND
+    blx r12
 db_refresh_out:
     add sp, #16
     pop.w {r4-r8, pc}
@@ -398,6 +438,8 @@ db_floats:
     .word 0x42200000                @ 40.0
     .word 0x42C80000                @ 100.0
     .word 0x467A0600                @ 16001.5: n for 0 dB, and a half to round
+    .word 0xC2700000                @ -60.0, 18.0: USB Input Trim's range
+    .word 0x41900000
 db_trim:                            @ usbInGain0_1's Entry 4 string (the build writes it)
     .word 0
 db_sent:                            @ the codes sent last, 0 none

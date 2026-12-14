@@ -10,13 +10,15 @@ knob plus Output Level, wherever the block sends to (Multi, path 2, XLR, 1/4", S
   Entry 0  src/m4/floor/floor_di_blend.s behind segment 0 (patch_floor_mirror.add_code), entered from four firmware functions
            (JUMPS), and the Output model's counts (2, 2, 4) -> (3, 3, 5)
   Entry 4  the knob (patch_diblend's, same names and range) as the Output model's third record, slot 4, before the hidden select:
-           a block holds, shows and saves its model's first values by record (stock: Pan and Level), so the UI and a saved
-           preset take it without any UI code. Stock presets have two values and load as before, the knob Off.
+           a block holds, shows and saves its model's first values by record (stock: Pan and Level), so a saved preset, turning,
+           Snapshots and Controller Assign take it as they are. Only the Output view's first page counts a fixed two knobs, on
+           the Home screen and in Pedal Edit mode: UI makes it three. Stock presets have two values and load as before, the knob Off.
 
 Known limit (inferred from the code, not tried): a preset saved with this has three values for each Output block. The stock firmware
 takes only the first two for paths 1A and 2A, but every one for 1B and 2B, where it knows two: it would stop loading such a preset.
 The addresses are our own (Entwicklungsweg Floor 8c); the DSP's graph: src/sharc/floor_di_blend.asm.
-Checked 2026-12-13: tests/test_floor_di_blend.py (both emulators, on the built image). Not yet run on a unit."""
+Checked 2026-12-13: tests/test_floor_di_blend.py (both emulators, on the built image). On a unit 2026-12-14: level, gate and
+targets measured; with UI poked in, the knob shows, turns, is assigned and follows Snapshots on all four blocks."""
 import os
 import struct
 
@@ -53,11 +55,19 @@ JUMPS = (                                       # a firmware function's start, i
     (0x28116ce8, '2de9f0470d46904601f12c0240f69e71', 'db_init', "an Output block's defaults (replaced whole)"),
     (0x28144f50, '2de9f04f2ded028b0b78', 'db_entry', "a preset's entry to its block"),
 )
+UI = (                                          # the Output view's first page: address, stock, ours, what
+    (0x280ad6c0, '0227', '0327', 'Home, a target with one page: knobs drawn'),
+    (0x280ad8aa, '0227', '0327', 'Home, a target with Powercab and DT pages: knobs drawn'),
+    (0x280ba4c4, '0226', '0326', 'Pedal Edit, a target with one page: knobs drawn'),
+    (0x280ba6d2, '0226', '0326', 'Pedal Edit, a target with Powercab and DT pages: knobs drawn'),
+    (0x280ba3e0, '012e', '022e', 'Pedal Edit: the last knob a footswitch may pick'),
+)
 STOCK = (                                       # what the module calls, by its first bytes
     (0x281245c0, '08461146bbf706be', "the Model Info Table's reader"),
     (0x28116734, '084611461a4640f029b9', "an instance's parameter by index"),
     (0x28116768, '084611461a4640f043ba', "an instance's parameter by name"),
     (0x281167bc, '084611461a4640f0edb9', 'a parameter to the DSP'),
+    (0x2814fa98, 'fc664e28', "the I/O settings' records, in their setter"),
     (0x2811d67c, '2de9f0414568dff86080', "the DSP model's lock"),
     (0x2811d750, '38b5446804f11005', "the DSP model's unlock"),
 )
@@ -170,7 +180,7 @@ def patch(l6ia_bytes, log=print):
     """The feature: DSP code, knob and M4 code."""
     i_meta = patch_dist.FLOOR_DEV['META']
     e0, e3 = (kp.get_entry_swapped(l6ia_bytes, i) for i in (0, i_meta))
-    for va, want, what in [(va, b, what) for va, b, _, what in JUMPS] + list(STOCK):
+    for va, want, what in [(va, b, what) for va, b, _, what in JUMPS + UI] + list(STOCK):
         at = offset(e0, va, len(want) // 2)
         if e0[at:at + len(want) // 2].hex() != want:
             raise SystemExit(f'patch_floor_diblend.py: {va:#x} ({what}) is not stock: {e0[at:at + len(want) // 2].hex()}')
@@ -186,5 +196,8 @@ def patch(l6ia_bytes, log=print):
     for at, _, name, _ in JUMPS:
         o = offset(e0, at, 8)
         e0[o:o + 8] = jump(va + sym[name])
+    for at, _, new, _ in UI:
+        o = offset(e0, at, 2)
+        e0[o:o + 2] = bytes.fromhex(new)
     log(f'[+] Helix Floor: DI Blend, {KNOB_LABEL} ({OFF_DB:g}..{KNOB_MAX:+g} dB) on the four Output blocks, {len(code)} B of M4 code at {va:#x}')
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0), i_meta: e3})[0]

@@ -406,8 +406,10 @@ CTX_M, APPS, TABLES, SCRATCH, PCTX, VALUE, REC, DESC, ARGS = (0x29e00000 + 0x200
 CTX = CTX_M + 0x505c
 APP, PATH = 0xb424, 0x150
 LOCK, UNLOCK, SEND, SEND_N, FIND, TRIM = 0x2811d67c, 0x2811d750, 0x281167bc, 0x281167c8, 0x28116768, 0x77
+GET, IO_SETUP, IO_UNLOCK, IO_NAMES, IO_RECORDS, IO_TRIM = 0x281167d0, 0x28150f48, 0x281569f8, 0x28151790, 0x284e66fc, 3    # the I/O settings' setup
 SET, TARGET, INIT, ENTRY = (va for va, *_ in fd.JUMPS)
 STACK_TOP = 0x28f00000
+TRIM_DB = -7.5
 
 
 class Unit:
@@ -416,6 +418,9 @@ class Unit:
     def __init__(self, m4emu, image):
         self.image, self.m, self.events = image, machine(m4emu, image.e0), []
         m, w, self.fail = self.m, image.model['words'], None
+        self.trim, self.get_allowed = f2u(TRIM_DB), False       # USB Input Trim as its DSP has it; only the
+                                                                # firmware's setup may ask: at a preset load it hung a unit
+        self.setting(TRIM_DB, 3)
         m.u32(CTX_M + 0x505c, APPS)
         m.u32(CTX + 4, TABLES)
         m.u32(CTX + 8, SCRATCH)
@@ -436,6 +441,10 @@ class Unit:
 
         def param_at(m):                                        # (ctx, instance, out, index)
             i = m.reg('r3')
+            if m.reg('r1') == 0x9000:                           # the app's, for IO_SETUP: the names its table asks for
+                name = m.u32(IO_NAMES + 4 * i)
+                m.write(m.reg('r2'), struct.pack('<8I', 0, 0, name, 3, TRIM if i == IO_TRIM else 0x200 + i, 0, 0, 0))
+                return m.reg('r0', 0)
             assert m.reg('r1') >> 4 == 0x700 and i < w[7]
             m.write(m.reg('r2'), image.e3[w[11] + 32 * i: w[11] + 32 * i + 32])
             m.reg('r0', 0)
@@ -444,6 +453,14 @@ class Unit:
             t, v = m.read(m.reg('r3'), 1)[0], m.u32(m.reg('r3') + 4)
             self.events.append(('send', m.reg('r1'), m.reg('r2'), t, v))
             m.reg('r0', 0 if self.fail != (m.reg('r1'), m.reg('r2')) else 0xfffffffb)
+            if (m.reg('r1'), m.reg('r2')) == (0x9000, TRIM) and not self.fail:
+                self.trim = v
+
+        def get(m):                                             # the app's: the trim, or 0.0
+            assert m.reg('r0') == PCTX + 4 and m.reg('r1') == 0x9000
+            assert self.get_allowed
+            m.write(m.reg('r3'), struct.pack('<B3xI', 3, self.trim if m.reg('r2') == TRIM else 0))
+            m.reg('r0', 0)
 
         def send_n(m):
             q = m.reg('r1')
@@ -473,7 +490,9 @@ class Unit:
         zero = lambda m: m.reg('r0', 0)                         # noqa: E731
         # push {r4-r6, lr}; mov r5, r12; movs r4, #1; push {r4, r5}; ldr r6, =SET; blx r6; add sp, #8; pop {r4-r6, pc}
         go_on = struct.pack('<8HI', 0xb570, 0x4665, 0x2401, 0xb430, 0x4e01, 0x47b0, 0xb002, 0xbd70, SET | 1)
-        for fn, h, c in ((0x28116734, param_at, None), (SEND, send, None), (SEND_N, send_n, None), (FIND, find, None),
+        for fn, h, c in ((0x28116734, param_at, None), (SEND, send, None), (SEND_N, send_n, None), (FIND, find, None), (GET, get, None),
+                         (0x28116710, lambda m: m.reg('r0', 0x9000), None), (0x2811672c, lambda m: m.reg('r0', 15), None),
+                         (0x281567e0, zero, None), (IO_UNLOCK, zero, None),
                          (LOCK, lock('lock'), None), (UNLOCK, lock('unlock'), None), (0x28125f88, lock('lock'), None),
                          (0x28125f90, lock('unlock'), None), (0x2811d7dc, zero, None), (0x10088de0, zero, None),
                          (0x28109430, None, None), (0x2814e8b4, None, None), (0x2814e9c4, None, None),
@@ -488,11 +507,18 @@ class Unit:
         return [u2f(self.m.u32(self.node(o) + 0x48 + 0x2c * i + 8)) for i in range(n)]
 
     def sent(self):
-        """(codes to the DSP, everything else sent)"""
+        """(codes to the DSP, everything else sent); the trim's own value has to follow the codes"""
         s = [e[1:] for e in self.events if e[0] == 'send']
         self.events.clear()
         assert all(t == 3 for i, p, t, _ in s if p == TRIM and i == 0x9000)
-        return [u2f(v) for i, p, _, v in s if (i, p) == (0x9000, TRIM)], [e for e in s if e[:2] != (0x9000, TRIM)]
+        app = [u2f(v) for i, p, _, v in s if (i, p) == (0x9000, TRIM)]
+        band = [(1 << 21) <= v < (1 << 22) for v in app]
+        assert not app or (band[-1], app[-1]) == (False, u2f(f2u(TRIM_DB))), app
+        return [v for v, b in zip(app, band) if b], [e for e in s if e[:2] != (0x9000, TRIM)]
+
+    def setting(self, db, kind):
+        """USB In 1/2 Trim as the I/O settings hold it."""
+        self.m.write(IO_RECORDS + 44 * IO_TRIM + 4, struct.pack('<II', kind, f2u(db)))
 
     def init(self, o, send=1):
         return s32(self.m.call(INIT, CTX, self.node(o), send))
@@ -526,6 +552,7 @@ def string(e3, i):
 @pytest.fixture
 def unit(m4emu, images):
     u = Unit(m4emu, images[1])
+    u.get_allowed = False
     for o in range(4):
         assert u.init(o) >= 0
     u.events.clear()
@@ -655,6 +682,49 @@ def test_lost_send_goes_again(unit):
     unit.sent()
     unit.set(0x10, 2, -6.0)
     assert unit.sent()[0] == [code(0, 0, -6.0)]
+
+
+def io_trim(unit):
+    """The firmware's own setup of the I/O settings at the start -> (type, dB) it takes for USB In 1/2 Trim."""
+    assert string(unit.image.e3, unit.m.u32(IO_NAMES + 4 * IO_TRIM)) == 'usbInGain0_1'
+    unit.m.u8(0x28151780 + IO_TRIM, 0)
+    unit.get_allowed = True
+    assert s32(unit.m.call(IO_SETUP, CTX)) == 0
+    unit.get_allowed = False
+    rec = unit.m.read(IO_RECORDS + 44 * IO_TRIM, 12)
+    return rec[4], struct.unpack_from('<f', rec, 8)[0]
+
+
+def test_trim_survives(unit):
+    """Global Settings > Ins/Outs takes the trim from the DSP parameter at the start, after the blocks' defaults (a unit showed
+    +3670016 dB there, 2026-12-14): it finds the trim, not a code."""
+    unit.setting(0.0, 0)                                        # not set up yet
+    for o in range(4):
+        unit.init(o)
+        unit.set(0x10 + o, 2, -6.0)
+    assert io_trim(unit) == (3, 0.0)
+    unit.setting(TRIM_DB, 3)                                    # the stored one, loaded
+    unit.set(0x10, 2, -7.0)
+    assert io_trim(unit) == (3, TRIM_DB)
+    unit.trim = f2u(3670016.0)                                  # the cross-check: what the code before left
+    assert io_trim(unit) == (3, 3670016.0)
+
+
+@pytest.mark.parametrize('now, want', [(-60.0, -60.0), (18.0, 18.0), (3.0, 3.0), (-60.5, 0.0), (18.5, 0.0), (float(3 << 20), 0.0),
+                                       (float('nan'), 0.0), ('type', 0.0), ('unset', 0.0)])
+def test_trim_range(unit, now, want):
+    """The setting as it stands follows the codes; what can't be a trim (a code kept by the build before, no settings yet) is 0 dB."""
+    unit.setting(*{'type': (5.0, 2), 'unset': (0.0, 0)}.get(now, (now, 3)))
+    unit.set(0x10, 2, -7.0)
+    assert [u2f(e[4]) for e in unit.events if e[0] == 'send' and e[1:3] == (0x9000, TRIM)][-1] == want
+
+
+def test_ui(images):
+    """The Output view's first page counts three knobs, at the five places and nowhere else in the app."""
+    from patch_floor_mirror import offset
+    a, b = (i.e0 for i in images)
+    for va, old, new, _ in fd.UI:
+        assert (a[offset(a, va, 2):][:2].hex(), b[offset(b, va, 2):][:2].hex()) == (old, new)
 
 
 def test_end_to_end(unit, dsp):
