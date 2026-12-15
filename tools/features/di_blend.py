@@ -1,5 +1,6 @@
 """DI Blend: a knob on path A's Output block that plays the unprocessed input under the processed sound, as a second DI, its level
-in dB (Off by default), saved with the preset. It follows Output Level and goes to the Main bus (Main L/R, the phones, USB
+in dB (Off by default), saved with the preset; and DI Delay, a fifth value (page 2, 0-20 ms), which delays that DI so it meets
+the processed sound in time (no comb filter where the two mix). It follows Output Level and goes to the Main bus (Main L/R, the phones, USB
 1/2). tools/patch_diblend.py adds the knob (Entry 3 and Entry 0: slot 4 of the Output model) and the DSP code
 (src/sharc/di_blend.asm: the input taken at USB out's dry channel, added to the Main bus). src/m4/di_blend.s owns the function
 that sends one parameter of a node to the DSP: for path A's Output node it notes Level and the knob and sends the DI level
@@ -8,10 +9,11 @@ still goes to the stock function, which fails it (-3, cause open: the node count
 after that failure. A preset's load applies only 2 values of path A's Output (0x28e0cc80), so db_load, at the end of its value
 loops, takes the knob from the entry into the node and sends it (src/m4/di_blend.s). HX_DI_BLEND for build.py and a checkbox among
 the page's DSP features (WEB 'dsp'); its DSP code takes Block 3 room (tools/block3.py). The Edit view hides the Output model's
-stock select (index 2, between Level and the knob): db_view and db_info lower the Output's shown count 4 -> 3 in its block info
+stock select (index 2, between Level and the knobs): db_view and db_info lower the Output's shown count 5 -> 4 in its block info
 (the unit's Edit view takes it from 0x28e0fafc; 0x28e0ed14 and, for MIDI and assignment, 0x28e0fce4 build it too), db_map
-moves the UI's index 2 to the knob's 3; db_midi (MIDI CC 75-77), db_sel (controller assignment), db_pick and db_find (two checks
-against the shown count after such a map) do the same where the UI maps with code of its own. The preset keeps all 4 values."""
+moves the UI's index 2 and 3 to the knobs' 3 and 4; db_midi (MIDI CC 75-77), db_sel (controller assignment), db_pick and db_find (two checks
+against the shown count after such a map) do the same where the UI maps with code of its own. The preset keeps all 5 values.
+DI Delay's turn goes the knob's way and on to the DSP as a second code inside USB Input Trim (140000 + 10 * samples)."""
 import struct
 
 import patch_amp as pa

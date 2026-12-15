@@ -9,10 +9,14 @@ USB Input Trim as 130000 + 100 * dB (100000: Off).
   Entry 2: src/sharc/di_blend.asm in Block 3 where tools/block3.py places it; USB out's writer 0x2aac arms the Input block's
            meters 0x2390, which capture (L + R) / 2, and the stereo bus reader 0x261a adds DB_GAIN times that to the Main bus;
            0x80's control function, outermost, takes the code into DB_GAIN and hands nothing of it on.
+           DI Delay: the M4 sends 140000 + 10 * D (D samples, 0..960) in the same trim value, which the control function
+           takes into DB_DELAY; the capture goes into a ring in DDR2 (ring(): free between NAM's tables and Heap 4, no stock
+           code names it, tests/test_di_blend.py), zero-filled at boot by one LDR block, and the add reads it D samples back.
            The process entries of 0x2aac and 0x2390 and 0x80's control function hand on to what the registry held before
            this step (stock, or USB monitoring's, Gate Sidechain's and Auto-Gain's wrappers), so run it after
            tools/patch_usbmon.py, tools/patch_sidechain.py and tools/patch_autogain.py.
-  Entry 3, Entry 0: the DI Blend knob on the Output block (patch_knob): slot 4, -120..+12 dB (KNOB_MAX), default Off (-120), shown and saved.
+  Entry 3, Entry 0: the DI Blend knob on the Output block (patch_knob): slot 4, -120..+12 dB (KNOB_MAX), default Off (-120), shown and saved;
+           DI Delay, slot 5, 0..0.02 s (a copy of Glitz's Predelay, shown in ms), default 0, shown and saved; counts (5, 5, 5).
 --fixed-db: DB_GAIN's start value in dB (default Off); a probe image without the knob plays the DI at this level.
 --probe-knob: probe B, the knob alone (no DSP code): a fourth parameter on the Output block (Entry 3, slot 4, after the
            hidden `select`, which blob 1's map keeps at slot 3), a copy of Send's Dry Thru at -120 dB, and Entry 0's
@@ -22,6 +26,7 @@ USB Input Trim as 130000 + 100 * dB (100000: Off).
 """
 import argparse
 import os
+import re
 import struct
 
 import block3
@@ -42,6 +47,9 @@ KNOB_SRC = ('HD2_SendMono1', 'DryThru')  # float -120..+6 dB, displayType db, "D
 OFF_DB = -120.0
 KNOB_MAX = 12.0  # the named knob's top (bass, muetze 2026-12-05): Dry Thru's +6 dB raised; the M4 clamps at +40
 KNOB_NAME, KNOB_LABEL = 'DIBlend', 'DI Blend'  # Entry 3 strings: the parameter (and its state, + 'State'), its display name
+DELAY_SRC = ('HD2_ReverbGlitzMono', 'Predelay')  # float 0..0.2 s, displayType time (shown in ms), displayName and short name
+DELAY_MAX = 0.02  # DI Delay's top, s: 20 ms (muetze 2026-12-15); the M4 sends whole samples, round(48000 * t)
+DELAY_NAME, DELAY_LABEL, DELAY_SHORT = 'DIDelay', 'DI Delay', 'DI Dly'
 
 
 def f2u(x):
@@ -63,6 +71,12 @@ def dsp_asm(dm, pm, next_2aac=USB_OUT_PROC, next_2390=METER_PROC, db=None, next_
         assert line in src, line
         src = src.replace(line, f'.equ {name}, {new:#x}')
     return src.replace('GAIN_INIT', f'{gain_word(db):#x}')
+
+
+def ring():
+    """(DDR2 address, words) of di_blend.asm's delay ring."""
+    src = open(ASM).read()
+    return tuple(int(re.search(rf'^\.equ {k},\s*(\w+)', src, re.M).group(1), 0) for k in ('DB_RING', 'RING_N'))
 
 
 def dsp_size():
@@ -91,6 +105,9 @@ def patch_dsp(l6ia_bytes, db=None, log=print):
     for sec in secs:
         ldr += (pa.pack_init_l48 if sec.kind == 'pm' else pa.pack_init_l32)(sec.addr, sec.words)
         log(f"[+] Entry 2: DI Blend {len(sec.words)} {'instructions' if sec.kind == 'pm' else 'words'} @ {sec.kind.upper()} {sec.addr:#x}")
+    at, n = ring()
+    ldr += pa.pack_init_l32(at, [0] * n)
+    log(f"[+] Entry 2: DI Delay ring, {n} words zero-filled @ DDR2 {at:#x}")
     for rid, entry in ((USB_OUT, 'ENTRY_2AAC'), (METER, 'ENTRY_2390'), (BUS, 'ENTRY_261A')):
         addr, row = rows[rid]
         if row[5] == syms[entry]:
@@ -137,6 +154,29 @@ def e3_set_meta(e3, model_name, values):
     return bytes(e3)
 
 
+def e3_rename(e3, S, k, name, labels):
+    """Entry 3 with the model's parameter k (and its state) named `name` (`name` + 'State') and its meta values for the keys of
+    `labels` the strings given, each key once in its meta; the meta is copied past the end (the source's stays as it is)."""
+    e3 = bytearray(e3)
+    m = kp.find_model(kp.parse_entry3_full(bytes(e3)), MODEL)
+    pr, sr = m['words'][11] + 32 * k, m['words'][10] + 20 * k
+    prec, srec = list(struct.unpack_from('<8I', e3, pr)), list(struct.unpack_from('<5I', e3, sr))
+    meta = [list(struct.unpack_from('<3I', e3, prec[1] + 12 * j)) for j in range(prec[0])]
+    for key, label in labels.items():
+        assert [t[0] for t in meta].count(S[key]) == 1, (key, meta)
+        for t in meta:
+            if t[0] == S[key]:
+                t[2] = S[label]
+    e3 += bytes((-len(e3)) % 4)
+    prec[1], prec[2], srec[2] = len(e3), S[name], S[name + 'State']
+    e3 += b''.join(struct.pack('<3I', *t) for t in meta)
+    struct.pack_into('<8I', e3, pr, *prec)
+    struct.pack_into('<5I', e3, sr, *srec)
+    struct.pack_into('<I', e3, 8, len(e3))
+    assert len(e3) <= kp.E3_MAX, f'Entry 3 {len(e3):#x} bytes > {kp.E3_MAX:#x}'
+    return bytes(e3)
+
+
 def patch_knob(l6ia_bytes, shown=False, named=False, before_select=False, log=print):
     """Entry 3 and Entry 0 with the DI knob on the Output block (slot 4, after the `select` blob 1's map 58 keeps at slot 3), a
     copy of Send's Dry Thru (-120..+6 dB, default Off at -120; named: top KNOB_MAX). Probe B (named False): the copy as it is, `hidden` counts (2, 2, 4)
@@ -150,39 +190,35 @@ def patch_knob(l6ia_bytes, shown=False, named=False, before_select=False, log=pr
     assert [p['name'] for p in m['params']] == ['pan', 'gain', 'select'], m['params']
     assert m['meta']['displayParamCount'] == m['meta']['presetParamCount'] == '2', m['meta']
     name_idx = m['words'][2]
+    delay = named and not before_select
     if named:
-        e3, S = patch_teemah.patch_comp.e3_add_strings(e3, [KNOB_NAME, KNOB_NAME + 'State', KNOB_LABEL])
+        e3, S = patch_teemah.patch_comp.e3_add_strings(e3, [KNOB_NAME, KNOB_NAME + 'State', KNOB_LABEL] + (
+            [DELAY_NAME, DELAY_NAME + 'State', DELAY_LABEL, DELAY_SHORT] if delay else []))
     e3, slot = patch_teemah.e3_add_param(e3, MODEL, *KNOB_SRC, OFF_DB, top=KNOB_MAX if named else None)
     assert slot == 4
+    if delay:
+        e3, dslot = patch_teemah.e3_add_param(e3, MODEL, *DELAY_SRC, 0.0, top=DELAY_MAX)
+        assert dslot == 5
     if named:
+        e3 = e3_rename(e3, S, 3, KNOB_NAME, {'displayName': KNOB_LABEL})
+        if delay:
+            e3 = e3_rename(e3, S, 4, DELAY_NAME, {'displayName': DELAY_LABEL, 'displayNameShort': DELAY_SHORT})
         e3 = bytearray(e3)
-        m = kp.find_model(kp.parse_entry3_full(bytes(e3)), MODEL)
-        pr, sr = m['words'][11] + 32 * 3, m['words'][10] + 20 * 3
-        prec, srec = list(struct.unpack_from('<8I', e3, pr)), list(struct.unpack_from('<5I', e3, sr))
-        meta = [list(struct.unpack_from('<3I', e3, prec[1] + 12 * k)) for k in range(prec[0])]
-        assert [t[0] for t in meta].count(S['displayName']) == 1, meta
-        for t in meta:
-            if t[0] == S['displayName']:
-                t[2] = S[KNOB_LABEL]
-        e3 += bytes((-len(e3)) % 4)
-        prec[1], prec[2], srec[2] = len(e3), S[KNOB_NAME], S[KNOB_NAME + 'State']
-        e3 += b''.join(struct.pack('<3I', *t) for t in meta)
-        struct.pack_into('<8I', e3, pr, *prec)
-        struct.pack_into('<5I', e3, sr, *srec)
         if before_select:
-            po = m['words'][11]
+            po = kp.find_model(kp.parse_entry3_full(bytes(e3)), MODEL)['words'][11]
             sel, knob = bytes(e3[po + 64: po + 96]), bytes(e3[po + 96: po + 128])
             e3[po + 64: po + 128] = knob + sel
         struct.pack_into('<I', e3, 8, len(e3))
         assert len(e3) <= kp.E3_MAX, f'Entry 3 {len(e3):#x} bytes > {kp.E3_MAX:#x}'
         e3 = bytes(e3)
-    n = 3 if before_select else 4
-    counts = (n, n, 4) if shown or named else (2, 2, 4)
+    n = 3 if before_select else 5 if delay else 4
+    counts = (n, n, 5 if delay else 4) if shown or named else (2, 2, 4)
     e0 = e0_set_counts(e0, name_idx, (2, 2, 3), counts)
     if shown or named:
         e3 = e3_set_meta(e3, MODEL, {'displayParamCount': str(n), 'presetParamCount': str(n)})
     log(f"[+] {MODEL}: slot 4 {KNOB_LABEL if named else KNOB_SRC[1]} ({OFF_DB:g} dB"
         + (f'..{KNOB_MAX:+g}' if named else '') + ')'
+        + (f', slot 5 {DELAY_LABEL} (0..{DELAY_MAX * 1000:g} ms)' if delay else '')
         + (', before select' if before_select else '') + f", Entry 0 counts (2, 2, 3) -> {counts}"
         + (f', Entry 3 displayParamCount/presetParamCount {n}' if shown or named else ''))
     new, _, _ = pa.l6ia.rebuild_archive(l6ia_bytes, {0: e0, 3: e3})

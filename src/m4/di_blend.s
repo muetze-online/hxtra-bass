@@ -9,6 +9,8 @@
 @ that failure: with a result of 0 it waits for the node to confirm a value that never comes, and the knob does not turn (unit,
 @ 2026-12-04). A failed Level is not noted; the knob is noted whatever the stock function says. db_load (below) brings the knob in
 @ with a preset, whose load applies only 2 values of the Output.
+@ DI Delay (index 4, slot 5, seconds) is noted like the knob; db_send sends it as a second code inside the same trim,
+@ DL_0 + DL_STEP * D with D = round(48000 * t) samples, which the DSP's control wrapper takes into its delay.
 .syntax unified
 .thumb
 .equ PARAM_FIND, 0x28df35a1         @ (ctx, instance, name's Entry 3 string, &handle): an app parameter's handle, < 0 when it has none
@@ -21,6 +23,7 @@
 .equ PARAM_CTX, 0xc                 @ [ctx + PARAM_CTX] + 4: the parameter context, as SET_PARAM takes it (0x28dfbcb0)
 .equ LEVEL_INDEX, 1                 @ the Output node's Level (map 58: Pan 0, Level 1, select 2)
 .equ KNOB_INDEX, 3                  @ the DI Blend knob (slot 4)
+.equ DELAY_INDEX, 4                 @ the DI Delay knob (slot 5)
 .equ NODE_FIND, 0x28dfa795          @ (ctx, handle, &node): a node by its handle, < 0 when there is none
 .equ MODEL_CTX, 0x43fc              @ model + MODEL_CTX: the ctx SET_PARAM takes (0x28e084bc)
 .equ NODE_KIND, 5                   @ ldrb [node + NODE_KIND]: 4 or 5 for path and Output nodes, whose values sit at node + 0x48
@@ -43,6 +46,8 @@ db_set:                             @ owns SET_PARAM(ctx, node, r2, index, [sp] 
     bne db_stock                    @ not path A's Output node
     cmp r7, #KNOB_INDEX
     beq db_call
+    cmp r7, #DELAY_INDEX
+    beq db_call
     cmp r7, #LEVEL_INDEX
     bne db_stock
 db_call:
@@ -60,12 +65,17 @@ db_call:
     mov r6, r0                      @ the stock result goes back
     cmp r7, #KNOB_INDEX
     beq db_knob
+    cmp r7, #DELAY_INDEX
+    beq db_delay
     cmp r0, #0
     blt db_done                     @ Level failed: nothing to note
     movs r7, #4                     @ db_state + 4: Level
     b db_note
 db_knob:
     movs r7, #8                     @ db_state + 8: the knob, whatever the stock result (-3 on the unit, cause open)
+    b db_note
+db_delay:
+    movs r7, #36                    @ db_state + 36: DI Delay, as the knob
 db_note:
     ldr r1, [sp, #28]
     ldr r1, [r1, #4]
@@ -102,7 +112,7 @@ db_load:
     ldr r0, [r4, #4]
     cmp r0, #0
     bne db_load_out                 @ not path A (dsp 0), as db_set takes it
-    sub sp, #8                      @ the node at sp, ctx at sp + 4
+    sub sp, #16                     @ the node at sp, ctx at sp + 4, its value count at sp + 8
     movw r0, #MODEL_CTX
     add r0, r5
     str r0, [sp, #4]
@@ -121,39 +131,59 @@ db_load:
     ldr r1, [r0, #NODE_COUNT]
     cmp r1, #KNOB_INDEX
     bls db_load_done                @ no knob on it (a build without the slot)
-    adds r0, #KNOB_SLOT
-    ldrb r1, [r6, #REC_COUNT]
-    cmp r1, #KNOB_INDEX + 1
-    blo db_load_knob                @ an entry without the knob (stock: 3 values): the node's own value
-    ldrb r1, [r6, #REC_COUNT + 1]
-    cmp r1, #KNOB_INDEX + 1
-    blo db_load_knob                @ the knob on the second page (key 3 <= 3): not one the UI shows
-    ldrb r1, [r6, #REC_KNOB]
-    ldrb r2, [r0]
-    cmp r1, r2
-    bne db_load_knob                @ not the knob's type
-    ldrb r1, [r6, #REC_KNOB + 1]    @ the value, byte by byte: it sits unaligned
-    ldrb r2, [r6, #REC_KNOB + 2]
-    orr r1, r1, r2, lsl #8
-    ldrb r2, [r6, #REC_KNOB + 3]
-    orr r1, r1, r2, lsl #16
-    ldrb r2, [r6, #REC_KNOB + 4]
-    orr r1, r1, r2, lsl #24
-    str r1, [r0, #4]                @ into the node: the UI, the edit buffer and a save read it there
-db_load_knob:
-    ldr r1, [r0, #4]
+    str r1, [sp, #8]
+    movs r1, #KNOB_INDEX
+    bl db_take
     adr r2, db_state
-    str r1, [r2, #8]
+    str r0, [r2, #8]
+    ldr r1, [sp, #8]
+    cmp r1, #DELAY_INDEX
+    bls db_load_send                @ no DI Delay on the node
+    ldr r0, [sp]
+    movs r1, #DELAY_INDEX
+    bl db_take                      @ a bass.5 entry (4 values): the node's own, its default 0 ms
+    adr r2, db_state
+    str r0, [r2, #36]
+db_load_send:
     ldr r0, [sp, #4]
     bl db_send
 db_load_done:
-    add sp, #8
+    add sp, #16
 db_load_out:
     pop {r0-r3, r12, pc}
 
-db_send:                            @ (ctx): the code for the noted Level and knob to the DSP inside USB Input Trim, if it changed
-    push {r4-r7, lr}
-    sub sp, #20                     @ the value {type, value} at sp, the handle at sp + 8, the trim {type, value} at sp + 12
+db_take:                            @ (node, index), r6 the preset entry: the node's value at index, the entry's first, if the entry
+    movs r2, #0x2c                  @ has it; leaf, r0-r3 and r12
+    mla r12, r1, r2, r0
+    add r12, r12, #0x48 + 4         @ the value's {u8 type, pad, u32 value} (KNOB_SLOT for the knob)
+    ldrb r2, [r6, #REC_COUNT]
+    cmp r2, r1
+    bls db_take_node                @ an entry without it (stock: 3 values, bass.5: 4): the node's own value
+    ldrb r2, [r6, #REC_COUNT + 1]
+    cmp r2, r1
+    bls db_take_node                @ on the second page (key 3 <= index): not one the UI shows
+    add r3, r1, r1, lsl #2
+    add r3, r6
+    adds r3, #8                     @ the entry's value: {u8 type, u32 value} unaligned at rec + 8 + 5 * index
+    ldrb r2, [r3]
+    ldrb r0, [r12]
+    cmp r0, r2
+    bne db_take_node                @ not the node's type
+    ldrb r0, [r3, #1]               @ the value, byte by byte: it sits unaligned
+    ldrb r2, [r3, #2]
+    orr r0, r0, r2, lsl #8
+    ldrb r2, [r3, #3]
+    orr r0, r0, r2, lsl #16
+    ldrb r2, [r3, #4]
+    orr r0, r0, r2, lsl #24
+    str r0, [r12, #4]               @ into the node: the UI, the edit buffer and a save read it there
+db_take_node:
+    ldr r0, [r12, #4]
+    bx lr
+
+db_send:                            @ (ctx): the codes for the noted Level, knob and DI Delay to the DSP, each if it changed
+    push {r4, lr}
+    mov r4, r0
     adr r3, db_state
     vldr s0, [r3, #8]               @ the knob, dB
     vldr s1, [r3, #12]
@@ -177,10 +207,44 @@ db_send:                            @ (ctx): the code for the noted Level and kn
     vldr s2, [r3, #28]
     vmla.f32 s2, s0, s1             @ CODE_0DB + CODE_STEP * dB
 db_send_code:
-    vmov r7, s2
-    ldr r1, [r3]
-    cmp r7, r1
+    vmov r1, s2
+    mov r0, r4
+    adr r2, db_state                @ +0: the level code last sent
+    bl db_put
+    adr r3, db_state
+    vldr s0, [r3, #36]              @ DI Delay, s
+    vldr s1, [r3, #52]
+    vcmp.f32 s0, s1
+    vmrs APSR_nzcv, fpscr
+    it lt
+    vmovlt.f32 s0, s1               @ at least 0
+    vldr s1, [r3, #48]
+    vcmp.f32 s0, s1
+    vmrs APSR_nzcv, fpscr
+    it gt
+    vmovgt.f32 s0, s1               @ at most DELAY_MAX
+    vldr s1, [r3, #44]
+    vldr s2, [r3, #56]
+    vmla.f32 s2, s0, s1             @ 48000 * t + 0.5
+    vcvt.s32.f32 s2, s2             @ D: toward zero, so rounded
+    vcvt.f32.s32 s2, s2
+    vldr s0, [r3, #60]
+    vldr s1, [r3, #64]
+    vmla.f32 s1, s2, s0             @ DL_0 + DL_STEP * D
+    vmov r1, s1
+    mov r0, r4
+    add r2, r3, #40                 @ +40: the delay code last sent
+    bl db_put
+    pop {r4, pc}
+
+db_put:                             @ (ctx, code, &last): the code to the DSP inside USB Input Trim, unless *last is it already
+    push {r4-r8, lr}
+    sub sp, #24                     @ the value {type, value} at sp, the handle at sp + 8, the trim {type, value} at sp + 12
+    ldr r3, [r2]
+    cmp r1, r3
     beq db_send_done                @ the DSP has it
+    mov r7, r1
+    mov r8, r2
     ldr r4, [r0, #PARAM_CTX]
     adds r4, #4
     ldr r5, [r0]
@@ -212,23 +276,24 @@ db_send_code:
     blx r6
     cmp r0, #0
     blt db_send_done
-    adr r3, db_state
-    str r7, [r3]                    @ sent
+    str r7, [r8]                    @ sent
 db_send_done:
-    add sp, #20
-    pop {r4-r7, pc}
+    add sp, #24
+    pop {r4-r8, pc}
 
 @ The Edit view shows a block's knobs by UI index (page * 3 + knob), which 0x28dbe830(ui, &info, &out) turns into the parameter's
 @ index in its model ({out + 4 index, out + 8 flag}) for every caller: the page loop, the knob drawer, a turn, an assignment. The
 @ block info's shown count ([info + 0x14] for its first model, from the UI Model Info Table's row) bounds the UI indexes. The
-@ Output model keeps its stock select at index 2 (map 58 sends it from slot 3) and the knob at index 3 (shown, saved, all: 4), so a
-@ preset stores [Pan, Level, select, DI Blend] as before; only the UI skips select. db_view and db_info lower the shown count of the Output
-@ model's info from 4 to 3 in every builder of that info: 0x28e0fafc(src, &info), whose info the unit's Edit view draws from, and
+@ Output model keeps its stock select at index 2 (map 58 sends it from slot 3), DI Blend at index 3 and DI Delay at index 4 (shown,
+@ saved, all: 5), so a preset stores [Pan, Level, select, DI Blend, DI Delay]; only the UI skips select. db_view and db_info lower the
+@ shown count of the Output model's info from 5 to UI_SHOWN (4: page 1 Pan, Level, DI Blend; page 2 DI Delay) in every builder of
+@ that info: 0x28e0fafc(src, &info), whose info the unit's Edit view draws from, and
 @ 0x28e0ed14(node, &info) (db_view: the info in r1), and 0x28e0fce4(r0, r1, &info), which 0x28e0fe94 calls for a path's Input or Output node (MIDI, the Controller Assign
 @ page, a footswitch's jump: db_info). db_map moves the UI's index 2 and up past select, only where the count was lowered (an info
 @ built elsewhere keeps the stock view). All run after the stock function, whose start r12 holds.
 .equ OUT_PRESET, 517                @ OutputMain's preset ID (Entry 0 Table 1; tools/features/di_blend.py checks it)
 .equ SELECT_INDEX, 2                @ select's index in the Output model: the UI's index 2 and up go one further
+.equ UI_SHOWN, 4                    @ the knobs the UI shows of it: Pan, Level, DI Blend, DI Delay (the model's 5 less select)
 .equ INFO_SHOWN, 0x14               @ [info + INFO_SHOWN]: the first model's shown count
 .equ MAP_MODEL, 0x28df0281          @ (&u8): the block's model the Edit view shows (0: the first), as 0x28dbe830 asks it
 
@@ -254,8 +319,8 @@ db_info_check:                      @ r4 the info, r0 the builder's result
     cmp r1, r2
     bne db_info_done
     ldr r1, [r4, #INFO_SHOWN]
-    cmp r1, #SELECT_INDEX + 2
-    bne db_info_done                @ not the model with the knob (shown 4)
+    cmp r1, #UI_SHOWN + 1
+    bne db_info_done                @ not the model with the knobs (shown 5)
     subs r1, #1
     str r1, [r4, #INFO_SHOWN]
 db_info_done:
@@ -323,7 +388,7 @@ db_redraw:                          @ owns the bl at 0x28dc094c: registers and t
     push {r0, r1, r2, r3, r4, lr}
     cbnz r3, db_redraw_done         @ the block's second model
     ldr r4, [sp, #24 + REDRAW_SHOWN]
-    cmp r4, #SELECT_INDEX + 1
+    cmp r4, #UI_SHOWN
     bne db_redraw_done              @ a count db_info did not lower
     ubfx r0, r0, #8, #16            @ the info's first word: the dual flag, then the first model's preset ID
     movw r4, #OUT_PRESET
@@ -331,8 +396,8 @@ db_redraw:                          @ owns the bl at 0x28dc094c: registers and t
     bne db_redraw_done
     ldr r4, [sp, #24 + REDRAW_INDEX]
     cmp r4, #SELECT_INDEX + 1
-    bne db_redraw_done
-    movs r4, #SELECT_INDEX
+    blo db_redraw_done              @ Pan, Level, select
+    subs r4, #1                     @ a knob past select: its UI index
     str r4, [sp, #24 + REDRAW_INDEX]
 db_redraw_done:
     ldr r12, =REDRAW_CHECK
@@ -379,9 +444,9 @@ db_pick:                            @ owns the bl at 0x28dbc47c to 0x28d96030, t
     ldr r0, [r6, #4]
     cmp r0, r1
     blo db_pick_done                @ below the count: the check passes as stock
-    cmp r0, #SELECT_INDEX + 1
-    bne db_pick_done                @ not the knob db_sel moved
-    cmp r1, #SELECT_INDEX + 1
+    cmp r0, #UI_SHOWN
+    bne db_pick_done                @ not the last knob, the one db_sel moved to the count
+    cmp r1, #UI_SHOWN
     bne db_pick_done
     ldrb r0, [r4, #1]
     ldrb r2, [r4, #2]
@@ -402,7 +467,7 @@ db_remap:                           @ (&info, &out): out's index of the Output m
     mov r4, r0
     mov r5, r1
     ldr r0, [r4, #INFO_SHOWN]
-    cmp r0, #SELECT_INDEX + 1
+    cmp r0, #UI_SHOWN
     bne db_remap_done               @ a count db_info did not lower
     ldrb r0, [r4, #1]
     ldrb r1, [r4, #2]
@@ -429,7 +494,7 @@ db_remap_done:
 
 .thumb_func
 db_bump:                            @ (&out, shown, preset ID, model): leaf, r0-r3 and r12
-    cmp r1, #SELECT_INDEX + 1
+    cmp r1, #UI_SHOWN
     bne db_bump_done                @ a count db_info did not lower
     movw r12, #OUT_PRESET
     cmp r2, r12
@@ -458,3 +523,11 @@ db_state:
     .word 0x42C80000                @ +24: CODE_STEP, 100.0
     .word 0x47FDE800                @ +28: CODE_0DB, 130000.0
     .word 0x47C35000                @ +32: CODE_OFF, 100000.0
+    .word 0x00000000                @ +36: DI Delay, s (0.0)
+    .word 0                         @ +40: the delay code last sent (0: none yet)
+    .word 0x473B8000                @ +44: 48000.0, samples a second
+    .word 0x3CA3D70A                @ +48: DELAY_MAX, 0.02 s
+    .word 0x00000000                @ +52: 0.0
+    .word 0x3F000000                @ +56: 0.5
+    .word 0x41200000                @ +60: DL_STEP, 10.0
+    .word 0x4808B800                @ +64: DL_0, 140000.0

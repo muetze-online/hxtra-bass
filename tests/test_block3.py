@@ -65,7 +65,7 @@ def test_room_ends_at_an_even_instruction():
 
 def test_costs_are_whole_instruction_pairs():
     assert {f: block3.cost(f) for f in EVERY} == {'HX_CLICK': 213, 'HX_FX_GATE': 291, 'HX_GR': 732, 'HX_USB_MONITOR': 282,
-                                                        'HX_GATE_SC': 249, 'HX_AUTO_GAIN': 144, 'HX_DI_BLEND': 297,
+                                                        'HX_GATE_SC': 249, 'HX_AUTO_GAIN': 144, 'HX_DI_BLEND': 372,
                                                         'HX_MIDI_BLOCK': 45, 'HX_PHONES_BLOCK': 561,
                                                         'HX_HOLD_SUSTAIN': 6441}
     for f in EVERY:
@@ -233,8 +233,8 @@ def test_slots_build(tmp_path, flags):
 
 # ---- Entry 2: the bytes the DSP features add to the boot stream, against its 512 KiB partition
 
-ENTRY2_LEFT = 28            # the worst case's room: a change that takes some of it changes this on purpose
-WORST = (1, ['HX_GATE_SC', 'HX_DI_BLEND', 'HX_HOLD_SUSTAIN'])
+ENTRY2_LEFT = 52            # the worst case's room: a change that takes some of it changes this on purpose
+WORST = (1, ['HX_USB_MONITOR', 'HX_GATE_SC', 'HX_MIDI_BLOCK', 'HX_HOLD_SUSTAIN'])
 
 
 def test_entry2_has_every_features_bytes():
@@ -260,6 +260,11 @@ def test_every_selection_that_fits_fits_entry2():
 def test_fits_refuses_a_selection_entry2_has_no_room_for():
     assert sum(block3.cost(f) for f in ['HX_HOLD_SUSTAIN', 'HX_GR']) <= block3.words(1)
     assert not block3.fits(1, ['HX_HOLD_SUSTAIN', 'HX_GR']) and block3.fits(0, ['HX_HOLD_SUSTAIN', 'HX_GR'])
+
+
+def test_di_delay_leaves_out_input_sidechain_and_di_blend_beside_hold_sustain_and_1_nam_slot():
+    both = ['HX_GATE_SC', 'HX_DI_BLEND', 'HX_HOLD_SUSTAIN']      # 28 bytes left before the DI delay's 300
+    assert not block3.fits(1, both) and block3.fits(0, both) and block3.fits(1, both[1:])
 
 
 def test_resource_limits_states_entry2s_room():
