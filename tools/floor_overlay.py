@@ -30,6 +30,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              Stomp's HX_AUTO_GAIN): the M4 sets it in every distortion block on both DSPs, no DSP code.
   di_blend   DI Blend (the Stomp's HX_DI_BLEND, tools/patch_floor_diblend.py): a knob on each of the four Output blocks
              that adds the unprocessed Input 1A to what the block sends on. Stock base only: its DSP code needs Block 3.
+  click      the Metronome block (the Stomp's HX_CLICK, tools/patch_floor_click.py): Looper > Metronome, preset ID 381
+             (the Stomp's 181 is taken on the Floor). Stock base only: its DSP code needs Block 3. Without O4b's M4
+             changes (category, footswitch, LED) for now.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON).
@@ -50,6 +53,7 @@ import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
 import patch_dist  # noqa: E402
 import patch_floor_auto_gain  # noqa: E402
+import patch_floor_click  # noqa: E402
 import patch_floor_diblend  # noqa: E402
 import patch_floor_mirror  # noqa: E402
 
@@ -84,6 +88,7 @@ def screen_mirror(l6ia_bytes):
 
 
 FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in this order
+    'click': patch_floor_click.patch,                 # adds a model: before dist_mix, as on the Stomp (build.py)
     'dist_mix': patch_dist.patch_dist,
     'auto_gain': patch_floor_auto_gain.patch,         # dist_mix gives its models the parameter this one sets
     'di_blend': patch_floor_diblend.patch,

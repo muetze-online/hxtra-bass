@@ -151,8 +151,8 @@ def click_blob(comp_id, params):
     return b
 
 
-def replace_last_blob(e4, blob_index, words):
-    """Entry 4 with blob `blob_index`, the last in the file, replaced by `words`."""
+def replace_last_blob(e4, blob_index, words, e4_max=kit.E4_MAX):
+    """Entry 4 with blob `blob_index`, the last in the file, replaced by `words` (e4_max: its partition, None: unchecked)."""
     w4 = list(struct.unpack('<%dI' % (len(e4) // 4), e4))
     d = w4[3]
     ln, off = w4[d + 2 * blob_index], w4[d + 2 * blob_index + 1]
@@ -161,8 +161,8 @@ def replace_last_blob(e4, blob_index, words):
     w4[d + 2 * blob_index] = len(words)
     w4[5] = len(w4)
     out = struct.pack('<%dI' % len(w4), *w4)
-    if len(out) > kit.E4_MAX:
-        raise SystemExit(f'Entry 4 would be {len(out):#x} bytes; its partition holds {kit.E4_MAX:#x}')
+    if e4_max is not None and len(out) > e4_max:
+        raise SystemExit(f'Entry 4 would be {len(out):#x} bytes; its partition holds {e4_max:#x}')
     return out
 
 
@@ -182,42 +182,43 @@ def pm_base():
     return block3.place('HX_CLICK')[1]
 
 
-def add_click(l6ia_bytes, log=print):
-    """The Metronome model and its kernel. Returns (new l6ia bytes, info dict)."""
+def click_model(l6ia_bytes, db=kit.STOMP_DB, preset_id=PRESET_ID, log=print):
+    """The Metronome model without its kernel, on the unit db names (kit.STOMP_DB, kit.FLOOR_DB, its preset_id):
+    (Entry 0, the meta entry, the DB entry, info dict). The meta entry is Entry 3 on the Stomp (4 on the Floor), the DB 4 (5)."""
     e0 = kit.get_entry_swapped(l6ia_bytes, 0)
-    e3 = kit.get_entry_swapped(l6ia_bytes, 3)
-    e4 = kit.get_entry_swapped(l6ia_bytes, 4)
+    e3 = kit.get_entry_swapped(l6ia_bytes, db.META)
+    e4 = kit.get_entry_swapped(l6ia_bytes, db.DB)
     info = kit.parse_entry3_full(e3)
     if any(m['name'] == NAME for m in info['models']):
         raise SystemExit(f'{NAME} is already in this image')
-    assert PRIM[0] not in kit.stock_prims_in_use(l6ia_bytes), f'primitive {PRIM[0]:#x} is in use'
+    assert PRIM[0] not in kit.stock_prims_in_use(l6ia_bytes, db), f'primitive {PRIM[0]:#x} is in use'
     src = kit.find_model(info, CLONE)
     params = click_params(e3, info)
 
     hm = kit.find_model(info, HOST)
     w4 = struct.unpack('<%dI' % (len(e4) // 4), e4)
-    width = kit.FX_HOST_COMPOSITES[kit.entry4_blob.top_type(kit.entry4_blob.blob(w4, hm['blob_index']))]
+    width = kit.FX_HOST_COMPOSITES[kit.entry4_blob.top_type(kit.entry4_blob.blob(w4, hm['blob_index'])) - db.COMP_SHIFT]
     assert width == 1
     kit.fx_source_check(e0, src, CATEGORY, width)
     # (the kit's own blob, replaced below, wants a pid on every parameter)
     stand_in = [dict(p, pid=p['pid'] or 0) for p in params]
-    new_e4, blob, comp = kit.add_model_entry4(e4, hm['blob_index'], stand_in, PRIM[0], INSTANCE, fx=True)
-    new_e4 = replace_last_blob(new_e4, blob, click_blob(comp, params))
-    log(f"[+] Entry 4: Metronome blob {blob} on composite {comp:#x} (primitive {PRIM[0]:#06x})")
+    new_e4, blob, comp = kit.add_model_entry4(e4, hm['blob_index'], stand_in, PRIM[0], INSTANCE, fx=True, db=db)
+    new_e4 = replace_last_blob(new_e4, blob, click_blob(comp, params), db.E4_MAX)
+    log(f"[+] Entry {db.DB}: Metronome blob {blob} on composite {comp:#x} (primitive {PRIM[0]:#06x})")
 
     # no category: block category 0x19, which tools/features/metronome.py makes Metronome, with Icon_Tempo
     drop = tuple(k for k in kit.FX_MODEL_META_DROP if k != 'displayParamCount') + ('category',)
-    new_e3, model_id, _ = kit.add_model_entry3(e3, src, NAME, DISPLAY, blob, params, drop_meta=drop)
+    new_e3, model_id, _ = kit.add_model_entry3(e3, src, NAME, DISPLAY, blob, params, drop_meta=drop, db=db)
     chk = kit.parse_entry3_full(new_e3)
     m = chk['models'][model_id]
     assert m['meta'].get('displayParamCount') == str(N_SHOWN), m['meta']
     assert [(p['name'], p['slot'], p['type']) for p in m['params']] == [(p['name'], p['slot'], p['type']) for p in params]
     orphans = kit.pmap_slots_without_param(new_e4, blob, m['params'])
     assert not orphans, orphans
-    log(f"[+] Entry 3: {NAME} ({DISPLAY}) = model {model_id}, blob {blob}")
+    log(f"[+] Entry {db.META}: {NAME} ({DISPLAY}) = model {model_id}, blob {blob}")
 
     new_e0, pid, cost, _ = kit.add_model_entry0(
-        e0, src['words'][2], m['words'][2], DISPLAY, preset_id=PRESET_ID, dsp_cost=DSP_COST,
+        e0, src['words'][2], m['words'][2], DISPLAY, preset_id=preset_id, dsp_cost=DSP_COST,
         n_params=len(params), folder=(BROWSER, FOLDER), fx=True, src_category=CATEGORY)
     new_e0 = bytearray(new_e0)
     segs = kit._parse_e0_segments(new_e0)
@@ -228,7 +229,13 @@ def add_click(l6ia_bytes, log=print):
     assert struct.unpack_from('<I', new_e0, row)[0] == m['words'][2]
     struct.pack_into('<3I', new_e0, row + 24, N_SHOWN, len(params), len(params))   # the synced pair hidden
     log(f"[+] Entry 0: preset_id {pid}, dsp_cost {cost}, Looper > {FOLDER}")
+    return bytes(new_e0), new_e3, new_e4, {'model_id': model_id, 'blob': blob, 'composite': comp, 'preset_id': pid,
+                                           'params': params}
 
+
+def add_click(l6ia_bytes, log=print):
+    """The Metronome model and its kernel. Returns (new l6ia bytes, info dict)."""
+    new_e0, new_e3, new_e4, info = click_model(l6ia_bytes, log=log)
     entries = l6ia.parse(l6ia_bytes)
     e2_raw = l6ia_bytes[entries[2]['payload_off']: entries[2]['payload_off'] + entries[2]['payload_len']]
     e2_raw, _ = kit.expand_sharc_blob0_buffer(e2_raw)
@@ -236,8 +243,7 @@ def add_click(l6ia_bytes, log=print):
 
     base = pm_base()
     out, kinfo = kit.patch_kernel(out, open(ASM).read(), 'click.asm', prim=PRIM, pm_base=base, relocate=False, log=log)
-    return out, {'model_id': model_id, 'blob': blob, 'composite': comp, 'preset_id': pid, 'pm_base': base,
-                 'entry': kinfo['entry'], 'params': params}
+    return out, dict(info, pm_base=base, entry=kinfo['entry'])
 
 
 def main():

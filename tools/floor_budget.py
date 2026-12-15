@@ -47,12 +47,16 @@ NEEDS = {
     # DI Blend (patch_floor_diblend): DSP code in Block 3 and its LDR blocks, M4 code, the knob's records; Entry 4's string
     # section is copied to its end once (105 KB, patch_comp.e3_add_strings): a later feature's strings only add to it
     'di_blend': dict(entry2=1_892, meta=105_432, block3=414, m4=980),
+    # the Metronome (patch_floor_click): kernel in Block 3 and its LDR blocks, the model in Entry 4 (string section moved back
+    # home), its blob and composite in Entry 5; measured 2026-12-15 on the stock base, alone and with every other feature
+    # (Entry 5 +14 496 / +14 524 B, Blob 0 +3 274 / +3 281 W: the larger). Entry 0's tables go to SDRAM, not the M4 cave
+    'click': dict(entry2=908, meta=50_444, db=14_524, blob0=3_281, block3=213),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
     'screen_mirror': dict(m4=1_572),
 }
 
 PLANNED = {           # HX Stomp feature -> Block 3 words on the Stomp (Featureliste Floor, measured on the Stomp)
-    'auto_gain (Stomp way)': 144, 'click': 213, 'fx_gate': 291, 'gr': 780, 'gate_sc': 324,
+    'auto_gain (Stomp way)': 144, 'fx_gate': 291, 'gr': 780, 'gate_sc': 324,
     'usb_monitor': 414,
 }
 

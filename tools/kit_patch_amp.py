@@ -307,9 +307,9 @@ UNUSED_SHARC_PRIMS = (
 )
 
 
-def stock_prims_in_use(l6ia_bytes):
-    """Primitive ids that Blob 0's root graph or any of its composites has as a member."""
-    e4 = get_entry_swapped(l6ia_bytes, 4)
+def stock_prims_in_use(l6ia_bytes, db=None):
+    """Primitive ids that Blob 0's root graph or any of its composites has as a member (db: STOMP_DB, FLOOR_DB)."""
+    e4 = get_entry_swapped(l6ia_bytes, (db or STOMP_DB).DB)
     w = struct.unpack('<%dI' % (len(e4) // 4), e4)
     ln, off = w[w[3]], w[w[3] + 1]
     b0 = w[off: off + ln]
@@ -445,6 +445,16 @@ E0_MAX = 0x8000 * 512 - 512         # Entry 0's partition, less the sub-header s
 E3_MAX = 0x800 * 512 - 512          # Entry 3's partition, less the sub-header sector
 E4_MAX = (0x11005 - 0x940d) * 512   # Entry 4's partition (15.5 MiB)
 
+# The model database (Entry 3, the meta; Entry 4, the DSP graphs) per unit, for add_model_entry3/4 and
+# stock_prims_in_use. HX Stomp and XL share it byte for byte. The Helix Floor 3.80.0's is another build: every entry from
+# 3 on one higher, 863 stock models, composite ids one higher (11 of 11 checked, Adresskarte Stomp-Floor), its Blob 0
+# buffer as tools/patch_dist.py enlarges it (FLOOR_BLOB0_SIZE), and no partition limit here (tools/partition_guard.py
+# checks every entry of a Floor build).
+STOMP_DB = types.SimpleNamespace(NAME='HX Stomp', META=3, DB=4, N_STOCK=864, COMP_SHIFT=0, BLOB0_MAX=SHARC_BLOB0_MAX_WORDS,
+                                 E3_MAX=E3_MAX, E4_MAX=E4_MAX)
+FLOOR_DB = types.SimpleNamespace(NAME='Helix Floor', META=4, DB=5, N_STOCK=863, COMP_SHIFT=1, BLOB0_MAX=0x92946,
+                                 E3_MAX=None, E4_MAX=None)
+
 # Entry 0 (the Cortex-M4 application) addresses for each unit's v3.80.0, keyed by
 # where its code segment seg[6] loads. Every entry the build changes (2, 3, 4) is
 # byte-identical between the HX Stomp and the HX Stomp XL; Entry 0 is a different
@@ -472,12 +482,32 @@ E0_DEVICES = {
         BLIST_PTR_TAB=0x28e44774, BLIST_CNT_TAB=0x28e448a4,
         SUBCAT_CNT=0x28e449d4, SUBCAT_NAMES=0x28e44a20),
 }
+# The Helix Floor 3.80.0: four segments, its code segment seg[2] at 0x28000000 (0x156d20 bytes; an HX Effects image
+# has its code there too, of another length). Addresses from HX Unbound Floor (helix-floor/floor/stage_main.py and
+# docs/FINDINGS.md, GPL-3.0 as this repo), each checked again below by the table it points to. The Floor has no
+# Table 2 "+5" pointer. No slack follows any table and SDRAM after the program is zeroed at startup, so the relocated
+# tables go into TABLE_HOME: seg[2] starts with a byte-identical copy of stock Entry 2 that no code reads (FINDINGS,
+# "Where the relocated tables go"; HX Unbound Floor's NAM_TABLES_SDRAM, run on a unit 2026-12-03). They are written
+# from 0x28001000 (a reset literal pool names the copy's first 4 KB), each add-model after the last one's tables.
+FLOOR_E0 = types.SimpleNamespace(
+    NAME='Helix Floor',
+    TAB1_BASE_PTRS=(0x28134d70, 0x28134dbc, 0x28134dd4, 0x28134ec8, 0x28134f80),
+    TAB1_END_PTR=0x28134db8,
+    TAB1_CNT_M1_INSNS=(0x28134da8, 0x28134e32, 0x28134eda),
+    TAB1_CNT_INSN=0x28134dc0,
+    TAB2_BASE_PTR=0x280e027c, TAB2_P5_PTR=None, TAB2_CNT_INSN=0x280e01dc,
+    BLIST_PTR_TAB=0x28134220, BLIST_CNT_TAB=0x28134350,
+    SUBCAT_CNT=0x28134480, SUBCAT_NAMES=0x281344cc,
+    TABLE_HOME=(0x28001000, 0x28000000, 0x2807bdc0, '3d5ce0e0d159af36378595518a7f793d'))   # start, the copy, its MD5
+FLOOR_CODE_SEG = (0x28000000, 0x156d20)
 E0_BLIST_SLOTS = 76
 
 
 def e0_device(segs):
-    """The E0_DEVICES entry of an Entry 0 (stock, or already changed by add-model)."""
-    dev = E0_DEVICES.get(segs[6][3])
+    """The E0_DEVICES entry of an Entry 0 (stock, or already changed by add-model); FLOOR_E0 for a Helix Floor's."""
+    if len(segs) == 4 and (segs[2][3], segs[2][2]) == FLOOR_CODE_SEG:
+        return FLOOR_E0
+    dev = E0_DEVICES.get(segs[6][3]) if len(segs) == 7 else None
     if dev is None:
         raise SystemExit(f'Entry 0 code segment at {segs[6][3]:#x} is neither the HX Stomp\'s nor the XL\'s '
                          f'v3.80.0; use HX_Stomp_v3.80.0_0x103966115.hxf or HX_Stomp_XL_v3.80.0_0x103966115.hxf')
@@ -512,7 +542,7 @@ def _encode_thumb_movw(rd, imm16):
 def _parse_e0_segments(e0_buf):
     """Return list of (hdr_off, payload_off, slen, dst, next_off) for Entry 0."""
     magic, size, icrc, ver, nsegs = struct.unpack_from('<5I', e0_buf, 0)
-    assert magic == 0x230b0c5e and ver == 2 and nsegs == 7, f'unexpected Entry 0 header: magic={magic:#x} ver={ver} nsegs={nsegs}'
+    assert magic == 0x230b0c5e and ver == 2 and nsegs in (4, 7), f'unexpected Entry 0 header: magic={magic:#x} ver={ver} nsegs={nsegs}'  # Stomp/XL 7, Floor 4
     assert size == len(e0_buf), f'Entry 0 header size {size:#x} != len {len(e0_buf):#x}'
     segs = []
     off = 0x34
@@ -532,6 +562,27 @@ def _e0_vaddr_to_foff(segs, vaddr, length=4):
         f'Entry 0 address {vaddr:#x} (+{length}) not mapped in the Entry 0 segments; '
         f'make sure input is HX Stomp or XL v3.80.0'
     )
+
+
+def floor_table_home(e0, segs, A, tab1_addr, tab2_addr, tab2_cnt):
+    """Where a Helix Floor's relocated tables go (A.TABLE_HOME): its start while Table 1 is the stock one, then past the
+    last add-model's Table 1, Table 2 and browser lists (they lie there in that order). The copy must be stock up to there."""
+    start, lo, hi, md5 = A.TABLE_HOME
+    fo = _e0_vaddr_to_foff(segs, lo, hi - lo)
+    if not lo <= tab1_addr < hi:
+        import hashlib
+        have = hashlib.md5(bytes(e0[fo: fo + hi - lo])).hexdigest()
+        if have != md5:
+            raise SystemExit(f'Helix Floor: the Entry 2 copy at {lo:#x} is not the stock one (MD5 {have}), so it may be in use')
+        return start
+    end = tab2_addr + 44 * tab2_cnt
+    for idx in range(E0_BLIST_SLOTS):
+        p = struct.unpack_from('<I', e0, _e0_vaddr_to_foff(segs, A.BLIST_PTR_TAB + 4 * idx))[0]
+        n = struct.unpack_from('<I', e0, _e0_vaddr_to_foff(segs, A.BLIST_CNT_TAB + 4 * idx))[0]
+        if lo <= p < hi:
+            end = max(end, p + 48 * n)
+    assert lo <= tab2_addr < hi and tab1_addr < tab2_addr, 'Helix Floor: Table 1 is in the Entry 2 copy, Table 2 not past it'
+    return (end + 3) & ~3
 
 
 def add_model_entry0(e0, src_name_idx, new_name_idx, display_name, short_name=None, preset_id=None, dsp_cost=None,
@@ -555,7 +606,8 @@ def add_model_entry0(e0, src_name_idx, new_name_idx, display_name, short_name=No
          may be in another category: the source's item from src_category's lists goes
          there instead (an effect under Looper keeps its own block kind).
       All relocated tables are appended to the end of seg[6] (at 0x28e3fadc+), which is
-      unused SDRAM well below the bootloader's 0x29f00000 ceiling."""
+      unused SDRAM well below the bootloader's 0x29f00000 ceiling. On a Helix Floor (FLOOR_E0)
+      they go into its TABLE_HOME instead, in place: no segment grows (floor_table_home)."""
     e0 = bytearray(e0)
     segs = _parse_e0_segments(e0)
     A = e0_device(segs)
@@ -610,7 +662,7 @@ def add_model_entry0(e0, src_name_idx, new_name_idx, display_name, short_name=No
 
     # --- 2. UI Model Info Table (44-byte rows, searched linearly) ---
     tab2_addr = vu32(A.TAB2_BASE_PTR)
-    assert vu32(A.TAB2_P5_PTR) == tab2_addr + 5, 'Entry 0 Table 2 +5 pointer mismatch'
+    assert A.TAB2_P5_PTR is None or vu32(A.TAB2_P5_PTR) == tab2_addr + 5, 'Entry 0 Table 2 +5 pointer mismatch'
     rd_t2, tab2_cnt = _decode_thumb_movw(vread(A.TAB2_CNT_INSN, 4))
     tab2_raw = bytearray(vread(tab2_addr, 44 * tab2_cnt))
     src_tab2_row = None
@@ -691,10 +743,14 @@ def add_model_entry0(e0, src_name_idx, new_name_idx, display_name, short_name=No
     if not reloc_lists:
         raise SystemExit(f'Source model (name_idx={src_name_idx}) not found in any Entry 0 UI browser list')
 
-    # --- 4. Append relocated tables to the end of seg[6] and patch references ---
-    s6_hdr_off, s6_poff, s6_slen, s6_dst, s6_next_off = segs[6]
-    assert s6_slen % 4 == 0, f'Entry 0 seg[6] length {s6_slen:#x} is not 4-byte aligned'
-    cur_va = s6_dst + s6_slen
+    # --- 4. Append relocated tables to the end of seg[6] (Floor: into TABLE_HOME) and patch references ---
+    home = getattr(A, 'TABLE_HOME', None)
+    if home is None:
+        s6_hdr_off, s6_poff, s6_slen, s6_dst, s6_next_off = segs[6]
+        assert s6_slen % 4 == 0, f'Entry 0 seg[6] length {s6_slen:#x} is not 4-byte aligned'
+        cur_va = s6_dst + s6_slen
+    else:
+        cur_va = floor_table_home(e0, segs, A, tab1_addr, tab2_addr, tab2_cnt)
     appended = bytearray()
 
     new_tab1_addr = cur_va + len(appended)
@@ -722,13 +778,21 @@ def add_model_entry0(e0, src_name_idx, new_name_idx, display_name, short_name=No
 
     # Patch Table 2 pointers & count
     vwrite(A.TAB2_BASE_PTR, struct.pack('<I', new_tab2_addr))
-    vwrite(A.TAB2_P5_PTR, struct.pack('<I', new_tab2_addr + 5))
+    if A.TAB2_P5_PTR is not None:
+        vwrite(A.TAB2_P5_PTR, struct.pack('<I', new_tab2_addr + 5))
     vwrite(A.TAB2_CNT_INSN, _encode_thumb_movw(rd_t2, new_tab2_cnt))
 
     # Patch UI Browser List pointers & counts
     for idx, cat, sub, new_cnt, l_va in blist_addrs:
         vwrite(A.BLIST_PTR_TAB + 4 * idx, struct.pack('<I', l_va))
         vwrite(A.BLIST_CNT_TAB + 4 * idx, struct.pack('<I', new_cnt))
+
+    if home is not None:                            # the Floor: in place, no segment grows
+        if cur_va + len(appended) > home[2]:
+            raise SystemExit(f'Helix Floor: the relocated tables would end at {cur_va + len(appended):#x}, past the '
+                             f'Entry 2 copy ({home[2]:#x})')
+        vwrite(cur_va, bytes(appended))
+        return bytes(l6ia.fix_internal_crcs(e0)), new_pid, src_dsp_cost, blist_addrs
 
     # Splice `appended` at the end of seg[6], update seg[6] header and Entry 0 size + CRC32
     new_s6_slen = s6_slen + len(appended)
@@ -1028,7 +1092,7 @@ def sharc_blob0_check(b0, max_words=SHARC_BLOB0_WORDS):
     return None
 
 
-def clone_composite_in_blob0(b0, src_comp_id):
+def clone_composite_in_blob0(b0, src_comp_id, max_words=None):
     """Append a relocated copy of composite `src_comp_id` (e.g. 0x600189) to Blob 0 as a
     new composite (0x600000 + n_comp: 0x6001c6, 0x6001c7, ...), with a copy of the
     composite table one entry longer after it; no existing composite changes. Blob 0
@@ -1067,7 +1131,7 @@ def clone_composite_in_blob0(b0, src_comp_id):
     b0.extend(slice_w)
     b0[0xf] = n_comp + 1
     b0[0x10] = new_ctab
-    err = sharc_blob0_check(b0, SHARC_BLOB0_MAX_WORDS)
+    err = sharc_blob0_check(b0, max_words or SHARC_BLOB0_MAX_WORDS)
     assert err is None, f'the SHARC (with its Blob 0 buffer enlarged) would refuse this Blob 0: {err}'
     return b0, 0x600000 + dst_idx
 
@@ -1314,14 +1378,16 @@ def raise_amp_harness_sdram(b0, words):
     return changed
 
 
-def add_model_entry4(e4, src_blob_index, nam, prim_id=0x9c75, instance=None, fx=False):
+def add_model_entry4(e4, src_blob_index, nam, prim_id=0x9c75, instance=None, fx=False, db=None):
     """Entry 4 with one more blob, the NAM host: a copy of the model's composite
     (NAM_HOST_COMPOSITE) appended to Blob 0 (0x6001c6, 0x6001c7, ...;
     clone_composite_in_blob0) with its amp member made primitive 0x9c75
     (nam_host_member), and a new blob for it (nam_host_blob) at the end of Entry 4,
     the directory relocated. Blob 0 then moves to the tail; Entry 2 must be patched
     to match (expand_sharc_blob0_buffer; cmd_add_model does it).
-    Rebuilds the tail region (directory and added blobs) when called repeatedly."""
+    Rebuilds the tail region (directory and added blobs) when called repeatedly.
+    db: the unit's model database (STOMP_DB, the default, or FLOOR_DB; there e4 is the Floor's Entry 5)."""
+    db = db or STOMP_DB
     w4 = list(struct.unpack('<%dI' % (len(e4) // 4), e4))
     assert w4[0] == 0x28267e5e and w4[1] == 4, f'bad Entry 4 header: {w4[:6]}'
     nblobs, dir_off, b0_off, total_words = w4[2], w4[3], w4[4], w4[5]
@@ -1333,22 +1399,22 @@ def add_model_entry4(e4, src_blob_index, nam, prim_id=0x9c75, instance=None, fx=
 
     b0_ln, b0_cur_off = dir_pairs[0]
     b0_words = list(w4[b0_cur_off: b0_cur_off + b0_ln])
-    added_blobs = [list(w4[off: off + ln]) for (ln, off) in dir_pairs[864:]]
+    added_blobs = [list(w4[off: off + ln]) for (ln, off) in dir_pairs[db.N_STOCK:]]
 
     tl = src_blob_words[2]
     src_comp_id = src_blob_words[tl + 1]
     if fx:                          # an effect: src is the host model (FX_HOST_COMPOSITES)
-        assert src_comp_id in FX_HOST_COMPOSITES, \
-            f'an effect host is a model on {", ".join(map(hex, FX_HOST_COMPOSITES))}, not {src_comp_id:#x}'
-        b0_words, new_comp_id = clone_composite_in_blob0(b0_words, src_comp_id)
+        assert src_comp_id - db.COMP_SHIFT in FX_HOST_COMPOSITES, \
+            f'an effect host is a model on {", ".join(hex(c + db.COMP_SHIFT) for c in FX_HOST_COMPOSITES)}, not {src_comp_id:#x}'
+        b0_words, new_comp_id = clone_composite_in_blob0(b0_words, src_comp_id, db.BLOB0_MAX)
         fx_host_member(b0_words, new_comp_id, prim_id, **(instance or {}))
     else:
-        assert src_comp_id == NAM_HOST_COMPOSITE, \
+        assert db is STOMP_DB and src_comp_id == NAM_HOST_COMPOSITE, \
             f'the NAM host wants a model on composite {NAM_HOST_COMPOSITE:#x} (HD2_AmpLine6Clarity), not {src_comp_id:#x}'
         b0_words, new_comp_id = clone_composite_in_blob0(b0_words, src_comp_id)
         nam_host_member(b0_words, new_comp_id, prim_id, **(instance or {}))
         raise_amp_harness_sdram(b0_words, (instance or {}).get('sdram_words', 0))
-    err = sharc_blob0_check(b0_words, SHARC_BLOB0_MAX_WORDS)
+    err = sharc_blob0_check(b0_words, db.BLOB0_MAX)
     assert err is None, err
     src_blob_words = nam_host_blob(new_comp_id, nam)
 
@@ -1364,7 +1430,7 @@ def add_model_entry4(e4, src_blob_index, nam, prim_id=0x9c75, instance=None, fx=
     w4[4] = cur_end
     cur_end += len(b0_words)
 
-    dir_pairs = dir_pairs[:864]
+    dir_pairs = dir_pairs[:db.N_STOCK]
     for ab in added_blobs:
         dir_pairs.append((len(ab), cur_end))
         cur_end += len(ab)
@@ -1379,12 +1445,12 @@ def add_model_entry4(e4, src_blob_index, nam, prim_id=0x9c75, instance=None, fx=
     w4[3] = new_dir_off
     w4[5] = len(w4)
     out = struct.pack('<%dI' % len(w4), *w4)
-    if len(out) > E4_MAX:
-        raise SystemExit(f'Entry 4 would be {len(out):#x} bytes; its partition holds {E4_MAX:#x}')
+    if db.E4_MAX is not None and len(out) > db.E4_MAX:
+        raise SystemExit(f'Entry 4 would be {len(out):#x} bytes; its partition holds {db.E4_MAX:#x}')
     return out, new_blob_idx, new_comp_id
 
 
-def add_model_entry3(e3, src, new_name, display_name, blob_index, nam, drop_meta=()):
+def add_model_entry3(e3, src, new_name, display_name, blob_index, nam, drop_meta=(), db=None):
     """Entry 3 with one more model: a copy of `src` (a parse_entry3_full model)
     under a new internal name and displayName, with the next model ID and the
     parameters `nam` (nam_params).
@@ -1392,7 +1458,8 @@ def add_model_entry3(e3, src, new_name, display_name, blob_index, nam, drop_meta
     Nothing in stock Entry 3 (0..0xcadb4) moves. The string section and the
     descriptor table are written in the tail region from 0xcae00 (the stock
     size rounded up to 512), and when called repeatedly, the tail region is
-    rebuilt in place so each additional model adds only ~680 bytes."""
+    rebuilt in place so each additional model adds only ~680 bytes.
+    db: the unit's model database (STOMP_DB, the default, or FLOOR_DB; there e3 is the Floor's Entry 4)."""
     e3 = bytearray(e3)
     h = list(struct.unpack_from('<10I', e3, 0))
     magic, ver, tsize, str_off, scrc, str_len, mtab_off, mcnt, gtab_off, gcnt = h
@@ -1439,7 +1506,7 @@ def add_model_entry3(e3, src, new_name, display_name, blob_index, nam, drop_meta
     # Preserve any already-added models (864..mcnt-1) and slot lists before rebuilding the tail at 0xcae00+
     base_end = str_off if str_off > 0x200 else _align(len(e3), 0x200)
     extra_models = [extract_model_tail_items(list(struct.unpack_from('<14I', e3, mtab_off + 56 * m_i)))
-                    for m_i in range(864, mcnt)]
+                    for m_i in range((db or STOMP_DB).N_STOCK, mcnt)]
 
     i_name = string(new_name)
     i_disp = string(display_name)
@@ -1512,7 +1579,7 @@ def add_model_entry3(e3, src, new_name, display_name, blob_index, nam, drop_meta
             tail_blobs += bytes(_align(len(tail_blobs), 4) - len(tail_blobs))
         desc_tail += struct.pack('<14I', *dm)
 
-    table = bytes(e3[mtab_off: mtab_off + 56 * 864]) + bytes(desc_tail)
+    table = bytes(e3[mtab_off: mtab_off + 56 * (db or STOMP_DB).N_STOCK]) + bytes(desc_tail)
     out = bytearray(e3[:base_end])
     if len(out) < base_end:
         out += bytes(base_end - len(out))
@@ -1532,8 +1599,9 @@ def add_model_entry3(e3, src, new_name, display_name, blob_index, nam, drop_meta
     h[2], h[3], h[5], h[6], h[7] = len(out), new_str_off, len(section), new_mtab, mcnt + 1
     h[4] = zlib.crc32(out[new_str_off:new_str_off + len(section)]) & 0xffffffff
     struct.pack_into('<10I', out, 0, *h)
-    if len(out) > E3_MAX:
-        raise SystemExit(f'Entry 3 would be {len(out):#x} bytes; its partition holds {E3_MAX:#x}')
+    e3_max = (db or STOMP_DB).E3_MAX
+    if e3_max is not None and len(out) > e3_max:
+        raise SystemExit(f'Entry 3 would be {len(out):#x} bytes; its partition holds {e3_max:#x}')
     return bytes(out), new_id, slots
 
 

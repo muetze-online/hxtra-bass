@@ -4,8 +4,8 @@ read back through the firmware exactly as the firmware reads its own. Catches a 
 extra row (count) and a changed stock row before a RAM start (Stomp) or a flash (Floor). Not covered: Table 1's
 end pointer and the browser lists (these functions don't read them).
 
-Floor: add a DEVICE entry with its addresses (init 0x28134d84, lookup 0x28134e30 returning the DSP cost, field 3;
-Table 2 reader 0x280e01d4) once patch_amp reads the Floor's 4-segment Entry 0.
+Floor: FLOOR below (init 0x28134d84, lookup 0x28134e30 returning the DSP cost, field 3; Table 2 reader 0x280e01d4);
+tests/test_floor_click.py runs it on the Floor build with the Metronome (kit_patch_amp's Floor branch).
 
 Needs the stock .hxf (HX_STOMP_HXF, as tests/test_firmware.py) and unicorn. The build takes about a minute;
 HXTRA_BUILT_HXF points at a built image instead, with the code cave's map patch_menu wrote
