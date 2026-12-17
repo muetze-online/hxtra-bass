@@ -712,42 +712,42 @@ def test_the_built_view_of_other_blocks(m4emu, built_e0):
     assert [im.map(ui) for ui in range(3)] == [(0, 0), (1, 0), (0, 1)]
 
 
-# ---- DI Delay (index 4, seconds): sent as 140000 + 10 * D, D = round(48000 * t) samples, in the same trim
+# ---- DI Delay (index 4, milliseconds): sent as 140000 + 10 * D, D = round(48 * t) samples, in the same trim
 
 @pytest.mark.parametrize('result', [-3, 0])
 def test_the_delay_goes_to_the_stock_function_and_to_the_dsp(di, result):
     di.stock_result = result
-    assert di.set(OUT_A, 4, 0.005, flag=5) == result, "the stock function's result, as the knob's"
+    assert di.set(OUT_A, 4, 5.0, flag=5) == result, "the stock function's result, as the knob's"
     assert di.stocked == [(CTX, OUT_A, 0x22, 4, 5, VAL)]
     assert di.delays == [(TRIM_TYPE, 240.0)], 'noted whatever the stock function says'
 
 
-@pytest.mark.parametrize('t, d', [(0.0, 0), (0.0001, 5), (0.00001, 0), (0.001, 48), (0.0123, 590), (0.0199, 955), (0.02, 960),
-                                  (0.03, 960), (-0.01, 0)])
+@pytest.mark.parametrize('t, d', [(0.0, 0), (0.1, 5), (0.01, 0), (1.0, 48), (12.3, 590), (19.9, 955), (20.0, 960), (12.5, 600),
+                                  (30.0, 960), (-10.0, 0)])
 def test_the_delay_in_samples(di, t, d):
     di.set(OUT_A, 4, t)
-    assert di.delays[-1] == (TRIM_TYPE, d), f'{t * 1000:g} ms'
+    assert di.delays[-1] == (TRIM_TYPE, d), f'{t:g} ms'
 
 
 def test_each_code_goes_only_when_it_changed(di):
-    di.set(OUT_A, 4, 0.002)
+    di.set(OUT_A, 4, 2.0)
     di.set(OUT_A, 3, -12.0)
-    di.set(OUT_A, 4, 0.002)
-    di.set(OUT_A, 4, 0.0021)
+    di.set(OUT_A, 4, 2.0)
+    di.set(OUT_A, 4, 2.1)
     assert [d for _, d in di.delays] == [96.0, 101.0], 'the delay once per change'
     assert [v for _, v in di.sent] == [100000.0, code(-12.0)], 'the level once per change'
 
 
 def test_a_preset_brings_the_delay(di):
     di.node(count=5)
-    di.load([0.5, -10.0, 0, -6.0, 0.0125])
-    assert di.delay() == pytest.approx(0.0125), 'in the node'
+    di.load([0.5, -10.0, 0, -6.0, 12.5])
+    assert di.delay() == pytest.approx(12.5), 'in the node'
     assert di.delays[-1] == (TRIM_TYPE, 600.0)
 
 
 def test_a_bass5_preset_plays_the_nodes_delay(di):
     di.node(count=5)
-    di.set(OUT_A, 4, 0.01)                  # turned before
+    di.set(OUT_A, 4, 10.0)                  # turned before
     di.node(count=5, delay=0.0)             # the load's new node: the default 0 ms
     di.load([0.5, -10.0, 0, -6.0])          # four values
     assert di.delay() == 0.0
@@ -755,7 +755,7 @@ def test_a_bass5_preset_plays_the_nodes_delay(di):
 
 
 def test_a_node_without_the_delay_sends_none_from_a_load(di):
-    di.node(count=4, delay=0.007)
-    di.load([0.5, -10.0, 0, -6.0, 0.0125])
-    assert di.delay() == pytest.approx(0.007), 'the node has no fifth value: left alone'
+    di.node(count=4, delay=7.0)
+    di.load([0.5, -10.0, 0, -6.0, 12.5])
+    assert di.delay() == pytest.approx(7.0), 'the node has no fifth value: left alone'
     assert di.delays == [(TRIM_TYPE, 0.0)], 'db_send still sends the noted delay, 0 at first'

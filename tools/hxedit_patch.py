@@ -352,6 +352,8 @@ def learn_display(stock, cat):
 
 
 INDEX_TYPE = 'hxtra_index'       # a float knob the firmware shows as a list it fills itself (NAM's Model: a slot)
+MS_UNITS = 0xFFFF1063            # Entry 3 units the Stomp's formatter shows as " ms" (no string; DI Delay)
+TENTHS_MS_TYPE = 'hxtra_tenths_ms'   # tenths knob holding ms: HX Edit's time_ms wants seconds, tenths_no_units no unit
 SHARED_MODES = ('model', 'keep', 'donor')  # model: relabel with the image model's display types (default); keep:
                                            # no relabel (--keep-xenomorph); donor: relabel, donor's types (only
                                            # copies patched before 2026-12-02, whose note has no or this mode)
@@ -382,11 +384,15 @@ def display_type(p, learned, cat, labels_mode, new_types):
         n = sorted(k for k, v in cat.controls.items() if isinstance(v, dict) and v.get('controlType') == 'segmented'
                    and isinstance(v.get('format'), list) and len(v['format']) == len(lab))
         return 'off_on' if len(lab) == 2 and 'off_on' in cat.controls else (n[0] if n else None)
+    m = p['meta']
+    if p['type'] == 3 and m.get('displayType') == 'tenths' and m.get('units') == MS_UNITS:
+        new_types[TENTHS_MS_TYPE] = {'dspToDisplayScale': 1, 'displayToWidgetScale': 10, 'format': '%.1f',
+                                     'formatUnits': '%.1f ms', 'step': {'fine': 0.1, 'coarse': 1.0}}
+        return TENTHS_MS_TYPE
     for lv in (2, 1, 0):
         c = learned.get((lv, e3_sig(p, lv)))
         if c:
             return max(c, key=lambda k: (c[k], k is not None, k or ''))
-    m = p['meta']
     if p['type'] == 3 and m.get('valueMinString'):      # "Off" at the minimum (Hold Sustain's levels): no stock knob's
         c = learned.get((0, (3, m.get('displayType'), m.get('units'), None)))     # Entry 3 says so; the type of the
         if c:                                                                    # same knob without it (dB: volume),

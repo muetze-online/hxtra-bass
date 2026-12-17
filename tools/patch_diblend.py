@@ -16,7 +16,7 @@ USB Input Trim as 130000 + 100 * dB (100000: Off).
            this step (stock, or USB monitoring's, Gate Sidechain's and Auto-Gain's wrappers), so run it after
            tools/patch_usbmon.py, tools/patch_sidechain.py and tools/patch_autogain.py.
   Entry 3, Entry 0: the DI Blend knob on the Output block (patch_knob): slot 4, -120..+12 dB (KNOB_MAX), default Off (-120), shown and saved;
-           DI Delay, slot 5, 0..0.02 s (a copy of Glitz's Predelay, shown in ms), default 0, shown and saved; counts (5, 5, 5).
+           DI Delay, slot 5, 0..20 ms (a copy of Glitz's Predelay, as tenths in ms), default 0, shown and saved; counts (5, 5, 5).
 --fixed-db: DB_GAIN's start value in dB (default Off); a probe image without the knob plays the DI at this level.
 --probe-knob: probe B, the knob alone (no DSP code): a fourth parameter on the Output block (Entry 3, slot 4, after the
            hidden `select`, which blob 1's map keeps at slot 3), a copy of Send's Dry Thru at -120 dB, and Entry 0's
@@ -48,8 +48,11 @@ OFF_DB = -120.0
 KNOB_MAX = 12.0  # the named knob's top (bass, muetze 2026-12-05): Dry Thru's +6 dB raised; the M4 clamps at +40
 KNOB_NAME, KNOB_LABEL = 'DIBlend', 'DI Blend'  # Entry 3 strings: the parameter (and its state, + 'State'), its display name
 DELAY_SRC = ('HD2_ReverbGlitzMono', 'Predelay')  # float 0..0.2 s, displayType time (shown in ms), displayName and short name
-DELAY_MAX = 0.02  # DI Delay's top, s: 20 ms (muetze 2026-12-15); the M4 sends whole samples, round(48000 * t)
+DELAY_MAX = 20.0  # DI Delay's top, ms (muetze 2026-12-15); the M4 sends whole samples, round(48 * t)
 DELAY_NAME, DELAY_LABEL, DELAY_SHORT = 'DIDelay', 'DI Delay', 'DI Dly'
+DELAY_TYPE = 'tenths'  # 0.1 a click and 1 decimal everywhere (the Q knobs' type); the time types step 1 ms above 1 ms (time) or
+# 5 ms (time_hi_res) and show whole ms from 10 ms (M4 0x28dfd4cc, 0x28dfe940; on the unit, M12d), so the value is in ms
+DELAY_UNITS = 0xFFFF1063  # units: the formatter's " ms" case (0x28dff610); no Entry 3 string, the M4 only compares the number
 
 
 def f2u(x):
@@ -156,7 +159,7 @@ def e3_set_meta(e3, model_name, values):
 
 def e3_rename(e3, S, k, name, labels):
     """Entry 3 with the model's parameter k (and its state) named `name` (`name` + 'State') and its meta values for the keys of
-    `labels` the strings given, each key once in its meta; the meta is copied past the end (the source's stays as it is)."""
+    `labels` the strings given (an int: that value as it is), each key once in its meta; the meta is copied past the end (the source's stays as it is)."""
     e3 = bytearray(e3)
     m = kp.find_model(kp.parse_entry3_full(bytes(e3)), MODEL)
     pr, sr = m['words'][11] + 32 * k, m['words'][10] + 20 * k
@@ -166,7 +169,7 @@ def e3_rename(e3, S, k, name, labels):
         assert [t[0] for t in meta].count(S[key]) == 1, (key, meta)
         for t in meta:
             if t[0] == S[key]:
-                t[2] = S[label]
+                t[2] = label if isinstance(label, int) else S[label]
     e3 += bytes((-len(e3)) % 4)
     prec[1], prec[2], srec[2] = len(e3), S[name], S[name + 'State']
     e3 += b''.join(struct.pack('<3I', *t) for t in meta)
@@ -202,7 +205,8 @@ def patch_knob(l6ia_bytes, shown=False, named=False, before_select=False, log=pr
     if named:
         e3 = e3_rename(e3, S, 3, KNOB_NAME, {'displayName': KNOB_LABEL})
         if delay:
-            e3 = e3_rename(e3, S, 4, DELAY_NAME, {'displayName': DELAY_LABEL, 'displayNameShort': DELAY_SHORT})
+            e3 = e3_rename(e3, S, 4, DELAY_NAME, {'displayName': DELAY_LABEL, 'displayNameShort': DELAY_SHORT,
+                                                  'displayType': DELAY_TYPE, 'units': DELAY_UNITS})
         e3 = bytearray(e3)
         if before_select:
             po = kp.find_model(kp.parse_entry3_full(bytes(e3)), MODEL)['words'][11]

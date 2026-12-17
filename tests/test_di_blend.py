@@ -338,7 +338,13 @@ def test_the_feature_after_usb_monitor_and_auto_gain():
         assert after[rid] == rows[rid][:5] + [syms[entry]] + rows[rid][6:]
     params, meta, row = knob_view(new)
     assert params[3] == (4, pd.KNOB_NAME, -120.0, 12.0, -120.0) and row == (5, 5, 5)
-    assert params[4][:2] == (5, pd.DELAY_NAME) and params[4][2:] == pytest.approx((0.0, 0.02, 0.0))
+    assert params[4][:2] == (5, pd.DELAY_NAME) and params[4][2:] == pytest.approx((0.0, 20.0, 0.0))
+    import kit_patch_amp as kp
+    e3n = kp.parse_entry3_full(kp.get_entry_swapped(new, 3))
+    dmeta = kp.find_model(e3n, pd.MODEL)['params'][4]['meta']
+    assert dmeta['displayType'] == 'tenths' and dmeta['units'] == pd.DELAY_UNITS, '0.1 ms a click, shown as ms'
+    glitz = [p for p in kp.find_model(e3n, 'HD2_ReverbGlitzMono')['params'] if p['name'] == 'Predelay'][0]['meta']
+    assert glitz['displayType'] == 'time', 'the source keeps its type'
     assert (meta['displayParamCount'], meta['presetParamCount']) == ('5', '5')
     ring_blocks = [b for b in ldr_blocks(_e2(new)) if b[2] == pd.ring()[0]]
     assert ring_blocks == [(1, pd.ring()[1], pd.ring()[0])], 'the ring: one zero fill'

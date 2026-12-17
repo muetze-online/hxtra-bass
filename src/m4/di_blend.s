@@ -9,8 +9,8 @@
 @ that failure: with a result of 0 it waits for the node to confirm a value that never comes, and the knob does not turn (unit,
 @ 2026-12-04). A failed Level is not noted; the knob is noted whatever the stock function says. db_load (below) brings the knob in
 @ with a preset, whose load applies only 2 values of the Output.
-@ DI Delay (index 4, slot 5, seconds) is noted like the knob; db_send sends it as a second code inside the same trim,
-@ DL_0 + DL_STEP * D with D = round(48000 * t) samples, which the DSP's control wrapper takes into its delay.
+@ DI Delay (index 4, slot 5, milliseconds) is noted like the knob; db_send sends it as a second code inside the same trim,
+@ DL_0 + DL_STEP * D with D = round(48 * t) samples (t in ms), which the DSP's control wrapper takes into its delay.
 .syntax unified
 .thumb
 .equ PARAM_FIND, 0x28df35a1         @ (ctx, instance, name's Entry 3 string, &handle): an app parameter's handle, < 0 when it has none
@@ -212,7 +212,7 @@ db_send_code:
     adr r2, db_state                @ +0: the level code last sent
     bl db_put
     adr r3, db_state
-    vldr s0, [r3, #36]              @ DI Delay, s
+    vldr s0, [r3, #36]              @ DI Delay, ms
     vldr s1, [r3, #52]
     vcmp.f32 s0, s1
     vmrs APSR_nzcv, fpscr
@@ -225,7 +225,7 @@ db_send_code:
     vmovgt.f32 s0, s1               @ at most DELAY_MAX
     vldr s1, [r3, #44]
     vldr s2, [r3, #56]
-    vmla.f32 s2, s0, s1             @ 48000 * t + 0.5
+    vmla.f32 s2, s0, s1             @ 48 * t + 0.5
     vcvt.s32.f32 s2, s2             @ D: toward zero, so rounded
     vcvt.f32.s32 s2, s2
     vldr s0, [r3, #60]
@@ -523,10 +523,10 @@ db_state:
     .word 0x42C80000                @ +24: CODE_STEP, 100.0
     .word 0x47FDE800                @ +28: CODE_0DB, 130000.0
     .word 0x47C35000                @ +32: CODE_OFF, 100000.0
-    .word 0x00000000                @ +36: DI Delay, s (0.0)
+    .word 0x00000000                @ +36: DI Delay, ms (0.0)
     .word 0                         @ +40: the delay code last sent (0: none yet)
-    .word 0x473B8000                @ +44: 48000.0, samples a second
-    .word 0x3CA3D70A                @ +48: DELAY_MAX, 0.02 s
+    .word 0x42400000                @ +44: 48.0, samples a millisecond
+    .word 0x41A00000                @ +48: DELAY_MAX, 20.0 ms
     .word 0x00000000                @ +52: 0.0
     .word 0x3F000000                @ +56: 0.5
     .word 0x41200000                @ +60: DL_STEP, 10.0
