@@ -24,4 +24,4 @@ label_set:
 .global label_ids
 label_ids:                          @ HXtra's setting IDs, 0-terminated: the patch fills them in
 ids:
-    .space 16
+    .space 32

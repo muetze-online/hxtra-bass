@@ -41,9 +41,13 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   bpm        Global Settings > Displays > Home Screen BPM (tools/patch_floor_bpm.py; the Stomp's HX_BPM, its Home half): the
              tempo as a whole BPM under the preset number and a dot lit with the TAP ring, in the ring's colour; Off, Small,
              Large. After dsp_meter (its paint runs the meter's first) and tap_color (its value text goes before theirs).
-  label_color  the labels of the settings the features above add to Preferences page 2 and Displays in Teal, the stock ones
-             white (the Stomp's HX_LABEL_COLOR, Global Settings half; tools/patch_floor_label_color.py). Needs auto_gain,
-             dsp_meter, tap_color or bpm.
+  tuner      Global Settings > Ins/Outs, page 4 > Tuner Activation (Hold, the stock, or Press: TAP opens the tuner at once) and
+             Lock Tuner Settings (On: the tuner's knobs neither turn nor reset its settings; tools/patch_floor_tuner.py; the
+             Stomp's HX_TUNER, there on a tuner page; the Floor's two tuner pages are full). After auto_gain, dsp_meter,
+             tap_color and bpm: its value texts go before theirs.
+  label_color  the labels of the settings the features above add to Preferences page 2, Displays and Ins/Outs page 4 in Teal,
+             the stock ones white (the Stomp's HX_LABEL_COLOR, Global Settings half; tools/patch_floor_label_color.py). Needs
+             auto_gain, dsp_meter, tap_color, bpm or tuner.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON).
@@ -71,6 +75,7 @@ import patch_floor_dsp_meter  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_mirror  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
+import patch_floor_tuner  # noqa: E402
 
 # The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
 #   block3  words of the SHARC's Block 3 free for new code per DSP: the LDR stream's gaps in 0xe729a..0xe8000 (the
@@ -110,7 +115,8 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
     'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
     'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint) and tap_color (value text, Displays place)
-    'label_color': patch_floor_label_color.patch,     # after the features that fill Preferences page 2 and Displays
+    'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color, bpm: its value texts go before theirs
+    'label_color': patch_floor_label_color.patch,     # after the features that fill Preferences page 2, Displays, Ins/Outs page 4
     'screen_mirror': screen_mirror,
 }
 

@@ -24,8 +24,8 @@ from test_floor_mirror import machine  # noqa: E402
 pytestmark = pytest.mark.firmware
 LABEL_COLOUR, WHITE, TEAL = 0x280cd88c, 0xffffff, 0x3cceb5
 CASES = {'dsp_meter,label_color': (74, 122), 'dist_mix,auto_gain,dsp_meter,label_color': (118, 74, 122),
-         'tap_color,label_color': (121,), 'bpm,label_color': (130,),
-         'dist_mix,auto_gain,dsp_meter,tap_color,bpm,label_color': (118, 74, 122, 121, 130)}
+         'tap_color,label_color': (121,), 'bpm,label_color': (130,), 'tuner,label_color': (125, 129),
+         'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,label_color': (118, 74, 122, 121, 130, 125, 129)}
 
 
 def build(stock, path, names):
@@ -71,8 +71,8 @@ def test_site_and_module(images):
         va = bl_target(e0, lc.SITE) - sym['label_colour']
         assert lc.CODE_TOP - lc.ROOM <= va and va + len(code) <= lc.CODE_TOP
         assert rd(e0, lc.SITE - 4, 4) == rd(images[''], lc.SITE - 4, 4)             # mvn r1, #0xff000000 stays
-        got = struct.unpack('<8H', rd(e0, va + sym['label_ids'], 16))
-        assert got == ids + (0,) * (8 - len(ids))
+        got = struct.unpack('<16H', rd(e0, va + sym['label_ids'], 32))
+        assert got == ids + (0,) * (16 - len(ids))
 
 
 @pytest.mark.parametrize('names', list(CASES))
@@ -80,7 +80,7 @@ def test_colours(m4emu, images, names):
     m = machine(m4emu, images[names])
     m.stub(LABEL_COLOUR)
     fn = bl_target(images[names], lc.SITE)
-    for sid in (*CASES[names], 127, 136, lc.EMPTY, 103, 0, 25, 26, 102, 126):
+    for sid in (*CASES[names], 127, 136, lc.EMPTY, 103, 0, 7, 25, 26, 102, 126):
         m.call(fn | 1, 3, WHITE, regs={'r5': sid})
         want = TEAL if sid in CASES[names] else WHITE
         assert m.calls(LABEL_COLOUR)[-1][:2] == (3, want), sid
