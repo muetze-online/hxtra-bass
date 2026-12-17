@@ -4,7 +4,7 @@ The image: Unbound's module bytes behind segment 0, the home view's paint litera
 Preferences places, and the value-text chain (stock jump, or Auto-Gain's ag_else). The M4: the built Entry 0's value-text
 function in the emulator, the stock rest stubbed.
 Not covered: the paint itself (checked live on the unit 2026-12-17, Image D with the module poked into RAM: block costs,
-P1/P2 bars and numbers), saving the settings."""
+P1/P2 bars and numbers), saving the settings. HXtra's Blocks order Off, On: the replaced test alone in the emulator."""
 import hashlib
 import os
 import struct
@@ -64,6 +64,7 @@ def module_at(e0):
 
 def test_page_labels_and_paint(images):
     code, sym = m4asm.assemble_module(dm.SRC)
+    code = dm.blocks_off_on(code, sym)
     for names, page in (('dsp_meter', [127, 136, 74, 122, 0x17e, 0x17e]),
                         ('dist_mix,auto_gain,dsp_meter', [127, 136, fa.ID, 74, 122, 0x17e])):
         e0 = images[names]
@@ -95,7 +96,7 @@ def test_value_texts(m4emu, images, names):
         return r0, m.read(OUT, 64).split(b'\0')[0]
     meter = 'dsp_meter' in names
     if meter:
-        assert [text(74, v)[1] for v in (0, 1)] == [b'On', b'Off']
+        assert [text(74, v)[1] for v in (0, 1)] == [b'Off', b'On']     # HXtra's order (BLOCKS_HXTRA)
         assert [text(122, v)[1] for v in (0, 1, 2)] == [b'Off', b'Meters', b'Numbers']
         assert text(122, 2, 4) == (0, b'Num')
     else:
@@ -104,3 +105,19 @@ def test_value_texts(m4emu, images, names):
         assert (text(fa.ID, 1)[1], text(fa.ID, 0)[1]) == (b'On', b'Off')
     for sid in (27, 65, 118 if 'auto_gain' not in names else 103):
         assert text(sid, 1)[0] == 0x77, sid                       # every other ID reaches the stock text
+
+
+def test_blocks_off_on(m4emu, images):
+    """HXtra's Blocks order: the image's module has the replaced test and strings, and the test gives 1 (labels on) only
+    for a value != 0."""
+    code, sym = m4asm.assemble_module(dm.SRC)
+    e0 = images['dsp_meter']
+    va = module_at(e0) - sym['dm_paint']
+    module = rd(e0, va, len(code))
+    assert module.count(dm.BLOCKS_HXTRA + bytes.fromhex('3070')) == 1     # + strb r0, [r6]
+    assert dm.BLOCKS_UNBOUND not in module
+    assert module[sym['dt_onoff']:sym['dt_onoff'] + 16] == dm.ONOFF_HXTRA
+    at = va + module.index(dm.BLOCKS_HXTRA)
+    m = machine(m4emu, images['dsp_meter'])
+    m.stub(at + 6, lambda m: None, bytes.fromhex('7047'))                # the strb: return there (bx lr)
+    assert [m.call(at | 1, v) for v in (0, 1, 2)] == [0, 1, 1]

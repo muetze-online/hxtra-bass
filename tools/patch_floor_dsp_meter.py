@@ -5,7 +5,7 @@ GPL-3.0; itself ported from HXtra's dsp_meter, wisemandenny/hxtra), so both Floo
 
 The home view shows each block's DSP cost (whole per cent, grey) under its icon and each path's sum against what blocks may
 use on its DSP, as "P1 used/75" or as bars, in the title bar. Global Settings > Preferences page 2 gets "DSP Meter / Blocks"
-(On/Off, ID 74, default Off) and "DSP Meter / Paths" (Off/Meters/Numbers, ID 122, default Meters), the IDs Unbound uses.
+(Off/On, ID 74, default On: HXtra's change, BLOCKS_HXTRA) and "DSP Meter / Paths" (Off/Meters/Numbers, ID 122, default Meters), the IDs Unbound uses.
 The costs are the firmware's own declared ones, not measured load.
 
 src/m4/floor/floor_dsp_meter.s is Unbound's source unchanged (our clang assembles it to Unbound's committed bytes, MD5
@@ -61,6 +61,29 @@ STOCK = (                                       # what the module calls or reads
 )
 
 
+# HXtra's change to Unbound's module (muetze 2026-12-17): "DSP Meter / Blocks" counts Off, On (0 = Off left, 1 = On right),
+# as Auto-Gain (ID 118) does; Unbound has On, Off (0 = On). The setting's stock default 1 is then On: block costs show after an
+# install. Same size, so no symbol moves: dm_paint's "clz r0, r0; lsrs r0, r0, #5" (1 for 0) becomes "cmp r0, #0; it ne;
+# movne r0, #1" (1 for not 0), and dt_onoff's two strings swap.
+BLOCKS_UNBOUND = bytes.fromhex('b0fa80f04009')  # clz r0, r0; lsrs r0, r0, #5
+BLOCKS_HXTRA = bytes.fromhex('002818bf0120')    # cmp r0, #0; it ne; movne r0, #1
+ONOFF_UNBOUND, ONOFF_HXTRA = b'On'.ljust(8, b'\0') + b'Off'.ljust(8, b'\0'), b'Off'.ljust(8, b'\0') + b'On'.ljust(8, b'\0')
+
+
+def blocks_off_on(code, sym):
+    """Unbound's module bytes with Blocks as Off, On (see BLOCKS_HXTRA)."""
+    code = bytearray(code)
+    if code.count(BLOCKS_UNBOUND) != 1:
+        raise SystemExit('patch_floor_dsp_meter.py: the Blocks test (clz; lsrs #5) is not once in the module')
+    at = code.index(BLOCKS_UNBOUND)
+    code[at:at + 6] = BLOCKS_HXTRA
+    o = sym['dt_onoff']
+    if code[o:o + 16] != ONOFF_UNBOUND:
+        raise SystemExit(f'patch_floor_dsp_meter.py: dt_onoff is {bytes(code[o:o + 16])}')
+    code[o:o + 16] = ONOFF_HXTRA
+    return bytes(code)
+
+
 def patch(l6ia_bytes, log=print):
     """The image with the meter in Entry 0 (and nothing else)."""
     e0 = kp.get_entry_swapped(l6ia_bytes, 0)
@@ -90,6 +113,7 @@ def patch(l6ia_bytes, log=print):
         if rd(ag, 4) != bytes(4):
             raise SystemExit(f'patch_floor_dsp_meter.py: Auto-Gain already goes on to {rd(ag, 4).hex()}')
     code, sym = m4asm.assemble_module(SRC)
+    code = blocks_off_on(code, sym)
     e0, va = add_code(e0, code)
     e0 = bytearray(e0)
 

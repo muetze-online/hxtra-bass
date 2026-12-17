@@ -34,7 +34,7 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              (the Stomp's 181 is taken on the Floor). Stock base only: its DSP code needs Block 3. With the Stomp's M4
              changes: Volume/Pan's teal picture, its own block category and icon, no Looper behaviour, LED, assign.
   dsp_meter  DSP Usage (tools/patch_floor_dsp_meter.py): HX Unbound Floor's DSP meter, block costs under the icons and the
-             paths' sums in the title bar, set on Preferences page 2. Stock base only: the Unbound base can have its own.
+             paths' sums in the title bar, set on Preferences page 2 (Blocks Off, On: HXtra's order, default On). Stock base only: the Unbound base can have its own.
   label_color  the labels of the settings the features above add to Preferences page 2 in Teal, the stock ones white (the
              Stomp's HX_LABEL_COLOR, Global Settings half; tools/patch_floor_label_color.py). Needs auto_gain or dsp_meter.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
