@@ -25,7 +25,8 @@ pytestmark = pytest.mark.firmware
 LABEL_COLOUR, WHITE, TEAL = 0x280cd88c, 0xffffff, 0x3cceb5
 CASES = {'dsp_meter,label_color': (74, 122), 'dist_mix,auto_gain,dsp_meter,label_color': (118, 74, 122),
          'tap_color,label_color': (121,), 'bpm,label_color': (130,), 'tuner,label_color': (125, 129),
-         'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,label_color': (118, 74, 122, 121, 130, 125, 129)}
+         'breathing_line,label_color': (131,),
+         'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,breathing_line,label_color': (118, 74, 122, 131, 121, 130, 125, 129)}
 
 
 def build(stock, path, names):

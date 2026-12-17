@@ -45,9 +45,13 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              Lock Tuner Settings (On: the tuner's knobs neither turn nor reset its settings; tools/patch_floor_tuner.py; the
              Stomp's HX_TUNER, there on a tuner page; the Floor's two tuner pages are full). After auto_gain, dsp_meter,
              tap_color and bpm: its value texts go before theirs.
+  breathing_line  Global Settings > Preferences page 2 > Breathing Line (tools/patch_floor_breathing_line.py; the Stomp's
+             HX_BREATHING_LINE): the Home screen's divider (the block panel's page indicator at y 350) animated in the
+             selected block's colour, Off (the default), Breathe, Cylon, Comet, Heart, Sparkle, or Rainbow; the Stomp's
+             default Speed. After bpm (its tick runs BPM's first) and the features whose value texts it goes before.
   label_color  the labels of the settings the features above add to Preferences page 2, Displays and Ins/Outs page 4 in Teal,
              the stock ones white (the Stomp's HX_LABEL_COLOR, Global Settings half; tools/patch_floor_label_color.py). Needs
-             auto_gain, dsp_meter, tap_color, bpm or tuner.
+             auto_gain, dsp_meter, tap_color, bpm, tuner or breathing_line.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON).
@@ -68,6 +72,7 @@ import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
 import patch_dist  # noqa: E402
 import patch_floor_auto_gain  # noqa: E402
+import patch_floor_breathing_line  # noqa: E402
 import patch_floor_bpm  # noqa: E402
 import patch_floor_click  # noqa: E402
 import patch_floor_diblend  # noqa: E402
@@ -116,6 +121,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
     'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint) and tap_color (value text, Displays place)
     'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color, bpm: its value texts go before theirs
+    'breathing_line': patch_floor_breathing_line.patch,   # after bpm (tick) and the value texts above; Preferences page 2
     'label_color': patch_floor_label_color.patch,     # after the features that fill Preferences page 2, Displays, Ins/Outs page 4
     'screen_mirror': screen_mirror,
 }
