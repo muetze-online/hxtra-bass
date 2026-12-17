@@ -55,12 +55,13 @@ NEEDS = {
     'screen_mirror': dict(m4=1_572),
     # the FX Loop gate (patch_floor_gate): DSP code in Block 3 and its LDR blocks, three knobs on twelve models in Entry 4
     # (alone with the string section's copy, SHARED), their blobs rewritten in Entry 5; measured 2026-12-17 on the stock base
-    # (Entry 4 after di_blend +4 736 B, after click +4 584 B)
-    'fx_gate': dict(entry2=1_232, meta=109_840, db=46_392, block3=291),
+    # (Entry 4 after di_blend +4 736 B, after click +4 584 B); Entry 2 since the sync with bass 2026-12-17: its zeroed data
+    # as a zero-fill LDR block (patch_amp.pack_init_l32), 252 B less
+    'fx_gate': dict(entry2=980, meta=109_840, db=46_392, block3=291),
     # Input Sidechain (patch_floor_sidechain): DSP code in Block 3 and its LDR blocks, one knob on two models in Entry 4 (alone with
     # the string section's copy, SHARED), their blobs rewritten in Entry 5; measured 2026-12-17 on the stock base (Entry 4 after
-    # di_blend +620 B)
-    'gate_sidechain': dict(entry2=1_620, meta=105_720, db=4_576, block3=366),
+    # di_blend +620 B); Entry 2 since the sync with bass 2026-12-17: zeroed data as a zero-fill LDR block, 396 B less
+    'gate_sidechain': dict(entry2=1_224, meta=105_720, db=4_576, block3=366),
 }
 
 SHARED = [            # (resource, amount, features): a copy each of them makes when it is the first, so counted once

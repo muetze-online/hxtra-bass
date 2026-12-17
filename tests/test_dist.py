@@ -708,7 +708,7 @@ def test_build_compacts_entry_4_last_with_or_without_features(tmp_path, monkeypa
         for k in ('HX_DIST_XOVER', 'HX_GATE_SC', 'HX_USB_MONITOR'):
             monkeypatch.delenv(k, raising=False)
         ran = build_steps(tmp_path, monkeypatch, 'HX_Stomp', env)
-        assert ran[-3:] == ['tools/e4_compact.py', 'tools/l6ia_verify.py', 'tools/hxf.py'], env
+        assert ran[-4:] == ['tools/e4_compact.py', 'tools/l6ia_verify.py', 'tools/partition_guard.py', 'tools/hxf.py'], env
 
 
 def test_web_worker_compacts_where_build_py_does():

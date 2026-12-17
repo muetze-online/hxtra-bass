@@ -668,7 +668,8 @@ def test_gr_keeps_nam_on_two_slots_and_patches_last(tmp_path, monkeypatch, env):
     assert kernel[kernel.index('--slots') + 1] == '2'
     patch = next(a for a in ran if a[:2] == ('tools/patch_amp.py', 'patch'))
     assert '--wrap-prim' not in patch and patch[patch.index('--asm') + 1].endswith('nam_lite.asm')
-    assert [a[0] for a in ran][-4:] == ['tools/patch_comp.py', 'tools/e4_compact.py', 'tools/l6ia_verify.py', 'tools/hxf.py']
+    assert [a[0] for a in ran][-5:] == ['tools/patch_comp.py', 'tools/e4_compact.py', 'tools/l6ia_verify.py',
+                                        'tools/partition_guard.py', 'tools/hxf.py']
 
 
 def test_without_gr_nam_keeps_three_slots(tmp_path, monkeypatch):
