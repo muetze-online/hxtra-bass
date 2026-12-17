@@ -33,6 +33,10 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   fx_gate    the FX Loop gate (the Stomp's HX_FX_GATE, tools/patch_floor_gate.py): Gate (Off by default), Threshold and Decay
              after the own knobs of the twelve FX Loop and Return blocks (Mono 1..4, Stereo 1/2, 3/4), a noise gate on what each
              return brings in. Stock base only: its DSP code needs Block 3. After di_blend: it wraps what that one's reader runs.
+  gate_sidechain  Input Sidechain on the Noise Gate block, Mono and Stereo (the Stomp's HX_GATE_SC, tools/patch_floor_sidechain.py):
+             a knob after its own (Off by default); On, its gate is keyed by the input, each DSP by its Input block A (Input 1A for
+             paths 1A and 1B, Input 2A for 2A and 2B), (L + R) / 2 before the input's gate. Stock base only: its DSP code needs Block
+             3. After di_blend: it wraps what that one's bus writer and meter run.
   click      the Metronome block (the Stomp's HX_CLICK, tools/patch_floor_click.py): Looper > Metronome, preset ID 381
              (the Stomp's 181 is taken on the Floor). Stock base only: its DSP code needs Block 3. With the Stomp's M4
              changes: Volume/Pan's teal picture, its own block category and icon, no Looper behaviour, LED, assign.
@@ -83,6 +87,7 @@ import patch_floor_dsp_meter  # noqa: E402
 import patch_floor_gate  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_mirror  # noqa: E402
+import patch_floor_sidechain  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
 import patch_floor_tuner  # noqa: E402
 
@@ -122,6 +127,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'auto_gain': patch_floor_auto_gain.patch,         # dist_mix gives its models the parameter this one sets
     'di_blend': patch_floor_diblend.patch,
     'fx_gate': patch_floor_gate.patch,                # after click, dist_mix (they add models) and di_blend (its reader wrapper)
+    'gate_sidechain': patch_floor_sidechain.patch,    # after di_blend (its bus writer and meter wrappers); under fx_gate in Block 3
     'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
     'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
     'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint) and tap_color (value text, Displays place)

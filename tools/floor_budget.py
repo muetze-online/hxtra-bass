@@ -57,16 +57,20 @@ NEEDS = {
     # (alone with the string section's copy, SHARED), their blobs rewritten in Entry 5; measured 2026-12-17 on the stock base
     # (Entry 4 after di_blend +4 736 B, after click +4 584 B)
     'fx_gate': dict(entry2=1_232, meta=109_840, db=46_392, block3=291),
+    # Input Sidechain (patch_floor_sidechain): DSP code in Block 3 and its LDR blocks, one knob on two models in Entry 4 (alone with
+    # the string section's copy, SHARED), their blobs rewritten in Entry 5; measured 2026-12-17 on the stock base (Entry 4 after
+    # di_blend +620 B)
+    'gate_sidechain': dict(entry2=1_620, meta=105_720, db=4_576, block3=366),
 }
 
 SHARED = [            # (resource, amount, features): a copy each of them makes when it is the first, so counted once
     # Entry 4's string section, copied to its end by the first feature adding strings (patch_comp.e3_add_strings): fx_gate
-    # alone +109 840 B, after di_blend +4 736 B (2026-12-17)
-    ('meta', 105_104, ('di_blend', 'fx_gate')),
+    # alone +109 840 B, after di_blend +4 736 B; gate_sidechain alone +105 720 B, after di_blend +620 B (2026-12-17)
+    ('meta', 105_104, ('di_blend', 'fx_gate', 'gate_sidechain')),
 ]
 
 PLANNED = {           # HX Stomp feature -> Block 3 words on the Stomp (Featureliste Floor, measured on the Stomp)
-    'auto_gain (Stomp way)': 144, 'gr': 780, 'gate_sc': 324,
+    'auto_gain (Stomp way)': 144, 'gr': 780,
     'usb_monitor': 414,
 }
 
