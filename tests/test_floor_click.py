@@ -112,7 +112,7 @@ def test_blob_as_on_the_stomp(images):
 # ------------------------------------------------------------------ Entry 0
 def test_tables_lie_in_the_entry2_copy(images):
     """Table 1, Table 2 and the new browser list from 0x28001000, inside the unused Entry 2 copy; the copy's first 4 KB
-    and everything after the tables as stock."""
+    and everything after the tables as stock, up to the M4 module at the copy's top (floor_metronome.s, at most 256 B)."""
     stock, built = (kp.get_entry_swapped(d, 0) for d in images[:2])
     segs = kp._parse_e0_segments(bytearray(built))
     A = kp.e0_device(segs)
@@ -127,7 +127,8 @@ def test_tables_lie_in_the_entry2_copy(images):
     fo_lo = kp._e0_vaddr_to_foff(segs, lo, hi - lo)
     end = kp._e0_vaddr_to_foff(segs, new[0] + 48)
     assert built[fo_lo:fo_lo + start - lo] == stock[fo_lo:fo_lo + start - lo]
-    assert built[end:fo_lo + hi - lo] == stock[end:fo_lo + hi - lo]
+    top = fo_lo + hi - lo - 0x100
+    assert built[end:top] == stock[end:top]
 
 
 def test_firmware_reads_the_tables(images):
@@ -220,3 +221,151 @@ def test_refused_on_unbound():
     finally:
         sys.argv = argv
     assert 'block3' in str(e.value).lower(), e.value
+
+
+# ------------------------------------------------------------------ how the block looks and assigns (O4b, floor_metronome.s)
+CODE = 0x28e60000
+VOLUME_PAN, LOOPER, VOLUME, UNKNOWN = 0x10, 0x12, 0x0e, 0x19
+OTHER_IDS = (181, 380, 382, 0x7d, 0x27d, 0x17c, 0)     # 0x7d: 381's low byte, 0x27d its high byte changed
+
+
+def module(m4emu):
+    if not os.path.exists(m4emu.m4asm.CLANG):
+        pytest.skip('no clang')
+    code, sym = m4emu.m4asm.assemble_module(fc.SRC)
+    return m4emu.M4(code, CODE), sym
+
+
+def info(preset_id, category, byte3=0):
+    """The block reader's record: the preset model ID a u16 at +1, the category at +0xc."""
+    rec = bytearray(0x34)
+    struct.pack_into('<BHB', rec, 0, 1, preset_id, byte3)
+    rec[0xc] = category
+    return rec
+
+
+def slot(m4emu, preset_id, category, byte3=0):
+    m, sym = module(m4emu)
+    m.write(m4emu.STACK_TOP + 0x14, info(preset_id, category, byte3))
+    m.call(CODE + sym['metronome_slot'])
+    return m.reg('r2')
+
+
+def test_the_metronome_gets_volume_pans_teal_pictures(m4emu):
+    assert slot(m4emu, fc.PRESET_ID, LOOPER) == VOLUME_PAN
+    assert slot(m4emu, fc.PRESET_ID, LOOPER, byte3=0xff) == VOLUME_PAN, 'byte +3 is not part of the ID'
+
+
+@pytest.mark.parametrize('preset_id', OTHER_IDS)
+def test_every_other_slot_keeps_its_category(m4emu, preset_id):
+    assert slot(m4emu, preset_id, LOOPER) == LOOPER
+    assert slot(m4emu, preset_id, 5) == 5
+
+
+STUBS = sorted({stub for _, _, stub, _ in fc.LOOPER_TESTS})
+
+
+def category_load(m4emu, stub, preset_id, category):
+    m, sym = module(m4emu)
+    reg, off = stub.split('_')[2:]
+    m.write(m4emu.STACK_TOP + int(off, 16) - 0xc, info(preset_id, category))
+    m.call(CODE + sym[stub])
+    return m.reg(reg)
+
+
+@pytest.mark.parametrize('stub', STUBS)
+def test_the_looper_tests_see_the_metronome_as_a_plain_effect(m4emu, stub):
+    assert category_load(m4emu, stub, fc.PRESET_ID, LOOPER) not in (LOOPER, 0)
+
+
+@pytest.mark.parametrize('stub', STUBS)
+@pytest.mark.parametrize('preset_id', OTHER_IDS)
+def test_the_looper_tests_see_every_other_block_as_it_is(m4emu, stub, preset_id):
+    assert category_load(m4emu, stub, preset_id, LOOPER) == LOOPER
+    assert category_load(m4emu, stub, preset_id, VOLUME_PAN) == VOLUME_PAN
+
+
+def test_each_site_loads_the_category_its_stub_reads():
+    for site, stock, stub, _ in fc.LOOPER_TESTS + (fc.SLOT,):
+        ldrb = bytes.fromhex(stock)
+        reg, off = ('r2', '20') if stub == 'metronome_slot' else stub.split('_')[2:]
+        assert ldrb[:2] == bytes.fromhex('9df8') and ldrb[2] == int(off, 16) and ldrb[3] >> 4 == int(reg[1:]), hex(site)
+
+
+def assign_category(m4emu, preset_id, result=0, category=UNKNOWN):
+    m, sym = module(m4emu)
+    out = m4emu.STACK_TOP - 0x100
+    block_category = fc.ASSIGN_TARGET
+    m.stub(block_category, lambda m: (m.u8(m.reg('r2'), category), m.reg('r0', result)))
+    r0 = m.call(CODE + sym['metronome_assign_cat'], 0x28a00000, preset_id, out)
+    assert [regs[:3] for regs in m.calls(block_category)] == [(0x28a00000, preset_id, out)]
+    return r0, m.read(out, 1)[0]
+
+
+def test_the_footswitch_assign_sees_the_metronome_as_volume(m4emu):
+    assert assign_category(m4emu, fc.PRESET_ID) == (0, VOLUME)
+    assert assign_category(m4emu, fc.PRESET_ID, result=7)[0] == 7
+
+
+@pytest.mark.parametrize('preset_id', OTHER_IDS)
+def test_the_footswitch_assign_sees_every_other_block_as_it_is(m4emu, preset_id):
+    assert assign_category(m4emu, preset_id) == (0, UNKNOWN)
+    assert assign_category(m4emu, preset_id, category=5) == (0, 5)
+
+
+def led_colour(m4emu, category, on=1):
+    """metronome_led_colour, entered by the b.w over the lookup's first two instructions: (r0, r1, carry clear and not zero,
+    i.e. bhi taken) at the stock bhi it returns to."""
+    m, sym = module(m4emu)
+    rest = fc.LED[0] + 4
+    seen = []
+    m.stub(rest, lambda m: seen.append((m.reg('r0'), m.reg('r1'), bool(m.reg('cpsr') & (1 << 29)) and not m.reg('cpsr') & (1 << 30))))
+    m.call(CODE + sym['metronome_led_colour'], category, on)
+    return seen[0]
+
+
+def test_the_metronomes_led_takes_volumes_colour(m4emu):
+    assert led_colour(m4emu, UNKNOWN) == (VOLUME - 4, 1, False)
+    assert led_colour(m4emu, UNKNOWN, on=0) == (VOLUME - 4, 0, False)
+
+
+@pytest.mark.parametrize('category', (0, 4, 7, VOLUME, 0x16, 0x17, 0x18, 0x1a, 0xff))
+def test_every_other_leds_category_is_left_alone(m4emu, category):
+    r0, r1, hi = led_colour(m4emu, category)
+    assert (r0, r1, hi) == ((category - 4) & 0xffffffff, 1, (category - 4) & 0xffffffff > 0x12)
+
+
+def test_its_constants_are_the_tools():
+    import re
+    asm = open(fc.SRC).read()
+    eq = lambda n: int(re.search(rf'\.equ {n}, (0x[0-9a-f]+|\d+)', asm).group(1), 0)  # noqa: E731
+    assert eq('PRESET_ID') == fc.PRESET_ID and eq('METRONOME') == fc.METRONOME
+    assert eq('BLOCK_CATEGORY') == fc.ASSIGN_TARGET | 1 and eq('LED_REST') == (fc.LED[0] + 4) | 1
+
+
+def test_the_build_calls_the_module_from_each_site(images, m4emu):
+    from firmware import branch_target
+    if not os.path.exists(m4emu.m4asm.CLANG):
+        pytest.skip('no clang')
+    code, sym = m4emu.m4asm.assemble_module(fc.SRC)
+    stock, built = (kp.get_entry_swapped(d, 0) for d in images[:2])
+    rd = lambda e0, va, n: e0[fc.offset(e0, va, n):][:n]  # noqa: E731
+    va = (fc.CODE_TOP - len(code)) & ~3
+    assert rd(built, va, len(code)) == code
+    for site, stock_hex, name, what in (fc.SLOT,) + fc.LOOPER_TESTS + (fc.ASSIGN,):
+        hw = rd(built, site, 4)
+        assert hw[2:4] != bytes.fromhex(stock_hex)[2:4] and (struct.unpack('<H', hw[2:])[0] >> 14) == 3, f'{what}: a bl'
+        assert branch_target(site, hw) == va + sym[name], what
+        assert rd(built, site + 4, 4) == rd(stock, site + 4, 4), what
+    assert branch_target(fc.ASSIGN[0], bytes.fromhex(fc.ASSIGN[1])) == fc.ASSIGN_TARGET
+    assert branch_target(fc.LED[0], rd(built, fc.LED[0], 4)) == va + sym['metronome_led_colour']
+    assert rd(built, fc.LED[0] + 4, 4) == rd(stock, fc.LED[0] + 4, 4), 'the bhi and tbb stay'
+
+
+def test_the_build_makes_the_unknown_block_category_metronome(images):
+    built = kp.get_entry_swapped(images[1], 0)
+    rec = built[fc.offset(built, fc.CATEGORIES + 0x2c * fc.METRONOME, 0x2c):][:0x2c]
+    assert rec[:0x11].rstrip(b'\0') == rec[0x11:0x1c].rstrip(b'\0') == b'Metronome'
+    assert struct.unpack_from('<4I', rec, 0x1c) == (0x3cceb5, 0x21665d, fc.ICON, fc.ICON)
+    before = built[fc.offset(built, fc.CATEGORIES + 0x2c * 0x18, 4):][:4]
+    assert before == b'None', 'the record before it is stock'

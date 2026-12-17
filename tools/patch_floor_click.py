@@ -15,8 +15,17 @@ the preset's tempo, with the same knobs, kernel and DSP cost. Its preset ID is 3
                    registry row entering it. The row gets what kit_patch_amp.patch_kernel writes on the Stomp: the control
                    functions and instance sizes of primitive 0x822's row, here the Floor's own (read and checked below)
 
-Not here (Entwicklungsweg Floor O4b): the Stomp's tools/features/metronome.py (the block's category and icon, the
-Looper's tests, LED colour, footswitch assignment). The model has no category meta, as on the Stomp.
+  Entry 0 M4   the Stomp's tools/features/metronome.py at the Floor's addresses (O4b): src/m4/floor/floor_metronome.s at the
+               top of the unused Entry 2 copy (CODE_TOP; the relocated tables grow from its bottom; segment 0, where the
+               other Floor modules go, is at 0x10000000, out of a bl's reach from the app at 0x28...), a bl from the signal flow's slot category load (SLOT) and from each
+               Looper test (LOOPER_TESTS), the footswitch assign's block category call (ASSIGN), a b.w over the LED colour
+               lookup's first two instructions (LED), and block category 0x19 (Unknown) renamed Metronome, teal, Icon_Tempo
+               Its off picture is Icon_Tempo too, not dimmed as on the Stomp: a new image copies Entry 8's record table, and
+               Entry 8 (60 104 B) would outgrow its 64 KiB partition (partition_guard)
+
+The Stomp's Bypass Assign knob refresh (0x28dbbbf4) has no own function on the Floor: its code is in the redraw (0x2809e49c),
+whose two Looper tests are here. The footswitch press tests the category on two paths (0x280b6402, 0x280b6558), the Stomp on
+one. The model has no category meta, as on the Stomp. Sites found 2026-12-17 (Ghidra, Adresskarte Stomp-Floor).
 """
 import os
 import struct
@@ -29,14 +38,41 @@ import l6ia
 import patch_click
 import patch_comp
 import patch_dist
+import m4asm
+import patch_amp as pa
 import patch_floor_diblend
 from patch_autogain import registry_row
+from patch_floor_mirror import offset
 
 PRESET_ID = 381
 # Device block: Helix Floor 3.80.0. The primitive's registry row as stock, and 0x822's, whose words 1..4, 6 and 7 the
 # Stomp's hook copies (the Stomp's 0x822 row: 0x611e90, 0, 0x611ef4, 0x611ddd, ..., 0x91, 0x0d).
 PRIM_ROW = [0x0128, 0x60c266, 0, 0x60c2b1, 0x60c1f5, 0x8cf39, 0x09, 0x04]
 TEMPLATE_ROW = [0x0822, 0x61343a, 0, 0x61349e, 0x613387, 0x8e01a, 0x91, 0x0d]
+
+SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'm4', 'floor', 'floor_metronome.s')
+# (site, its stock bytes, the module's entry, what the site is); each site's block info as the reader's record, category +0xc
+SLOT = (0x280d2108, '9df82020', 'metronome_slot', "the signal flow's slot category load")
+LOOPER_TESTS = (
+    (0x2809e6f4, '9df85030', 'metronome_cat_r3_50', 'Bypass Assign redraw: the footswitch knob scale'),
+    (0x2809eb56, '9df85030', 'metronome_cat_r3_50', 'Bypass Assign redraw: MIDI In shown'),
+    (0x2809f360, '9df82830', 'metronome_cat_r3_28', 'Bypass Assign turn: a footswitch down'),
+    (0x2809f446, '9df82830', 'metronome_cat_r3_28', 'Bypass Assign turn: a footswitch up'),
+    (0x2809f4d0, '9df82830', 'metronome_cat_r3_28', 'Bypass Assign turn: past the last footswitch'),
+    (0x280b6402, '9df82830', 'metronome_cat_r3_28', "a footswitch press: its blocks' toggle"),
+    (0x280b6558, '9df82830', 'metronome_cat_r3_28', "a footswitch press: its blocks' toggle, the second path"),
+    (0x280a875c, '9df83830', 'metronome_cat_r3_38', 'controller assign: a MIDI CC allowed'),
+    (0x280a9e6a, '9df83420', 'metronome_cat_r2_34', "a block change: a looper's bypass assignments dropped"),
+)
+ASSIGN_TARGET = 0x28147968                 # the block category getter (model, preset ID, &category); the Stomp's 0x28e0f064
+ASSIGN = (0x280be316, '89f027fb', 'metronome_assign_cat', "the footswitch assign's block category call (bl 0x28147968)")
+LED = (0x2808ad58, '04381228', 'metronome_led_colour', "the footswitch LED's colour lookup: subs r0, #4; cmp r0, #0x12")
+CATEGORIES, METRONOME = 0x280f835c, 0x19    # 0x2c-byte records {name[0x11], short[0xb], colour, dim colour, icon, icon off}
+UNKNOWN_STOCK = bytes.fromhex('556e6b6f776e0000000000000000000000556e6b6f776e00000000008080800080808000d6010000d6010000')
+NAME = b'Metronome'                         # patch_click.DISPLAY
+COLOURS = (0x3cceb5, 0x21665d)              # Volume, Send, Return and FX Loop's
+ICON, ICON_NAME = 0x202, b'Icon_Tempo'      # the Floor's image index (the Stomp's 0x181)
+CODE_TOP = kit.FLOOR_E0.TABLE_HOME[2]      # the end of the unused Entry 2 copy, 0x2807bdc0
 
 
 def place():
@@ -79,10 +115,43 @@ def patch_dsp(l6ia_bytes, log=print):
     return l6ia.swap32(kit.inject_sharc_ldr_blocks(e2, ldr))
 
 
+def patch_m4(e0, stock_e0, log=print):
+    """Entry 0 with the module at the top of the Entry 2 copy, its sites calling it and the Metronome's block category.
+    stock_e0: Entry 0 before the feature, whose bytes the module's place must still have (no table reached it)."""
+    for va, want, _, what in (SLOT,) + LOOPER_TESTS + (ASSIGN, LED):
+        at = offset(e0, va, 4)
+        if e0[at:at + 4].hex() != want:
+            raise SystemExit(f'patch_floor_click.py: {va:#x} ({what}) is not stock: {e0[at:at + 4].hex()}')
+    rec = CATEGORIES + 0x2c * METRONOME
+    at = offset(e0, rec, 0x2c)
+    if e0[at:at + 0x2c] != UNKNOWN_STOCK:
+        raise SystemExit('patch_floor_click.py: block category 0x19 is not the stock Unknown')
+    code, sym = m4asm.assemble_module(SRC)
+    assert len(code) <= 0x100, 'tests/test_floor_click.py keeps the copy stock below the top 256 B'
+    va = (CODE_TOP - len(code)) & ~3
+    o = offset(e0, va, len(code))
+    if e0[o:o + len(code)] != stock_e0[offset(stock_e0, va, len(code)):][:len(code)]:
+        raise SystemExit(f'patch_floor_click.py: {va:#x}..{CODE_TOP:#x}, the top of the Entry 2 copy, is in use')
+    e0 = bytearray(e0)
+    e0[o:o + len(code)] = code
+    for site, _, name, _ in (SLOT,) + LOOPER_TESTS + (ASSIGN,):
+        hw1, hw2 = struct.unpack('<2H', pa.thumb_bw(site, va + sym[name]))
+        o = offset(e0, site, 4)
+        e0[o:o + 4] = struct.pack('<2H', hw1, hw2 | 0x4000)      # BL
+    o = offset(e0, LED[0], 4)
+    e0[o:o + 4] = pa.thumb_bw(LED[0], va + sym[LED[2]])
+    o = offset(e0, rec, 0x2c)
+    e0[o:o + 0x2c] = NAME.ljust(0x11, b'\0') + NAME.ljust(0xb, b'\0') + struct.pack('<4I', *COLOURS, ICON, ICON)
+    log(f'[+] Helix Floor: Metronome block category, icon and {len(LOOPER_TESTS)} Looper tests, '
+        f'{len(code)} B of M4 code at {va:#x}')
+    return bytes(e0)
+
+
 def patch(l6ia_bytes, log=print):
-    """The feature: model, kernel, registry row."""
+    """The feature: model, kernel, registry row, and how the block looks and assigns."""
     db = kit.FLOOR_DB
     e0, e3, e4, info = patch_click.click_model(l6ia_bytes, db, PRESET_ID, log)
+    e0 = patch_m4(e0, kit.get_entry_swapped(l6ia_bytes, 0), log)
     e3 = patch_comp.e3_reclaim(e3)      # the string section back home over the stock table add-model left dead
     e4 = e4_compact.compact(e4)         # without Blob 0's old copy, as dist_mix writes Entry 5 (run on the unit)
     e2 = patch_dsp(l6ia_bytes, log)
