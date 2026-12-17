@@ -47,6 +47,8 @@ SDRAM use: the application keeps below 0x28E50000. The hook, the overlay and the
 
 The overlay holds only the sectors that differ from stock, so every other sector is read from the card. The Stomp must therefore have stock 3.80.0 installed, or this same build, which matches stock wherever the overlay doesn't cover. If the loader can start the eMMC, the run first compares the CRC of every sector it will read with stock and stops if one differs. If the loader cannot start the eMMC, which has happened on the unit, the check is skipped and the log says so. A run against another installed version would most likely hang, and turning the Stomp off and on recovers.
 
+When an HXtra build is installed, give its .hxf with `--installed` (`hxf_ram.py run NEW.hxf --stock STOCK.hxf --installed INSTALLED.hxf`): the overlay then holds every sector that differs from the installed build, and the CRC check compares against it. `--stock` still names the stock file the application is recognised by. `tools/hx_ramrun.sh` and the setup page do not pass it.
+
 ## Rebuilding the loader
 
 `tools/ramboot/firmware-ramboot.dfu` and `tools/ramboot/ramboot-hook.bin` are kept built, so the page and `hxf_ram.py` need no toolchain. To rebuild them, install `arm-none-eabi-gcc` and run `make -C src/ramboot`. `tests/test_ramrun.py` checks that they match the source whenever the toolchain is installed.

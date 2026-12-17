@@ -356,8 +356,9 @@ def x_block(b):
     return [0.001 * (16 * b + k) for k in range(16)], [0.0005 * (k % 3) - 0.0002 * b for k in range(16)]
 
 
-def delayed_run(d, blocks):
-    """(got, want) of the DI on the Main bus's L half for each block, DB_DELAY = d samples, the gain 0 dB."""
+def delayed_run(d, blocks, silent_first=False):
+    """(got, want) of the DI on the Main bus's L half for each block, DB_DELAY = d samples, the gain 0 dB.
+    silent_first: before each block's capture the graph captures a silent one too, as the unit does (M12d)."""
     s, syms = build(0.0)
     s.wr(syms['DB_DELAY'], d)
     x = []
@@ -368,6 +369,16 @@ def delayed_run(d, blocks):
             s.wr(IN_L + k, f2u(xl[k]))
             s.wr(IN_R + k, f2u(xr[k]))
         x += [0.5 * (a + c) for a, c in zip(xl, xr)]
+        if silent_first:
+            keep = [s.rd(IN_L + k) for k in range(16)], [s.rd(IN_R + k) for k in range(16)]
+            for k in range(16):
+                s.wr(IN_L + k, 0)
+                s.wr(IN_R + k, 0)
+            usb_out(s, syms, 5)
+            meters(s, syms)
+            for k in range(16):
+                s.wr(IN_L + k, keep[0][k])
+                s.wr(IN_R + k, keep[1][k])
         usb_out(s, syms, 5)
         meters(s, syms)
         out = bus(s, syms, 2)
@@ -376,10 +387,12 @@ def delayed_run(d, blocks):
     return got, want
 
 
+@pytest.mark.parametrize('silent_first', [False, True])
 @pytest.mark.parametrize('d', [0, 1, 15, 16, 17, 480, 959, 960])
-def test_the_di_comes_d_samples_late(d):
+def test_the_di_comes_d_samples_late(d, silent_first):
+    """silent_first: two captures between adds (the unit, M12d: a ring step per capture gave D/2 and silence at 16)."""
     blocks = d // 16 + 63                   # past one turn of the ring and over its end
-    got, want = delayed_run(d, blocks)
+    got, want = delayed_run(d, blocks, silent_first)
     for b in range(blocks):
         assert got[b][0] == pytest.approx(want[b], abs=1e-6), f'L, block {b}'
         assert got[b][1] == pytest.approx(want[b], abs=1e-6), f'R, block {b}'
@@ -394,10 +407,12 @@ def test_the_ring_is_in_ddr2_and_a_whole_number_of_blocks():
     assert max(block3.layout(s).ddr2_to for s in (1, 2, 3)) <= ring and ring + n <= nam_multi.DDR2_END
 
 
-def test_a_capture_goes_into_the_ring():
+def test_the_add_puts_the_capture_into_the_ring():
     s, syms = build(0.0)
     usb_out(s, syms, 5)
     meters(s, syms)
+    assert s.rd(syms['DB_WPOS']) == 0, 'not before the add'
+    bus(s, syms, 2)
     ring = int(re.search(r'\.equ DB_RING,\s*(\w+)', pd.dsp_asm(0xe7a00, 0xe5000)).group(1), 0)
     assert [u2f(s.rd(ring + k)) for k in range(16)] == pytest.approx(di(1.0), abs=1e-7)
     assert s.rd(syms['DB_WPOS']) == 16

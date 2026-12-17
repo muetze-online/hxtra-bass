@@ -201,6 +201,11 @@ def test_plan_of_the_build(tmp_path):
     assert [i for i, *_ in summary["changed"]] == [2, 3, 4, 8]       # 8: the boot picture
     assert summary["end"] <= hxf_ram.RB_STAGE_BASE
     assert summary["pool"][2] >= hxf_ram.POOL_MIN       # the compacted Entry 4 moves every blob: most of it is overlay
+    # --installed: the eMMC holds another build. Over itself the build needs no overlay; over stock as installed,
+    # the same overlay and checks as without
+    assert hxf_ram.plan(str(out), stock, installed_path=str(out))[2]["changed"] == []
+    same = hxf_ram.plan(str(out), stock, installed_path=stock)
+    assert same[1] == checks and same[2]["overlay_sectors"] == summary["overlay_sectors"]
 
 
 def test_pool_takes_what_the_overlay_leaves():

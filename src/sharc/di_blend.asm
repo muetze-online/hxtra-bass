@@ -13,7 +13,7 @@
 // (DB_GAIN 0), else DB_GAIN = 10^(dB / 20) = 2^y, y = (v - CODE_0DB) * K: 2^n with n = TRUNC y by the exponent bits, times
 // 2^f, f = y - n in (-1, 1), by its Taylor series to f^7 (relative error below 3e-6, 0.00003 dB). None of the band goes on: the
 // stock function would set the gains to it as a Level in dB. Everything else goes on to NEXT_CTRL_80 as it came.
-// DI Delay: each whole capture also goes into a ring of RING_N samples in DDR2 (DB_RING: free external RAM between NAM's
+// DI Delay: the add puts the last whole capture into a ring of RING_N samples in DDR2 (DB_RING: free external RAM between NAM's
 // tables and Heap 4, which no stock code names; the build zero-fills it), and the add reads its 16 samples DB_DELAY samples
 // back from the block just written, through circular addressing (B4/L4), so 0 adds the capture itself as before. The delay
 // rides in the same USB Input Trim value as the level, in a band of its own: DL_0 + 10 * D, D in samples (0..DL_MAX); CTRL_80
@@ -122,20 +122,6 @@ m_r:
       F2 = DM(0, I5);
       F1 = F1 + F2;
 m_rl: DM(I5, 1) = F1;
-    I4 = DB_CAP;                        // the whole capture into the ring
-    R1 = DM(DB_WPOS);
-    R2 = DB_RING;
-    R2 = R1 + R2;
-    I5 = R2;
-    LCNTR = BLOCK, DO m_w UNTIL LCE;
-      F2 = DM(I4, 1);
-m_w:  DM(I5, 1) = F2;
-    R2 = BLOCK;
-    R1 = R1 + R2;
-    R2 = RING_N;
-    COMP(R1, R2);
-    IF GE R1 = R1 - R1;
-    DM(DB_WPOS) = R1;
     R1 = DM(DB_SEQ);
     R1 = R1 + 1;
     DM(DB_SEQ) = R1;
@@ -181,10 +167,25 @@ ENTRY_261A:                             // I0 the instance (DM(0, I0) its bus), 
     COMP(R0, R1);
     IF EQ JUMP b_out;                   // no capture since the last add
     DM(DB_USED) = R0;
+    L4 = 0;                             // the last capture into the ring: once per add, as the graph may capture
+    L5 = 0;                             // more than once between adds (a capture per ring step would halve the delay)
+    I4 = DB_CAP;
+    R1 = DM(DB_WPOS);
+    R2 = DB_RING;
+    R2 = R1 + R2;
+    I5 = R2;
+    LCNTR = BLOCK, DO b_w UNTIL LCE;
+      F2 = DM(I4, 1);
+b_w:  DM(I5, 1) = F2;
+    R2 = BLOCK;
+    R1 = R1 + R2;
+    R2 = RING_N;
+    COMP(R1, R2);
+    IF GE R1 = R1 - R1;
+    DM(DB_WPOS) = R1;
     F3 = DM(DB_GAIN);
     R3 = PASS R3;
     IF EQ JUMP b_out;                   // Off
-    L5 = 0;
     R0 = DM(DB_WPOS);                   // the capture just written starts at WPOS - BLOCK; DB_DELAY samples before it
     R1 = BLOCK;
     R0 = R0 - R1;
