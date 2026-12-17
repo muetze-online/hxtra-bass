@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """patch_floor_label_color.py - Label Color on the Helix Floor (floor_overlay feature label_color, after auto_gain,
-dsp_meter and tap_color): the labels of the settings HXtra adds to Global Settings > Preferences page 2 and Displays in Teal, the
+dsp_meter, tap_color and bpm): the labels of the settings HXtra adds to Global Settings > Preferences page 2 and Displays in Teal, the
 stock ones white,
 as the HX Stomp's tools/features/label_color.py does for its Global Settings.
 
@@ -8,7 +8,7 @@ The settings section paint 0x280c2ee8 colours each of its six slots' labels whit
 slot's setting ID in r5 (its value-text call two lines up takes it from there; Stomp: 0x28dce854 / 0x28dc6454, the same
 code). That bl (SITE) goes to src/m4/floor/floor_label_color.s, which swaps white for Teal when r5 is one of its IDs.
 The IDs are the places of Preferences page 2 and of the Displays page that are not stock (Auto-Gain's 118, the DSP meter's
-74 and 122, Tap LED Color's 121): read from the image, so the feature goes after the ones that fill those pages; the same
+74 and 122, Tap LED Color's 121, Home Screen BPM's 130): read from the image, so the feature goes after the ones that fill those pages; the same
 section paint draws every Global Settings page. The module sits in the unused Entry 2 copy right under the Metronome's
 256 B (patch_floor_click.CODE_TOP; segment 0 is out of a bl's reach). The Stomp's Edit-view half (block parameter labels)
 is left out: the Floor's knob drawer has no matching call (Adresskarte Stomp-Floor, PARAM_CALL not found)."""
@@ -57,7 +57,7 @@ def patch(l6ia_bytes, log=print):
     own = ids(page) + ids(displays, DISPLAYS_STOCK)
     if not own:
         raise SystemExit(f'patch_floor_label_color.py: Preferences page 2 {page} and Displays {displays} are stock: nothing to '
-                         'colour (label_color goes with auto_gain, dsp_meter or tap_color)')
+                         'colour (label_color goes with auto_gain, dsp_meter, tap_color or bpm)')
     assert len(own) <= MAX_IDS
     code, sym = m4asm.assemble_module(SRC)
     assert len(code) <= ROOM

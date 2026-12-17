@@ -38,9 +38,12 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   tap_color  Global Settings > Displays > Tap LED Color (tools/patch_floor_tap_color.py; the Stomp's HX_TAP_COLOR, its ring
              half): the TAP footswitch's ring in a palette colour (default Red, the stock one), Rainbow or Random. The stock
              Tap Tempo LED keeps its Off. After auto_gain and dsp_meter: its value text goes before theirs.
+  bpm        Global Settings > Displays > Home Screen BPM (tools/patch_floor_bpm.py; the Stomp's HX_BPM, its Home half): the
+             tempo as a whole BPM under the preset number and a dot lit with the TAP ring, in the ring's colour; Off, Small,
+             Large. After dsp_meter (its paint runs the meter's first) and tap_color (its value text goes before theirs).
   label_color  the labels of the settings the features above add to Preferences page 2 and Displays in Teal, the stock ones
              white (the Stomp's HX_LABEL_COLOR, Global Settings half; tools/patch_floor_label_color.py). Needs auto_gain,
-             dsp_meter or tap_color.
+             dsp_meter, tap_color or bpm.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON).
@@ -61,6 +64,7 @@ import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
 import patch_dist  # noqa: E402
 import patch_floor_auto_gain  # noqa: E402
+import patch_floor_bpm  # noqa: E402
 import patch_floor_click  # noqa: E402
 import patch_floor_diblend  # noqa: E402
 import patch_floor_dsp_meter  # noqa: E402
@@ -105,6 +109,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'di_blend': patch_floor_diblend.patch,
     'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
     'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
+    'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint) and tap_color (value text, Displays place)
     'label_color': patch_floor_label_color.patch,     # after the features that fill Preferences page 2 and Displays
     'screen_mirror': screen_mirror,
 }

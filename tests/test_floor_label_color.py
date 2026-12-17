@@ -24,7 +24,8 @@ from test_floor_mirror import machine  # noqa: E402
 pytestmark = pytest.mark.firmware
 LABEL_COLOUR, WHITE, TEAL = 0x280cd88c, 0xffffff, 0x3cceb5
 CASES = {'dsp_meter,label_color': (74, 122), 'dist_mix,auto_gain,dsp_meter,label_color': (118, 74, 122),
-         'tap_color,label_color': (121,), 'dist_mix,auto_gain,dsp_meter,tap_color,label_color': (118, 74, 122, 121)}
+         'tap_color,label_color': (121,), 'bpm,label_color': (130,),
+         'dist_mix,auto_gain,dsp_meter,tap_color,bpm,label_color': (118, 74, 122, 121, 130)}
 
 
 def build(stock, path, names):
