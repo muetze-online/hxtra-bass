@@ -208,6 +208,10 @@ ag_send_out:
 ag_text:
     cmp r0, #ID
     beq ag_text_ours
+    ldr r12, ag_else                @ another feature's value texts (dsp_meter: dm_text), which goes on to the stock one
+    cmp r12, #0
+    it ne
+    bxne r12
     push.w {r4-r9, lr}
     vpush {d8}
     ldr r12, =TEXT_REST
@@ -238,4 +242,6 @@ ag_texts:
 ag_name:                            @ AG_PARAM's Entry 3 string (the build writes it)
     .word 0
 ag_sent:                            @ what ag_all last gave every block: 0 On, 1 Off
+    .word 0
+ag_else:                            @ 0, or the build writes the next value-text function (Thumb) for every other ID
     .word 0

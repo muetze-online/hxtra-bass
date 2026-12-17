@@ -31,8 +31,10 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   di_blend   DI Blend (the Stomp's HX_DI_BLEND, tools/patch_floor_diblend.py): a knob on each of the four Output blocks
              that adds the unprocessed Input 1A to what the block sends on. Stock base only: its DSP code needs Block 3.
   click      the Metronome block (the Stomp's HX_CLICK, tools/patch_floor_click.py): Looper > Metronome, preset ID 381
-             (the Stomp's 181 is taken on the Floor). Stock base only: its DSP code needs Block 3. Without O4b's M4
-             changes (category, footswitch, LED) for now.
+             (the Stomp's 181 is taken on the Floor). Stock base only: its DSP code needs Block 3. With the Stomp's M4
+             changes: Volume/Pan's teal picture, its own block category and icon, no Looper behaviour, LED, assign.
+  dsp_meter  DSP Usage (tools/patch_floor_dsp_meter.py): HX Unbound Floor's DSP meter, block costs under the icons and the
+             paths' sums in the title bar, set on Preferences page 2. Stock base only: the Unbound base can have its own.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON).
@@ -55,6 +57,7 @@ import patch_dist  # noqa: E402
 import patch_floor_auto_gain  # noqa: E402
 import patch_floor_click  # noqa: E402
 import patch_floor_diblend  # noqa: E402
+import patch_floor_dsp_meter  # noqa: E402
 import patch_floor_mirror  # noqa: E402
 
 # The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
@@ -92,6 +95,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'dist_mix': patch_dist.patch_dist,
     'auto_gain': patch_floor_auto_gain.patch,         # dist_mix gives its models the parameter this one sets
     'di_blend': patch_floor_diblend.patch,
+    'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
     'screen_mirror': screen_mirror,
 }
 
