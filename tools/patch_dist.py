@@ -106,15 +106,18 @@ MIX_DEFAULT = 1.0                                         # Mix's default: wet a
 # the list entry its record word 19 names), so dry and wet line up at Mix's middle values and the comb filter there
 # goes; Mix 0 % then has the block's latency. DRY_ALIGN: the delay in samples per model, the wet path's latency
 # against the dry one measured with Mix 100 % (split runs 2026-12-02: the 1-8 kHz phase rounded where the coherence is
-# >= 0.5, else the cross-correlation's whole lag); 0 where there is nothing to align (Wringer, coherence 0.02, lag
-# meaningless; ZeroAmp Bass DI, -0.83). Provisional: to be refined per model by the notch at Mix 50 %.
+# >= 0.5, else the cross-correlation's whole lag). Wringer: 10, its lag at -24 dBFS (10) and -10 dBFS (12) on 2026-12-04,
+# the -40 dBFS lag (2321) a side peak; ZeroAmp Bass DI 0 (-0.83, its filter phase leads); Bronze Master 0, its lag
+# follows level and gain (5 at Gain 1/8, 104 at -24 dBFS and 223 at -40 / -10 dBFS with Drive min), no one value fits.
+# Eight models moved 1.6..4 samples between Gain 1/8 and Drive min (Triangle, Heavy Dist, Swedish Chainsaw, Killer Z,
+# Dark Dove, ..): the delay follows Gain there. Provisional: to be refined per model by the notch at Mix 50 %.
 DLY_PRIM, DLY_BUF, FS = 0x2396, 1024, 48000            # the delay's list entry: the Rochester Comp's 1024
 DRY_ALIGN = {
     'HD2_DistArbitratorFuzzMono': 3, 'HD2_DistCompulsiveDriveMono': 5, 'HD2_DistHedgehogD9Mono': 3,
     'HD2_DistIndustrialFuzzMono': 5, 'HD2_DistMegaphoneMono': 6, 'HD2_DistMinotaurMono': 4,
     'HD2_DistScream808Mono': 3, 'HD2_DistTopSecretODMono': 3, 'HD2_DistTriangleFuzzMono': 13,
     'HD2_DistTycoctaviaFuzzMono': 3, 'HD2_DistValveDriverMono': 7, 'HD2_DistVerminDistMono': 5, 'HD2_DistKWBMono': 5,
-    'HD2_DistBitcrusherMono': 37, 'HD2_DistTeemahMono': 3, 'HD2_DistWringerFuzzMono': 0, 'HD2_DistStuporODMono': 3,
+    'HD2_DistBitcrusherMono': 37, 'HD2_DistTeemahMono': 3, 'HD2_DistWringerFuzzMono': 10, 'HD2_DistStuporODMono': 3,
     'HD2_DistClawthornDriveMono': 3, 'HD2_DistThrifterFuzzMono': 6, 'HD2_DM4BuzzSaw': 3,
     'HD2_DM4ClassicDistortion': 5, 'HD2_DM4ColorDrive': 3, 'HD2_DM4FacialFuzz': 6, 'HD2_DM4FuzzPi': 5,
     'HD2_DM4HeavyDistortion': 10, 'HD2_DM4JetFuzz': 11, 'HD2_DM4JumboFuzz': 5, 'HD2_DM4Line6Distortion': 7,
@@ -125,7 +128,7 @@ DRY_ALIGN = {
     'HD2_DistAlpacaRougeMono': 4, 'HD2_DistXenomorphFuzzMono': 41, 'HD2_DistLegendaryDriveMono': 11,
     'HD2_DistRamsHeadMono': 11, 'HD2_DistHorizonDriveMono': 7, 'HD2_DistSwedishChainsawMono': 6,
     'HD2_DistBallisticFuzzMono': 18, 'HD2_DistPocketFuzzMono': 3, 'HD2_DistRatatouilleDistMono': 8,
-    'Line6BronzeMaster': 5, 'KillerZ': 8, 'HD2_DistVitalDistMono': 14, 'HD2_DistPillarsMono': 3,
+    'Line6BronzeMaster': 0, 'KillerZ': 8, 'HD2_DistVitalDistMono': 14, 'HD2_DistPillarsMono': 3,
     'HD2_DistDarkDoveFuzzMono': 12, 'HD2_DistPrizeDriveMono': 14,
 }
 # Mix m (0..1, shown in percent) writes both gains of the 0x84 mixer through 9-point curves (op 0x3, linear between
