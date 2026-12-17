@@ -1,7 +1,7 @@
 """floor_overlay feature label_color (tools/patch_floor_label_color.py, src/m4/floor/floor_label_color.s) on the stock Floor
 base (HELIX_FLOOR_HXF), behind dsp_meter alone and behind auto_gain and dsp_meter, built through floor_overlay's main.
 The image: the settings label colour call's bl on the module, the module under the Metronome's in the Entry 2 copy, its IDs
-those of Preferences page 2 that are not stock. The M4: the bl's target in the emulator, the stock colour stubbed: Teal for
+those of Preferences page 2 and Displays that are not stock. The M4: the bl's target in the emulator, the stock colour stubbed: Teal for
 HXtra's IDs, white for the others. Without a feature that fills page 2 the build refuses.
 Not covered: the paint on the unit."""
 import os
@@ -23,7 +23,8 @@ from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 LABEL_COLOUR, WHITE, TEAL = 0x280cd88c, 0xffffff, 0x3cceb5
-CASES = {'dsp_meter,label_color': (74, 122), 'dist_mix,auto_gain,dsp_meter,label_color': (118, 74, 122)}
+CASES = {'dsp_meter,label_color': (74, 122), 'dist_mix,auto_gain,dsp_meter,label_color': (118, 74, 122),
+         'tap_color,label_color': (121,), 'dist_mix,auto_gain,dsp_meter,tap_color,label_color': (118, 74, 122, 121)}
 
 
 def build(stock, path, names):
@@ -78,7 +79,7 @@ def test_colours(m4emu, images, names):
     m = machine(m4emu, images[names])
     m.stub(LABEL_COLOUR)
     fn = bl_target(images[names], lc.SITE)
-    for sid in (*CASES[names], 127, 136, lc.EMPTY, 103, 0):
+    for sid in (*CASES[names], 127, 136, lc.EMPTY, 103, 0, 25, 26, 102, 126):
         m.call(fn | 1, 3, WHITE, regs={'r5': sid})
         want = TEAL if sid in CASES[names] else WHITE
         assert m.calls(LABEL_COLOUR)[-1][:2] == (3, want), sid

@@ -35,8 +35,12 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              changes: Volume/Pan's teal picture, its own block category and icon, no Looper behaviour, LED, assign.
   dsp_meter  DSP Usage (tools/patch_floor_dsp_meter.py): HX Unbound Floor's DSP meter, block costs under the icons and the
              paths' sums in the title bar, set on Preferences page 2 (Blocks Off, On: HXtra's order, default On). Stock base only: the Unbound base can have its own.
-  label_color  the labels of the settings the features above add to Preferences page 2 in Teal, the stock ones white (the
-             Stomp's HX_LABEL_COLOR, Global Settings half; tools/patch_floor_label_color.py). Needs auto_gain or dsp_meter.
+  tap_color  Global Settings > Displays > Tap LED Color (tools/patch_floor_tap_color.py; the Stomp's HX_TAP_COLOR, its ring
+             half): the TAP footswitch's ring in a palette colour (default Red, the stock one), Rainbow or Random. The stock
+             Tap Tempo LED keeps its Off. After auto_gain and dsp_meter: its value text goes before theirs.
+  label_color  the labels of the settings the features above add to Preferences page 2 and Displays in Teal, the stock ones
+             white (the Stomp's HX_LABEL_COLOR, Global Settings half; tools/patch_floor_label_color.py). Needs auto_gain,
+             dsp_meter or tap_color.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON).
@@ -62,6 +66,7 @@ import patch_floor_diblend  # noqa: E402
 import patch_floor_dsp_meter  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_mirror  # noqa: E402
+import patch_floor_tap_color  # noqa: E402
 
 # The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
 #   block3  words of the SHARC's Block 3 free for new code per DSP: the LDR stream's gaps in 0xe729a..0xe8000 (the
@@ -99,7 +104,8 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'auto_gain': patch_floor_auto_gain.patch,         # dist_mix gives its models the parameter this one sets
     'di_blend': patch_floor_diblend.patch,
     'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
-    'label_color': patch_floor_label_color.patch,     # after the features that fill Preferences page 2
+    'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
+    'label_color': patch_floor_label_color.patch,     # after the features that fill Preferences page 2 and Displays
     'screen_mirror': screen_mirror,
 }
 
