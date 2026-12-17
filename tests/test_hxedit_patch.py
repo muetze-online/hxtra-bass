@@ -304,6 +304,15 @@ def test_unlisted_params_only_where_the_places_are_clear():
     assert hp.as_listed(sp, late, [4], ['pan', 'gain', 'select']) == (sp, late, [4])           # new knob behind it
 
 
+def test_display_type_off_at_minimum():
+    # Hold Sustain's levels: dB with "Off" at -60, which no stock knob's Entry 3 says; the type of a plain dB knob
+    # (volume), not generic_knob (HX Edit showed -3 dB as -30.0)
+    learned = {(0, (3, 'db', None, None)): {'volume': 5, 'generic_knob': 1}}
+    p = knob('FXLevel', lo=-60, hi=6, de=-6, displayType='db', valueMinString='Off')
+    assert hp.display_type(p, learned, None, 'own', {}) == 'volume'
+    assert hp.display_type(knob('F', lo=19.9, hi=1000, de=19.9, **HZ), learned, None, 'own', {}) == 'generic_knob'
+
+
 def test_probe_cases_typed():
     cases = {n: (v, s) for n, v, s in hp.probe_cases(STOCK, IMAGE, all_models=True)}
     v, s = cases['HD2_FooMono']
@@ -417,6 +426,24 @@ def test_new_model(new_app):
     assert bad and all(b.startswith('HD2_QuxMono') for b in bad)     # only the skipped name clash
     assert json.loads(after['hxtra-knobs.json'])['added']['HD2_NewOneMono']['replaces'] == 'HD2_Other'
 
+
+
+def test_new_model_bare_name_gets_mono(new_app, monkeypatch):
+    """An image model without Mono/Stereo (upstream's HD2_Midi): Helix.sym gets name + Mono, so HX Edit finds the
+    symbol again from the definition id it writes to .hlx files and sends knob changes (on the unit 2026-12-12)."""
+    image = [m for m in IMAGE if m['name'] != 'HD2_NewOne'] + [model('HD2_NewOne', NEW_ONE)]
+    monkeypatch.setattr(hp, 'e3_models', lambda p: {'stock.hxf': STOCK}.get(os.path.basename(str(p)), image))
+    pids = {m['name']: i for i, m in enumerate(STOCK)} | {'HD2_NewOne': 6}
+    monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: pids[m['name']] for m in models})
+    monkeypatch.setattr(hp, 'NEW_MODEL_PLACES', {'HD2_NewOne': ('Distortion', 'Mono', 'HD2_Like')})
+    assert hp.check(str(new_app), str(new_app.parent / 'image.hxf'), str(new_app.parent / 'stock.hxf'))
+    plan = patch(new_app)
+    assert 'HD2_NewOne' in plan['add']
+    cat = hp.Catalog(str(new_app / 'Contents' / 'Resources'))
+    assert json.loads(files(new_app)['Helix.sym'])[6]['symbol'] == 'HD2_NewOneMono'
+    assert 'HD2_NewOne' not in cat.sym and cat.defs_id('HD2_NewOneMono') == 'HD2_NewOne'
+    bad = hp.check(str(new_app), str(new_app.parent / 'image.hxf'), str(new_app.parent / 'stock.hxf'))
+    assert not any(b.startswith('HD2_NewOne') for b in bad), bad
 
 def test_new_model_on_stock_id_refused(new_app, monkeypatch):
     monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: (5 if m['name'] == 'HD2_NewOneMono' else i)
@@ -857,3 +884,138 @@ def test_check_finds_donor_left_in_place(app, monkeypatch):
     d = app.parent
     bad = [b for b in hp.check(str(app), str(d / 'image.hxf'), str(d / 'stock.hxf')) if b.startswith('HD2_Nam')]
     assert any('0 entries of HD2_Don in Amp > NAM' in b for b in bad), bad
+
+
+# Windows: HX Edit is a folder, HX Edit.exe next to res/ with the same catalog files (C:\Program Files (x86)\Line6\HX Edit).
+TEXT_FILES = ('Helix.sym', 'HX_ModelCatalog.json', 'HelixControls.json')
+
+
+def win_copy(app, name='HX Edit', crlf=False, uninstaller=False):
+    """The made-up catalog of APP laid out as Windows installs HX Edit (text files with CRLF if CRLF)."""
+    w = app.parent / name
+    (w / 'res').mkdir(parents=True)
+    for p in (app / 'Contents' / 'Resources').iterdir():
+        if p.is_file():
+            data = p.read_bytes()
+            (w / 'res' / p.name).write_bytes(data.replace(b'\n', b'\r\n') if crlf and p.name in TEXT_FILES else data)
+    (w / 'HX Edit.exe').write_bytes(b'MZ exe')
+    if uninstaller:
+        (w / 'HX Edit Uninstaller.exe').write_bytes(b'MZ uninstaller')
+    return w
+
+
+def res_files(w):
+    return {p.name: p.read_bytes() for p in (w / 'res').iterdir() if p.name != hp.MARKER}
+
+
+def test_layout(app):
+    w = win_copy(app)
+    assert (hp.layout(str(app)), hp.layout(str(w))) == ('mac', 'win')
+    assert hp.resources(str(w)) == str(w / 'res')
+    with pytest.raises(hp.PatchError):
+        hp.layout(str(app.parent))
+
+
+def test_win_patch_equals_mac(app):
+    w = win_copy(app)
+    patch(app)
+    patch(w)
+    mac = {n: b for n, b in files(app).items() if n != hp.MARKER}
+    assert res_files(w) == mac
+    assert (w / 'HX Edit.exe').read_bytes() == b'MZ exe'                     # Line 6 signs it: never touched
+    d = app.parent
+    same = lambda a: [b.replace(str(a), '<app>') for b in hp.check(str(a), str(d / 'image.hxf'), str(d / 'stock.hxf'))]
+    assert same(w) == same(app)                                              # check finds on Windows what it finds on the Mac
+    assert patch(w) is None                                                  # idempotent as on the Mac
+
+
+def test_win_crlf_kept(app):
+    w = win_copy(app, crlf=True)
+    before = res_files(w)
+    patch(app)
+    patch(w)
+    for n, b in files(app).items():
+        if n == hp.MARKER:
+            continue
+        assert res_files(w)[n] == (b.replace(b'\n', b'\r\n') if n in TEXT_FILES else b), n
+    assert b'\n' not in res_files(w)['Helix.sym'].replace(b'\r\n', b'')     # no bare LF slipped in
+    assert res_files(w)['Helix.sym'] != before['Helix.sym']
+    d = app.parent
+    same = lambda a: [b.replace(str(a), '<app>') for b in hp.check(str(a), str(d / 'image.hxf'), str(d / 'stock.hxf'))]
+    assert same(w) == same(app)                                              # check finds on Windows what it finds on the Mac
+
+
+def test_mixed_line_endings_refused(app):
+    w = win_copy(app)
+    sym = w / 'res' / 'Helix.sym'
+    sym.write_bytes(sym.read_bytes().replace(b'\n', b'\r\n', 1))
+    with pytest.raises(hp.PatchError, match='mixed line endings'):
+        hp.Catalog(str(w / 'res'))
+
+
+def test_win_installed_refused(app):
+    inst = win_copy(app, uninstaller=True)
+    d = app.parent
+    assert hp.installed(str(inst))
+    assert any('installed HX Edit' in b for b in hp.check(str(inst), str(d / 'image.hxf'), str(d / 'stock.hxf')))
+    assert hp.main(['--stock', str(d / 'stock.hxf'), 'patch', str(inst), str(d / 'image.hxf')]) == 2
+    assert not (inst / 'res' / hp.MARKER).exists()
+    copy = d / 'HXtra bass Edit'
+    assert hp.main(['--stock', str(d / 'stock.hxf'), 'patch', str(copy), str(d / 'image.hxf'), '--from', str(inst)]) == 0
+    assert not (copy / 'HX Edit Uninstaller.exe').exists() and not hp.installed(str(copy))
+    assert (copy / 'res' / hp.MARKER).exists() and not (inst / 'res' / hp.MARKER).exists()
+    assert hp.main(['--stock', str(d / 'stock.hxf'), 'patch', str(copy), str(d / 'image.hxf'), '--from', str(inst)]) == 2
+
+
+def test_win_never_signed(app, monkeypatch):
+    w = win_copy(app)
+    monkeypatch.setattr(hp.sys, 'platform', 'darwin')
+    monkeypatch.setattr(hp, 'brand_win', lambda *a, **k: [])
+    monkeypatch.setattr(hp.subprocess, 'run', lambda *a, **k: pytest.fail(f'ran {a[0]}'))
+    hp.patch_app(str(w), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=True, log=lambda *a: None)
+
+
+def test_win_brand_elsewhere_leaves_it_out(app, monkeypatch):
+    w = win_copy(app)
+    monkeypatch.setattr(hp.sys, 'platform', 'darwin')
+    log = []
+    hp.patch_app(str(w), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=False, log=log.append)
+    assert json.loads((w / 'res' / hp.MARKER).read_text())['branded'] == []
+    assert any('made on Windows' in m for m in log)
+    assert sorted(p.name for p in w.iterdir()) == ['HX Edit.exe', 'res']
+
+
+@pytest.mark.parametrize('icon_ok', [True, False])
+def test_win_brand(app, monkeypatch, icon_ok):
+    w = win_copy(app)
+    appdata = app.parent / 'AppData'
+    monkeypatch.setattr(hp.sys, 'platform', 'win32')
+    monkeypatch.setenv('APPDATA', str(appdata))
+    made = []
+
+    def icon(exe, ico, label=hp.ICON_LABEL):
+        assert (exe, label) == (str(w / 'HX Edit.exe'), 'bass')
+        if not icon_ok:
+            raise OSError('no powershell')
+        open(ico, 'wb').write(b'ico')
+    monkeypatch.setattr(hp, 'make_icon_win', icon)
+    monkeypatch.setattr(hp, 'make_shortcut', lambda lnk, exe, ico, name: made.append((lnk, exe, ico, name)))
+    hp.patch_app(str(w), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=True, log=lambda *a: None)
+    start = str(appdata / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / 'HXtra bass Edit.lnk')
+    ico = str(w / 'HXtraBassEdit.ico') if icon_ok else str(w / 'HX Edit.exe')
+    assert made == [(str(w / 'HXtra bass Edit.lnk'), str(w / 'HX Edit.exe'), ico, 'HXtra bass Edit'),
+                    (start, str(w / 'HX Edit.exe'), ico, 'HXtra bass Edit')]
+    branded = json.loads((w / 'res' / hp.MARKER).read_text())['branded']
+    assert branded == (['icon HXtraBassEdit.ico'] if icon_ok else []) + [f'shortcut {m[0]}' for m in made]
+    assert (w / 'HX Edit.exe').read_bytes() == b'MZ exe'
+
+
+def test_win_brand_icon_later(app, monkeypatch):
+    w = win_copy(app)
+    monkeypatch.setattr(hp.sys, 'platform', 'win32')
+    monkeypatch.setattr(hp, 'make_icon_win', lambda *a: pytest.fail('icon made'))
+    monkeypatch.setattr(hp, 'make_shortcut', lambda *a: pytest.fail('shortcut made'))
+    hp.patch_app(str(w), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=False,
+                 log=lambda *a: None, icon='later')
+    assert json.loads((w / 'res' / hp.MARKER).read_text())['branded'] == [
+        'icon HXtraBassEdit.ico and shortcut HXtra bass Edit.lnk (made by the installer)']

@@ -38,7 +38,7 @@ Groups (docs/research/sharc/cores/teemah.md, Rollout D6):
 Entry numbers above are the HX Stomp's. The Helix Floor (tools/floor_overlay.py, feature dist_mix, on the Floor's
 stock image or the HX Unbound Floor base) takes the same steps on its own entries and tables, from the device block
 below: metadata Entry 4, model database Entry 5, Table 1 and 2 where the init's literals point (stock: flash, Unbound:
-SRAM), composite ids + 1, Entry 2's Blob 0 buffer enlarged as Unbound does (a no-op on its base), no e3_reclaim; auto
+SRAM), composite ids + 1, Entry 2's Blob 0 buffer enlarged as Unbound does (a no-op on its base), no move home of Entry 3's tables; auto
 gain always on.
 
 Run it after every step that adds models and before patch_comp.py (build.py, HX_DIST_XOVER)."""
@@ -79,7 +79,7 @@ import pmap  # noqa: E402
 #                 on the stock base floor_expand_blob0 does the same three changes Unbound makes (FLOOR_E2), so both
 #                 bases end with one layout: the stock buffer (0x7a612 words) is full with the stock Blob 0
 #   E4_MAX        the model database's partition; Floor: None, floor_overlay's partition guard checks every entry
-#   RECLAIM       patch_comp.e3_reclaim first (the Stomp: NAM's dead stock tables, else past E3_MAX). Floor: no, the
+#   RECLAIM       patch_comp.e3_add_strings(home=True) first (the Stomp: NAM's dead stock tables, else past E3_MAX). Floor: no, the
 #                 metadata has room on either base (Unbound 55 672 B free, stock 211 980; this step adds about 25 000)
 # The Auto-Gain setting: the Stomp's DSP code would reach only the Floor's DSP0. There, with floor_overlay's auto_gain
 # (patch_dist's hidden_ag), every auto-gain distortion gets a hidden parameter AG_PARAM the M4 sets
@@ -1736,7 +1736,7 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print, hidden_ag=False)
     e0 = kp.get_entry_swapped(l6ia_bytes, 0)
     e3 = kp.get_entry_swapped(l6ia_bytes, META)
     if dev['RECLAIM']:
-        e3 = patch_comp.e3_reclaim(e3)                   # NAM's dead stock tables, before appending
+        e3 = patch_comp.e3_add_strings(e3, (), home=True)[0]   # NAM's dead stock tables, before appending
     e4 = kp.get_entry_swapped(l6ia_bytes, DB)
     w4 = struct.unpack('<%dI' % (len(e4) // 4), e4)
     fw = Fw(e3, w4)

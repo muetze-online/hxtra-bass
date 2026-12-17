@@ -104,7 +104,7 @@ def test_hlx_symbols_stay_stock(copy, image, stock, hxedit):
     changed = {i: (b, a) for i, (b, a) in enumerate(zip(before, after)) if a != b}
     assert set(changed) == {a['pid'] for a in plan['add'].values()}, changed
     for name, a in plan['add'].items():
-        assert changed[a['pid']] == (a['replaces'], name)
+        assert changed[a['pid']] == (a['replaces'], hp.new_model_symbol(name))
 
 
 def test_installed_hx_edit_untouched(copy, image, stock, hxedit):
@@ -195,3 +195,23 @@ def test_floor_copy_holds_only_the_builds_features(copy):
     if stomp:
         with pytest.raises(hp.PatchError):
             hp.plan_inputs(stomp, image)
+
+
+@pytest.mark.parametrize('crlf', [False, True], ids=['lf', 'crlf'])
+def test_windows_copy_patched_as_the_mac_copy(copy, image, stock, tmp_path, crlf):
+    """HX Edit on Windows is a folder: HX Edit.exe next to res/ with the same catalog files. Patched for the same image,
+    res/ ends up byte for byte as the Mac copy's Resources (with CRLF text files: the same, line endings kept)."""
+    text = ('Helix.sym', 'HX_ModelCatalog.json', 'HelixControls.json')
+    win = tmp_path / 'HX Edit'
+    (win / 'res').mkdir(parents=True)
+    for n in FILES:
+        data = (copy / 'Contents' / 'Resources' / n).read_bytes()
+        (win / 'res' / n).write_bytes(data.replace(b'\n', b'\r\n') if crlf and n in text else data)
+    (win / 'HX Edit.exe').write_bytes(b'')
+    mac_plan = patched(copy, image, stock)
+    win_plan = hp.patch_app(str(win), image, stock, sign=False, log=lambda *a: None)
+    assert win_plan['models'] == mac_plan['models']
+    for n in FILES:
+        mac = (copy / 'Contents' / 'Resources' / n).read_bytes()
+        assert (win / 'res' / n).read_bytes() == (mac.replace(b'\n', b'\r\n') if crlf and n in text else mac), n
+    assert hp.check(str(win), image, stock) == []

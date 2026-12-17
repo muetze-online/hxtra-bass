@@ -98,12 +98,14 @@ def bl_target(at, word):
 
 
 def blocks(path):
-    """{label: its lines} of the Stomp's shared blocks in the source at path: from the label to the next blank line."""
+    """{label: its lines} of the Stomp's shared blocks in the source at path: from the label to the next blank line or
+    alignment directive (the Stomp's bl_sine is followed by Thick's buffers with no blank line between)."""
     lines = open(path).read().split('\n')
     out = {}
     for label in SHARED:
         k = next(i for i, ln in enumerate(lines) if ln.startswith(label + ':'))
-        end = next((i for i in range(k, len(lines)) if not lines[i].strip()), len(lines))
+        end = next((i for i in range(k, len(lines)) if not lines[i].strip() or lines[i].startswith(('.balign', '.align'))),
+                   len(lines))
         out[label] = lines[k:end]
     return out
 

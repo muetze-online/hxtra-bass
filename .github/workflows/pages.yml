@@ -2,7 +2,8 @@ name: pages
 
 # Publishes the setup page (web/) and the features page (web/features.html, whose icons are docs/assets/icons/) for a release, with the files the in-browser build reads (build.py, tools/, src/m4/,
 # src/sharc/: tests/test_web_build.py checks they cover web/firmware-worker.js's SOURCES) in the repository's own layout, and the release's m4cache.json (tools/release.py attaches it) at the root: the page is at /web/.
-# A release publishes it; a manual run can take the page (web/, docs/assets/) from another ref, keeping the release's
+# A release publishes it; a manual run can take the page (web/, docs/assets/, and the HX Edit patcher
+# tools/hxedit_patch.py with tools/hxedit_icon.ps1, which no firmware build reads) from another ref, keeping the release's
 # build files and m4cache.json, so the page never builds firmware the release doesn't have.
 on:
   release:
@@ -13,7 +14,7 @@ on:
         description: The release to publish again
         required: true
       ref:
-        description: Where to take the page (web/, docs/assets/) from, when only the page changed since the release (default, the release); the build files always come from the release
+        description: Where to take the page (web/, docs/assets/, tools/hxedit_patch.py, tools/hxedit_icon.ps1) from, when only those changed since the release (default, the release); the build files always come from the release
         required: false
 
 permissions:
@@ -33,7 +34,7 @@ jobs:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.TAG }}
           fetch-depth: 0
@@ -41,7 +42,12 @@ jobs:
         if: inputs.ref
         env:
           REF: ${{ inputs.ref }}
-        run: git restore --staged --worktree --source "$(git rev-parse --verify -q "origin/$REF" || echo "$REF")" -- web docs/assets
+        run: |
+          src=$(git rev-parse --verify -q "origin/$REF" || echo "$REF")
+          git restore --staged --worktree --source "$src" -- web docs/assets
+          for f in tools/hxedit_patch.py tools/hxedit_icon.ps1; do
+            if git cat-file -e "$src:$f" 2>/dev/null; then git restore --staged --worktree --source "$src" -- "$f"; fi
+          done
       - name: site
         run: |
           mkdir -p _site/src
@@ -50,9 +56,14 @@ jobs:
           mkdir -p _site/docs && cp -r docs/assets _site/docs/
           find _site -name __pycache__ -prune -exec rm -rf {} +
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p m4cache.json -D _site
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p m4cache-xl.json -D _site
+          else
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p m4cache-xl.json -D _site || true
+          fi
           printf '<!doctype html><meta charset="utf-8"><script>location.replace("web/" + location.hash)</script><meta http-equiv="refresh" content="0; url=web/"><title>HXtra Setup</title><a href="web/">HXtra Setup</a>\n' > _site/index.html
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
   deploy:
@@ -63,4 +74,4 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}web/
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

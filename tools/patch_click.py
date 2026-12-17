@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """patch_click.py - the Metronome block: a click on every beat of the preset's tempo.
 
-usage: patch_click.py <in .hxf | L6IA> <out .hxf | L6IA> [--donor stock.hxf]
+usage: patch_click.py <in .hxf | L6IA> <out .hxf | L6IA> [--donor stock.hxf] [--device HX_Stomp_XL]
 
 Run after tools/patch_amp.py patch (build.py does it for HX_CLICK=1 builds). It adds:
-  - the model Looper > Metronome > Metronome (Entries 0, 3, 4; preset ID 181): a copy
+  - the model Volume/Pan > Metronome > Metronome (Entries 0, 3, 4; preset ID 181): a copy
     of the mono effect host whose one member is the primitive 0x0128, with the knobs Time,
     Level, Accent and Thru, and Time's tempo sync (Time's note list SyncSelect1 and its
     switch TempoSync1, hidden as on every stock delay);
-  - the kernel src/sharc/click.asm (Entry 2), in Block 3 where tools/block3.py places it,
-    as the primitive's process function.
+  - the kernel src/sharc/metronome.asm (Entry 2), in Block 3 where tools/block3.py places it,
+    as the primitive's process function;
+  - the model's name index in the two created-off tests tools/features/metronome.py put in
+    Entry 0 (tools/patch_menu.py, HX_CLICK=1), so that it is created off; HX Stomp only, an HX Stomp XL
+    build (--device HX_Stomp_XL) has no such tests.
 
 Time reaches the kernel as stock Simple Delay's Time reaches its delay line: its parameter
 map's sync node (op 0x2a) turns the note and the tempo into seconds, a clamp node (op 0x54)
@@ -19,6 +22,7 @@ parameter map itself (click_blob) and uses the kit's Entry 0, 3 and 4 steps arou
 """
 import argparse
 import os
+import re
 import struct
 import sys
 
@@ -27,16 +31,17 @@ sys.path.insert(0, SCRIPT_DIR)
 sys.path.insert(0, os.path.join(SCRIPT_DIR, 'sharc'))
 
 import block3
+from features import metronome as feature
 import kit_patch_amp as kit
 import l6ia
 
-ASM = os.path.join(SCRIPT_DIR, '..', 'src', 'sharc', 'click.asm')
+ASM = os.path.join(SCRIPT_DIR, '..', 'src', 'sharc', 'metronome.asm')
 NAME, DISPLAY, FOLDER = 'HD2_ClickMetronomeMono', 'Metronome', 'Metronome'
 PRESET_ID = 181                     # fixed for ever: presets store it
 DSP_COST = 50
 CLONE = 'HD2_Tremolo60sBiasTremMono'   # a mono modulation with four knobs and a synced pair: no trails, as delays have
 CATEGORY = 5                        # Modulation: the source's, so the block stays a plain effect
-BROWSER = 18                        # Looper: where the browser lists it, a folder beside Mono and Stereo
+BROWSER = 16                        # Volume/Pan: where the browser lists it, a folder beside Mono and Stereo
 HOST = 'HD2_VolPanVolMono'
 PRIM = (0x0128, 0x200050)           # kit_patch_amp.UNUSED_SHARC_PRIMS' second: NAM has the first
 INSTANCE = {'dm_words': 0x91, 'pm_words': 0x0d, 'sdram_words': 0}
@@ -168,7 +173,7 @@ def replace_last_blob(e4, blob_index, words, e4_max=kit.E4_MAX):
 
 def kernel_size():
     """The kernel's instructions."""
-    secs, _ = kit.sasm.assemble(open(ASM).read().replace('KIT_PM_BASE', '0xe0000'), 'click.asm')
+    secs, _ = kit.sasm.assemble(open(ASM).read().replace('KIT_PM_BASE', '0xe0000'), 'metronome.asm')
     return sum(len(s.words) for s in secs if s.kind == 'pm')
 
 
@@ -182,8 +187,8 @@ def pm_base():
     return block3.place('HX_CLICK')[1]
 
 
-def click_model(l6ia_bytes, db=kit.STOMP_DB, preset_id=PRESET_ID, log=print):
-    """The Metronome model without its kernel, on the unit db names (kit.STOMP_DB, kit.FLOOR_DB, its preset_id):
+def click_model(l6ia_bytes, db=kit.STOMP_DB, preset_id=PRESET_ID, log=print, browser=BROWSER):
+    """The Metronome model without its kernel, on the unit db names (kit.STOMP_DB, kit.FLOOR_DB, its preset_id, browser):
     (Entry 0, the meta entry, the DB entry, info dict). The meta entry is Entry 3 on the Stomp (4 on the Floor), the DB 4 (5)."""
     e0 = kit.get_entry_swapped(l6ia_bytes, 0)
     e3 = kit.get_entry_swapped(l6ia_bytes, db.META)
@@ -219,7 +224,7 @@ def click_model(l6ia_bytes, db=kit.STOMP_DB, preset_id=PRESET_ID, log=print):
 
     new_e0, pid, cost, _ = kit.add_model_entry0(
         e0, src['words'][2], m['words'][2], DISPLAY, preset_id=preset_id, dsp_cost=DSP_COST,
-        n_params=len(params), folder=(BROWSER, FOLDER), fx=True, src_category=CATEGORY)
+        n_params=len(params), folder=(browser, FOLDER), fx=True, src_category=CATEGORY)
     new_e0 = bytearray(new_e0)
     segs = kit._parse_e0_segments(new_e0)
     A = kit.e0_device(segs)
@@ -228,9 +233,9 @@ def click_model(l6ia_bytes, db=kit.STOMP_DB, preset_id=PRESET_ID, log=print):
     row = kit._e0_vaddr_to_foff(segs, t2 + 44 * (n2 - 1), 44)
     assert struct.unpack_from('<I', new_e0, row)[0] == m['words'][2]
     struct.pack_into('<3I', new_e0, row + 24, N_SHOWN, len(params), len(params))   # the synced pair hidden
-    log(f"[+] Entry 0: preset_id {pid}, dsp_cost {cost}, Looper > {FOLDER}")
-    return bytes(new_e0), new_e3, new_e4, {'model_id': model_id, 'blob': blob, 'composite': comp, 'preset_id': pid,
-                                           'params': params}
+    log(f"[+] Entry 0: preset_id {pid}, dsp_cost {cost}, Volume/Pan > {FOLDER}")
+    return bytes(new_e0), new_e3, new_e4, {'model_id': model_id, 'name': m['words'][2], 'blob': blob, 'composite': comp,
+                                           'preset_id': pid, 'params': params}
 
 
 def add_click(l6ia_bytes, log=print):
@@ -242,8 +247,27 @@ def add_click(l6ia_bytes, log=print):
     out, _, _ = l6ia.rebuild_archive(l6ia_bytes, {0: bytes(new_e0), 2: l6ia.swap32(e2_raw), 3: new_e3, 4: new_e4})
 
     base = pm_base()
-    out, kinfo = kit.patch_kernel(out, open(ASM).read(), 'click.asm', prim=PRIM, pm_base=base, relocate=False, log=log)
+    out, kinfo = kit.patch_kernel(out, open(ASM).read(), 'metronome.asm', prim=PRIM, pm_base=base, relocate=False, log=log)
     return out, dict(info, pm_base=base, entry=kinfo['entry'])
+
+
+def created_off(l6ia_bytes, name_idx, log=print):
+    """The image with name_idx in the two created-off tests of tools/features/metronome.py, each `movw r2, #NO_NAME; cmp r3, r2;
+    bne`, found in Entry 0's code. Returns (new l6ia bytes, the two movw addresses)."""
+    if not 0 <= name_idx < feature.NO_NAME:
+        raise SystemExit(f'name index {name_idx:#x} does not fit the test')
+    e0 = bytearray(kit.get_entry_swapped(l6ia_bytes, 0))
+    _, poff, slen, dst, _ = kit._parse_e0_segments(e0)[6]
+    test = re.compile(re.escape(kit._encode_thumb_movw(2, feature.NO_NAME) + b'\x93\x42') + b'.\xd1', re.S)
+    sites = [dst + m.start() for m in test.finditer(bytes(e0[poff:poff + slen])) if m.start() % 2 == 0]
+    if len(sites) != 2:
+        raise SystemExit(f'found {len(sites)} created-off tests in Entry 0, not 2: build Entry 0 with HX_CLICK=1 '
+                         '(tools/patch_menu.py)')
+    for va in sites:
+        e0[poff + va - dst:poff + va - dst + 4] = kit._encode_thumb_movw(2, name_idx)
+    out, _, _ = l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0)})
+    log(f"[+] Entry 0: created off ({', '.join(f'{a:#x}' for a in sites)})")
+    return out, sites
 
 
 def main():
@@ -251,9 +275,13 @@ def main():
     ap.add_argument('input')
     ap.add_argument('output')
     ap.add_argument('--donor', help='Stock .hxf of the unit, when input is a raw L6IA and output a .hxf')
+    ap.add_argument('--device', choices=('HX_Stomp', 'HX_Stomp_XL'), default='HX_Stomp',
+                    help='the unit; an HX Stomp XL build has no created-off tests (tools/features/metronome.py)')
     args = ap.parse_args()
     l6ia_bytes, is_hxf = kit.load_l6ia_from_any(args.input)
-    out, _ = add_click(l6ia_bytes)
+    out, info = add_click(l6ia_bytes)
+    if args.device == 'HX_Stomp':
+        out, _ = created_off(out, info['name'])
     kit.save_l6ia_to_any(out, args.output, donor_hxf=args.input if is_hxf else args.donor)
     print(f"[+] Wrote {args.output}")
 

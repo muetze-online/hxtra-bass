@@ -23,7 +23,11 @@ values than it knows for the model, and a patched HX Edit sends the patched coun
 So patch from the image that is installed (or RAM-run), and `probe` it first: it writes one block per kind of change
 into the edit buffer of the current preset, with the patched count, and reads it back.
 
-What the patch changes, in Contents/Resources of the copy (the original app stays untouched; no Line 6 data in here,
+On Windows HX Edit is a folder (C:\\Program Files (x86)\\Line6\\HX Edit: HX Edit.exe next to res\\, which holds the same
+catalog files); give that folder where a .app is named, and a copy outside Program Files (e.g.
+%LOCALAPPDATA%\\Programs\\HXtra bass Edit). The layout is told by the files (layout), not by the system this runs on.
+
+What the patch changes, in Contents/Resources (Windows: res\\) of the copy (the original stays untouched; no Line 6 data in here,
 everything is read from the user's own files at patch time):
   Helix.sym             per model variant (…Mono/…Stereo) the value names in blob order, the new ones where the
                         image has them (text edit: only those lines change)
@@ -55,7 +59,9 @@ Display types come from HX Edit's own catalog: each new knob takes the type that
 display data have (dB, Hz with Off, seconds, on/off), and a list knob the stock type with the same labels.
 --labels own (default) makes a type for list knobs whose labels no stock type has (Full/Xover, meter positions);
 --labels stock takes a stock type with as many labels instead (wrong labels, e.g. Off/On for Full/Xover).
-Then the copy is signed ad hoc (codesign --force --deep -s -) after removing the quarantine flag.
+On Windows HX Edit.exe stays as it is (Line 6 signed it) and keeps its window title; the copy gets HXtraBassEdit.ico and
+a shortcut "HXtra bass Edit" in the copy and in the Start menu instead (brand_win).
+Then a Mac copy is signed ad hoc (codesign --force --deep -s -) after removing the quarantine flag.
 
 Never give the patched app to others; patch your own copy. How to use it: docs/hx-edit.md.
 """
@@ -85,8 +91,10 @@ else:
 MARKER = 'hxtra-knobs.json'
 APP_NAME = 'HXtra bass Edit'                          # what the patched copy is called (menu bar, Dock, window title)
 ICON_LABEL = 'bass'                                   # the band on the copy's icon
-ICON_FILE = 'HXtraBassEdit'                           # Contents/Resources/<ICON_FILE>.icns
+ICON_FILE = 'HXtraBassEdit'                           # Contents/Resources/<ICON_FILE>.icns, on Windows <copy>/<ICON_FILE>.ico
 STOCK_NAME = 'HX Edit'
+WIN_EXE = STOCK_NAME + '.exe'                         # Windows: the program, next to res/ (left as it is: Line 6 signs it)
+WIN_UNINSTALLER = STOCK_NAME + ' Uninstaller.exe'     # only in the installed HX Edit, never in a copy
 HIDE_EXTRA = ()                                     # extras never to add (none so far)
 SUFFIXES = ('Mono', 'Stereo')
 
@@ -274,7 +282,20 @@ class Catalog:
 
     def __init__(self, res):
         self.res = res
-        r = lambda n, b=False: open(os.path.join(res, n), 'rb' if b else 'r', **({} if b else {'encoding': 'utf-8'})).read()
+        self.eol = {}
+
+        def r(n, b=False):
+            if b:
+                with open(os.path.join(res, n), 'rb') as f:
+                    return f.read()
+            with open(os.path.join(res, n), encoding='utf-8', newline='') as f:
+                t = f.read()
+            if '\r\n' in t:
+                if t.count('\r\n') != t.count('\n'):
+                    raise PatchError(f'{n}: mixed line endings')
+                self.eol[n] = '\r\n'
+                t = t.replace('\r\n', '\n')
+            return t
         self.sym_text = r('Helix.sym')
         self.sym = {}
         for mt in SYM_LINE.finditer(self.sym_text):
@@ -407,7 +428,12 @@ def display_type(p, learned, cat, labels_mode, new_types):
         c = learned.get((lv, e3_sig(p, lv)))
         if c:
             return max(c, key=lambda k: (c[k], k is not None, k or ''))
-    if p['type'] == 3 and p['meta'].get('displayType') == 'dynamicList' and labels_mode == 'own':
+    m = p['meta']
+    if p['type'] == 3 and m.get('valueMinString'):      # "Off" at the minimum (Hold Sustain's levels): no stock knob's
+        c = learned.get((0, (3, m.get('displayType'), m.get('units'), None)))     # Entry 3 says so; the type of the
+        if c:                                                                    # same knob without it (dB: volume),
+            return max(c, key=lambda k: (c[k], k is not None, k or ''))          # not generic_knob (shows dB x 10)
+    if p['type'] == 3 and m.get('displayType') == 'dynamicList' and labels_mode == 'own':
         new_types[INDEX_TYPE] = {'format': '%.0f', 'step': {'fine': 1, 'coarse': 10}}     # the number the unit steps
         return INDEX_TYPE
     return {1: 'off_on', 3: 'generic_knob'}.get(p['type'])
@@ -432,10 +458,24 @@ def def_entry(p, dtype, stereo_only):
 
 # Where HX Edit's block browser lists a model only HXtra has (Entry 3 name: category, subcategory), and the stock
 # model whose HelixModelDefs entry lends category and DSP load and whose browser entry lends picture and labels.
-# Names only: every value comes from the user's files. tools/patch_click.py: the Metronome (Looper > Metronome on
-# the unit, a copy of a mono tremolo).
-NEW_MODEL_PLACES = {'HD2_ClickMetronomeMono': ('Looper', 'Mono', 'HD2_Tremolo60sBiasTrem')}
+# Names only: every value comes from the user's files. HX Edit has no list of the unit's own folders (Volume/Pan >
+# Metronome, Modulation > MIDI, Send/Return > Phones), so each goes into the Mono list nearest to it.
+# tools/patch_click.py: the Metronome (Looper > Mono, a copy of a mono tremolo). tools/patch_midi.py: the MIDI block
+# (Modulation > Mono, a tremolo's picture). tools/patch_phones.py: the Phones block (Send/Return > Mono, the Gain
+# block's picture and load). tools/patch_hold_sustain.py: Hold Sustain (Pitch/Synth > Mono, a copy of Poly Pitch).
+NEW_MODEL_PLACES = {'HD2_ClickMetronomeMono': ('Looper', 'Mono', 'HD2_Tremolo60sBiasTrem'),
+                    'HD2_Midi': ('Modulation', 'Mono', 'HD2_Tremolo60sBiasTrem'),
+                    'HD2_Phone': ('Send/Return', 'Mono', 'HD2_VolPanGain'),
+                    'HD2_PitchHoldSustainMono': ('Pitch/Synth', 'Mono', 'L6SPB_PolyPitch')}
 SYNC_PAIR = ('TempoSync1', 'SyncSelect1')
+
+
+def new_model_symbol(name):
+    """Helix.sym's symbol for a model of NEW_MODEL_PLACES: its image name, with Mono where the name has no suffix
+    (upstream's HD2_Midi, HD2_Phone). HX Edit writes a block's definition id to .hlx files and finds a mono-only
+    model's symbol again as id + Mono: under the bare name it drops the block on import and sends no knob changes
+    to the unit (tested on the unit 2026-12-12). The unit knows models by preset id, so the name is HX Edit's own."""
+    return name if name.endswith(SUFFIXES) else name + 'Mono'
 # models shown on a donor's entry (donor_plan) that the unit lists elsewhere: the entry moves there, the subcategory
 # is made if HX Edit has none (upstream's NAM A2 Lite: the Stomp lists it under Amp > NAM)
 DONOR_PLACES = {'HD2_DistNAMLite': ('Amp', 'NAM')}
@@ -480,7 +520,7 @@ def new_model_plan(m, pid, stock_pids, entries, cat, learned, labels_mode, types
         return None, f'preset id {pid} is a stock model\'s'
     if pid >= len(entries):
         return None, f'preset id {pid} beyond Helix.sym ({len(entries)} entries)'
-    if m['name'] in cat.sym or base in cat.defs_by_id or cat.json_occ(base):
+    if m['name'] in cat.sym or new_model_symbol(m['name']) in cat.sym or base in cat.defs_by_id or cat.json_occ(base):
         return None, 'HX Edit already has a model of that name'
     if like_def is None or not like_occ:
         return None, f'{like} not in HX Edit'
@@ -512,7 +552,7 @@ def new_model_plan(m, pid, stock_pids, entries, cat, learned, labels_mode, types
             shown.append([{n: like_labels.get(n)} for n in SYNC_PAIR] + [{p['name']: None}])
         else:
             shown.append({p['name']: None})
-    entry = {'pid': pid, 'symbol': m['name'], 'names': names, 'did': base, 'place': (cname, sname),
+    entry = {'pid': pid, 'symbol': new_model_symbol(m['name']), 'names': names, 'did': base, 'place': (cname, sname),
              'def': {'params': knobs, 'name': m.get('displayName') or base, 'symbolicID': base, 'stereo': False,
                      'category': like_def.get(z('category')), 'mono': True, 'load': like_def.get(z('load'))},
              'enabled': enabled, 'replaces': entries[pid][0],
@@ -1142,11 +1182,37 @@ def md5(path):
     return h.hexdigest()
 
 
+def layout(app):
+    """'mac' for an HX Edit app bundle (catalog in Contents/Resources), 'win' for an HX Edit folder as Windows installs
+    it (HX Edit.exe next to res/, which holds the same catalog files). Decided by the files, not by the system this
+    runs on, so a Windows copy can be patched (and tested) anywhere."""
+    if os.path.isfile(os.path.join(app, 'Contents', 'Resources', 'HelixModelDefs.bin')):
+        return 'mac'
+    if os.path.isfile(os.path.join(app, 'res', 'HelixModelDefs.bin')):
+        return 'win'
+    raise PatchError(f'{app}: not HX Edit (no Contents/Resources/HelixModelDefs.bin, no res/HelixModelDefs.bin)')
+
+
 def resources(app):
-    r = os.path.join(app, 'Contents', 'Resources')
-    if not os.path.exists(os.path.join(r, 'HelixModelDefs.bin')):
-        raise PatchError(f'{app}: not an HX Edit app (no Contents/Resources/HelixModelDefs.bin)')
-    return r
+    return os.path.join(app, 'Contents', 'Resources') if layout(app) == 'mac' else os.path.join(app, 'res')
+
+
+def installed(app):
+    """Is APP the installed HX Edit (patch a copy instead)?"""
+    if layout(app) == 'win':
+        return os.path.exists(os.path.join(app, WIN_UNINSTALLER))
+    return os.path.realpath(app) == '/Applications/HX Edit.app'
+
+
+def copy_app(src, dst):
+    """Copy HX Edit SRC to DST: ditto on the Mac (keeps the bundle as it is), a plain copy of the folder on Windows
+    without the uninstaller (it would remove the installed HX Edit)."""
+    if os.path.exists(dst):
+        raise PatchError(f'{dst} exists; --from makes a new copy')
+    if layout(src) == 'mac':
+        subprocess.run(['ditto', src, dst], check=True)
+    else:
+        shutil.copytree(src, dst, ignore=lambda d, names: [n for n in names if n == WIN_UNINSTALLER])
 
 
 def plan_inputs(stock, image):
@@ -1176,9 +1242,12 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     plan = make_plan(sm, im, cat, labels_mode, pids, (dsp_costs(stock), dsp_costs(image)), shared)
     files = apply_plan(plan, cat)
     for n, data in files.items():
-        with open(os.path.join(res, n), 'wb' if isinstance(data, bytes) else 'w',
-                  **({} if isinstance(data, bytes) else {'encoding': 'utf-8'})) as f:
-            f.write(data)
+        if isinstance(data, bytes):
+            with open(os.path.join(res, n), 'wb') as f:
+                f.write(data)
+        else:
+            with open(os.path.join(res, n), 'w', encoding='utf-8', newline='') as f:
+                f.write(data.replace('\n', cat.eol.get(n, '\n')))
     note['models'] = plan['models']
     note['added'] = {n: {'preset_id': a['pid'], 'replaces': a['replaces'], 'browser': ' > '.join(a['place'])}
                      for n, a in plan['add'].items()}
@@ -1195,7 +1264,7 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     note['branded'] = brand_app(app, name, log, icon)
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)
-    if sign:
+    if sign and layout(app) == 'mac' and sys.platform == 'darwin':
         subprocess.run(['xattr', '-dr', 'com.apple.quarantine', app], check=False)
         subprocess.run(['codesign', '--force', '--deep', '-s', '-', app], check=True, capture_output=True)
         subprocess.run(['codesign', '--verify', '--deep', app], check=True, capture_output=True)
@@ -1213,8 +1282,62 @@ def make_icon(app, icns, label=ICON_LABEL):
         subprocess.run(['iconutil', '-c', 'icns', iconset, '-o', icns], check=True, capture_output=True)
 
 
+def make_icon_win(exe, ico, label=ICON_LABEL):
+    """HX Edit's icon with a band reading LABEL, as an .ico (tools/hxedit_icon.ps1 draws it with Windows'
+    System.Drawing)."""
+    subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
+                    os.path.join(_HERE, 'hxedit_icon.ps1'), exe, ico, label], check=True, capture_output=True)
+
+
+def win_shortcuts(app, name=APP_NAME):
+    """Where brand_win puts the copy's shortcut: in the copy and in the user's Start menu."""
+    out = [os.path.join(app, name + '.lnk')]
+    if os.environ.get('APPDATA'):
+        out.append(os.path.join(os.environ['APPDATA'], 'Microsoft', 'Windows', 'Start Menu', 'Programs', name + '.lnk'))
+    return out
+
+
+def make_shortcut(lnk, exe, ico, name):
+    """A Windows shortcut LNK that starts EXE in its folder, with the icon ICO (WScript.Shell, no extra module)."""
+    cmd = ('$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:HXE_LNK); $s.TargetPath = $env:HXE_EXE; '
+           '$s.WorkingDirectory = $env:HXE_DIR; $s.IconLocation = $env:HXE_ICO + \',0\'; '
+           '$s.Description = $env:HXE_NAME; $s.Save()')
+    env = dict(os.environ, HXE_LNK=lnk, HXE_EXE=exe, HXE_DIR=os.path.dirname(exe), HXE_ICO=ico, HXE_NAME=name)
+    subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', cmd], check=True, capture_output=True,
+                   env=env)
+
+
+def brand_win(app, name=APP_NAME, log=print, icon='make'):
+    """brand_app for a Windows copy. HX Edit.exe stays as Line 6 signed it, so its window keeps the title HX Edit;
+    the copy gets instead
+      <ICON_FILE>.ico   HX Edit's icon with a band 'bass' (make_icon_win; left out with a note if that fails)
+      <name>.lnk        a shortcut with that icon, in the copy and in the Start menu (win_shortcuts)
+    Both need Windows; patching a Windows copy elsewhere leaves them out with a note. ICON 'later': the setup page's
+    installer makes them (web/hxedit-web.js). Returns what was changed."""
+    if icon == 'later':
+        return [f'icon {ICON_FILE}.ico and shortcut {name}.lnk (made by the installer)']
+    if sys.platform != 'win32':
+        log(f'! no icon and no shortcut: they are made on Windows (the copy starts as {WIN_EXE})')
+        return []
+    done = []
+    exe, ico = os.path.join(app, WIN_EXE), os.path.join(app, ICON_FILE + '.ico')
+    try:
+        make_icon_win(exe, ico)
+        done.append(f'icon {ICON_FILE}.ico')
+    except (OSError, subprocess.CalledProcessError) as e:
+        log(f'! no own icon ({e}): the shortcut takes HX Edit\'s')
+        ico = exe
+    for lnk in win_shortcuts(app, name):
+        try:
+            make_shortcut(lnk, exe, ico, name)
+            done.append(f'shortcut {lnk}')
+        except (OSError, subprocess.CalledProcessError) as e:
+            log(f'! no shortcut {lnk} ({e})')
+    return done
+
+
 def brand_app(app, name=APP_NAME, log=print, icon='make'):
-    """Give the copy its own name and icon, so it is never taken for HX Edit:
+    """Give the copy its own name and icon, so it is never taken for HX Edit (a Windows copy: brand_win):
       Info.plist      CFBundleName (macOS shows it in the menu bar and Dock; HX Edit reads it, next to its window's
                       status texts) and CFBundleDisplayName; CFBundleIconFile to the copy's icon, without
                       CFBundleIconName (that would take the icon from Assets.car, HX Edit's own)
@@ -1223,6 +1346,8 @@ def brand_app(app, name=APP_NAME, log=print, icon='make'):
     CFBundleIdentifier stays: macOS then never runs the copy and HX Edit at once (LSMultipleInstancesProhibited,
     one USB connection to the unit) and both keep HX Edit's settings. ICON 'later': no .icns here, Info.plist names it
     all the same (the setup page's installer draws it on the Mac, web/hxedit-web.js). Returns what was changed."""
+    if layout(app) == 'win':
+        return brand_win(app, name, log, icon)
     done = []
     info = os.path.join(app, 'Contents', 'Info.plist')
     if not os.path.exists(info):
@@ -1366,9 +1491,11 @@ def check(app, image, stock):
             continue
         pid, names = pids[name], [p['name'] for p in m['params']]
         base = next((name[:-len(s)] for s in SUFFIXES if name.endswith(s)), name)
-        if pid >= len(entries) or entries[pid] != (name, names):
-            bad.append(f'{name}: Helix.sym[{pid}] is {entries[pid] if pid < len(entries) else None}, image {names}')
-        if cat.defs_id(name) != base or cat.def_names(base)[:len(names)] != names:
+        sym = new_model_symbol(name)
+        if pid >= len(entries) or entries[pid] != (sym, names):
+            bad.append(f'{name}: Helix.sym[{pid}] is {entries[pid] if pid < len(entries) else None}, '
+                       f'want {(sym, names)}')
+        if cat.defs_id(sym) != base or cat.def_names(base)[:len(names)] != names:
             bad.append(f'{name}: no HelixModelDefs entry {base} with its knobs')
         if not cat.json_occ(base) or not cat.bin_occ(base):
             bad.append(f'{name}: not in the block browser')
@@ -1423,6 +1550,8 @@ def check(app, image, stock):
             off = {k: (have.get(k), v) for k, v in want.items() if v and have.get(k) != v}
             if off:
                 bad.append(f'{name}: {did} display types (copy, image) {off}')
+    if installed(app):
+        bad.append(f'{app} is the installed HX Edit: patch a copy (--from)')
     info = os.path.join(app, 'Contents', 'Info.plist')
     if os.path.exists(info):
         with open(info, 'rb') as f:
@@ -1632,13 +1761,13 @@ def main(argv=None):
     sp = ap.add_subparsers(dest='cmd', required=True)
     a = sp.add_parser('plan', help='what would be patched (writes nothing)')
     a.add_argument('image')
-    a.add_argument('--app', required=True, help='an HX Edit app (read only)')
+    a.add_argument('--app', required=True, help='an HX Edit app, on Windows its folder (read only)')
     a.add_argument('--labels', choices=('own', 'stock'), default='own')
     a.add_argument('--keep-xenomorph', action='store_true', help=KEEP_HELP)
     a = sp.add_parser('patch', help='patch a copy of HX Edit')
     a.add_argument('app', help='the copy to patch (made from --from if it does not exist)')
     a.add_argument('image')
-    a.add_argument('--from', dest='src', help='HX Edit app to copy first')
+    a.add_argument('--from', dest='src', help='HX Edit to copy first (the .app, on Windows its folder)')
     a.add_argument('--labels', choices=('own', 'stock'), default='own')
     a.add_argument('--keep-xenomorph', action='store_true', help=KEEP_HELP)
     a.add_argument('--no-sign', action='store_true')
@@ -1665,16 +1794,15 @@ def main(argv=None):
             report(plan)
         elif args.cmd == 'patch':
             if args.src:
-                if os.path.exists(args.app):
-                    raise PatchError(f'{args.app} exists; --from makes a new copy')
-                subprocess.run(['ditto', args.src, args.app], check=True)
-            elif os.path.realpath(args.app) == '/Applications/HX Edit.app':
+                copy_app(args.src, args.app)
+            elif installed(args.app):
                 raise PatchError('that is the installed HX Edit: patch a copy (--from)')
             plan = patch_app(args.app, args.image, args.stock, args.labels, sign=not args.no_sign, name=args.name,
                              shared='keep' if args.keep_xenomorph else 'model')
             if plan:
                 report(plan)
-                print(f'patched{"" if args.no_sign else " and signed"}: {args.app}')
+                signed = not args.no_sign and layout(args.app) == 'mac' and sys.platform == 'darwin'
+                print(f'patched{" and signed" if signed else ""}: {args.app}')
         elif args.cmd == 'check':
             bad = check(args.app, args.image, args.stock)
             for b in bad:

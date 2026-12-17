@@ -218,6 +218,234 @@ db_send_done:
     add sp, #20
     pop {r4-r7, pc}
 
+@ The Edit view shows a block's knobs by UI index (page * 3 + knob), which 0x28dbe830(ui, &info, &out) turns into the parameter's
+@ index in its model ({out + 4 index, out + 8 flag}) for every caller: the page loop, the knob drawer, a turn, an assignment. The
+@ block info's shown count ([info + 0x14] for its first model, from the UI Model Info Table's row) bounds the UI indexes. The
+@ Output model keeps its stock select at index 2 (map 58 sends it from slot 3) and the knob at index 3 (shown, saved, all: 4), so a
+@ preset stores [Pan, Level, select, DI Blend] as before; only the UI skips select. db_view and db_info lower the shown count of the Output
+@ model's info from 4 to 3 in every builder of that info: 0x28e0fafc(src, &info), whose info the unit's Edit view draws from, and
+@ 0x28e0ed14(node, &info) (db_view: the info in r1), and 0x28e0fce4(r0, r1, &info), which 0x28e0fe94 calls for a path's Input or Output node (MIDI, the Controller Assign
+@ page, a footswitch's jump: db_info). db_map moves the UI's index 2 and up past select, only where the count was lowered (an info
+@ built elsewhere keeps the stock view). All run after the stock function, whose start r12 holds.
+.equ OUT_PRESET, 517                @ OutputMain's preset ID (Entry 0 Table 1; tools/features/di_blend.py checks it)
+.equ SELECT_INDEX, 2                @ select's index in the Output model: the UI's index 2 and up go one further
+.equ INFO_SHOWN, 0x14               @ [info + INFO_SHOWN]: the first model's shown count
+.equ MAP_MODEL, 0x28df0281          @ (&u8): the block's model the Edit view shows (0: the first), as 0x28dbe830 asks it
+
+.thumb_func
+db_view:                            @ owns 0x28e0ed14(node, &info): its result goes back
+    push {r4, lr}
+    mov r4, r1
+    blx r12
+    b db_info_check
+
+.thumb_func
+db_info:                            @ owns 0x28e0fce4(r0, r1, &info): its result goes back
+    push {r4, lr}
+    mov r4, r2
+    blx r12
+db_info_check:                      @ r4 the info, r0 the builder's result
+    cmp r0, #0
+    blt db_info_done
+    ldrb r1, [r4, #1]               @ the first model's preset ID, unaligned
+    ldrb r2, [r4, #2]
+    orr r1, r1, r2, lsl #8
+    movw r2, #OUT_PRESET
+    cmp r1, r2
+    bne db_info_done
+    ldr r1, [r4, #INFO_SHOWN]
+    cmp r1, #SELECT_INDEX + 2
+    bne db_info_done                @ not the model with the knob (shown 4)
+    subs r1, #1
+    str r1, [r4, #INFO_SHOWN]
+db_info_done:
+    pop {r4, pc}
+
+.thumb_func
+db_map:                             @ owns 0x28dbe830(ui, &info, &out), which returns nothing
+    push {r4, r5, r6, lr}
+    mov r4, r1
+    mov r5, r2
+    blx r12
+    mov r0, r4
+    mov r1, r5
+    bl db_remap
+    pop {r4, r5, r6, pc}
+
+@ The rest of the UI that turns a UI index into a parameter, each with code of its own:
+@ - MIDI CC 75-77 on the base channel set the Edit view's three knobs (0x28d9b120) with an inline copy of 0x28dbe830's code, from
+@   the same info, into {r2 + 4 index, r2 + 8 flag}; 0x28e11338 then reads the parameter, 0x28e0f610 resolves it and 0x28e04864
+@   sets it from that struct. db_midi takes the read's call and remaps the struct first.
+@ - Controller assignment (a knob touched, the Controller Assign page) keeps the knob's UI index at [view + 0x42] and maps it with
+@   0x28d96030(ui, shown, special, model, [sp] info word 0 ... [sp + 12] &out), which gets the info's words, not the info: db_sel.
+@ - The page's refresh (0x28dbc418) sets [view + 0x42] back to 0 if the parameter it maps is not below the info's shown count,
+@   which the knob's index 3 is not: db_pick takes that map's call and counts the knob in the frame's info (read no more after).
+@ - A footswitch that jumps to its assigned parameter (0x28dd1978) looks for the UI index of a parameter not below the shown count
+@   with 0x28e0f610 on {kind, ui, flag} for each shown ui: db_find takes that call and remaps the struct first, so the knob's
+@   index 3 is found at the UI's 2.
+.equ MIDI_READ, 0x28e11339          @ (ctx, node, &param, &out, [sp] 0, [sp + 4] 0): the stock target of db_midi's call
+.equ MIDI_INFO, 0x84                @ [MIDI caller's sp + MIDI_INFO]: the info 0x28e0fe94 built for the node
+.equ FIND_CHECK, 0x28e0f611         @ (ctx, node, &param, 0): the stock target of db_find's call
+.equ FIND_INFO, 0x2c                @ [footswitch caller's sp + FIND_INFO]: its info
+.equ PICK_MAP, 0x28d96031           @ 0x28d96030 (through db_sel), the stock target of db_pick's call
+.equ PICK_INFO, 0x24                @ [refresh's sp + PICK_INFO]: its info
+.equ PICK_MODEL, 0x17               @ [refresh's sp + PICK_MODEL]: the model it maps (u8)
+
+.thumb_func
+db_midi:                            @ owns the bl at 0x28d9b39a: registers and stack arguments go on to MIDI_READ untouched
+    push {r0, r1, r2, r3, r4, lr}
+    add r0, sp, #24 + MIDI_INFO
+    ldr r4, =MIDI_READ
+    b db_struct
+
+.thumb_func
+db_find:                            @ owns the bl at 0x28dd2472, as db_midi
+    push {r0, r1, r2, r3, r4, lr}
+    add r0, sp, #24 + FIND_INFO
+    ldr r4, =FIND_CHECK
+db_struct:                          @ r0 the caller's info, r2 the struct, r4 the stock target; the pushed registers go back to it
+    mov r1, r2
+    bl db_remap
+    mov r12, r4
+    pop {r0, r1, r2, r3, r4, lr}
+    bx r12
+
+@ A parameter's new value redraws its knob in 0x28dc06b0 only if its index minus the page's first is below 3 and below the shown
+@ count; the knob's index 3 is neither, so a turn changed the value but not the screen. Every path with flag 0 calls
+@ 0x28e0268c(info words 0-2, model, [sp] &special) at 0x28dc094c and reads the index from [sp + REDRAW_INDEX] after it:
+@ db_redraw writes the knob's UI index 2 there first (select's own index 2 redraws UI 2 too, which shows the knob: harmless).
+.equ REDRAW_CHECK, 0x28e0268d       @ the stock target of db_redraw's call
+.equ REDRAW_INDEX, 0x1c             @ [0x28dc06b0's sp + REDRAW_INDEX]: the changed parameter's index
+.equ REDRAW_SHOWN, 0x54 + INFO_SHOWN @ [its sp + REDRAW_SHOWN]: the shown count of its info at sp + 0x54
+
+.thumb_func
+db_redraw:                          @ owns the bl at 0x28dc094c: registers and the stack argument go on to REDRAW_CHECK untouched
+    push {r0, r1, r2, r3, r4, lr}
+    cbnz r3, db_redraw_done         @ the block's second model
+    ldr r4, [sp, #24 + REDRAW_SHOWN]
+    cmp r4, #SELECT_INDEX + 1
+    bne db_redraw_done              @ a count db_info did not lower
+    ubfx r0, r0, #8, #16            @ the info's first word: the dual flag, then the first model's preset ID
+    movw r4, #OUT_PRESET
+    cmp r0, r4
+    bne db_redraw_done
+    ldr r4, [sp, #24 + REDRAW_INDEX]
+    cmp r4, #SELECT_INDEX + 1
+    bne db_redraw_done
+    movs r4, #SELECT_INDEX
+    str r4, [sp, #24 + REDRAW_INDEX]
+db_redraw_done:
+    ldr r12, =REDRAW_CHECK
+    pop {r0, r1, r2, r3, r4, lr}
+    bx r12
+
+.thumb_func
+db_sel:                           @ owns 0x28d96030(ui, shown, special, model, [sp] info word 0, [sp + 4], [sp + 8], [sp + 12] &out)
+    push {r4, r5, r6, r7, r8, lr}
+    mov r4, r1
+    mov r5, r3
+    ldr r6, [sp, #24 + 12]
+    ldr r7, [sp, #24]               @ the info's first word: the dual flag, then the first model's preset ID
+    sub sp, #16                     @ the stack arguments again, for the stock function
+    ldrd r8, lr, [sp, #40]
+    strd r8, lr, [sp]
+    ldrd r8, lr, [sp, #48]
+    strd r8, lr, [sp, #8]
+    blx r12
+    add sp, #16
+    mov r0, r6
+    mov r1, r4
+    ubfx r2, r7, #8, #16
+    mov r3, r5
+    bl db_bump
+    pop {r4, r5, r6, r7, r8, pc}
+
+.thumb_func
+db_pick:                            @ owns the bl at 0x28dbc47c to 0x28d96030, the refresh's stack arguments copied for it
+    push {r4, r5, r6, lr}
+    sub sp, #16
+    ldrd r4, r5, [sp, #32]
+    strd r4, r5, [sp]
+    ldrd r4, r5, [sp, #40]
+    strd r4, r5, [sp, #8]
+    mov r6, r5                      @ &out
+    ldr r12, =PICK_MAP
+    blx r12
+    add sp, #16
+    ldrb r0, [r6, #8]
+    cbnz r0, db_pick_done
+    add r4, sp, #16 + PICK_INFO
+    ldr r1, [r4, #INFO_SHOWN]
+    ldr r0, [r6, #4]
+    cmp r0, r1
+    blo db_pick_done                @ below the count: the check passes as stock
+    cmp r0, #SELECT_INDEX + 1
+    bne db_pick_done                @ not the knob db_sel moved
+    cmp r1, #SELECT_INDEX + 1
+    bne db_pick_done
+    ldrb r0, [r4, #1]
+    ldrb r2, [r4, #2]
+    orr r0, r0, r2, lsl #8
+    movw r2, #OUT_PRESET
+    cmp r0, r2
+    bne db_pick_done
+    ldrb r0, [sp, #16 + PICK_MODEL]
+    cbnz r0, db_pick_done
+    adds r1, #1
+    str r1, [r4, #INFO_SHOWN]
+db_pick_done:
+    pop {r4, r5, r6, pc}
+
+.thumb_func
+db_remap:                           @ (&info, &out): out's index of the Output model one past select, where db_info lowered it
+    push {r4, r5, r6, lr}
+    mov r4, r0
+    mov r5, r1
+    ldr r0, [r4, #INFO_SHOWN]
+    cmp r0, #SELECT_INDEX + 1
+    bne db_remap_done               @ a count db_info did not lower
+    ldrb r0, [r4, #1]
+    ldrb r1, [r4, #2]
+    orr r0, r0, r1, lsl #8
+    movw r1, #OUT_PRESET
+    cmp r0, r1
+    bne db_remap_done
+    sub sp, #8
+    mov r0, sp
+    movs r1, #0
+    strb r1, [r0]
+    ldr r3, =MAP_MODEL
+    blx r3
+    ldrb r3, [sp]
+    add sp, #8
+    mov r0, r5
+    ldr r1, [r4, #INFO_SHOWN]
+    ldrb r2, [r4, #1]
+    ldrb r12, [r4, #2]
+    orr r2, r2, r12, lsl #8
+    bl db_bump
+db_remap_done:
+    pop {r4, r5, r6, pc}
+
+.thumb_func
+db_bump:                            @ (&out, shown, preset ID, model): leaf, r0-r3 and r12
+    cmp r1, #SELECT_INDEX + 1
+    bne db_bump_done                @ a count db_info did not lower
+    movw r12, #OUT_PRESET
+    cmp r2, r12
+    bne db_bump_done
+    cbnz r3, db_bump_done           @ the block's second model shown
+    ldrb r12, [r0, #8]
+    cmp r12, #0
+    bne db_bump_done                @ not a parameter of the model (flag 1)
+    ldr r12, [r0, #4]
+    cmp r12, #SELECT_INDEX
+    blo db_bump_done
+    add r12, r12, #1
+    str r12, [r0, #4]
+db_bump_done:
+    bx lr
+
 .ltorg
 .balign 4
 db_state:
