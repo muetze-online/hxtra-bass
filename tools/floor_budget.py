@@ -53,10 +53,20 @@ NEEDS = {
     'click': dict(entry2=908, meta=50_444, db=14_524, blob0=3_281, block3=213),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
     'screen_mirror': dict(m4=1_572),
+    # the FX Loop gate (patch_floor_gate): DSP code in Block 3 and its LDR blocks, three knobs on twelve models in Entry 4
+    # (alone with the string section's copy, SHARED), their blobs rewritten in Entry 5; measured 2026-12-17 on the stock base
+    # (Entry 4 after di_blend +4 736 B, after click +4 584 B)
+    'fx_gate': dict(entry2=1_232, meta=109_840, db=46_392, block3=291),
 }
 
+SHARED = [            # (resource, amount, features): a copy each of them makes when it is the first, so counted once
+    # Entry 4's string section, copied to its end by the first feature adding strings (patch_comp.e3_add_strings): fx_gate
+    # alone +109 840 B, after di_blend +4 736 B (2026-12-17)
+    ('meta', 105_104, ('di_blend', 'fx_gate')),
+]
+
 PLANNED = {           # HX Stomp feature -> Block 3 words on the Stomp (Featureliste Floor, measured on the Stomp)
-    'auto_gain (Stomp way)': 144, 'fx_gate': 291, 'gr': 780, 'gate_sc': 324,
+    'auto_gain (Stomp way)': 144, 'gr': 780, 'gate_sc': 324,
     'usb_monitor': 414,
 }
 
@@ -78,13 +88,19 @@ def free(l6ia_bytes, base):
                 block3=base['block3'], m4=base['m4'])
 
 
+def shared(resource, names):
+    """What NEEDS counts more than once of resource for names: each SHARED copy but the first."""
+    return sum(amount * (len(set(names) & set(group)) - 1) for r, amount, group in SHARED
+               if r == resource and len(set(names) & set(group)) > 1)
+
+
 def check(room, names, needs=None):
     """The problems of building names on a base with room (free()): one line per overdrawn resource."""
     needs = NEEDS if needs is None else needs
     bad = []
     for r, unit in UNITS.items():
         want = {n: needs.get(n, {}).get(r, 0) for n in names}
-        total = sum(want.values())
+        total = sum(want.values()) - shared(r, names)
         if total > room[r]:
             who = ', '.join(f'{n} {v}' for n, v in want.items() if v)
             bad.append(f'{r}: {total} {unit} wanted ({who}), {room[r]} {unit} free')
@@ -96,7 +112,7 @@ def report(room, names, needs=None):
     needs = NEEDS if needs is None else needs
     out = []
     for r, unit in UNITS.items():
-        total = sum(needs.get(n, {}).get(r, 0) for n in names)
+        total = sum(needs.get(n, {}).get(r, 0) for n in names) - shared(r, names)
         out.append(f'  {r:7s} {room[r]:>9} {unit} free, {total:>7} {unit} for the features, '
                    f'{room[r] - total:>9} {unit} left' + ('  [!]' if total > room[r] else ''))
     return out

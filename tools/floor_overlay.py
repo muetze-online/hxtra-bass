@@ -30,6 +30,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              Stomp's HX_AUTO_GAIN): the M4 sets it in every distortion block on both DSPs, no DSP code.
   di_blend   DI Blend (the Stomp's HX_DI_BLEND, tools/patch_floor_diblend.py): a knob on each of the four Output blocks
              that adds the unprocessed Input 1A to what the block sends on. Stock base only: its DSP code needs Block 3.
+  fx_gate    the FX Loop gate (the Stomp's HX_FX_GATE, tools/patch_floor_gate.py): Gate (Off by default), Threshold and Decay
+             after the own knobs of the twelve FX Loop and Return blocks (Mono 1..4, Stereo 1/2, 3/4), a noise gate on what each
+             return brings in. Stock base only: its DSP code needs Block 3. After di_blend: it wraps what that one's reader runs.
   click      the Metronome block (the Stomp's HX_CLICK, tools/patch_floor_click.py): Looper > Metronome, preset ID 381
              (the Stomp's 181 is taken on the Floor). Stock base only: its DSP code needs Block 3. With the Stomp's M4
              changes: Volume/Pan's teal picture, its own block category and icon, no Looper behaviour, LED, assign.
@@ -77,6 +80,7 @@ import patch_floor_bpm  # noqa: E402
 import patch_floor_click  # noqa: E402
 import patch_floor_diblend  # noqa: E402
 import patch_floor_dsp_meter  # noqa: E402
+import patch_floor_gate  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_mirror  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
@@ -117,6 +121,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'dist_mix': patch_dist.patch_dist,
     'auto_gain': patch_floor_auto_gain.patch,         # dist_mix gives its models the parameter this one sets
     'di_blend': patch_floor_diblend.patch,
+    'fx_gate': patch_floor_gate.patch,                # after click, dist_mix (they add models) and di_blend (its reader wrapper)
     'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
     'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
     'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint) and tap_color (value text, Displays place)
