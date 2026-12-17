@@ -13,16 +13,25 @@
 .equ METRONOME, 0x19                @ the Metronome's block category: tools/patch_floor_click.py METRONOME
 .equ LED_REST, 0x2808ad5d           @ the colour lookup after its first two instructions (bhi, tbb), Thumb
 
-.global metronome_slot, metronome_assign_cat, metronome_led_colour
+.global metronome_assign_cat, metronome_led_colour
 
-metronome_slot:                     @ at 0x280d2108, for ldrb.w r2, [sp, #0x20]: the block info at sp+0x14, its ID at sp+0x15
-    ldrb.w r2, [sp, #0x20]
-    ldrh.w r12, [sp, #0x15]         @ r12 is free at the site (a bl follows)
-    subw r12, r12, #PRESET_ID
-    cmp r12, #0
+@ In place of a slot category load, ldrb.w reg, [sp, #off]: the block info at sp+off-0xc, its ID at sp+off-0xb.
+@ The signal flow caches each slot's browser category twice: when one block changes (0x280d2108) and when a path is rebuilt,
+@ at preset load among others (0x280d1de0). The flags set here are not read at either site.
+.macro slot_load name, reg, off
+.global \name
+\name:
+    ldrh.w \reg, [sp, #(\off - 0xb)]
+    subw \reg, \reg, #PRESET_ID
+    cmp \reg, #0
+    ldrb.w \reg, [sp, #\off]
     it eq
-    moveq r2, #TEAL
+    moveq \reg, #TEAL
     bx lr
+.endm
+
+slot_load metronome_slot_r2_20, r2, 0x20
+slot_load metronome_slot_r3_40, r3, 0x40
 
 @ In place of a site's ldrb.w reg, [sp, #off] of the block info's category (+0xc); the preset ID is at info+1, so sp+off-0xb.
 @ Every site's next instruction is cmp reg, #0x12: the flags set here are not read.
@@ -42,6 +51,7 @@ category_load metronome_cat_r3_28, r3, 0x28
 category_load metronome_cat_r3_38, r3, 0x38
 category_load metronome_cat_r3_50, r3, 0x50
 category_load metronome_cat_r2_34, r2, 0x34
+category_load metronome_cat_r3_48, r3, 0x48
 
 @ The footswitch assign clears a block of category None or Unknown (0x18, 0x19) instead, and the Metronome's block category is 0x19.
 metronome_assign_cat:               @ in place of its call of BLOCK_CATEGORY at 0x280be316

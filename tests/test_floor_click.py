@@ -244,22 +244,33 @@ def info(preset_id, category, byte3=0):
     return rec
 
 
-def slot(m4emu, preset_id, category, byte3=0):
+SLOT_STUBS = [stub for _, _, stub, _ in fc.SLOTS]
+
+
+def slot(m4emu, stub, preset_id, category, byte3=0):
     m, sym = module(m4emu)
-    m.write(m4emu.STACK_TOP + 0x14, info(preset_id, category, byte3))
-    m.call(CODE + sym['metronome_slot'])
-    return m.reg('r2')
+    reg, off = stub.split('_')[2:]
+    m.write(m4emu.STACK_TOP + int(off, 16) - 0xc, info(preset_id, category, byte3))
+    m.call(CODE + sym[stub])
+    return m.reg(reg)
 
 
-def test_the_metronome_gets_volume_pans_teal_pictures(m4emu):
-    assert slot(m4emu, fc.PRESET_ID, LOOPER) == VOLUME_PAN
-    assert slot(m4emu, fc.PRESET_ID, LOOPER, byte3=0xff) == VOLUME_PAN, 'byte +3 is not part of the ID'
+def test_both_slot_loads():
+    """Image D had only the one-block load: a preset load rebuilds the path through the other (0x280d1d38)."""
+    assert [site for site, *_ in fc.SLOTS] == [0x280d2108, 0x280d1de0]
 
 
+@pytest.mark.parametrize('stub', SLOT_STUBS)
+def test_the_metronome_gets_volume_pans_teal_pictures(m4emu, stub):
+    assert slot(m4emu, stub, fc.PRESET_ID, LOOPER) == VOLUME_PAN
+    assert slot(m4emu, stub, fc.PRESET_ID, LOOPER, byte3=0xff) == VOLUME_PAN, 'byte +3 is not part of the ID'
+
+
+@pytest.mark.parametrize('stub', SLOT_STUBS)
 @pytest.mark.parametrize('preset_id', OTHER_IDS)
-def test_every_other_slot_keeps_its_category(m4emu, preset_id):
-    assert slot(m4emu, preset_id, LOOPER) == LOOPER
-    assert slot(m4emu, preset_id, 5) == 5
+def test_every_other_slot_keeps_its_category(m4emu, stub, preset_id):
+    assert slot(m4emu, stub, preset_id, LOOPER) == LOOPER
+    assert slot(m4emu, stub, preset_id, 5) == 5
 
 
 STUBS = sorted({stub for _, _, stub, _ in fc.LOOPER_TESTS})
@@ -286,9 +297,9 @@ def test_the_looper_tests_see_every_other_block_as_it_is(m4emu, stub, preset_id)
 
 
 def test_each_site_loads_the_category_its_stub_reads():
-    for site, stock, stub, _ in fc.LOOPER_TESTS + (fc.SLOT,):
+    for site, stock, stub, _ in fc.LOOPER_TESTS + fc.SLOTS:
         ldrb = bytes.fromhex(stock)
-        reg, off = ('r2', '20') if stub == 'metronome_slot' else stub.split('_')[2:]
+        reg, off = stub.split('_')[2:]
         assert ldrb[:2] == bytes.fromhex('9df8') and ldrb[2] == int(off, 16) and ldrb[3] >> 4 == int(reg[1:]), hex(site)
 
 
@@ -352,7 +363,7 @@ def test_the_build_calls_the_module_from_each_site(images, m4emu):
     rd = lambda e0, va, n: e0[fc.offset(e0, va, n):][:n]  # noqa: E731
     va = (fc.CODE_TOP - len(code)) & ~3
     assert rd(built, va, len(code)) == code
-    for site, stock_hex, name, what in (fc.SLOT,) + fc.LOOPER_TESTS + (fc.ASSIGN,):
+    for site, stock_hex, name, what in fc.SLOTS + fc.LOOPER_TESTS + (fc.ASSIGN,):
         hw = rd(built, site, 4)
         assert hw[2:4] != bytes.fromhex(stock_hex)[2:4] and (struct.unpack('<H', hw[2:])[0] >> 14) == 3, f'{what}: a bl'
         assert branch_target(site, hw) == va + sym[name], what

@@ -17,7 +17,7 @@ the preset's tempo, with the same knobs, kernel and DSP cost. Its preset ID is 3
 
   Entry 0 M4   the Stomp's tools/features/metronome.py at the Floor's addresses (O4b): src/m4/floor/floor_metronome.s at the
                top of the unused Entry 2 copy (CODE_TOP; the relocated tables grow from its bottom; segment 0, where the
-               other Floor modules go, is at 0x10000000, out of a bl's reach from the app at 0x28...), a bl from the signal flow's slot category load (SLOT) and from each
+               other Floor modules go, is at 0x10000000, out of a bl's reach from the app at 0x28...), a bl from both of the signal flow's slot category loads (SLOTS) and from each
                Looper test (LOOPER_TESTS), the footswitch assign's block category call (ASSIGN), a b.w over the LED colour
                lookup's first two instructions (LED), and block category 0x19 (Unknown) renamed Metronome, teal, Icon_Tempo
                Its off picture is Icon_Tempo too, not dimmed as on the Stomp: a new image copies Entry 8's record table, and
@@ -25,7 +25,9 @@ the preset's tempo, with the same knobs, kernel and DSP cost. Its preset ID is 3
 
 The Stomp's Bypass Assign knob refresh (0x28dbbbf4) has no own function on the Floor: its code is in the redraw (0x2809e49c),
 whose two Looper tests are here. The footswitch press tests the category on two paths (0x280b6402, 0x280b6558), the Stomp on
-one. The model has no category meta, as on the Stomp. Sites found 2026-12-17 (Ghidra, Adresskarte Stomp-Floor).
+one. The model has no category meta, as on the Stomp. Sites found 2026-12-17 (Ghidra, Adresskarte Stomp-Floor). Image D had only the first slot load: on the unit the
+slot kept Looper's picture, as a preset load rebuilds the path (0x280d1d38); that load and the footswitch LED's Looper test
+(0x280b43aa) came from a scan of every caller of the block info reader 0x28148ccc that loads the category.
 """
 import os
 import struct
@@ -52,7 +54,10 @@ TEMPLATE_ROW = [0x0822, 0x61343a, 0, 0x61349e, 0x613387, 0x8e01a, 0x91, 0x0d]
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'm4', 'floor', 'floor_metronome.s')
 # (site, its stock bytes, the module's entry, what the site is); each site's block info as the reader's record, category +0xc
-SLOT = (0x280d2108, '9df82020', 'metronome_slot', "the signal flow's slot category load")
+SLOTS = (
+    (0x280d2108, '9df82020', 'metronome_slot_r2_20', "the signal flow's slot category: one block changed"),
+    (0x280d1de0, '9df84030', 'metronome_slot_r3_40', "the signal flow's slot category: a path rebuilt (preset load)"),
+)
 LOOPER_TESTS = (
     (0x2809e6f4, '9df85030', 'metronome_cat_r3_50', 'Bypass Assign redraw: the footswitch knob scale'),
     (0x2809eb56, '9df85030', 'metronome_cat_r3_50', 'Bypass Assign redraw: MIDI In shown'),
@@ -63,6 +68,7 @@ LOOPER_TESTS = (
     (0x280b6558, '9df82830', 'metronome_cat_r3_28', "a footswitch press: its blocks' toggle, the second path"),
     (0x280a875c, '9df83830', 'metronome_cat_r3_38', 'controller assign: a MIDI CC allowed'),
     (0x280a9e6a, '9df83420', 'metronome_cat_r2_34', "a block change: a looper's bypass assignments dropped"),
+    (0x280b43aa, '9df84830', 'metronome_cat_r3_48', "a footswitch's LED and label: a looper's own"),
 )
 ASSIGN_TARGET = 0x28147968                 # the block category getter (model, preset ID, &category); the Stomp's 0x28e0f064
 ASSIGN = (0x280be316, '89f027fb', 'metronome_assign_cat', "the footswitch assign's block category call (bl 0x28147968)")
@@ -118,7 +124,7 @@ def patch_dsp(l6ia_bytes, log=print):
 def patch_m4(e0, stock_e0, log=print):
     """Entry 0 with the module at the top of the Entry 2 copy, its sites calling it and the Metronome's block category.
     stock_e0: Entry 0 before the feature, whose bytes the module's place must still have (no table reached it)."""
-    for va, want, _, what in (SLOT,) + LOOPER_TESTS + (ASSIGN, LED):
+    for va, want, _, what in SLOTS + LOOPER_TESTS + (ASSIGN, LED):
         at = offset(e0, va, 4)
         if e0[at:at + 4].hex() != want:
             raise SystemExit(f'patch_floor_click.py: {va:#x} ({what}) is not stock: {e0[at:at + 4].hex()}')
@@ -134,7 +140,7 @@ def patch_m4(e0, stock_e0, log=print):
         raise SystemExit(f'patch_floor_click.py: {va:#x}..{CODE_TOP:#x}, the top of the Entry 2 copy, is in use')
     e0 = bytearray(e0)
     e0[o:o + len(code)] = code
-    for site, _, name, _ in (SLOT,) + LOOPER_TESTS + (ASSIGN,):
+    for site, _, name, _ in SLOTS + LOOPER_TESTS + (ASSIGN,):
         hw1, hw2 = struct.unpack('<2H', pa.thumb_bw(site, va + sym[name]))
         o = offset(e0, site, 4)
         e0[o:o + 4] = struct.pack('<2H', hw1, hw2 | 0x4000)      # BL
