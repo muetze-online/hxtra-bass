@@ -134,8 +134,25 @@ def test_cave_map_matches_image(images):  # noqa: F811
     if cave is None:
         pytest.skip("no code cave map beside the build (HX_MODULE_MAP, HXTRA_BUILT_MAP)")
     s = {d: p for p, n, d in segments(built)}[APP]
+
+    def placed(va, n, owner):
+        # patch_click.created_off writes the Metronome's name index over NO_NAME in metronome.s's two created-off tests
+        # (each block starts movw r2, #NO_NAME) once the model is in Entry 3, after the map: put NO_NAME back
+        import kit_patch_amp as kp
+        from features.metronome import NO_NAME
+        b = bytearray(built[s + va - APP:s + va - APP + n])
+        if owner == 'metronome' and n >= 4:
+            try:
+                reg, _ = kp._decode_thumb_movw(bytes(b[:4]))
+            except Exception:
+                return b
+            if reg == 2:
+                b[:4] = kp._encode_thumb_movw(2, NO_NAME)
+        return b
+
     bad = [(hex(va), owner) for va, n, owner, sha in cave["blocks"]
-           if hashlib.sha1(built[s + va - APP:s + va - APP + n]).hexdigest() != sha]
+           if hashlib.sha1(built[s + va - APP:s + va - APP + n]).hexdigest() != sha
+           and hashlib.sha1(placed(va, n, owner)).hexdigest() != sha]
     assert not bad, bad[:10]
     assert len(cave["blocks"]) >= 50 and len(cave["modules"]) >= 10
 

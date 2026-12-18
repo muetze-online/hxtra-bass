@@ -19,7 +19,7 @@ the stock bootloader checks it. Every other entry is compared with the stock
 two 8-byte jumps put into the application send its eMMC reads and writes
 through src/ramboot/ramboot_hook.c, which serves those sectors from SDRAM. This
 needs the unit's eMMC to hold the stock firmware given with --stock (or this
-same build): `run` checks that first (CRC of every sector the overlay leaves to
+same build, or the build given with --installed): `run` checks that first (CRC of every sector the overlay leaves to
 the card, per changed entry) when the loader could start the eMMC, unless
 --no-emmc-check.
 
@@ -199,12 +199,14 @@ def pool_fit(pslots):
     return p
 
 
-def plan(firmware, stock_path, writes="ram", pool_sectors=None, hook_bin=None):
+def plan(firmware, stock_path, writes="ram", pool_sectors=None, hook_bin=None, installed_path=None):
     """Everything to load: regions [(addr, bytes, label)], the stock entries,
     the checks of the eMMC [(first sector, count, crc)] and a summary. pool_sectors None: as many as fit,
     POOL_MAX at most (a compacted Entry 4 moves every blob, so a full build's overlay takes most of the room)."""
     stock, new = load(stock_path, stock=True), load(firmware)
     app = app_of(stock[0])
+    # what the eMMC holds: the overlay and the eMMC check compare against it (stock unless --installed)
+    base = load(installed_path, stock=True) if installed_path else stock
     if app is None:
         fail(f"{stock_path}: not a 3.80 application this tool knows (its hook addresses are 3.80's)")
     unit, emmc_funcs, card = app
@@ -226,7 +228,7 @@ def plan(firmware, stock_path, writes="ram", pool_sectors=None, hook_bin=None):
         target = struct.unpack_from("<I", hook, H_READ if name == "read" else H_WRITE)[0]
         seg_patch(segs, fn, bytes.fromhex("dff800f0") + struct.pack("<I", target))
 
-    sectors, notes = overlay(stock, new)
+    sectors, notes = overlay(base, new)
     runs = runs_of(sectors)
     table = RB_HOOK_BASE + ((len(hook) + 15) & ~15)
     data = (table + 4 + 12 * len(runs) + 15) & ~15
@@ -278,7 +280,7 @@ def plan(firmware, stock_path, writes="ram", pool_sectors=None, hook_bin=None):
         full = la // SECTOR
         for k in range(0, full, 2048):
             c = min(2048, full - k)
-            checks.append((PAYLOAD[i] + k, c, zlib.crc32(stock[i][k * SECTOR:(k + c) * SECTOR]), i))
+            checks.append((PAYLOAD[i] + k, c, zlib.crc32(base[i][k * SECTOR:(k + c) * SECTOR]), i))
     summary = {
         "entry": entry, "segments": [(a, len(b)) for a, b in segs], "changed": notes,
         "overlay_sectors": len(sectors), "runs": len(runs), "table": table, "pool": (pslots, pdata, pool_sectors),
@@ -539,7 +541,7 @@ def cmd_info(args):
 
 
 def cmd_plan(args):
-    regions, checks, summary = plan(args.firmware, args.stock, args.writes, args.pool)
+    regions, checks, summary = plan(args.firmware, args.stock, args.writes, args.pool, installed_path=args.installed)
     describe(summary, checks)
     total = sum(len(b) for _, b, _ in regions)
     print(f"[+] {total / 1024:.0f} KiB to send in {len(regions)} regions")
@@ -555,7 +557,7 @@ def cmd_plan(args):
 
 
 def cmd_run(args):
-    regions, checks, summary = plan(args.firmware, args.stock, args.writes, args.pool)
+    regions, checks, summary = plan(args.firmware, args.stock, args.writes, args.pool, installed_path=args.installed)
     describe(summary, checks)
     d = Loader()
     i = d.info
@@ -593,6 +595,8 @@ def main():
         p = sub.add_parser(name)
         p.add_argument("firmware", help="the .hxf (or L6IA) to run")
         p.add_argument("--stock", required=True, help="the stock 3.80 .hxf the unit holds (HX Stomp or HX Stomp XL)")
+        p.add_argument("--installed", help="the .hxf the eMMC holds when it is not --stock (an HXtra build): "
+                       "the overlay then covers every sector that differs from it")
         p.add_argument("--writes", choices=("ram", "pass"), default="ram",
                        help="where the application's eMMC writes go (default: SDRAM only)")
         p.add_argument("--pool", type=int, default=None, help="sectors of SDRAM for written sectors (default: as many as fit, 1024..4096)")

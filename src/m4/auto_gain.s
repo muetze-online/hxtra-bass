@@ -1,6 +1,6 @@
 @ auto_gain.s - Global Setting Auto-Gain: the distortions' Mix knob with its auto gain (On, stock HXtra) or without (Off, the wet
-@ level as the stock block's). The setting rides to the DSP inside USB Input Trim as trim + 10000 * (1 + off), above USB
-@ Monitor's codes, which the DSP splits again (src/sharc/auto_gain.asm, tools/patch_autogain.py) and posts to the mixers. It goes
+@ level as the stock block's). The setting rides to the DSP inside USB Input Trim as trim + 10000 * (5 + off), above USB
+@ Monitor's, the Phones block's and USB In 3/4 Trim's codes (K 1..24 and 30 thousands) and below DI Blend's (100000 up), which the DSP splits again (src/sharc/auto_gain.asm, tools/patch_autogain.py) and posts to the mixers. It goes
 @ after each send of path A's destination (an app's rebuild, a preset's load, a routing change), after USB Monitor's own trim
 @ send, and at once when the setting turns.
 .syntax unified
@@ -11,7 +11,8 @@
 .equ GET_VALUE, 0x28e1f845          @ (ID, &{type, value}): a Global Setting, < 0 when it has none
 .equ TRIM_NAME, 4209                @ usbInGain0_1, USB Input Trim: a float the DSP's Level gains [99] and [105] take as it comes
 .equ TRIM_ID, 3                     @ its Global Setting
-.equ BAND, 10000                    @ trim + BAND * (1 + off), as auto_gain.asm splits it
+.equ BAND, 10000                    @ trim + BAND * (BAND_K0 + off), as auto_gain.asm splits it
+.equ BAND_K0, 5                     @ 50000 and 60000: clear of the Phones block's K up to 24 and K 30
 .equ APP_SIZE, 0x6484               @ an app's size in the array at [ctx]
 
 .thumb_func
@@ -90,7 +91,7 @@ ag_send_trim:
     adr r1, ag_last
     adds r2, r0, #1
     strb r2, [r1, #4]               @ what went, + 1
-    adds r0, #1
+    adds r0, #BAND_K0
     movw r1, #BAND
     muls r0, r1, r0
     vmov s0, r0

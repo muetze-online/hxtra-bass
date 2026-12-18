@@ -313,6 +313,15 @@ def test_display_type_off_at_minimum():
     assert hp.display_type(knob('F', lo=19.9, hi=1000, de=19.9, **HZ), learned, None, 'own', {}) == 'generic_knob'
 
 
+def test_display_type_tenths_in_ms():
+    # DI Delay: 0..20 ms as tenths with the " ms" units; an own type in ms, whatever was learned for tenths
+    learned = {(0, (3, 'tenths', hp.MS_UNITS, None)): {'tenths_no_units': 3}}
+    new = {}
+    p = knob('Dly', lo=0, hi=20, de=0, displayType='tenths', units=hp.MS_UNITS)
+    assert hp.display_type(p, learned, None, 'own', new) == hp.TENTHS_MS_TYPE
+    assert new[hp.TENTHS_MS_TYPE]['formatUnits'] == '%.1f ms' and new[hp.TENTHS_MS_TYPE]['dspToDisplayScale'] == 1
+
+
 def test_probe_cases_typed():
     cases = {n: (v, s) for n, v, s in hp.probe_cases(STOCK, IMAGE, all_models=True)}
     v, s = cases['HD2_FooMono']

@@ -32,8 +32,14 @@ import patch_comp
 import patch_diblend
 import patch_dist
 from patch_autogain import registry_row
-from patch_diblend import KNOB_LABEL, KNOB_MAX, KNOB_NAME, KNOB_SRC, OFF_DB, f2u
+from patch_diblend import KNOB_LABEL, KNOB_MAX, KNOB_NAME, KNOB_SRC, OFF_DB
 from patch_floor_mirror import add_code, jump, offset
+
+
+def f2u(x):
+    """A float's float32 bits (patch_diblend had it before next's version)."""
+    return struct.unpack('<I', struct.pack('<f', x))[0]
+
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASM = os.path.join(ROOT, 'src', 'sharc', 'floor_di_blend.asm')

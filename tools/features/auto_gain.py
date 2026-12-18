@@ -2,7 +2,7 @@
 Mix knob lowers the wet signal by the model's measured gain step, so a turn of Mix keeps the level) On (the default) or Off (the
 wet signal as loud as the stock block's, for players who level their presets themselves).
 
-src/m4/auto_gain.s sends the setting inside USB Input Trim (trim + 10000 * (1 + off)) after each send of path A's destination,
+src/m4/auto_gain.s sends the setting inside USB Input Trim (trim + 10000 * (5 + off)) after each send of path A's destination,
 after USB Monitor's own trim send (tools/features/usb_monitor.py, whose codes stay below 5000), and at once when the setting
 turns; src/sharc/auto_gain.asm takes the band off again and posts it to every auto mixer (tools/patch_autogain.py,
 patch_dist.AG_KEY). Without HX_DIST_XOVER no mixer listens, and the setting does nothing. A checkbox in the web page's DSP

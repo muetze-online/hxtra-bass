@@ -1,6 +1,16 @@
 # Changelog
 
-Major changes, newest first. The repository has no version numbers, so each entry is dated and names its commit. Status labels follow the README: "ran on" means a person ran that build on that unit.
+HXtra has version numbers. Each release is a git tag with its notes on [GitHub Releases](https://github.com/wisemandenny/hxtra/releases): v1.0.0, v1.1.0, v1.1.1, v1.2.0 and v1.2.1, with v2.0.0 next. A tag is the exact source of that release's firmware build and setup page.
+
+**Building on HXtra?** Pin a release tag (for example `git checkout v1.2.1`), not a date or a branch: `main` moves with every release and `next` with every merge.
+
+## Before the releases: NAM A2 Lite history
+
+These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
+
+## 2026-12-18
+
+- **Setup page says what an HX Stomp XL build holds (#4):** an XL build has no choices; it always holds every feature ported to the XL (the GR meter, the FX Loop gate, the gate's input sidechain, the metronome, USB monitoring and the display features). DI Blend, Distortion Mix with auto-gain, the MIDI and Phones blocks and Hold Sustain are HX Stomp only. The page used to show an empty step 2 on the XL without saying why; step 1 and step 2 say it now, in every language.
 
 ## 2026-12-12: v1.2.1-bass.6
 
