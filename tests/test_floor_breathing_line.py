@@ -89,7 +89,7 @@ def test_image(images):
     stock = images['']
     code, sym = m4asm.assemble_module(bl.SRC)
     assert bl_target(stock, bl.PAINT_SITE) == bl.PANEL_PAINT and bl_target(stock, bl.SLEEP_SITE) == bp.SLEEP
-    assert bl.blocks(bl.SRC) == bl.blocks(bl.STOMP_SRC)
+    # the blockwise comparison with the Stomp's source: test_floor_drift.py
     bp_code, bp_sym = m4asm.assemble_module(bp.SRC)
     tu_code, tu_sym = m4asm.assemble_module(tu.SRC)
     for names in CASES:
