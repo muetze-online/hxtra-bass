@@ -78,10 +78,15 @@ def test_only_its_entries_change(images):
 
 
 def test_dsp_memory(images):
-    """Entry 2 differs in our own Block 3 words and one word of each registry row."""
+    """Entry 2 differs in our own Block 3 words, one word of each registry row and DI Delay's ring (zero-filled in DDR2, which
+    visa_dis counts as VISA code space: two short words a word)."""
     a, b = (i.e2 for i in images)
     dm, pm = fd.place()
-    assert a.sw == b.sw and {k: v for k, v in b.pm.items() if k < pm} == a.pm
+    at, n = patch_diblend.ring()
+    ring = {visa_dis.DDR_VISA + 2 * (at - 0x300000) + k for k in range(2 * n)}
+    assert {k: v for k, v in b.sw.items() if k not in ring} == a.sw and not ring & set(a.sw)
+    assert [b.sw[k] for k in sorted(ring)] == [0] * 2 * n
+    assert {k: v for k, v in b.pm.items() if k < pm} == a.pm
     rows = {registry_row(images[0].entries[2], rid)[0] + k: rid for rid, k, *_ in fd.ROWS}
     new = {k for k in b.dm if a.dm.get(k) != b.dm[k]}
     assert {k for k in new if not dm <= k < fd.BLOCK3[1]} == set(rows) and not {k for k in a.dm if dm <= k < fd.BLOCK3[1]}
@@ -393,12 +398,192 @@ def test_level(dsp, db):
 def test_other_values_go_on(dsp):
     """Every value the firmware sends (a level in dB, the HX Stomp features' codes) and pid 0 and 2 reach the stock function."""
     dsp.ctrl(code(0, 1, -6.0))
-    for v in (-120.0, 0.0, 20.0, 100000.0, 134000.0, float((1 << 21) - 1), float(1 << 22), 1e9, -float(1 << 21)):
+    for v in (-120.0, 0.0, 20.0, 100000.0, 134000.0, 140000.0, float((1 << 21) - 1), float(1 << 23), 1e9, -float(1 << 21)):
         assert dsp.ctrl(v), v
     assert all(dsp.ctrl(code(0, 1, 0.0), pid) for pid in (0, 2))
     dsp.capture()
     assert dsp.read(2)[:16] == near([lin(-6.0) * x for x in DI])
     assert not dsp.ctrl(float(1 << 21)) and not dsp.ctrl(float((1 << 22) - 1))      # the band's ends are ours
+    assert not dsp.ctrl(float(1 << 22)) and not dsp.ctrl(float((1 << 23) - 1))      # and the delay band's
+
+
+# ------------------------------------------------------------------ DI Delay: the ring and the delay band
+RING, RING_N = patch_diblend.ring()
+
+
+def dl(o, d):
+    """What floor_di_blend.s sends for Output block o's DI Delay of d samples."""
+    return float(1 << 22 | o << 19 | d)
+
+
+def x_block(b):
+    """Block b's input: L and R ramps that differ from block to block, so a sample's place in time shows."""
+    return [0.001 * (16 * b + k) for k in range(16)], [0.0005 * (k % 3) - 0.0002 * b for k in range(16)]
+
+
+def delayed_run(dsp, blocks, bus=0, silent_first=False):
+    """(each block's L and R half as the bus reads them, the DI as it came in, sample by sample)."""
+    x, got = [], []
+    for b in range(blocks):
+        xl, xr = x_block(b)
+        x += [0.5 * (a + c) for a, c in zip(xl, xr)]
+        if silent_first:
+            dsp.capture([0.0] * 16, [0.0] * 16)
+        dsp.capture(xl, xr)
+        out = dsp.read(bus)
+        got.append((out[:16], out[16:]))
+    return got, x
+
+
+def late(x, d, b):
+    return [x[n - d] if n >= d else 0.0 for n in range(16 * b, 16 * b + 16)]
+
+
+def test_the_ring_is_the_stomps():
+    """The Floor's ring: the HX Stomp's address, size and DL_MAX (patch_floor_diblend checks the source), a whole number of blocks
+    from Heap 6's end (moved by patch_dist.FLOOR_E2) to Heap c."""
+    eq = fd.ring_equs()
+    assert (eq['DB_RING'], eq['RING_N']) == (RING, RING_N) and eq['DL_MAX'] == 20 * 48
+    assert RING_N % 16 == 0 and RING_N >= eq['DL_MAX'] + 16
+    assert pd.FLOOR_E2[43536][1] < RING and RING + RING_N <= 0x328000
+    assert all(fd_equ(k) == v for k, v in eq.items())
+
+
+def test_the_ring_is_zero_filled(images):
+    blocks = [b for b in ldr_blocks(images[1].entries[2]) if b[2] == RING]
+    assert blocks == [(1, RING_N, RING)]
+    assert not [b for b in ldr_blocks(images[0].entries[2]) if b[2] == RING]
+
+
+@pytest.mark.parametrize('silent_first', [False, True])
+@pytest.mark.parametrize('d', [0, 1, 15, 16, 17, 480, 959, 960])
+def test_the_di_comes_d_samples_late(images, d, silent_first):
+    """Past one turn of the ring and over its end; silent_first: two captures before an add, as the unit may capture (the Stomp's
+    M12d: a ring step per capture gave D/2): the ring steps once."""
+    dsp = Dsp(images[1])
+    dsp.ctrl(code(1, 2, 0.0))                                   # 1B on bus 0
+    dsp.ctrl(dl(1, d))
+    blocks = d // 16 + 63
+    got, x = delayed_run(dsp, blocks, silent_first=silent_first)
+    for b in range(blocks):
+        assert got[b][0] == near(late(x, d, b)) and got[b][1] == near(late(x, d, b)), (d, b)
+
+
+def test_two_blocks_two_delays_on_one_bus(images):
+    """1A at -6 dB 0 samples and 2A at 0 dB 100 samples late, both on Multi's bus 4: each comes at its own time."""
+    dsp = Dsp(images[1])
+    dsp.ctrl(code(0, 1, -6.0)), dsp.ctrl(dl(0, 0))
+    dsp.ctrl(code(2, 1, 0.0)), dsp.ctrl(dl(2, 100))
+    got, x = delayed_run(dsp, 12, bus=4)
+    for b in range(12):
+        want = [lin(-6.0) * a + c for a, c in zip(late(x, 0, b), late(x, 100, b))]
+        assert got[b][0] == near(want) and got[b][1] == near(want), b
+
+
+def test_mono_buses_delay_too(images):
+    dsp = Dsp(images[1])
+    dsp.ctrl(code(3, 7, 0.0)), dsp.ctrl(dl(3, 33))               # 2B on Send 1/2: mono 0 and 1
+    for b in range(6):
+        xl, xr = x_block(b)
+        dsp.capture(xl, xr)
+        for bus in (10, 11, 12):
+            got = dsp.read(bus)
+            if bus < 12:
+                assert got == near(late([0.5 * (a + c) for k in range(b + 1) for a, c in zip(*x_block(k))], 33, b)), (b, bus)
+            else:
+                assert got == [0.0] * 16
+
+
+def f32(x):
+    return struct.unpack('<f', struct.pack('<f', x))[0]
+
+
+def test_zero_delay_is_the_capture_itself(images):
+    """D = 0: what DI Blend added before DI Delay, bit for bit, on every target and both halves: the block's gain word times
+    (L / 2 + R / 2), each step in float32, onto the bus's 0.0."""
+    cap = [f32(f32(0.5 * a) + f32(0.5 * c)) for a, c in zip(X_L, X_R)]
+    for select in range(1, 13):
+        dsp = Dsp(images[1])
+        dsp.ctrl(code(0, select, -6.0))
+        g = u2f(dsp.s.rd(fd_sym(dsp, 'DB_OUT')))
+        dsp.capture()
+        for b in TARGETS[select]:
+            assert dsp.read(b) == [f32(g * x) for x in cap] * (1 if b >= 10 else 2), (select, b)
+
+
+@pytest.mark.parametrize('d, want', [(0, 0), (1, 1), (48, 48), (959, 959), (960, 960), (961, 960), (1023, 960)])
+def test_the_delay_code_sets_the_delay_and_goes_no_further(dsp, d, want):
+    for o in range(4):
+        assert not dsp.ctrl(dl(o, d))
+        assert dsp.s.rd(fd_sym(dsp, 'DB_DLY') + o) == want
+    assert [dsp.s.rd(fd_sym(dsp, 'DB_OUT') + k) for k in range(8)] == [0] * 8, 'no level, no target'
+
+
+def test_dsp1_never_writes_the_ring(dsp):
+    """Without a capture (DSP 1, the tuner) the readers write nothing into the ring."""
+    dsp.ctrl(code(0, 1, 0.0)), dsp.ctrl(dl(0, 5))
+    for _ in range(3):
+        for b in range(14):
+            assert dsp.read(b) == [0.0] * (16 if b >= 10 else 32)
+    assert not [k for k in dsp.s.dm if RING <= k < RING + RING_N] and dsp.s.rd(fd_sym(dsp, 'DB_WPOS')) == 0
+
+
+def fd_sym(dsp, name):
+    """A data label of floor_di_blend.asm as placed."""
+    dm, pm = fd.place()
+    return pa_assemble()[1][name]
+
+
+def pa_assemble():
+    dm, pm = fd.place()
+    return fd.pa.sasm.assemble(fd.dsp_asm(dm, pm), 'floor_di_blend.asm')
+
+
+def ldr_blocks(e2):
+    """(tag, count, address) of each LDR block of Entry 2 up to FINAL_INIT."""
+    w = struct.unpack('<%dI' % (len(e2) // 4), e2)
+    i, out = 384, []
+    while i + 3 <= len(w) and w[i]:
+        tag, cnt, addr = w[i:i + 3]
+        out.append((tag, cnt, addr))
+        i += 3 + {5: ((cnt + 1) & ~1) * 3 // 2, 4: cnt, 3: (cnt + 1) // 2, 6: cnt * 2, 10: cnt, 9: cnt}.get(tag, 0)
+    return out
+
+
+@pytest.fixture(scope='module')
+def image_all(images):
+    """Every stock-base feature, Image F's set."""
+    return Image(fo.overlay(images[0].data, ['click', 'dist_mix', 'auto_gain', 'di_blend', 'fx_gate', 'gate_sidechain',
+                                             'dsp_meter', 'tap_color', 'bpm', 'tuner', 'breathing_line', 'label_color',
+                                             'screen_mirror']))
+
+
+@pytest.mark.parametrize('which', ['stock', 'all'])
+def test_no_code_names_the_free_ddr2_the_ring_takes(images, image_all, which):
+    """From Heap 6's end (as patch_dist moves it) to Heap c nothing names an address, on the stock image and with every feature
+    (besides the ring's own zero fill): no LDR block, no data word, no ISA or VISA branch or immediate. Heap c starts at
+    0x328000."""
+    import re
+    lo, hi = pd.FLOOR_E2[43536][1] + 1, 0x328000
+    img = images[0] if which == 'stock' else image_all
+    e2 = img.entries[2]
+    assert not [b for b in ldr_blocks(e2) if b[2] < hi and b[2] + b[1] > lo and b != (1, RING_N, RING)]
+    e = visa_dis.parse_entry2(e2)
+    inside = lambda v: lo <= v < hi and not (which == 'all' and RING <= v <= RING + RING_N)   # DI Delay names its ring
+    assert not [a for a, w in e.dm.items() if inside(w) or inside(a)]
+    num = re.compile(r'0x[0-9a-f]+', re.I)
+    for a, w in e.pm.items():
+        assert not any(inside(int(h, 16)) for h in num.findall(visa_dis.isa_text(w, a) or '')), hex(a)
+    ring = {visa_dis.DDR_VISA + 2 * (RING - 0x300000) + k for k in range(2 * RING_N)}
+    sw = {a: w for a, w in e.sw.items() if a not in ring}
+    imm = set()
+    for a in sorted(sw):
+        if a - 1 not in sw:
+            for ins in visa_dis.disasm(sw, a, a + 0x100000):
+                vals = [int(h, 16) for h in num.findall(ins.text)]
+                assert not any(inside(v) for v in vals), hex(ins.addr)
+                imm.update(vals)
+    assert hi in imm, "Heap c's start"
 
 
 # ------------------------------------------------------------------ the M4

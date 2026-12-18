@@ -6,7 +6,9 @@ knob plus Output Level, wherever the block sends to (Multi, path 2, XLR, 1/4", S
 
   Entry 2  src/sharc/floor_di_blend.asm at the top of the SHARC's free Block 3 (place()). Both DSPs boot it, only DSP 0 captures
            and adds (its docstring says how). 0x25e6, 0x2390, 0x261a and 0x2618 enter it with their process code, 0x80 with
-           its control function; it hands on to what they entered before.
+           its control function; it hands on to what they entered before. DI Delay's ring in DDR2, the HX Stomp's
+           (patch_diblend.ring(): same address and size, free on the Floor too between Heap 6's end and Heap c), zero-filled
+           by one LDR block.
   Entry 0  src/m4/floor/floor_di_blend.s behind segment 0 (patch_floor_mirror.add_code), entered from four firmware functions
            (JUMPS), and the Output model's counts (2, 2, 4) -> (3, 3, 5)
   Entry 4  the knob (patch_diblend's, same names and range) as the Output model's third record, slot 4, before the hidden select:
@@ -20,6 +22,7 @@ The addresses are our own (Entwicklungsweg Floor 8c); the DSP's graph: src/sharc
 Checked 2026-12-13: tests/test_floor_di_blend.py (both emulators, on the built image). On a unit 2026-12-14: level, gate and
 targets measured; with UI poked in, the knob shows, turns, is assigned and follows Snapshots on all four blocks."""
 import os
+import re
 import struct
 
 import block3
@@ -79,9 +82,18 @@ STOCK = (                                       # what the module calls, by its 
 )
 
 
+def ring_equs():
+    """{DB_RING, RING_N, DL_MAX} of the HX Stomp's di_blend.asm: the Floor's ring is the same."""
+    src = open(patch_diblend.ASM).read()
+    return {k: int(re.search(rf'^\.equ {k},\s*(\w+)', src, re.M).group(1), 0) for k in ('DB_RING', 'RING_N', 'DL_MAX')}
+
+
 def dsp_asm(dm, pm, nexts=None):
     """floor_di_blend.asm with its data at dm, its code at pm, handing on to nexts ({NEXT_*: address}, default stock)."""
     src = open(ASM).read().replace('DB_DM_BASE', f'{dm:#x}').replace('DB_PM_BASE', f'{pm:#x}')
+    for k, v in ring_equs().items():
+        m = re.search(rf'^\.equ {k},\s*(\w+)', src, re.M)
+        assert m and int(m.group(1), 0) == v, f'floor_di_blend.asm: {k} is not the HX Stomp\'s {v:#x}'
     for _, _, stock, name, _ in ROWS:
         line = f'.equ {name}, {stock:#x}'
         assert line in src, line
@@ -125,11 +137,13 @@ def patch_dsp(l6ia_bytes, log=print):
     ldr = []
     for sec in secs:
         ldr += (pa.pack_init_l48 if sec.kind == 'pm' else pa.pack_init_l32)(sec.addr, sec.words)
+    at, n = patch_diblend.ring()
+    ldr += pa.pack_init_l32(at, [0] * n)
     for rid, k, _, _, entry in ROWS:
         addr, row = rows[rid]
         ldr += pa.pack_init_l32(addr, row[:k] + [syms[entry]] + row[k + 1:])
     log(f'[+] Helix Floor: DI Blend, DSP code at PM {pm:#x}, data at DM {dm:#x}: {BLOCK3[1] - dm} words of Block 3; '
-        f'{", ".join(f"{r[0]:#x}" for r in ROWS)} enter it')
+        f'{", ".join(f"{r[0]:#x}" for r in ROWS)} enter it; DI Delay ring, {n} words zero-filled @ DDR2 {at:#x}')
     return l6ia.rebuild_archive(l6ia_bytes, {2: l6ia.swap32(pa.inject_sharc_ldr_blocks(e2, ldr))})[0]
 
 
