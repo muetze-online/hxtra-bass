@@ -45,6 +45,14 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 - **DI Delay**, on the Output block's second page, plays the DI 0 to 20 ms later in 0.1 ms steps, to line it up with amps and cabs that delay the processed sound. Presets without the knob load with 0 ms.
 - Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
 
+### <img src="docs/assets/icons/transient-shaper.svg" width="28" height="28" align="top" alt=""> Transient Shaper
+
+*Model browser: Dynamics > Mono and Dynamics > Stereo, after Autoswell*
+
+- The stock firmware 3.80 holds a complete Transient Shaper, Line 6's own code and knobs, but lists it in no browser: it can't be added, and a preset that holds it doesn't load. HXtra bass lists it (`tools/patch_transient_shaper.py`, Entry 0 data only).
+- Knobs as stock: Attack and Sustain −30 to +30 dB, Gain ±12 dB, Sensitivity, Mix, Level −60 to +6 dB. DSP as stock reserves it: 21.5 % mono, 39.5 % stereo.
+- HXtra bass Edit shows it too (stock HX Edit's catalog hides it). Presets with it load on this build only. In every build; on the HX Stomp XL not yet tested on the unit.
+
 ### HXtra bass Edit: HX Edit with HXtra bass knobs
 
 HX Edit only knows the knobs in its own catalog, so it hides the ones HXtra bass adds and leaves them out of `.hlx` and `.hls` exports. `tools/hxedit_patch.py` teaches a **copy** of HX Edit, named HXtra bass Edit, the knobs of your build: the copy shows them, its exports and imports keep them, and it counts DSP as your build does. It runs on a Mac and needs the `.hxf` you installed. Easiest: step 5 of the [setup page](https://muetze-online.github.io/hxtra-bass/web/#hx-edit) patches it in the browser and gives you an installer to double-click, no command line. Step by step, and from the command line: [docs/hx-edit.md](docs/hx-edit.md).

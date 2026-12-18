@@ -83,6 +83,7 @@ var SOURCES = [
   "tools/patch_diblend.py",
   "tools/patch_comp.py",
   "tools/patch_dist.py",
+  "tools/patch_transient_shaper.py",
   "tools/patch_teemah.py",
   "tools/e2_compact.py",
   "tools/e4_compact.py",
@@ -125,6 +126,7 @@ var SOURCES = [
   "tools/features/splash.py",
   "tools/features/tap_color.py",
   "tools/features/tap_command.py",
+  "tools/features/transient_shaper.py",
   "tools/features/tuner.py",
   "tools/features/usb_input.py",
   "tools/features/usb_monitor.py",
@@ -397,6 +399,11 @@ async function build(stock, flags, slots, requestedUnit) {
       step(5, "Adding the kernel to the DSP program…",
            ["tools/patch_phones.py", "build/nam_lite.l6ia", "build/nam_lite_phones.l6ia"]);
       p.FS.rename("/repo/build/nam_lite_phones.l6ia", "/repo/build/nam_lite.l6ia");
+    }
+    if (flags.indexOf("HX_TRANSIENT_SHAPER") >= 0) {  // as in build.py: after the steps that add a model to the browser lists
+      step(5, "Adding the Transient Shaper to the browser…",
+           ["tools/patch_transient_shaper.py", "build/nam_lite.l6ia", "build/nam_lite_tshaper.l6ia"]);
+      p.FS.rename("/repo/build/nam_lite_tshaper.l6ia", "/repo/build/nam_lite.l6ia");
     }
     if (flags.indexOf("HX_FX_GATE") >= 0) {
       step(5, "Adding the kernel to the DSP program…",

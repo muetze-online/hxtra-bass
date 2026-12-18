@@ -156,6 +156,29 @@ def dsp_costs(hxf):
     return out
 
 
+_LISTED = {}
+
+
+def browser_pids(hxf):
+    """The preset ids an image's browser lists hold (Entry 0, the 48-byte items of BLIST_PTR_TAB / BLIST_CNT_TAB):
+    the models the unit offers and loads (its preset load takes a block's kind from these lists)."""
+    key = (os.path.abspath(hxf), os.stat(hxf).st_mtime_ns, os.stat(hxf).st_size)
+    if key not in _LISTED:
+        kp = _fw()
+        l6, _ = kp.load_l6ia_from_any(hxf)
+        e0 = kp.get_entry_swapped(l6, 0)
+        segs = kp._parse_e0_segments(e0)
+        A = kp.e0_device(segs)
+        u32 = lambda va: struct.unpack_from('<I', e0, kp._e0_vaddr_to_foff(segs, va))[0]
+        out = set()
+        for idx in range(kp.E0_BLIST_SLOTS):
+            p, n = u32(A.BLIST_PTR_TAB + 4 * idx), u32(A.BLIST_CNT_TAB + 4 * idx)
+            out |= {struct.unpack_from('<H', e0, kp._e0_vaddr_to_foff(segs, p + 48 * k + 12, 2))[0]
+                    for k in range(n if p else 0)}
+        _LISTED[key] = out
+    return _LISTED[key]
+
+
 def bits(f):
     """Integer and bool knobs keep limits and default as bit patterns of a float32 in Entry 3."""
     return struct.unpack('<I', struct.pack('<f', f))[0]
@@ -687,17 +710,33 @@ def plan_loads(plan, cat, stock_costs, image_costs):
 
 # ---------------------------------------------------------------- the plan
 
-def make_plan(stock, image, cat, labels_mode='own', pids=None, costs=None, shared='model'):
+def plan_unhide(plan, cat, stock_listed, image_listed):
+    """plan['unhide'] {catalog id: [preset ids]}: models stock lists in no browser list (it drops a preset with them) and
+    HX Edit's catalog marks "hidden", which the image lists (tools/patch_transient_shaper.py): their entries lose
+    "hidden", so HX Edit offers them as the unit does. Helix.sym's index is the preset id."""
+    entries = sym_entries(cat)
+    for pid in sorted(set(image_listed) - set(stock_listed)):
+        if pid >= len(entries):
+            continue
+        did = cat.defs_id(entries[pid][0])
+        if did and any(m.get('hidden') for _, m in cat.json_occ(did)):
+            plan['unhide'].setdefault(did, []).append(pid)
+
+
+def make_plan(stock, image, cat, labels_mode='own', pids=None, costs=None, shared='model', listed=None):
     """What to change, as a dict: per Helix.sym symbol its new list, per HelixModelDefs id the knobs to insert and
     where, per catalog id and occurrence the knob names to insert and where; skipped models with the reason.
     pids: (stock preset ids, {image model name: preset id}) to add the models only the image has (NEW_MODEL_PLACES).
     costs: (stock, image) {preset id: DSP cost} to set HX Edit's DSP loads (plan_loads).
     shared: 'model' gives a relabeled model's definition the image model's display types (shared_types), 'keep'
-    relabels nothing (plan['kept']: the image's model shown as its donor), 'donor' relabels with the donor's types."""
+    relabels nothing (plan['kept']: the image's model shown as its donor), 'donor' relabels with the donor's types.
+    listed: (stock, image) browser_pids, to show the models the image lists and stock hides (plan['unhide'])."""
     add = added_knobs(stock, image)
     learned = learn_display(stock, cat)
     plan = {'sym': {}, 'defs': {}, 'cat': {}, 'types': {}, 'skipped': {}, 'new_models': add.pop(None), 'models': {},
-            'add': {}, 'relabel': {}, 'kept': {}, 'load': {}, 'load_skipped': {}}
+            'add': {}, 'relabel': {}, 'kept': {}, 'load': {}, 'load_skipped': {}, 'unhide': {}}
+    if listed is not None:
+        plan_unhide(plan, cat, *listed)
     if pids is not None:
         stock_pids, image_pids = pids
         entries = sym_entries(cat)
@@ -852,6 +891,9 @@ def apply_plan(plan, cat):
         _relabel_obj(model_slots(cat.cat_bin, r['did'], True), r, True)
         if r.get('place'):
             _move_obj(cat.cat_bin, r, True)
+    for did in plan.get('unhide', {}):
+        for _, m in cat.bin_occ(did):
+            m.pop(z('hidden'), None)
     out['HX_ModelCatalog.bin'] = pack(cat.cat_bin)
     # HX_ModelCatalog.json: the params block after the k-th '"id": "<did>",' of the text, regenerated in place
     text = cat.cat_text
@@ -874,6 +916,8 @@ def apply_plan(plan, cat):
         _subcategory(want, *a['place'], False)['models'].append(a['model'])
     if json.loads(text) != want:
         raise PatchError('HX_ModelCatalog.json: added model not where planned')
+    for did in plan.get('unhide', {}):
+        text = _json_unhide(text, did)
     out['HX_ModelCatalog.json'] = text
     # HelixControls.json: own display types before the closing brace
     if plan['types']:
@@ -886,6 +930,22 @@ def apply_plan(plan, cat):
         json.loads(text)
         out['HelixControls.json'] = text
     return out
+
+
+def _json_unhide(text, did):
+    """The catalog text without the "hidden": true line of each model entry did (between its id and its params)."""
+    want = json.loads(text)
+    for _, m in Catalog.occurrences(want, did, False):
+        m.pop('hidden', None)
+    heads = [mt.start() for mt in re.finditer(re.escape(f'"id": {json.dumps(did)},'), text)]
+    for h in reversed([h for h in heads if _is_model(text, h)]):
+        end = text.index('"params"', h)
+        mt = re.compile(r'\n[ \t]*"hidden": true,[ \t]*(?=\r?\n)').search(text, h, end)
+        if mt:
+            text = text[:mt.start()] + text[mt.end():]
+    if json.loads(text) != want:
+        raise PatchError(f'HX_ModelCatalog.json: "hidden" of {did} not removed as planned')
+    return text
 
 
 def _zcat(o):
@@ -1198,7 +1258,8 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
                          f'{old.get("shared", "donor")}): start from an unpatched copy')
     cat = Catalog(res)
     sm, im, pids = plan_inputs(stock, image)
-    plan = make_plan(sm, im, cat, labels_mode, pids, (dsp_costs(stock), dsp_costs(image)), shared)
+    plan = make_plan(sm, im, cat, labels_mode, pids, (dsp_costs(stock), dsp_costs(image)), shared,
+                     (browser_pids(stock), browser_pids(image)))
     files = apply_plan(plan, cat)
     for n, data in files.items():
         if isinstance(data, bytes):
@@ -1216,6 +1277,7 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
                              'display_types': r.get('types', {}), 'shared_with': r['shared_with']}
                          for n, r in plan['relabel'].items()}
     note['kept'] = plan['kept']
+    note['unhidden'] = plan['unhide']
     note['skipped'] = plan['skipped']
     note['dsp_load'] = {f'{did} {key}': v for did, keys in plan['load'].items() for key, v in keys.items()}
     note['dsp_load_skipped'] = plan['load_skipped']
@@ -1385,6 +1447,8 @@ def report(plan, log=print):
                 f'too (--keep-xenomorph keeps {r["donor"]})')
         for w in r['warn']:
             log(f'! {name}: {w}')
+    for did, pids in plan.get('unhide', {}).items():
+        log(f'+ {did} shown in the browser (preset id {", ".join(map(str, pids))}; HX Edit hides it for stock)')
     for name, donor in plan.get('kept', {}).items():
         log(f'= model {name} on {donor}\'s preset id: shown as {donor} (--keep-xenomorph), as stock HX Edit does')
     if plan['new_models']:
@@ -1522,6 +1586,15 @@ def check(app, image, stock):
         v = cat.defs_by_id[did].get(z(key)) if did else None
         if v is not None and v * 100 < cost - 1.5:
             bad.append(f'{entries[pid][0]}: HX Edit counts {v:.2f} % DSP, the unit {cost / 100:.2f} %')
+    # models the image lists and stock hides: shown (no "hidden" in either catalog file)
+    probe = {'unhide': {}}
+    plan_unhide(probe, cat, browser_pids(stock), browser_pids(image))
+    for did in probe['unhide']:
+        bad.append(f'{did}: the image lists it, HX Edit\'s catalog hides it')
+    new = browser_pids(image) - browser_pids(stock)
+    for did in {cat.defs_id(e[0]) for pid, e in enumerate(entries) if pid in new} - {None}:
+        if any(m.get(z('hidden')) for _, m in cat.bin_occ(did)):
+            bad.append(f'{did}: the image lists it, HX_ModelCatalog.bin hides it')
     return bad
 
 
@@ -1744,7 +1817,7 @@ def main(argv=None):
             cat = Catalog(resources(args.app))
             sm, im, pids = plan_inputs(args.stock, args.image)
             plan = make_plan(sm, im, cat, args.labels, pids, (dsp_costs(args.stock), dsp_costs(args.image)),
-                             'keep' if args.keep_xenomorph else 'model')
+                             'keep' if args.keep_xenomorph else 'model', (browser_pids(args.stock), browser_pids(args.image)))
             report(plan)
         elif args.cmd == 'patch':
             if args.src:

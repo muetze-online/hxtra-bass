@@ -28,6 +28,7 @@ Steps:
      with HX_CLICK=1, then tools/patch_click.py: the Metronome block; with HX_HOLD_SUSTAIN=1, tools/patch_hold_sustain.py: the Hold
      Sustain block; with HX_MIDI_BLOCK=1, tools/patch_midi.py: the MIDI block;
      with HX_PHONES_BLOCK=1, tools/patch_phones.py: the Phones block and HP Block;
+     with HX_TRANSIENT_SHAPER=1, tools/patch_transient_shaper.py: the Transient Shaper in the browser;
      with HX_FX_GATE=1, tools/patch_gate.py: the gate in
      the FX Loop and Return blocks; with HX_GATE_SC=1, tools/patch_sidechain.py: the Noise Gate's Input Sidechain;
      with HX_AUTO_GAIN=1, tools/patch_autogain.py: the Global Setting Auto-Gain's DSP side;
@@ -157,6 +158,10 @@ def main():
     if os.environ.get("HX_PHONES_BLOCK"):
         # as the MIDI block's; before patch_usbmon.py, which leaves the phones' writer and the Level gain's control to its wrappers
         run(py, "tools/patch_phones.py", image, titled)
+        os.replace(titled, image)
+    if os.environ.get("HX_TRANSIENT_SHAPER"):
+        # after the steps that add a model to the browser lists: it moves the two Dynamics lists it adds an item to
+        run(py, "tools/patch_transient_shaper.py", image, titled)
         os.replace(titled, image)
     if os.environ.get("HX_FX_GATE"):
         run(py, "tools/patch_gate.py", image, titled)

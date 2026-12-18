@@ -156,6 +156,12 @@
     <td data-i18n="save-fix.floc">Saving a preset, on the HX Stomp or from HX Edit</td>
     <td>-</td>
     </tr>
+    <tr>
+    <td><a href="#transient-shaper" data-i18n="transient-shaper.name">Transient Shaper</a></td>
+    <td data-i18n="transient-shaper.desc">The Transient Shaper, a Dynamics block the stock firmware has but hides, in the block browser and in HXtra bass Edit.</td>
+    <td data-i18n="transient-shaper.floc">Dynamics &gt; Mono and Dynamics &gt; Stereo</td>
+    <td data-i18n="transient-shaper.where">The block's Attack, Sustain, Gain, Sensitivity, Mix and Level knobs</td>
+    </tr>
 </tbody>
     </table></div>
     <h3 class="rel" data-i18n="rel.up.name">From HXtra v1.2.1</h3>
@@ -482,6 +488,20 @@
       <div class="settings">
         <h3 data-i18n="settings">Settings</h3>
         <p class="where" data-i18n="nosettings">No settings</p>
+      </div>
+    </section>
+    <section class="card feat" id="transient-shaper">
+      <h2><img class="ico" src="../docs/assets/icons/transient-shaper.svg" width="28" height="28" alt=""><span data-i18n="transient-shaper.name">Transient Shaper</span></h2>
+      <p data-i18n="transient-shaper.p1">The stock firmware 3.80 holds a complete Transient Shaper, Line 6's own code and knobs, but lists it in no block browser: it can't be added, and a preset that holds it doesn't load. This build lists it under Dynamics, mono and stereo, after Autoswell.</p>
+  <ul>
+  <li data-i18n="transient-shaper.li1"><strong>Knobs:</strong> Attack and Sustain from −30 to +30 dB (more or less of each note's start and of its tail), Gain ±12 dB, Sensitivity, Mix, and Level from −60 to +6 dB.</li>
+  <li data-i18n="transient-shaper.li2"><strong>DSP:</strong> what the stock firmware reserves for it, 21.5 % of a DSP mono and 39.5 % stereo.</li>
+  <li data-i18n="transient-shaper.li3"><strong>HX Edit:</strong> stock HX Edit hides the block too; HXtra bass Edit, patched for a build with it, shows it.</li>
+  <li data-i18n="transient-shaper.li4"><strong>Presets</strong> with the block load on this build only: the stock firmware drops them whole. Always on, in every build; on the HX Stomp XL not yet tested on the unit.</li>
+  </ul>
+      <div class="settings">
+        <h3 data-i18n="settings">Settings</h3>
+        <p class="where" data-i18n="transient-shaper.where">The block's Attack, Sustain, Gain, Sensitivity, Mix and Level knobs</p>
       </div>
     </section>
 
@@ -1910,6 +1930,15 @@ var LANGS = {
     "save-fix.li2": "<strong>Los presets</strong> se guardan por lo demás como antes: un valor que se lee con normalidad se guarda sin cambios, y los presets se abren con el firmware original.",
     "save-fix.li3": "<strong>Los presets ya guardados con un byte de menos</strong> siguen dañados; la corrección solo evita nuevos.",
     "save-fix.li4": "<strong>Siempre activa:</strong> en todos los builds, sin ajuste. Para el HX Stomp XL el build solo la añade si el código de guardado coincide con el del HX Stomp; aún no probada en un XL.",
+    "transient-shaper.name": "Transient Shaper",
+    "transient-shaper.desc": "El Transient Shaper, un bloque Dynamics que el firmware original tiene pero oculta, en el navegador de bloques y en HXtra bass Edit.",
+    "transient-shaper.floc": "Dynamics &gt; Mono y Dynamics &gt; Stereo",
+    "transient-shaper.where": "Los controles Attack, Sustain, Gain, Sensitivity, Mix y Level del bloque",
+    "transient-shaper.p1": "El firmware original 3.80 contiene un Transient Shaper completo, con el código y los controles de Line 6, pero no lo muestra en ningún navegador de bloques: no se puede añadir, y un preset que lo contiene no carga. Este build lo muestra en Dynamics, mono y estéreo, después de Autoswell.",
+    "transient-shaper.li1": "<strong>Controles:</strong> Attack y Sustain de −30 a +30 dB (más o menos del inicio de cada nota y de su cola), Gain ±12 dB, Sensitivity, Mix y Level de −60 a +6 dB.",
+    "transient-shaper.li2": "<strong>DSP:</strong> lo que el firmware original reserva para él, 21,5 % de un DSP en mono y 39,5 % en estéreo.",
+    "transient-shaper.li3": "<strong>HX Edit:</strong> el HX Edit original también oculta el bloque; HXtra bass Edit, parcheado para un build con él, lo muestra.",
+    "transient-shaper.li4": "<strong>Los presets</strong> con el bloque solo cargan en este build: el firmware original los descarta enteros. Siempre activo, en todos los builds; en el HX Stomp XL aún no probado en la unidad.",
     "th.command": "Comando",
     "cycling-snapshots.name": "Footswitches de snapshot encendidos",
     "cycling-snapshots.desc": "Un footswitch cuyo comando Snapshot del Command Center recorre snapshots muestra el que suena, encendido en su color, no el siguiente atenuado.",
@@ -2324,6 +2353,15 @@ var LANGS = {
     "save-fix.li2": "<strong>Presets</strong> são salvos de resto como antes: um valor lido normalmente fica inalterado, e os presets abrem no firmware original.",
     "save-fix.li3": "<strong>Presets já salvos com um byte a menos</strong> continuam danificados; a correção só evita novos.",
     "save-fix.li4": "<strong>Sempre ativa:</strong> em todo build, sem ajuste. Para o HX Stomp XL o build só a inclui onde o código de salvamento é igual ao do HX Stomp; ainda não testada num XL.",
+    "transient-shaper.name": "Transient Shaper",
+    "transient-shaper.desc": "O Transient Shaper, um bloco Dynamics que o firmware original tem mas esconde, no navegador de blocos e no HXtra bass Edit.",
+    "transient-shaper.floc": "Dynamics &gt; Mono e Dynamics &gt; Stereo",
+    "transient-shaper.where": "Os controles Attack, Sustain, Gain, Sensitivity, Mix e Level do bloco",
+    "transient-shaper.p1": "O firmware original 3.80 contém um Transient Shaper completo, com o código e os controles da Line 6, mas não o lista em nenhum navegador de blocos: não dá para adicioná-lo, e um preset que o contém não carrega. Este build o lista em Dynamics, mono e estéreo, depois do Autoswell.",
+    "transient-shaper.li1": "<strong>Controles:</strong> Attack e Sustain de −30 a +30 dB (mais ou menos do início de cada nota e da sua cauda), Gain ±12 dB, Sensitivity, Mix e Level de −60 a +6 dB.",
+    "transient-shaper.li2": "<strong>DSP:</strong> o que o firmware original reserva para ele, 21,5 % de um DSP em mono e 39,5 % em estéreo.",
+    "transient-shaper.li3": "<strong>HX Edit:</strong> o HX Edit original também esconde o bloco; o HXtra bass Edit, com patch para um build com ele, o mostra.",
+    "transient-shaper.li4": "<strong>Presets</strong> com o bloco só carregam neste build: o firmware original os descarta inteiros. Sempre ativo, em todo build; no HX Stomp XL ainda não testado na unidade.",
     "th.command": "Comando",
     "cycling-snapshots.name": "Footswitches de snapshot acesos",
     "cycling-snapshots.desc": "Um footswitch cujo comando Snapshot do Command Center percorre snapshots mostra o que está tocando, aceso na cor dele, e não o próximo, esmaecido.",
@@ -2738,6 +2776,15 @@ var LANGS = {
     "save-fix.li2": "<strong>Les presets</strong> sont sinon enregistrés comme avant : une valeur lue normalement est stockée sans changement, et les presets s'ouvrent sur le firmware d'origine.",
     "save-fix.li3": "<strong>Les presets déjà enregistrés avec un octet en moins</strong> restent abîmés ; le correctif n'évite que les nouveaux.",
     "save-fix.li4": "<strong>Toujours actif :</strong> dans chaque build, sans réglage. Pour le HX Stomp XL, le build ne l'ajoute que si le code d'enregistrement correspond à celui du HX Stomp ; pas encore testé sur un XL.",
+    "transient-shaper.name": "Transient Shaper",
+    "transient-shaper.desc": "Le Transient Shaper, un bloc Dynamics que le firmware d'origine contient mais cache, dans le navigateur de blocs et dans HXtra bass Edit.",
+    "transient-shaper.floc": "Dynamics &gt; Mono et Dynamics &gt; Stereo",
+    "transient-shaper.where": "Les réglages Attack, Sustain, Gain, Sensitivity, Mix et Level du bloc",
+    "transient-shaper.p1": "Le firmware d'origine 3.80 contient un Transient Shaper complet, avec le code et les réglages de Line 6, mais ne le liste dans aucun navigateur de blocs : on ne peut pas l'ajouter, et un preset qui le contient ne se charge pas. Ce build le liste dans Dynamics, mono et stéréo, après Autoswell.",
+    "transient-shaper.li1": "<strong>Réglages :</strong> Attack et Sustain de −30 à +30 dB (plus ou moins de l'attaque de chaque note et de sa queue), Gain ±12 dB, Sensitivity, Mix, et Level de −60 à +6 dB.",
+    "transient-shaper.li2": "<strong>DSP :</strong> ce que le firmware d'origine lui réserve, 21,5 % d'un DSP en mono et 39,5 % en stéréo.",
+    "transient-shaper.li3": "<strong>HX Edit :</strong> le HX Edit d'origine cache aussi le bloc ; HXtra bass Edit, patché pour un build qui l'a, l'affiche.",
+    "transient-shaper.li4": "<strong>Les presets</strong> avec le bloc ne se chargent que sur ce build : le firmware d'origine les rejette en entier. Toujours actif, dans chaque build ; sur le HX Stomp XL pas encore testé sur l'appareil.",
     "th.command": "Commande",
     "cycling-snapshots.name": "Footswitches de snapshot allumés",
     "cycling-snapshots.desc": "Un footswitch dont la commande Snapshot du Command Center parcourt des snapshots affiche celui qui joue, allumé dans sa couleur, et non le suivant, atténué.",
@@ -3152,6 +3199,15 @@ var LANGS = {
     "save-fix.li2": "<strong>Presets</strong> werden sonst wie bisher gespeichert: Ein normal gelesener Wert bleibt unverändert, und die Presets öffnen sich mit Original-Firmware.",
     "save-fix.li3": "<strong>Schon zu kurz gespeicherte Presets</strong> bleiben defekt; der Fix verhindert nur neue.",
     "save-fix.li4": "<strong>Immer aktiv:</strong> in jedem Build, ohne Einstellung. Für den HX Stomp XL baut der Build ihn nur ein, wo der Speichercode dem des HX Stomp entspricht; auf einem XL noch nicht getestet.",
+    "transient-shaper.name": "Transient Shaper",
+    "transient-shaper.desc": "Der Transient Shaper, ein Dynamics-Block, den die Stock-Firmware enthält, aber versteckt, im Block-Browser und in HXtra bass Edit.",
+    "transient-shaper.floc": "Dynamics &gt; Mono und Dynamics &gt; Stereo",
+    "transient-shaper.where": "Die Regler Attack, Sustain, Gain, Sensitivity, Mix und Level des Blocks",
+    "transient-shaper.p1": "Die Stock-Firmware 3.80 enthält einen vollständigen Transient Shaper mit Code und Reglern von Line 6, führt ihn aber in keinem Block-Browser: Er lässt sich nicht einfügen, und ein Preset mit ihm lädt nicht. Dieser Build führt ihn unter Dynamics, mono und stereo, nach Autoswell.",
+    "transient-shaper.li1": "<strong>Regler:</strong> Attack und Sustain von −30 bis +30 dB (mehr oder weniger vom Anschlag jedes Tons und von seinem Ausklang), Gain ±12 dB, Sensitivity, Mix und Level von −60 bis +6 dB.",
+    "transient-shaper.li2": "<strong>DSP:</strong> was die Stock-Firmware für ihn reserviert, 21,5 % eines DSP mono und 39,5 % stereo.",
+    "transient-shaper.li3": "<strong>HX Edit:</strong> Das originale HX Edit versteckt den Block ebenfalls; HXtra bass Edit, gepatcht für einen Build mit ihm, zeigt ihn.",
+    "transient-shaper.li4": "<strong>Presets</strong> mit dem Block laden nur auf diesem Build: Die Stock-Firmware verwirft sie ganz. Immer an, in jedem Build; am HX Stomp XL noch nicht am Gerät getestet.",
     "th.command": "Befehl",
     "cycling-snapshots.name": "Leuchtende Snapshot-Fußschalter",
     "cycling-snapshots.desc": "Ein Fußschalter, dessen Command-Center-Befehl Snapshot durch Snapshots schaltet, zeigt den spielenden in dessen Farbe leuchtend, nicht den nächsten gedimmt.",
@@ -3566,6 +3622,15 @@ var LANGS = {
     "save-fix.li2": "<strong>I preset</strong> per il resto vengono salvati come prima: un valore letto normalmente resta invariato, e i preset si aprono sul firmware originale.",
     "save-fix.li3": "<strong>I preset già salvati con un byte in meno</strong> restano danneggiati; la correzione evita solo quelli nuovi.",
     "save-fix.li4": "<strong>Sempre attiva:</strong> in ogni build, senza impostazioni. Per l'HX Stomp XL il build la aggiunge solo dove il codice di salvataggio coincide con quello dell'HX Stomp; non ancora provata su un XL.",
+    "transient-shaper.name": "Transient Shaper",
+    "transient-shaper.desc": "Il Transient Shaper, un blocco Dynamics che il firmware originale contiene ma nasconde, nel browser dei blocchi e in HXtra bass Edit.",
+    "transient-shaper.floc": "Dynamics &gt; Mono e Dynamics &gt; Stereo",
+    "transient-shaper.where": "I controlli Attack, Sustain, Gain, Sensitivity, Mix e Level del blocco",
+    "transient-shaper.p1": "Il firmware originale 3.80 contiene un Transient Shaper completo, con il codice e i controlli di Line 6, ma non lo elenca in nessun browser dei blocchi: non si può aggiungere, e un preset che lo contiene non si carica. Questo build lo elenca in Dynamics, mono e stereo, dopo Autoswell.",
+    "transient-shaper.li1": "<strong>Controlli:</strong> Attack e Sustain da −30 a +30 dB (più o meno dell'attacco di ogni nota e della sua coda), Gain ±12 dB, Sensitivity, Mix e Level da −60 a +6 dB.",
+    "transient-shaper.li2": "<strong>DSP:</strong> quanto il firmware originale gli riserva, 21,5 % di un DSP in mono e 39,5 % in stereo.",
+    "transient-shaper.li3": "<strong>HX Edit:</strong> anche l'HX Edit originale nasconde il blocco; HXtra bass Edit, patchato per un build che lo ha, lo mostra.",
+    "transient-shaper.li4": "<strong>I preset</strong> con il blocco si caricano solo su questo build: il firmware originale li scarta interi. Sempre attivo, in ogni build; sull'HX Stomp XL non ancora provato sull'unità.",
     "th.command": "Comando",
     "cycling-snapshots.name": "Footswitch di snapshot accesi",
     "cycling-snapshots.desc": "Un footswitch il cui comando Snapshot del Command Center scorre gli snapshot mostra quello in riproduzione, acceso nel suo colore, non il successivo attenuato.",
@@ -3980,6 +4045,15 @@ var LANGS = {
     "save-fix.li2": "<strong>プリセット</strong>はそれ以外は従来どおり保存されます。正常に読めた値はそのまま保存され、プリセットは純正ファームウェアでも開けます。",
     "save-fix.li3": "<strong>すでに 1 バイト欠けて保存されたプリセット</strong>は壊れたままです。修正が防ぐのは新たな破損だけです。",
     "save-fix.li4": "<strong>常に有効：</strong>すべてのビルドに入り、設定はありません。HX Stomp XL 向けでは、保存のコードが HX Stomp と一致する場合にだけ組み込まれます。XL ではまだテストしていません。",
+    "transient-shaper.name": "Transient Shaper",
+    "transient-shaper.desc": "純正ファームウェアにありながら隠されている Dynamics ブロック Transient Shaper を、ブロックブラウザと HXtra bass Edit に表示します。",
+    "transient-shaper.floc": "Dynamics &gt; Mono と Dynamics &gt; Stereo",
+    "transient-shaper.where": "ブロックの Attack、Sustain、Gain、Sensitivity、Mix、Level ノブ",
+    "transient-shaper.p1": "純正ファームウェア 3.80 には Line 6 のコードとノブを備えた完全な Transient Shaper がありますが、どのブロックブラウザにも載っていません。追加できず、このブロックを含むプリセットは読み込まれません。このビルドでは Dynamics のモノとステレオ、Autoswell の後に表示されます。",
+    "transient-shaper.li1": "<strong>ノブ:</strong> Attack と Sustain は −30〜+30 dB（各音の立ち上がりと余韻を増減）、Gain ±12 dB、Sensitivity、Mix、Level は −60〜+6 dB。",
+    "transient-shaper.li2": "<strong>DSP:</strong> 純正ファームウェアが確保する量で、モノで DSP の 21.5 %、ステレオで 39.5 %。",
+    "transient-shaper.li3": "<strong>HX Edit:</strong> 純正の HX Edit もこのブロックを隠します。このブロックを含むビルド用にパッチを当てた HXtra bass Edit では表示されます。",
+    "transient-shaper.li4": "<strong>プリセット</strong>でこのブロックを含むものは、このビルドでのみ読み込まれます。純正ファームウェアはプリセットごと破棄します。常にオン、すべてのビルドに入ります。HX Stomp XL では実機未テストです。",
     "th.command": "コマンド",
     "cycling-snapshots.name": "スナップショット・フットスイッチの点灯",
     "cycling-snapshots.desc": "Command Center の Snapshot コマンドでスナップショットを順に切り替えるフットスイッチが、次のものを暗く表示する代わりに、再生中のものをその色で点灯して表示します。",
@@ -4394,6 +4468,15 @@ var LANGS = {
     "save-fix.li2": "<strong>预设</strong>的其他部分照旧保存：正常读取的值原样存储，预设在原厂固件上也能打开。",
     "save-fix.li3": "<strong>已经少保存一个字节的预设</strong>仍然是坏的；修复只防止新的损坏。",
     "save-fix.li4": "<strong>始终启用：</strong>包含在每个构建中，没有设置。针对 HX Stomp XL，只有当保存代码与 HX Stomp 一致时构建才会加入它；尚未在 XL 上测试。",
+    "transient-shaper.name": "Transient Shaper",
+    "transient-shaper.desc": "原厂固件中存在但被隐藏的 Dynamics 模块 Transient Shaper，显示在模块浏览器和 HXtra bass Edit 中。",
+    "transient-shaper.floc": "Dynamics &gt; Mono 和 Dynamics &gt; Stereo",
+    "transient-shaper.where": "模块的 Attack、Sustain、Gain、Sensitivity、Mix 和 Level 旋钮",
+    "transient-shaper.p1": "原厂固件 3.80 包含一个完整的 Transient Shaper，带有 Line 6 自己的代码和旋钮，但没有列在任何模块浏览器中：无法添加，含有它的预设也无法加载。本构建把它列在 Dynamics 的单声道和立体声中，位于 Autoswell 之后。",
+    "transient-shaper.li1": "<strong>旋钮：</strong>Attack 和 Sustain 为 −30 到 +30 dB（增减每个音的起音和尾音），Gain ±12 dB，Sensitivity、Mix，以及 Level −60 到 +6 dB。",
+    "transient-shaper.li2": "<strong>DSP：</strong>按原厂固件为它预留的量，单声道占一个 DSP 的 21.5 %，立体声 39.5 %。",
+    "transient-shaper.li3": "<strong>HX Edit：</strong>原厂 HX Edit 也隐藏该模块；为含有它的构建打过补丁的 HXtra bass Edit 会显示它。",
+    "transient-shaper.li4": "<strong>预设</strong>含有该模块时只能在本构建上加载：原厂固件会整个丢弃它们。始终开启，所有构建都包含；在 HX Stomp XL 上尚未实机测试。",
     "th.command": "命令",
     "cycling-snapshots.name": "快照脚踏开关点亮",
     "cycling-snapshots.desc": "通过 Command Center 的 Snapshot 命令依次切换快照的脚踏开关，会以该快照的颜色点亮显示正在播放的快照，而不是暗显下一个。",
@@ -4808,6 +4891,15 @@ var LANGS = {
     "save-fix.li2": "<strong>프리셋</strong>의 나머지는 전과 같이 저장됩니다: 정상적으로 읽힌 값은 그대로 저장되고, 프리셋은 순정 펌웨어에서도 열립니다.",
     "save-fix.li3": "<strong>이미 1바이트 모자라게 저장된 프리셋</strong>은 손상된 채로 남습니다; 수정은 새로운 손상만 막습니다.",
     "save-fix.li4": "<strong>항상 켜짐:</strong> 모든 빌드에 들어가며 설정이 없습니다. HX Stomp XL용 빌드에는 저장 코드가 HX Stomp와 같을 때만 들어갑니다; XL에서는 아직 테스트하지 않았습니다.",
+    "transient-shaper.name": "Transient Shaper",
+    "transient-shaper.desc": "순정 펌웨어에 있지만 숨겨진 Dynamics 블록 Transient Shaper를 블록 브라우저와 HXtra bass Edit에 표시합니다.",
+    "transient-shaper.floc": "Dynamics &gt; Mono 및 Dynamics &gt; Stereo",
+    "transient-shaper.where": "블록의 Attack, Sustain, Gain, Sensitivity, Mix, Level 노브",
+    "transient-shaper.p1": "순정 펌웨어 3.80에는 Line 6의 코드와 노브를 갖춘 완전한 Transient Shaper가 있지만 어떤 블록 브라우저에도 없습니다. 추가할 수 없고, 이 블록이 든 프리셋은 로드되지 않습니다. 이 빌드는 Dynamics의 모노와 스테레오, Autoswell 다음에 표시합니다.",
+    "transient-shaper.li1": "<strong>노브:</strong> Attack과 Sustain은 −30~+30 dB(각 음의 어택과 꼬리를 더하거나 줄임), Gain ±12 dB, Sensitivity, Mix, Level은 −60~+6 dB.",
+    "transient-shaper.li2": "<strong>DSP:</strong> 순정 펌웨어가 확보하는 양으로, 모노에서 DSP의 21.5 %, 스테레오에서 39.5 %.",
+    "transient-shaper.li3": "<strong>HX Edit:</strong> 순정 HX Edit도 이 블록을 숨깁니다. 이 블록이 있는 빌드에 맞게 패치한 HXtra bass Edit에는 표시됩니다.",
+    "transient-shaper.li4": "<strong>프리셋</strong> 중 이 블록이 든 것은 이 빌드에서만 로드됩니다. 순정 펌웨어는 프리셋 전체를 버립니다. 항상 켜져 있으며 모든 빌드에 들어갑니다. HX Stomp XL에서는 아직 실기 테스트 전입니다.",
     "th.command": "명령",
     "cycling-snapshots.name": "스냅샷 풋스위치 점등",
     "cycling-snapshots.desc": "Command Center의 Snapshot 명령으로 스냅샷을 차례로 넘기는 풋스위치가 다음 스냅샷을 어둡게 보여 주는 대신, 재생 중인 스냅샷을 그 색으로 밝게 보여 줍니다.",
@@ -5222,6 +5314,15 @@ var LANGS = {
     "save-fix.li2": "<strong>Пресеты</strong> в остальном сохраняются как раньше: нормально прочитанное значение сохраняется без изменений, и пресеты открываются на стоковой прошивке.",
     "save-fix.li3": "<strong>Пресеты, уже сохранённые на байт короче,</strong> остаются испорченными; исправление лишь предотвращает новые.",
     "save-fix.li4": "<strong>Всегда включено:</strong> входит в каждую сборку, без настроек. Для HX Stomp XL сборка добавляет его, только если код сохранения совпадает с кодом HX Stomp; на XL пока не проверено.",
+    "transient-shaper.name": "Transient Shaper",
+    "transient-shaper.desc": "Transient Shaper, блок Dynamics, который есть в штатной прошивке, но скрыт, в браузере блоков и в HXtra bass Edit.",
+    "transient-shaper.floc": "Dynamics &gt; Mono и Dynamics &gt; Stereo",
+    "transient-shaper.where": "Регуляторы блока Attack, Sustain, Gain, Sensitivity, Mix и Level",
+    "transient-shaper.p1": "Штатная прошивка 3.80 содержит полноценный Transient Shaper с кодом и регуляторами Line 6, но не показывает его ни в одном браузере блоков: его нельзя добавить, а пресет с ним не загружается. Эта сборка показывает его в Dynamics, моно и стерео, после Autoswell.",
+    "transient-shaper.li1": "<strong>Регуляторы:</strong> Attack и Sustain от −30 до +30 дБ (больше или меньше атаки каждой ноты и её хвоста), Gain ±12 дБ, Sensitivity, Mix и Level от −60 до +6 дБ.",
+    "transient-shaper.li2": "<strong>DSP:</strong> сколько резервирует под него штатная прошивка: 21,5 % DSP в моно и 39,5 % в стерео.",
+    "transient-shaper.li3": "<strong>HX Edit:</strong> штатный HX Edit тоже скрывает блок; HXtra bass Edit, пропатченный для сборки с ним, его показывает.",
+    "transient-shaper.li4": "<strong>Пресеты</strong> с этим блоком загружаются только на этой сборке: штатная прошивка отбрасывает их целиком. Всегда включено, в каждой сборке; на HX Stomp XL на устройстве ещё не проверено.",
     "th.command": "Команда",
     "cycling-snapshots.name": "Подсветка снапшот-футсвитчей",
     "cycling-snapshots.desc": "Футсвитч, чья команда Snapshot в Command Center перебирает снапшоты, показывает звучащий снапшот ярко в его цвете, а не следующий приглушённо.",
