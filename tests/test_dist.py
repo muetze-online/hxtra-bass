@@ -169,7 +169,7 @@ def test_scream_808_knobs_write_filters_mixer_and_types(built):
     mixer = {((pdist.MIX,), 1), ((pdist.MIX,), 2)}             # auto gain: E and the exponent follow Freq and Mode
     assert {k for k, v in writes.items() if 'Frequency' in v} == ({((s,), 2) for s in pdist.HP + pdist.LP} |
                                                                  {((s,), 1) for s in pdist.HP} | mixer)   # Off: type 0
-    assert {k for k, v in writes.items() if 'Mix' in v} == mixer
+    assert {k for k, v in writes.items() if 'Mix' in v} == mixer | {((pdist.DLY,), 1)}   # and the dry delay's time
     assert ((pdist.MIX,), 2) in {k for k, v in writes.items() if 'Gain' in v}   # the delta follows Gain
     assert {k for k, v in writes.items() if 'Mode' in v} == {((s,), 1) for s in pdist.LP} | mixer
     assert {k for k, v in writes.items() if 'Level' in v} == {((pdist.S, 6), 1), ((pdist.MIX,), 2)}   # dry follows
@@ -421,7 +421,9 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     mix = _writes(rn, mixn['name'])
     if p['group'] == 'mix':
         assert {k[0] for k in freq} == {(s,) for s in pdist.HP + pdist.LP} and {k[0] for k in mode} == {(s,) for s in pdist.LP}
-    assert set(mix) == {(mx, 1), (mx, 2)} and _type(rn, mx) == '0x84'
+    dl = {k for k in mix if _type(rn, k[0]) == hex(pdist.DLY_PRIM)}       # the dry delay's time (dly_expr)
+    assert dl == {((mx[0] - 1,), 1)}
+    assert set(mix) - dl == {(mx, 1), (mx, 2)} and _type(rn, mx) == '0x84'
     wet, dry = mix[(mx, 1)]['expr'], mix[(mx, 2)]['expr']
     knobs = {q['slot']: q['default'] for q in rn['params']}
 
@@ -522,9 +524,13 @@ def test_each_mixed_models_dry_path_is_delayed_by_its_dry_align(full, name):
     d, mx = dl[0], _mix_path(rn)
     assert d['path'][0] == mx[0] - 1 and d['in'] == d['out'] == [_dry_buffer(rn, mx)]
     n = pdist.DRY_ALIGN[name]
-    assert 0 <= n < pdist.DLY_BUF
+    assert 1 <= n < pdist.DLY_BUF                          # time 0 delays by the whole list entry
     t = d['init'][1] * pdist.FS                            # pmap shows 6 decimals of a second: 0.05 samples
-    assert d['init'][2] == -120.0 and abs(t - (n + 0.25 if n else 0)) < 0.05 and int(t) == round(t) == n
+    assert d['init'][2] == -120.0 and abs(t - (n + 0.25)) < 0.05 and int(t) == round(t) == n
+    # the Mix knob writes the same time as a constant (the init record alone did not reach Prize Drive's delay)
+    w = [x for x in rn['writes'] if list(x['path']) == list(d['path']) and x['pid'] == 1]
+    assert len(w) == 1 and w[0]['expr']['ins']['0']['ins']['0']['knob'] in MIXES, w
+    assert [abs(v * pdist.FS - t) < 0.05 for v in w[0]['expr']['data']] == [True, True], w
 
 
 def _dry_buffer(r, mx):

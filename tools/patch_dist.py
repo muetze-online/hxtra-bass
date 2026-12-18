@@ -107,8 +107,9 @@ MIX_DEFAULT = 1.0                                         # Mix's default: wet a
 # goes; Mix 0 % then has the block's latency. DRY_ALIGN: the delay in samples per model, the wet path's latency
 # against the dry one measured with Mix 100 % (split runs 2026-12-02: the 1-8 kHz phase rounded where the coherence is
 # >= 0.5, else the cross-correlation's whole lag). Wringer: 10, its lag at -24 dBFS (10) and -10 dBFS (12) on 2026-12-04,
-# the -40 dBFS lag (2321) a side peak; ZeroAmp Bass DI 0 (-0.83, its filter phase leads); Bronze Master 0, its lag
+# the -40 dBFS lag (2321) a side peak; ZeroAmp Bass DI 1 (-0.83, its filter phase leads); Bronze Master 1, its lag
 # follows level and gain (5 at Gain 1/8, 104 at -24 dBFS and 223 at -40 / -10 dBFS with Drive min), no one value fits.
+# 1, not 0: time 0 delays by the whole list entry (2026-12-18, both lagged 1024 samples at Mix 0).
 # Eight models moved 1.6..4 samples between Gain 1/8 and Drive min (Triangle, Heavy Dist, Swedish Chainsaw, Killer Z,
 # Dark Dove, ..): the delay follows Gain there. Provisional: to be refined per model by the notch at Mix 50 %.
 DLY_PRIM, DLY_BUF, FS = 0x2396, 1024, 48000            # the delay's list entry: the Rochester Comp's 1024
@@ -123,12 +124,12 @@ DRY_ALIGN = {
     'HD2_DM4HeavyDistortion': 10, 'HD2_DM4JetFuzz': 11, 'HD2_DM4JumboFuzz': 5, 'HD2_DM4Line6Distortion': 7,
     'HD2_DM4Line6Drive': 10, 'HD2_DM4OctaveFuzz': 3, 'HD2_DM4Overdrive': 4, 'HD2_DM4Screamer': 3,
     'HD2_DM4SubOctFuzz': 10, 'HD2_DM4TubeDrive': 5, 'HD2_DistDeezOneModMono': 5, 'HD2_DistDeezOneVintageMono': 7,
-    'HD2_DistDerangedMasterMono': 4, 'HD2_DistAmpegScramblerODMono': 12, 'HD2_DistZeroAmpBassDIMono': 0,
+    'HD2_DistDerangedMasterMono': 4, 'HD2_DistAmpegScramblerODMono': 12, 'HD2_DistZeroAmpBassDIMono': 1,
     'HD2_DistDhyanaDriveMono': 3, 'HD2_DistHeirApparentMono': 6, 'HD2_DistToneSovereignMono': 12,
     'HD2_DistAlpacaRougeMono': 4, 'HD2_DistXenomorphFuzzMono': 41, 'HD2_DistLegendaryDriveMono': 11,
     'HD2_DistRamsHeadMono': 11, 'HD2_DistHorizonDriveMono': 7, 'HD2_DistSwedishChainsawMono': 6,
     'HD2_DistBallisticFuzzMono': 18, 'HD2_DistPocketFuzzMono': 3, 'HD2_DistRatatouilleDistMono': 8,
-    'Line6BronzeMaster': 0, 'KillerZ': 8, 'HD2_DistVitalDistMono': 14, 'HD2_DistPillarsMono': 3,
+    'Line6BronzeMaster': 1, 'KillerZ': 8, 'HD2_DistVitalDistMono': 14, 'HD2_DistPillarsMono': 3,
     'HD2_DistDarkDoveFuzzMono': 12, 'HD2_DistPrizeDriveMono': 14,
 }
 # Mix m (0..1, shown in percent) writes both gains of the 0x84 mixer through 9-point curves (op 0x3, linear between
@@ -887,13 +888,23 @@ f2u = pt.f2u
 
 def dly_secs(n):
     """0x2396's pid 1 for a delay of n samples: a quarter sample over n, so that rounding and truncating to whole
-    samples (which its control function does is not checked) both give n."""
-    return (n + 0.25) / FS if n else 0.0
+    samples both give n (the unit: whole samples, 2026-12-18). n >= 1: time 0 gives the whole list entry."""
+    assert 1 <= n < DLY_BUF, n
+    return (n + 0.25) / FS
 
 
 def dly_inits(n):
     """0x2396's init pairs for n samples: the time, no feedback."""
     return [(1, f2u(dly_secs(n))), (2, f2u(-120.0))]
+
+
+def dly_expr(n):
+    """The Mix knob's writer of 0x2396's pid 1: dly_secs(n) whatever the knob (op 0x2a with both data words that
+    constant, its test 0x40 never true for Mix in 0..1). The init record alone did not reach the unit for Prize Drive
+    (2026-12-18: Mix 0 lagged 1024 samples, the whole list entry, i.e. time 0; Bitcrusher and 23 others gave
+    DRY_ALIGN exactly); a writer reaches every member, as the mixer's own behind it shows."""
+    s = dly_secs(n)
+    return ('expr', ('sel', ('gt', ('in',), 2.0), ('const', s), ('const', s)))
 
 
 def dly_record(b0):
@@ -1127,7 +1138,7 @@ def build_xover(b0, root, plan):
         cp = prim(tmpl[0][0], [out[0]], [w], [], typ=0, flags=1)
         mix = prim(tmpl[5][0], [w, h[1]], [w], [(1, f2u(WET)), (2, f2u(DRY))], typ=0x84)
         mix[0][13], mix[0][14] = 2, 2                      # 0x84: DM 2, PM 2 (registry row 0x200340)
-        dly = prim(dly_record(b0), dry, dry, dly_inits(0))  # the dry delay (DRY_ALIGN) on its own list entry
+        dly = prim(dly_record(b0), dry, dry, dly_inits(1))  # the dry delay (DRY_ALIGN, per model) on its own list entry
         dly[0][19] = h[4] + 1
         tail = [cp, dly, mix]
         port = [(old[-1][0], [w], [], old[-1][3], old[-1][4])]
@@ -1198,7 +1209,7 @@ def outer_members(b0, root):
     nest[0][13:19] = sub_record(b0, root)
     mix = prim(tmpl[5][0], [0, 1], [0], [(1, f2u(WET)), (2, f2u(DRY))], typ=0x84)
     mix[0][13], mix[0][14] = 2, 2                          # 0x84: DM 2, PM 2 (registry row 0x200340)
-    dly = prim(dly_record(b0), [1], [1], dly_inits(0))
+    dly = prim(dly_record(b0), [1], [1], dly_inits(1))      # per model: DRY_ALIGN
     dly[0][19] = 1                                         # the outer composite's list entry 1 (mix_slots['list'])
     members = [(old[0][0], [], [0], old[0][3], None), prim(tmpl[0][0], [0], [1], [], typ=0, flags=1),
                biquad(HP_TYPE, 0), biquad(HP_TYPE, 0), nest, biquad(lp_t, 1, True), biquad(lp_t, 1, True), dly, mix,
@@ -1691,7 +1702,10 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
                        input_op=patch_comp.INT_INPUT_OP)
         if 'mix' in s:                                     # last: its expressions read Freq and Mode (lower slots)
             wet, dry = mix_exprs(dict(p, slots=s))
-            blob.add_param(s['mix'], f2u(MIX_DEFAULT), [(sl['mix'], 1, wet), (sl['mix'], 2, dry)])
+            outs = [(sl['mix'], 1, wet), (sl['mix'], 2, dry)]
+            if sl.get('dly'):                              # the dry delay's time as a constant the Mix knob writes
+                outs.append((sl['dly'], 1, dly_expr(DRY_ALIGN[m['name']])))
+            blob.add_param(s['mix'], f2u(MIX_DEFAULT), outs)
         new = sl['hp'] + sl['lp'] + ((sl['mix'],) if sl['mix'] else ())
         inits = {k: members[k - 1][3] for k in new}
         if sl.get('dly'):                                  # the dry delay, per model (models may share a composite)
