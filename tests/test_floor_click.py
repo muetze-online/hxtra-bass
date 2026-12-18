@@ -154,12 +154,13 @@ def test_firmware_reads_the_tables(images):
     assert struct.unpack('<5I', rd(t2 + 44 * (n2 - 1) + 24, 20)) == (4, 6, 6, 0, 0)
 
 
-def test_the_browser_lists_it_under_looper(images):
+def test_the_browser_lists_it_under_volume_pan(images):
     stock, built = images[:2]
     before, after = tc.browser(stock), tc.browser(built)
     _, m = model(built)
-    assert after[18] == before[18] + [('Metronome', [(1, m['words'][2], 'Metronome')])]
-    assert {c: f for c, f in after.items() if c != 18} == {c: f for c, f in before.items() if c != 18}
+    assert fc.BROWSER == fc.patch_click.BROWSER == 16, "Volume/Pan, the Stomp's"
+    assert after[16] == before[16] + [('Metronome', [(1, m['words'][2], 'Metronome')])]
+    assert {c: f for c, f in after.items() if c != 16} == {c: f for c, f in before.items() if c != 16}
 
 
 # ------------------------------------------------------------------ Entry 2
@@ -225,7 +226,7 @@ def test_refused_on_unbound():
 
 # ------------------------------------------------------------------ how the block looks and assigns (O4b, floor_metronome.s)
 CODE = 0x28e60000
-VOLUME_PAN, LOOPER, VOLUME, UNKNOWN = 0x10, 0x12, 0x0e, 0x19
+VOLUME_PAN, VOLUME, UNKNOWN = 0x10, 0x0e, 0x19
 OTHER_IDS = (181, 380, 382, 0x7d, 0x27d, 0x17c, 0)     # 0x7d: 381's low byte, 0x27d its high byte changed
 
 
@@ -244,63 +245,31 @@ def info(preset_id, category, byte3=0):
     return rec
 
 
-SLOT_STUBS = [stub for _, _, stub, _ in fc.SLOTS]
-
-
-def slot(m4emu, stub, preset_id, category, byte3=0):
+def add_category(m4emu, preset_id, category, byte3=0):
+    """metronome_add_cat as the add command's bl calls it: the block info at sp+0x1c, the category at sp+0x28."""
     m, sym = module(m4emu)
-    reg, off = stub.split('_')[2:]
-    m.write(m4emu.STACK_TOP + int(off, 16) - 0xc, info(preset_id, category, byte3))
-    m.call(CODE + sym[stub])
-    return m.reg(reg)
+    m.write(m4emu.STACK_TOP + 0x1c, info(preset_id, category, byte3))
+    m.call(CODE + sym['metronome_add_cat'])
+    return m.reg('r3')
 
 
-def test_both_slot_loads():
-    """Image D had only the one-block load: a preset load rebuilds the path through the other (0x280d1d38)."""
-    assert [site for site, *_ in fc.SLOTS] == [0x280d2108, 0x280d1de0]
+def test_the_add_switch_sees_the_metronome_as_a_plain_effect(m4emu):
+    assert add_category(m4emu, fc.PRESET_ID, VOLUME_PAN) == 5
+    assert add_category(m4emu, fc.PRESET_ID, VOLUME_PAN, byte3=0xff) == 5, 'byte +3 is not part of the ID'
 
 
-@pytest.mark.parametrize('stub', SLOT_STUBS)
-def test_the_metronome_gets_volume_pans_teal_pictures(m4emu, stub):
-    assert slot(m4emu, stub, fc.PRESET_ID, LOOPER) == VOLUME_PAN
-    assert slot(m4emu, stub, fc.PRESET_ID, LOOPER, byte3=0xff) == VOLUME_PAN, 'byte +3 is not part of the ID'
-
-
-@pytest.mark.parametrize('stub', SLOT_STUBS)
 @pytest.mark.parametrize('preset_id', OTHER_IDS)
-def test_every_other_slot_keeps_its_category(m4emu, stub, preset_id):
-    assert slot(m4emu, stub, preset_id, LOOPER) == LOOPER
-    assert slot(m4emu, stub, preset_id, 5) == 5
+def test_the_add_switch_sees_every_other_block_as_it_is(m4emu, preset_id):
+    assert add_category(m4emu, preset_id, VOLUME_PAN) == VOLUME_PAN
+    assert add_category(m4emu, preset_id, 8) == 8
 
 
-STUBS = sorted({stub for _, _, stub, _ in fc.LOOPER_TESTS})
-
-
-def category_load(m4emu, stub, preset_id, category):
-    m, sym = module(m4emu)
-    reg, off = stub.split('_')[2:]
-    m.write(m4emu.STACK_TOP + int(off, 16) - 0xc, info(preset_id, category))
-    m.call(CODE + sym[stub])
-    return m.reg(reg)
-
-
-@pytest.mark.parametrize('stub', STUBS)
-def test_the_looper_tests_see_the_metronome_as_a_plain_effect(m4emu, stub):
-    assert category_load(m4emu, stub, fc.PRESET_ID, LOOPER) not in (LOOPER, 0)
-
-
-@pytest.mark.parametrize('stub', STUBS)
-@pytest.mark.parametrize('preset_id', OTHER_IDS)
-def test_the_looper_tests_see_every_other_block_as_it_is(m4emu, stub, preset_id):
-    assert category_load(m4emu, stub, preset_id, LOOPER) == LOOPER
-    assert category_load(m4emu, stub, preset_id, VOLUME_PAN) == VOLUME_PAN
-
-
-def test_each_site_loads_the_category_its_stub_reads():
-    for site, stock, stub, _ in fc.LOOPER_TESTS + fc.SLOTS:
-        ldrb = bytes.fromhex(stock)
-        reg, off = stub.split('_')[2:]
-        assert ldrb[:2] == bytes.fromhex('9df8') and ldrb[2] == int(off, 16) and ldrb[3] >> 4 == int(reg[1:]), hex(site)
+def test_the_add_switch_site_loads_the_category_the_stub_reads(images):
+    """The site is the Stomp's code: ldrb.w r3, [sp, #0x28], then subs r3, #8; cmp r3, #9 (the switch over 8..0x11)."""
+    site, stock, stub, _ = fc.ADD_SWITCH
+    assert (site, stock, stub) == (0x28090602, '9df82830', 'metronome_add_cat')
+    e0 = kp.get_entry_swapped(images[0], 0)
+    assert e0[fc.offset(e0, site, 8):][:8] == bytes.fromhex(stock + '083b092b')
 
 
 def assign_category(m4emu, preset_id, result=0, category=UNKNOWN):
@@ -363,7 +332,7 @@ def test_the_build_calls_the_module_from_each_site(images, m4emu):
     rd = lambda e0, va, n: e0[fc.offset(e0, va, n):][:n]  # noqa: E731
     va = (fc.CODE_TOP - len(code)) & ~3
     assert rd(built, va, len(code)) == code
-    for site, stock_hex, name, what in fc.SLOTS + fc.LOOPER_TESTS + (fc.ASSIGN,):
+    for site, stock_hex, name, what in (fc.ADD_SWITCH, fc.ASSIGN):
         hw = rd(built, site, 4)
         assert hw[2:4] != bytes.fromhex(stock_hex)[2:4] and (struct.unpack('<H', hw[2:])[0] >> 14) == 3, f'{what}: a bl'
         assert branch_target(site, hw) == va + sym[name], what

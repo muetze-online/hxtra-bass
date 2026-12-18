@@ -1,57 +1,28 @@
 @ floor_metronome.s - the Metronome block on the Helix Floor, for tools/patch_floor_click.py: the Floor's src/m4/metronome.s.
-@ In the signal flow it takes Volume/Pan's teal pictures, with on/off, instead of Looper's grey ones; and it is a plain effect,
-@ not a looper, wherever the firmware tests a block's browser category for Looper.
+@ Listed under Volume/Pan, as on the HX Stomp, it takes that category's teal pictures in the signal flow; added from the browser,
+@ it stays off the EXP toe switch a Volume/Pan block gets; its footswitch assign and LED read it as Volume.
 @ Its preset ID is 381 (0x17d), not the Stomp's 181: it takes the block info's two ID bytes (+1, +2) and cannot be an immediate.
-@ Each site's block info is the block reader's 0x34-byte record, category at +0xc, preset model ID (u16) at +1.
 .syntax unified
 .thumb
 .equ PRESET_ID, 381                 @ tools/patch_floor_click.py PRESET_ID
-.equ TEAL, 0x10                     @ Volume/Pan's browser category
-.equ NOT_LOOPER, 5                  @ Modulation, the Tremolo it is copied from: no Looper test site treats it specially
+.equ PLAIN, 5                       @ Modulation, the Tremolo it is copied from: outside the add switch's 8..0x11
 .equ BLOCK_CATEGORY, 0x28147969     @ (model, preset ID, &category) -> <0 on error; 0x19 for a model without Entry 4's category
 .equ VOLUME, 0x0e                   @ Volume's block category, teal like the Metronome's
 .equ METRONOME, 0x19                @ the Metronome's block category: tools/patch_floor_click.py METRONOME
 .equ LED_REST, 0x2808ad5d           @ the colour lookup after its first two instructions (bhi, tbb), Thumb
 
-.global metronome_assign_cat, metronome_led_colour
+.global metronome_add_cat, metronome_assign_cat, metronome_led_colour
 
-@ In place of a slot category load, ldrb.w reg, [sp, #off]: the block info at sp+off-0xc, its ID at sp+off-0xb.
-@ The signal flow caches each slot's browser category twice: when one block changes (0x280d2108) and when a path is rebuilt,
-@ at preset load among others (0x280d1de0). The flags set here are not read at either site.
-.macro slot_load name, reg, off
-.global \name
-\name:
-    ldrh.w \reg, [sp, #(\off - 0xb)]
-    subw \reg, \reg, #PRESET_ID
-    cmp \reg, #0
-    ldrb.w \reg, [sp, #\off]
+@ A block added from the browser to a slot with no assignment: by its browser category, a Wah or Volume/Pan block goes on the
+@ EXP toe switch (footswitch 0xc), as on the Stomp's FS5. The Metronome is no pedal's: the switch reads it as a plain effect.
+metronome_add_cat:                  @ at 0x28090602, for ldrb.w r3, [sp, #0x28]: the block info at sp+0x1c, its ID at +1
+    ldrh.w r3, [sp, #0x1d]
+    subw r3, r3, #PRESET_ID
+    cmp r3, #0
+    ldrb.w r3, [sp, #0x28]
     it eq
-    moveq \reg, #TEAL
+    moveq r3, #PLAIN                @ the site's next instruction, subs r3, #8, sets the flags again
     bx lr
-.endm
-
-slot_load metronome_slot_r2_20, r2, 0x20
-slot_load metronome_slot_r3_40, r3, 0x40
-
-@ In place of a site's ldrb.w reg, [sp, #off] of the block info's category (+0xc); the preset ID is at info+1, so sp+off-0xb.
-@ Every site's next instruction is cmp reg, #0x12: the flags set here are not read.
-.macro category_load name, reg, off
-.global \name
-\name:
-    ldrh.w \reg, [sp, #(\off - 0xb)]
-    subw \reg, \reg, #PRESET_ID
-    cmp \reg, #0
-    ldrb.w \reg, [sp, #\off]
-    it eq
-    moveq \reg, #NOT_LOOPER
-    bx lr
-.endm
-
-category_load metronome_cat_r3_28, r3, 0x28
-category_load metronome_cat_r3_38, r3, 0x38
-category_load metronome_cat_r3_50, r3, 0x50
-category_load metronome_cat_r2_34, r2, 0x34
-category_load metronome_cat_r3_48, r3, 0x48
 
 @ The footswitch assign clears a block of category None or Unknown (0x18, 0x19) instead, and the Metronome's block category is 0x19.
 metronome_assign_cat:               @ in place of its call of BLOCK_CATEGORY at 0x280be316

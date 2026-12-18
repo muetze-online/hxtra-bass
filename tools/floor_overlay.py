@@ -37,9 +37,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              a knob after its own (Off by default); On, its gate is keyed by the input, each DSP by its Input block A (Input 1A for
              paths 1A and 1B, Input 2A for 2A and 2B), (L + R) / 2 before the input's gate. Stock base only: its DSP code needs Block
              3. After di_blend: it wraps what that one's bus writer and meter run.
-  click      the Metronome block (the Stomp's HX_CLICK, tools/patch_floor_click.py): Looper > Metronome, preset ID 381
+  click      the Metronome block (the Stomp's HX_CLICK, tools/patch_floor_click.py): Volume/Pan > Metronome, preset ID 381
              (the Stomp's 181 is taken on the Floor). Stock base only: its DSP code needs Block 3. With the Stomp's M4
-             changes: Volume/Pan's teal picture, its own block category and icon, no Looper behaviour, LED, assign.
+             changes: its own block category and icon, LED, assign; added as a plain effect (not the EXP toe switch's).
   dsp_meter  DSP Usage (tools/patch_floor_dsp_meter.py): HX Unbound Floor's DSP meter, block costs under the icons and the
              paths' sums in the title bar, set on Preferences page 2 (Blocks Off, On: HXtra's order, default On). Stock base only: the Unbound base can have its own.
   tap_color  Global Settings > Displays > Tap LED Color (tools/patch_floor_tap_color.py; the Stomp's HX_TAP_COLOR, its ring

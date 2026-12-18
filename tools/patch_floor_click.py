@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """patch_floor_click.py - the Metronome block on the Helix Floor (floor_overlay feature click; stock base only), as the
-HX Stomp's (tools/patch_click.py, its docstring has the model): Looper > Metronome > Metronome, a click on every beat of
+HX Stomp's (tools/patch_click.py, its docstring has the model): Volume/Pan > Metronome > Metronome, a click on every beat of
 the preset's tempo, with the same knobs, kernel and DSP cost. Its preset ID is 381, not the Stomp's 181: the Floor has
 181 in use (one of its DSP flow I/O models, Adresskarte Stomp-Floor), 380..383 are free on both units.
 
@@ -15,19 +15,19 @@ the preset's tempo, with the same knobs, kernel and DSP cost. Its preset ID is 3
                    registry row entering it. The row gets what kit_patch_amp.patch_kernel writes on the Stomp: the control
                    functions and instance sizes of primitive 0x822's row, here the Floor's own (read and checked below)
 
-  Entry 0 M4   the Stomp's tools/features/metronome.py at the Floor's addresses (O4b): src/m4/floor/floor_metronome.s at the
+  Entry 0 M4   the Stomp's tools/features/metronome.py at the Floor's addresses: src/m4/floor/floor_metronome.s at the
                top of the unused Entry 2 copy (CODE_TOP; the relocated tables grow from its bottom; segment 0, where the
-               other Floor modules go, is at 0x10000000, out of a bl's reach from the app at 0x28...), a bl from both of the signal flow's slot category loads (SLOTS) and from each
-               Looper test (LOOPER_TESTS), the footswitch assign's block category call (ASSIGN), a b.w over the LED colour
-               lookup's first two instructions (LED), and block category 0x19 (Unknown) renamed Metronome, teal, Icon_Tempo
-               Its off picture is Icon_Tempo too, not dimmed as on the Stomp: a new image copies Entry 8's record table, and
-               Entry 8 (60 104 B) would outgrow its 64 KiB partition (partition_guard)
+               other Floor modules go, is at 0x10000000, out of a bl's reach from the app at 0x28...), a bl from the block
+               add's browser category load (ADD_SWITCH), the footswitch assign's block category call (ASSIGN), a b.w over
+               the LED colour lookup's first two instructions (LED), and block category 0x19 (Unknown) renamed Metronome,
+               teal, Icon_Tempo. Its off picture is Icon_Tempo too, not dimmed as on the Stomp: a new image copies Entry 8's
+               record table, and Entry 8 (60 104 B) would outgrow its 64 KiB partition (partition_guard)
 
-The Stomp's Bypass Assign knob refresh (0x28dbbbf4) has no own function on the Floor: its code is in the redraw (0x2809e49c),
-whose two Looper tests are here. The footswitch press tests the category on two paths (0x280b6402, 0x280b6558), the Stomp on
-one. The model has no category meta, as on the Stomp. Sites found 2026-12-17 (Ghidra, Adresskarte Stomp-Floor). Image D had only the first slot load: on the unit the
-slot kept Looper's picture, as a preset load rebuilds the path (0x280d1d38); that load and the footswitch LED's Looper test
-(0x280b43aa) came from a scan of every caller of the block info reader 0x28148ccc that loads the category.
+Listed under Volume/Pan (muetze 2026-12-18, as upstream's HX Stomp), it takes that category's teal pictures in the signal
+flow and no Looper test sees it, so the Looper-era hooks (two slot category loads, ten Looper tests; Images D to F) are gone.
+The add switch (0x28090602, the Stomp's 0x28d952d0) is the same code as the Stomp's: category 8 (four Wah IDs) and 10 to the
+EXP toe switch 0xc on, 0x10 (Volume/Pan) to it off; the Metronome goes on as a plain effect. The block category getter has a
+second caller (0x2807ce70), as on the Stomp (0x28d9013a), which upstream leaves alone. Sites found 2026-12-18 (Ghidra).
 """
 import os
 import struct
@@ -53,29 +53,14 @@ PRIM_ROW = [0x0128, 0x60c266, 0, 0x60c2b1, 0x60c1f5, 0x8cf39, 0x09, 0x04]
 TEMPLATE_ROW = [0x0822, 0x61343a, 0, 0x61349e, 0x613387, 0x8e01a, 0x91, 0x0d]
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'm4', 'floor', 'floor_metronome.s')
-# (site, its stock bytes, the module's entry, what the site is); each site's block info as the reader's record, category +0xc
-SLOTS = (
-    (0x280d2108, '9df82020', 'metronome_slot_r2_20', "the signal flow's slot category: one block changed"),
-    (0x280d1de0, '9df84030', 'metronome_slot_r3_40', "the signal flow's slot category: a path rebuilt (preset load)"),
-)
-LOOPER_TESTS = (
-    (0x2809e6f4, '9df85030', 'metronome_cat_r3_50', 'Bypass Assign redraw: the footswitch knob scale'),
-    (0x2809eb56, '9df85030', 'metronome_cat_r3_50', 'Bypass Assign redraw: MIDI In shown'),
-    (0x2809f360, '9df82830', 'metronome_cat_r3_28', 'Bypass Assign turn: a footswitch down'),
-    (0x2809f446, '9df82830', 'metronome_cat_r3_28', 'Bypass Assign turn: a footswitch up'),
-    (0x2809f4d0, '9df82830', 'metronome_cat_r3_28', 'Bypass Assign turn: past the last footswitch'),
-    (0x280b6402, '9df82830', 'metronome_cat_r3_28', "a footswitch press: its blocks' toggle"),
-    (0x280b6558, '9df82830', 'metronome_cat_r3_28', "a footswitch press: its blocks' toggle, the second path"),
-    (0x280a875c, '9df83830', 'metronome_cat_r3_38', 'controller assign: a MIDI CC allowed'),
-    (0x280a9e6a, '9df83420', 'metronome_cat_r2_34', "a block change: a looper's bypass assignments dropped"),
-    (0x280b43aa, '9df84830', 'metronome_cat_r3_48', "a footswitch's LED and label: a looper's own"),
-)
+# (site, its stock bytes, the module's entry, what the site is)
+ADD_SWITCH = (0x28090602, '9df82830', 'metronome_add_cat', "a block add's browser category load: ldrb.w r3, [sp, #0x28]")
 ASSIGN_TARGET = 0x28147968                 # the block category getter (model, preset ID, &category); the Stomp's 0x28e0f064
 ASSIGN = (0x280be316, '89f027fb', 'metronome_assign_cat', "the footswitch assign's block category call (bl 0x28147968)")
 LED = (0x2808ad58, '04381228', 'metronome_led_colour', "the footswitch LED's colour lookup: subs r0, #4; cmp r0, #0x12")
 CATEGORIES, METRONOME = 0x280f835c, 0x19    # 0x2c-byte records {name[0x11], short[0xb], colour, dim colour, icon, icon off}
 UNKNOWN_STOCK = bytes.fromhex('556e6b6f776e0000000000000000000000556e6b6f776e00000000008080800080808000d6010000d6010000')
-BROWSER = 18                                # Looper (Image F); the Stomp lists it under Volume/Pan (patch_click.BROWSER)
+BROWSER = 16                                # Volume/Pan, as the Stomp (patch_click.BROWSER; Images D to F: 18, Looper)
 NAME = b'Metronome'                         # patch_click.DISPLAY
 COLOURS = (0x3cceb5, 0x21665d)              # Volume, Send, Return and FX Loop's
 ICON, ICON_NAME = 0x202, b'Icon_Tempo'      # the Floor's image index (the Stomp's 0x181)
@@ -125,7 +110,7 @@ def patch_dsp(l6ia_bytes, log=print):
 def patch_m4(e0, stock_e0, log=print):
     """Entry 0 with the module at the top of the Entry 2 copy, its sites calling it and the Metronome's block category.
     stock_e0: Entry 0 before the feature, whose bytes the module's place must still have (no table reached it)."""
-    for va, want, _, what in SLOTS + LOOPER_TESTS + (ASSIGN, LED):
+    for va, want, _, what in (ADD_SWITCH, ASSIGN, LED):
         at = offset(e0, va, 4)
         if e0[at:at + 4].hex() != want:
             raise SystemExit(f'patch_floor_click.py: {va:#x} ({what}) is not stock: {e0[at:at + 4].hex()}')
@@ -141,7 +126,7 @@ def patch_m4(e0, stock_e0, log=print):
         raise SystemExit(f'patch_floor_click.py: {va:#x}..{CODE_TOP:#x}, the top of the Entry 2 copy, is in use')
     e0 = bytearray(e0)
     e0[o:o + len(code)] = code
-    for site, _, name, _ in SLOTS + LOOPER_TESTS + (ASSIGN,):
+    for site, _, name, _ in (ADD_SWITCH, ASSIGN):
         hw1, hw2 = struct.unpack('<2H', pa.thumb_bw(site, va + sym[name]))
         o = offset(e0, site, 4)
         e0[o:o + 4] = struct.pack('<2H', hw1, hw2 | 0x4000)      # BL
@@ -149,8 +134,7 @@ def patch_m4(e0, stock_e0, log=print):
     e0[o:o + 4] = pa.thumb_bw(LED[0], va + sym[LED[2]])
     o = offset(e0, rec, 0x2c)
     e0[o:o + 0x2c] = NAME.ljust(0x11, b'\0') + NAME.ljust(0xb, b'\0') + struct.pack('<4I', *COLOURS, ICON, ICON)
-    log(f'[+] Helix Floor: Metronome block category, icon and {len(LOOPER_TESTS)} Looper tests, '
-        f'{len(code)} B of M4 code at {va:#x}')
+    log(f'[+] Helix Floor: Metronome block category, icon, add switch, assign and LED, {len(code)} B of M4 code at {va:#x}')
     return bytes(e0)
 
 
