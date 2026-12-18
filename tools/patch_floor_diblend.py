@@ -10,13 +10,15 @@ knob plus Output Level, wherever the block sends to (Multi, path 2, XLR, 1/4", S
            (patch_diblend.ring(): same address and size, free on the Floor too between Heap 6's end and Heap c), zero-filled
            by one LDR block.
   Entry 0  src/m4/floor/floor_di_blend.s behind segment 0 (patch_floor_mirror.add_code), entered from four firmware functions
-           (JUMPS), and the Output model's counts (2, 2, 4) -> (3, 3, 5)
-  Entry 4  the knob (patch_diblend's, same names and range) as the Output model's third record, slot 4, before the hidden select:
-           a block holds, shows and saves its model's first values by record (stock: Pan and Level), so a saved preset, turning,
-           Snapshots and Controller Assign take it as they are. Only the Output view's first page counts a fixed two knobs, on
-           the Home screen and in Pedal Edit mode: UI makes it three. Stock presets have two values and load as before, the knob Off.
+           (JUMPS), and the Output model's counts (2, 2, 4) -> (4, 4, 6)
+  Entry 4  the knobs (patch_diblend's, same names, ranges and display) as the Output model's third and fourth record, DI Blend on
+           slot 4, DI Delay (0..20 ms, tenths, " ms": the Floor's formatter has the HX Stomp's units case 0xFFFF1063, 0x28123884)
+           on slot 5, before the hidden select: a block holds, shows and saves its model's first values by record (stock: Pan and
+           Level), so a saved preset, turning, Snapshots and Controller Assign take them as they are. Only the Output view's first
+           page counts a fixed two knobs, on the Home screen and in Pedal Edit mode: UI makes it four. Stock presets have two values
+           and load as before, the knobs Off and 0 ms; presets with DI Blend alone (three values) load with 0 ms.
 
-Known limit (inferred from the code, not tried): a preset saved with this has three values for each Output block. The stock firmware
+Known limit (inferred from the code, not tried): a preset saved with this has four values for each Output block. The stock firmware
 takes only the first two for paths 1A and 2A, but every one for 1B and 2B, where it knows two: it would stop loading such a preset.
 The addresses are our own (Entwicklungsweg Floor 8c); the DSP's graph: src/sharc/floor_di_blend.asm.
 Checked 2026-12-13: tests/test_floor_di_blend.py (both emulators, on the built image). On a unit 2026-12-14: level, gate and
@@ -35,7 +37,8 @@ import patch_comp
 import patch_diblend
 import patch_dist
 from patch_autogain import registry_row
-from patch_diblend import KNOB_LABEL, KNOB_MAX, KNOB_NAME, KNOB_SRC, OFF_DB
+from patch_diblend import (DELAY_LABEL, DELAY_MAX, DELAY_NAME, DELAY_SHORT, DELAY_SRC, DELAY_TYPE, DELAY_UNITS, KNOB_LABEL,
+                           KNOB_MAX, KNOB_NAME, KNOB_SRC, OFF_DB)
 from patch_floor_mirror import add_code, jump, offset
 
 
@@ -50,6 +53,8 @@ SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_di_blend.s')
 
 # Device block: Helix Floor 3.80.0
 MODEL, TRIM = 'HD2_AppDSPFlowOutput', 'usbInGain0_1'
+KNOB_AT, KNOB_SLOT = 2, 4                     # DI Blend: the Output model's third record, slot 4 (floor_di_blend.s KNOB)
+DELAY_AT, DELAY_SLOT = 3, 5                   # DI Delay: its fourth, slot 5 (floor_di_blend.s DELAY); the hidden select follows
 BLOCK3 = 0xe729a, 0xe8000                       # the SHARC's free Block 3 (normal words), as floor_overlay.BASES' block3
 ROWS = (                                        # registry id, its row's word (4 control, 5 process), stock, name, our entry
     (0x25e6, 5, 0x8dc1f, 'NEXT_25E6', 'ENTRY_25E6'),
@@ -64,12 +69,12 @@ JUMPS = (                                       # a firmware function's start, i
     (0x28116ce8, '2de9f0470d46904601f12c0240f69e71', 'db_init', "an Output block's defaults (replaced whole)"),
     (0x28144f50, '2de9f04f2ded028b0b78', 'db_entry', "a preset's entry to its block"),
 )
-UI = (                                          # the Output view's first page: address, stock, ours, what
-    (0x280ad6c0, '0227', '0327', 'Home, a target with one page: knobs drawn'),
-    (0x280ad8aa, '0227', '0327', 'Home, a target with Powercab and DT pages: knobs drawn'),
-    (0x280ba4c4, '0226', '0326', 'Pedal Edit, a target with one page: knobs drawn'),
-    (0x280ba6d2, '0226', '0326', 'Pedal Edit, a target with Powercab and DT pages: knobs drawn'),
-    (0x280ba3e0, '012e', '022e', 'Pedal Edit: the last knob a footswitch may pick'),
+UI = (                                          # the Output view's first page (movs #knobs, cmp #last): address, stock, ours, what
+    (0x280ad6c0, '0227', '0427', 'Home, a target with one page: knobs drawn'),
+    (0x280ad8aa, '0227', '0427', 'Home, a target with Powercab and DT pages: knobs drawn'),
+    (0x280ba4c4, '0226', '0426', 'Pedal Edit, a target with one page: knobs drawn'),
+    (0x280ba6d2, '0226', '0426', 'Pedal Edit, a target with Powercab and DT pages: knobs drawn'),
+    (0x280ba3e0, '012e', '032e', 'Pedal Edit: the last knob a footswitch may pick'),
 )
 STOCK = (                                       # what the module calls, by its first bytes
     (0x281245c0, '08461146bbf706be', "the Model Info Table's reader"),
@@ -147,40 +152,54 @@ def patch_dsp(l6ia_bytes, log=print):
     return l6ia.rebuild_archive(l6ia_bytes, {2: l6ia.swap32(pa.inject_sharc_ldr_blocks(e2, ldr))})[0]
 
 
-def meta_with_knob(e3):
-    """(Entry 4 with the knob, the trim's string index, the model's name index)."""
-    m = kp.find_model(kp.parse_entry3_full(e3), MODEL)
-    assert m['name'] == MODEL and [(p['name'], p['slot']) for p in m['params']][:3] == [('pan', 1), ('gain', 2), ('select', 3)] \
-        and m['words'][6] == 3, (m['params'], m['words'])
-    assert m['meta']['displayParamCount'] == m['meta']['presetParamCount'] == '2', m['meta']
-    e3, S = patch_comp.e3_add_strings(e3, [KNOB_NAME, KNOB_NAME + 'State', KNOB_LABEL])
+def insert_param(e3, S, src_model, src_param, at, slot, top, default, name, labels):
+    """Entry 4 with a copy of src_model's float parameter src_param as the Output model's record `at` (the records from `at` on
+    move one up), on slot `slot`, its range's top and default changed, named `name` (state `name` + 'State', appended to the
+    states) and its meta values for the keys of `labels` the strings given (an int: that value as it is); the model's parameter
+    and state tables and the meta are copied past the end (the source's stay as they are)."""
     e3 = bytearray(e3)
     info = kp.parse_entry3_full(bytes(e3))
-    m, src = kp.find_model(info, MODEL), kp.find_model(info, KNOB_SRC[0])
-    k = [p['name'] for p in src['params']].index(KNOB_SRC[1])
+    m, src = kp.find_model(info, MODEL), kp.find_model(info, src_model)
+    k = [p['name'] for p in src['params']].index(src_param)
     d = list(m['words'])
     n_st, n_par = d[6], d[7]
     prec = list(struct.unpack_from('<8I', e3, src['words'][11] + 32 * k))
     srec = list(struct.unpack_from('<5I', e3, src['words'][10] + 20 * k))
-    assert prec[3] == 3 and srec[3] == 3 and srec[4] == k
+    assert prec[3] == 3 and srec[3] == 3 and srec[4] == k, f'{src_model}.{src_param} is not a float of state {k}'
     meta = [list(struct.unpack_from('<3I', e3, prec[1] + 12 * i)) for i in range(prec[0])]
-    assert [t[0] for t in meta].count(S['displayName']) == 1, meta
-    for t in meta:
-        if t[0] == S['displayName']:
-            t[2] = S[KNOB_LABEL]
+    for key, label in labels.items():
+        assert [t[0] for t in meta].count(S[key]) == 1, (key, meta)
+        for t in meta:
+            if t[0] == S[key]:
+                t[2] = label if isinstance(label, int) else S[label]
     e3 += bytes(-len(e3) & 3)
-    prec[1], prec[2], prec[4], prec[6], prec[7] = len(e3), S[KNOB_NAME], 4, f2u(KNOB_MAX), f2u(OFF_DB)
-    srec[2], srec[4] = S[KNOB_NAME + 'State'], n_st
+    prec[1], prec[2], prec[4], prec[6], prec[7] = len(e3), S[name], slot, f2u(top), f2u(default)
+    srec[2], srec[4] = S[name + 'State'], n_st
     e3 += b''.join(struct.pack('<3I', *t) for t in meta)
     d[6], d[7] = n_st + 1, n_par + 1
     d[10] = len(e3)
     e3 += bytes(e3[m['words'][10]: m['words'][10] + 20 * n_st]) + struct.pack('<5I', *srec)
     d[11] = len(e3)
     old = bytes(e3[m['words'][11]: m['words'][11] + 32 * n_par])
-    e3 += old[:64] + struct.pack('<8I', *prec) + old[64:]
+    e3 += old[:32 * at] + struct.pack('<8I', *prec) + old[32 * at:]
     struct.pack_into('<14I', e3, m['off'], *d)
     struct.pack_into('<I', e3, 8, len(e3))
-    e3 = patch_diblend.e3_set_meta(bytes(e3), MODEL, {'displayParamCount': '3', 'presetParamCount': '3'})
+    return bytes(e3)
+
+
+def meta_with_knobs(e3):
+    """(Entry 4 with DI Blend and DI Delay, the trim's string index, the model's name index)."""
+    m = kp.find_model(kp.parse_entry3_full(e3), MODEL)
+    assert m['name'] == MODEL and [(p['name'], p['slot']) for p in m['params']][:3] == [('pan', 1), ('gain', 2), ('select', 3)] \
+        and m['words'][6] == 3, (m['params'], m['words'])
+    assert m['meta']['displayParamCount'] == m['meta']['presetParamCount'] == '2', m['meta']
+    e3, S = patch_comp.e3_add_strings(e3, [KNOB_NAME, KNOB_NAME + 'State', KNOB_LABEL,
+                                           DELAY_NAME, DELAY_NAME + 'State', DELAY_LABEL, DELAY_SHORT])
+    e3 = insert_param(e3, S, *KNOB_SRC, KNOB_AT, KNOB_SLOT, KNOB_MAX, OFF_DB, KNOB_NAME, {'displayName': KNOB_LABEL})
+    e3 = insert_param(e3, S, *DELAY_SRC, DELAY_AT, DELAY_SLOT, DELAY_MAX, 0.0, DELAY_NAME,
+                      {'displayName': DELAY_LABEL, 'displayNameShort': DELAY_SHORT, 'displayType': DELAY_TYPE,
+                       'units': DELAY_UNITS})
+    e3 = patch_diblend.e3_set_meta(e3, MODEL, {'displayParamCount': '4', 'presetParamCount': '4'})
     return e3, S[TRIM], m['words'][2]
 
 
@@ -205,8 +224,8 @@ def patch(l6ia_bytes, log=print):
         if e0[at:at + len(want) // 2].hex() != want:
             raise SystemExit(f'patch_floor_diblend.py: {va:#x} ({what}) is not stock: {e0[at:at + len(want) // 2].hex()}')
     l6ia_bytes = patch_dsp(l6ia_bytes, log)
-    e3, trim, name_idx = meta_with_knob(e3)
-    e0 = set_counts(e0, name_idx, (2, 2, 4), (3, 3, 5))
+    e3, trim, name_idx = meta_with_knobs(e3)
+    e0 = set_counts(e0, name_idx, (2, 2, 4), (4, 4, 6))
     code, sym = m4asm.assemble_module(SRC)
     code = bytearray(code)
     assert code[sym['db_trim']:sym['db_trim'] + 4] == bytes(4)
@@ -219,5 +238,6 @@ def patch(l6ia_bytes, log=print):
     for at, _, new, _ in UI:
         o = offset(e0, at, 2)
         e0[o:o + 2] = bytes.fromhex(new)
-    log(f'[+] Helix Floor: DI Blend, {KNOB_LABEL} ({OFF_DB:g}..{KNOB_MAX:+g} dB) on the four Output blocks, {len(code)} B of M4 code at {va:#x}')
+    log(f'[+] Helix Floor: DI Blend, {KNOB_LABEL} ({OFF_DB:g}..{KNOB_MAX:+g} dB) and {DELAY_LABEL} (0..{DELAY_MAX:g} ms) on the four Output blocks,'
+        f' {len(code)} B of M4 code at {va:#x}')
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0), i_meta: e3})[0]

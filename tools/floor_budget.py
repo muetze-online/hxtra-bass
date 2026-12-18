@@ -46,8 +46,9 @@ NEEDS = {
     'auto_gain': dict(m4=456, meta=19_720, db=47_036),
     # DI Blend (patch_floor_diblend): DSP code in Block 3 and its LDR blocks, M4 code, the knob's records; Entry 4's string
     # section is copied to its end once (105 KB, patch_comp.e3_add_strings): a later feature's strings only add to it.
-    # With DI Delay (2026-12-18): Block 3 414 -> 495 W, Entry 2 +336 B (the ring's zero fill among them)
-    'di_blend': dict(entry2=2_228, meta=105_432, block3=495, m4=980),
+    # With DI Delay (2026-12-18): Block 3 414 -> 495 W, Entry 2 +336 B (the ring's zero fill among them), Entry 4 +424 B (its
+    # record, meta and strings), M4 980 -> 1 196 B
+    'di_blend': dict(entry2=2_228, meta=105_856, block3=495, m4=1_196),
     # the Metronome (patch_floor_click): kernel in Block 3 and its LDR blocks, the model in Entry 4 (string section moved back
     # home), its blob and composite in Entry 5; measured 2026-12-15 on the stock base, alone and with every other feature
     # (Entry 5 +14 496 / +14 524 B, Blob 0 +3 274 / +3 281 W: the larger). Entry 0's tables go to SDRAM, not the M4 cave

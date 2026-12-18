@@ -3,19 +3,20 @@
 @ to. DSP 0 adds it on the buses (src/sharc/floor_di_blend.asm); level and target ride there inside USB Input Trim, one code a
 @ block, as the level does on the HX Stomp (src/m4/di_blend.s):
 @   2^21 + (o << 19 | select << 15 | n), o the block, select its target, n 0 Off or 100 * (knob + Output Level) dB + 16001
+@ and DI Delay's in a second code a block, 2^22 + (o << 19 | D), D = round(48 * t) samples, t the knob in ms (0..20, so D <= 960).
 @ After the codes the trim's own value goes out again: at the start the firmware fills its I/O settings (0x28150f48) from the
 @ parameter's current value, and a code left there would show, and be stored, as USB In 1/2 Trim (unit, 2026-12-14). That
 @ value is the one in those settings, TRIM_SETTING: their setter (0x2814f448) keeps it there once it is sent. Not asked of the DSP:
 @ the parameter's getter (0x281167d0) waits for the DSP's answer, and called here it hung the unit at a preset load (2026-12-14).
-@ The knob's record sits right behind Pan's and Level's, before the hidden select's, and a block holds and saves its model's first
-@ records (two in the stock firmware, three here). The UI counts them too, but for the Output view's first page, which has a fixed
-@ two (patch_floor_diblend.py UI). The DSP's Output map knows no slot 4, so the knob never
-@ goes to the DSP as a parameter: it lives in the block's node, where the UI, a save and db_refresh read it.
-@   db_set     every value for a block (a knob, a snapshot, a controller, a preset): the knob is taken here, Level is followed
+@ The knobs' records sit right behind Pan's and Level's, DI Blend then DI Delay, before the hidden select's, and a block holds and
+@ saves its model's first records (two in the stock firmware, four here). The UI counts them too, but for the Output view's first
+@ page, which has a fixed two (patch_floor_diblend.py UI). The DSP's Output map knows no slot 4 or 5, so the knobs never go to the
+@ DSP as parameters: they live in the block's node, where the UI, a save and db_refresh read them.
+@   db_set     every value for a block (a knob, a snapshot, a controller, a preset): the knobs are taken here, Level is followed
 @   db_target  an Output block's target: followed
-@   db_init    an Output block's values to its model's defaults, in place of the firmware's (the same calls, but the knob not
+@   db_init    an Output block's values to its model's defaults, in place of the firmware's (the same calls, but the knobs not
 @              sent); every code goes out again after it, as the DSP side may have been rebuilt
-@   db_entry   a preset's entry: for path 1A and 2A the firmware applies only the first two values, the knob is taken here
+@   db_entry   a preset's entry: for path 1A and 2A the firmware applies only the first two values, the knobs are taken here
 @ db_set, db_target and db_entry enter through an 8-byte jump over the firmware function's start, which is replayed here.
 .syntax unified
 .thumb
@@ -50,11 +51,16 @@
 .equ LEVEL, 1
 .equ KNOB, 2
 .equ KNOB_SLOT, 4
+.equ DELAY, 3                       @ DI Delay, ms
+.equ DELAY_SLOT, 5
 .equ LEVEL_VALUE, VALUES + STRIDE * LEVEL + 8
 .equ KNOB_TYPE, VALUES + STRIDE * KNOB + 4
 .equ KNOB_VALUE, VALUES + STRIDE * KNOB + 8
+.equ DELAY_TYPE, VALUES + STRIDE * DELAY + 4
+.equ DELAY_VALUE, VALUES + STRIDE * DELAY + 8
+.equ DL_MAX, 960                    @ D's top (src/sharc/floor_di_blend.asm)
 .equ FLOAT, 3
-.equ REC_KNOB, 8 + 5 * KNOB         @ an entry's value i as {u8 type, u32 value}, unaligned; how many at +6 (shown +7)
+.equ REC, 8                         @ an entry's value i as {u8 type, u32 value} at REC + 5 * i, unaligned; how many at +6 (shown +7)
 
 .thumb_func
 db_set:
@@ -66,13 +72,13 @@ db_set:
     ldrb.w r0, [sp, #24]
     cbz r0, db_set_on
     subs r0, r7, #LEVEL
-    cmp r0, #KNOB - LEVEL
+    cmp r0, #DELAY - LEVEL
     bhi db_set_on
     mov r0, r4
     bl db_node
     cbz r0, db_set_on               @ not an Output block
-    cmp r7, #KNOB
-    beq db_set_knob
+    cmp r7, #LEVEL
+    bne db_set_knob
     ldrd r0, r1, [sp, #24]          @ Level: the stock's way, then the code
     push {r0, r1}
     mov r0, r4
@@ -89,7 +95,7 @@ db_set:
 db_set_out:
     mov r0, r5
     pop {r4-r8, pc}
-db_set_knob:
+db_set_knob:                        @ DI Blend or DI Delay: noted on the node
     ldr r1, [sp, #28]
     ldrb r2, [r1]
     cmp r2, #FLOAT
@@ -97,7 +103,9 @@ db_set_knob:
     mvnne r0, #2                    @ -3, the stock's answer to a value of another type
     popne {r4-r8, pc}
     ldr r1, [r1, #4]
-    str.w r1, [r0, #KNOB_VALUE]
+    movs r2, #STRIDE
+    mla r0, r7, r2, r0
+    str.w r1, [r0, #VALUES + 8]
     mov r0, r4
     bl db_refresh
     movs r0, #0
@@ -172,6 +180,8 @@ db_init_next:
     ldr.w r2, [r8, #0xc + 0x10]
     cmp r2, #KNOB_SLOT
     beq db_init_step
+    cmp r2, #DELAY_SLOT
+    beq db_init_step
     mov r0, r9
     ldr r1, [r5, #NODE_INSTANCE]
     add.w r3, r8, #4
@@ -191,6 +201,8 @@ db_init_sent:
     movs r3, #0
     strd r2, r3, [r1]
     strd r2, r3, [r1, #8]
+    strd r2, r3, [r1, #16]
+    strd r2, r3, [r1, #24]
     mov r0, r4
     bl db_refresh
     mov r0, r5
@@ -225,30 +237,18 @@ db_entry:
     blt db_entry_out
     ldrb r0, [r6]
     cmp r0, #1
-    bne db_entry_code               @ not an Output's entry (a Merge): no knob in it
-    ldrb r0, [r6, #6]
-    cmp r0, #KNOB
-    bls db_entry_code               @ an entry without the knob (stock: two values)
-    ldrb r0, [r6, #7]
-    cmp r0, #KNOB
-    bls db_entry_code
-    ldrb r0, [r6, #REC_KNOB]
-    cmp r0, #FLOAT
-    bne db_entry_code               @ not the knob's type
+    bne db_entry_code               @ not an Output's entry (a Merge): no knobs in it
     mov r0, r4
     mov r1, r5
     bl db_block
     ldrb r1, [r0, #NODE_KIND]
     cmp r1, #OUTPUT
     bne db_entry_code
-    ldrb r1, [r6, #REC_KNOB + 1]    @ byte by byte: it sits unaligned
-    ldrb r2, [r6, #REC_KNOB + 2]
-    orr r1, r1, r2, lsl #8
-    ldrb r2, [r6, #REC_KNOB + 3]
-    orr r1, r1, r2, lsl #16
-    ldrb r2, [r6, #REC_KNOB + 4]
-    orr r1, r1, r2, lsl #24
-    str.w r1, [r0, #KNOB_VALUE]
+    mov r8, r0
+    movs r1, #KNOB
+    bl db_entry_value
+    movs r1, #DELAY
+    bl db_entry_value
 db_entry_code:
     mov r0, r4
     bl db_refresh
@@ -261,6 +261,31 @@ db_entry_out:
     mov r0, r7
     add sp, #8
     pop {r4-r8, pc}
+
+db_entry_value:                     @ (r1 i; r6 the entry, r8 the node): value i to the node when the entry has it as a float
+    ldrb r0, [r6, #6]
+    cmp r0, r1
+    bls db_entry_value_out          @ an entry without it (stock: two values; DI Blend alone: three)
+    ldrb r0, [r6, #7]
+    cmp r0, r1
+    bls db_entry_value_out
+    add.w r12, r1, r1, lsl #2
+    add r12, r6
+    ldrb.w r0, [r12, #REC]
+    cmp r0, #FLOAT
+    bne db_entry_value_out          @ not the knob's type
+    ldrb.w r0, [r12, #REC + 1]      @ byte by byte: it sits unaligned
+    ldrb.w r2, [r12, #REC + 2]
+    orr r0, r0, r2, lsl #8
+    ldrb.w r2, [r12, #REC + 3]
+    orr r0, r0, r2, lsl #16
+    ldrb.w r2, [r12, #REC + 4]
+    orr r0, r0, r2, lsl #24
+    movs r2, #STRIDE
+    mla r2, r1, r2, r8
+    str.w r0, [r2, #VALUES + 8]
+db_entry_value_out:
+    bx lr
 
 db_entry_stock:
     push.w {r4-r11, lr}
@@ -301,7 +326,8 @@ db_node_next:
 db_node_out:
     pop {r4-r6, pc}
 
-db_refresh:                         @ (ctx): each Output block's code to DSP 0 when it is not the one sent last, then the trim again
+db_refresh:                         @ (ctx): each Output block's codes (level 0..3, delay 4..7) to DSP 0 when not the ones sent last,
+                                    @   then the trim again
     push.w {r4-r8, lr}
     sub sp, #16                     @ the value {type, value} at sp, the trim's slot at sp + 8
     mov r4, r0
@@ -309,8 +335,10 @@ db_refresh:                         @ (ctx): each Output block's code to DSP 0 w
     mov.w r8, #0                    @ the trim not looked up yet
 db_refresh_next:
     mov r0, r4
-    mov r1, r5
+    and r1, r5, #3
     bl db_block
+    cmp r5, #4
+    bhs db_refresh_delay
     movs r1, #0                     @ n
     movs r2, #0                     @ select
     ldrb r3, [r0, #NODE_KIND]
@@ -354,6 +382,46 @@ db_refresh_code:
     vmov s0, r1
     vcvt.f32.u32 s0, s0
     vmov r7, s0
+    b db_refresh_check
+db_refresh_delay:
+    movs r1, #0                     @ D
+    ldrb r3, [r0, #NODE_KIND]
+    cmp r3, #OUTPUT
+    bne db_refresh_dcode            @ no block (yet): 0
+    ldr r3, [r0, #NODE_COUNT]
+    cmp r3, #DELAY
+    bls db_refresh_dcode
+    ldrb.w r3, [r0, #DELAY_TYPE]
+    cmp r3, #FLOAT
+    bne db_refresh_dcode
+    adr r3, db_floats
+    vldr s0, [r0, #DELAY_VALUE]
+    vldr s1, [r3, #28]
+    vcmp.f32 s0, s1
+    vmrs APSR_nzcv, fpscr
+    it lt
+    vmovlt.f32 s0, s1               @ at least 0
+    vldr s1, [r3, #32]
+    vcmp.f32 s0, s1
+    vmrs APSR_nzcv, fpscr
+    it gt
+    vmovgt.f32 s0, s1               @ at most 20 ms
+    vldr s1, [r3, #36]
+    vldr s2, [r3, #40]
+    vmla.f32 s2, s0, s1             @ 48 * t + 0.5
+    vcvt.u32.f32 s2, s2             @ D: toward zero, so rounded (NaN: 0)
+    vmov r1, s2
+    cmp.w r1, #DL_MAX
+    it hi
+    movhi.w r1, #DL_MAX
+db_refresh_dcode:
+    and r2, r5, #3
+    orr r1, r1, r2, lsl #19
+    orr r1, r1, #0x400000
+    vmov s0, r1
+    vcvt.f32.u32 s0, s0
+    vmov r7, s0
+db_refresh_check:
     adr r3, db_sent
     ldr.w r1, [r3, r5, lsl #2]
     cmp r1, r7
@@ -392,7 +460,7 @@ db_refresh_send:
     str.w r7, [r3, r5, lsl #2]
 db_refresh_step:
     adds r5, #1
-    cmp r5, #4
+    cmp r5, #8
     bne db_refresh_next
 db_refresh_trim:
     cmp.w r8, #0
@@ -440,7 +508,11 @@ db_floats:
     .word 0x467A0600                @ 16001.5: n for 0 dB, and a half to round
     .word 0xC2700000                @ -60.0, 18.0: USB Input Trim's range
     .word 0x41900000
+    .word 0x00000000                @ +28: 0.0 ms, DI Delay's bottom
+    .word 0x41A00000                @ +32: 20.0 ms, its top (patch_diblend.DELAY_MAX)
+    .word 0x42400000                @ +36: 48.0, samples a millisecond
+    .word 0x3F000000                @ +40: 0.5, to round
 db_trim:                            @ usbInGain0_1's Entry 4 string (the build writes it)
     .word 0
-db_sent:                            @ the codes sent last, 0 none
-    .space 16
+db_sent:                            @ the codes sent last (level 0..3, delay 4..7), 0 none
+    .space 32
