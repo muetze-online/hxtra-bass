@@ -117,6 +117,7 @@ def patch(l6ia_bytes, log=print):
     page = list(struct.unpack('<6H', rd(DISPLAYS, 12)))
     if tuple(page[:4]) != DISPLAYS_STOCK or EMPTY not in page or ID in page:
         raise SystemExit(f'patch_floor_bpm.py: the Displays page is {page}')
+    tc.check_redraw(rd, 'patch_floor_bpm.py')
     for table in LABELS:
         if rd(table + LABEL_LEN * ID, LABEL_LEN) != bytes(LABEL_LEN) or len(LABEL) >= LABEL_LEN:
             raise SystemExit(f'patch_floor_bpm.py: setting {ID} has a label')
@@ -152,6 +153,7 @@ def patch(l6ia_bytes, log=print):
         put(table + LABEL_LEN * ID, LABEL.ljust(LABEL_LEN, b'\0'))
     k = page.index(EMPTY)
     put(DISPLAYS + 2 * k, struct.pack('<H', ID))
+    put(tc.REDRAW, tc.redraw(struct.unpack('<6H', rd(DISPLAYS, 12))[4:]))
     put(TEXT_FN, jump(va + sym['bpm_text']))
     log(f'[+] Helix Floor: Home Screen BPM (Global Setting {ID}, Displays, place {k + 1}, {"/".join(n.decode() for n in NAMES)}),'
         f' {len(code)} B of M4 code at {va:#x}; paint after {"the stock" if before_paint == PAINT else "the DSP meter"}\'s, '

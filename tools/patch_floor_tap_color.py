@@ -42,6 +42,15 @@ VALUES = 12                                     # Red .. White, Rainbow, Random
 LABELS, LABEL_LEN = (0x28097c58, 0x28098acc), 27    # long and short labels, IDs 0..0x88
 DISPLAYS, EMPTY = 0x280c3e08, 0x17e             # the Displays page's six IDs (u16)
 DISPLAYS_STOCK = (25, 26, 102, 126)             # LED Ring Brightness, Tap Tempo LED, Pedal Position Display, Tempo BPM Display
+# The Global Settings panel's change handler 0x280c31f8 redraws a knob when its setting changes. For Footswitches, EXP Pedals
+# and Displays it compares the setting with IDs fixed in the code, not with the page table: Displays has 25, 26, 102, 126, then
+# 0x17e (empty, never sent) for place 5 and nothing for place 6. So an own setting there changes on a turn, but its knob shows
+# the old value until the page is opened again (device 2026-12-18, Image F). REDRAW is that 0x17e compare and its beq.w to place
+# 5's redraw; it becomes cmp r5, #id5; beq.n and cmp r5, #id6; beq.n to the Footswitches chain's beq.w to place 5's and 6's
+# redraw (the flags still say equal there), so the place's ID is compared, the code stays 8 bytes and no M4 code is needed.
+REDRAW, REDRAW_STOCK = 0x280c3228, bytes.fromhex('b5f5bf7f 00f05d81')   # cmp.w r5, #0x17e; beq.w 0x280c34ea
+REDRAW_TO = (0x280c32a4, 0x280c32aa)            # Footswitches: beq.w 0x280c34ea (place 5), beq.w 0x280c3426 (place 6)
+REDRAW_TO_STOCK = (bytes.fromhex('00f02181'), bytes.fromhex('00f0bc80'))
 LED_COLOUR, LED = 0x2808a17c, 11                # (led, 0xBBGGRR); the TAP ring
 RED, RED_VALUE = 0x280ddac0, 0x0300ff           # the stock ring red, palette Red (stock LEDS[0])
 SITES = (                                       # bl LED_COLOUR, after ldr r3, =RED (its literal); movs r0, #11; ldr r1, [r3]
@@ -57,6 +66,28 @@ TEXT_STOCK = bytes.fromhex('2de9f0432ded028b')  # push.w {r4-r9, lr}; vpush {d8}
 CODE_TOP = lc.CODE_TOP - lc.ROOM                # under Label Color's window
 ROOM = 0x300                                    # the module's window below CODE_TOP
 ROOM_MD5 = '123078e265e9dbddd5302bb49c37c04a'   # its stock bytes (Entry 2's, as the copy has them)
+
+
+def redraw(ids):
+    """The 8 bytes at REDRAW for Displays places 5 and 6 holding ids (EMPTY: two nops)."""
+    out = b''
+    for k, (i, to) in enumerate(zip(ids, REDRAW_TO)):
+        if i == EMPTY:
+            out += bytes.fromhex('00bf00bf')
+            continue
+        assert 0 < i < 256, i
+        at = REDRAW + 4 * k + 2
+        out += struct.pack('<2H', 0x2d00 | i, 0xd000 | ((to - (at + 4)) // 2 & 0xff))
+    return out
+
+
+def check_redraw(rd, who):
+    """REDRAW is stock or our form, its targets the stock Footswitches branches."""
+    if tuple(rd(a, 4) for a in REDRAW_TO) != REDRAW_TO_STOCK:
+        raise SystemExit(f'{who}: the Footswitches redraw branches at {REDRAW_TO[0]:#x} are not stock')
+    have = rd(REDRAW, 8)
+    if have != REDRAW_STOCK and have != redraw(struct.unpack('<6H', rd(DISPLAYS, 12))[4:]):
+        raise SystemExit(f'{who}: the Displays redraw at {REDRAW:#x} is neither stock nor ours: {have.hex()}')
 
 
 def limit_ids(rd):
@@ -90,6 +121,7 @@ def patch(l6ia_bytes, log=print):
     page = list(struct.unpack('<6H', rd(DISPLAYS, 12)))
     if tuple(page[:4]) != DISPLAYS_STOCK or EMPTY not in page or ID in page:
         raise SystemExit(f'patch_floor_tap_color.py: the Displays page is {page}')
+    check_redraw(rd, 'patch_floor_tap_color.py')
     for table in LABELS:
         if rd(table + LABEL_LEN * ID, LABEL_LEN) != bytes(LABEL_LEN) or len(LABEL) >= LABEL_LEN:
             raise SystemExit(f'patch_floor_tap_color.py: setting {ID} has a label')
@@ -120,6 +152,7 @@ def patch(l6ia_bytes, log=print):
         put(table + LABEL_LEN * ID, LABEL.ljust(LABEL_LEN, b'\0'))
     k = page.index(EMPTY)
     put(DISPLAYS + 2 * k, struct.pack('<H', ID))
+    put(REDRAW, redraw(struct.unpack('<6H', rd(DISPLAYS, 12))[4:]))
     put(TEXT_FN, jump(va + sym['tc_text']))
     log(f'[+] Helix Floor: Tap LED Color (Global Setting {ID}, Displays, place {k + 1}, values 0..{VALUES - 1}), {len(code)} B of '
         f'M4 code at {va:#x}; value text {"before " + hex(before) if before else "jump"}')

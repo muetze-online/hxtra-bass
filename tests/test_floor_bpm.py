@@ -303,3 +303,27 @@ def text(m, sid, value, size=0x20):
     m.write(OUT, b'\xee' * 64)
     assert m.call(tc.TEXT_FN, sid, VALUE, OUT, size) == 0
     return m.read(OUT, 64).split(b'\0')[0]
+
+
+CHANGED, KNOB_REDRAW, LOCK, UNLOCK = 0x280c31f8, 0x280c2da4, 0x2808ee38, 0x2808ee44
+
+
+@pytest.mark.parametrize('names', ('',) + CASES)
+def test_displays_redraw(m4emu, images, names):
+    """The panel's change handler redraws the knob of a Displays setting that changes, own settings included (place 5 and 6
+    compared with fixed IDs in the stock code; device 2026-12-18: Tap LED Color and Home Screen BPM kept the old value)."""
+    e0 = images[names]
+    if names:
+        assert rd(e0, tc.REDRAW_TO[0], 4) + rd(e0, tc.REDRAW_TO[1], 4) == b''.join(tc.REDRAW_TO_STOCK)
+    else:
+        assert rd(e0, tc.REDRAW, 8) == tc.REDRAW_STOCK
+    m = machine(m4emu, e0)
+    for va in (KNOB_REDRAW, LOCK, UNLOCK, REDRAW):
+        m.stub(va)
+    m.write(OUT, bytes(10) + bytes([5, 0]))     # category 5 (Displays), page 0
+    page = [m.call(PAGE_ID, OUT, k) for k in range(6)]
+    for sid in sorted({*page, tc.ID, bp.ID, 27, 200} - {bp.EMPTY}):
+        n = len(m.calls(KNOB_REDRAW))
+        m.call(CHANGED, OUT, sid)
+        got = [c[1] for c in m.calls(KNOB_REDRAW)[n:]]
+        assert got == ([page.index(sid)] if sid in page else []), (names, sid, got)
