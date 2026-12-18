@@ -148,7 +148,7 @@
     <td><a href="#di-blend" data-i18n="di-blend.name">DI Blend</a></td>
     <td data-i18n="di-blend.desc">Plays the unprocessed input under the processed sound, like a second DI track, at a level you set per preset.</td>
     <td data-i18n="di-blend.floc">Path A's Output block</td>
-    <td data-i18n="di-blend.where">The Output block's DI Blend knob, next to Pan and Level</td>
+    <td data-i18n="di-blend.where">The Output block's DI Blend knob, next to Pan and Level; DI Delay on the next page</td>
     </tr>
     <tr>
     <td><a href="#save-fix" data-i18n="save-fix.name">Save Fix</a></td>
@@ -424,16 +424,17 @@
       <p data-i18n="di-blend.p1">A third knob on path A's Output block, on one page with Pan and Level, mixes the HX Stomp's input, before any block, under the processed sound: the clean DI that a bass player often records next to the amp, now inside the HX Stomp. It is Off until you turn it up.</p>
   <ul>
   <li data-i18n="di-blend.li1"><strong>Level:</strong> the DI's level is DI Blend plus Output Level, so turning Output Level down turns the DI down too and the balance stays.</li>
-  <li data-i18n="di-blend.li2"><strong>Where it goes:</strong> Main L/R, the phones and USB 1/2, with no delay against the processed sound.</li>
+  <li data-i18n="di-blend.li2"><strong>Where it goes:</strong> Main L/R, the phones and USB 1/2, with no delay against the processed sound unless DI Delay sets one.</li>
   <li data-i18n="di-blend.li3"><strong>With a cab block</strong> the cab cuts lows and highs, and the DI brings the full range back, the low B string included. Where the amp and cab shift the phase, one band can get thinner when both are about as loud: on the HX Stomp around 60 Hz with a clean amp and around 100 Hz with a drive, by 3–6 dB at DI Blend −6 to 0 dB. <strong>Without a cab</strong> (into a bass amp or an external cab simulation) the DI adds low end and attack.</li>
   <li data-i18n="di-blend.li4"><strong>No filter in the DI:</strong> it is full range on purpose. To limit it to what a cab plays, use a split with a dry path and a Low Cut/High Cut EQ instead.</li>
   <li data-i18n="di-blend.li5"><strong>Presets</strong> save the knob. Presets without it (from stock firmware or older HXtra bass builds) load with DI Blend Off. For a value per snapshot, assign the knob to the Snapshot controller, as with Output Level. Stock firmware drops presets with a DI Blend value, as it does with the other added knobs: export them before you go back.</li>
   <li data-i18n="di-blend.li6"><strong>HX Edit:</strong> the installed HX Edit doesn't show the knob and its exports drop it; <a href="#hx-edit">HXtra bass Edit</a> shows it and keeps it.</li>
   <li data-i18n="di-blend.li7"><strong>Loudness:</strong> at +12 dB the DI is four times as loud as at 0 dB. Lower Output Level if Main gets too loud; on the HX Stomp the sum stayed clean at a bass's playing level.</li>
+  <li data-i18n="di-blend.li8"><strong>DI Delay</strong>, on the Output block's second page, plays the DI 0 to 20 ms later, in 0.1 ms steps. Amps, cabs and some effects delay the processed sound, most of all in the lows; a DI delayed by about as much lines up with it again. One delay fits one range only, so set it for the low notes. Presets without the knob load with 0 ms.</li>
   </ul>
       <div class="settings">
         <h3 data-i18n="settings">Settings</h3>
-        <p class="where" data-i18n="di-blend.where">The Output block's DI Blend knob, next to Pan and Level</p>
+        <p class="where" data-i18n="di-blend.where">The Output block's DI Blend knob, next to Pan and Level; DI Delay on the next page</p>
         <div class="tbl"><table>
         <thead>
         <tr>
@@ -447,6 +448,11 @@
         <td><strong>DI Blend</strong></td>
         <td><strong>Off</strong> (−120 dB), −119.9 to +12 dB</td>
         <td data-i18n="di-blend.what1">The level of the unprocessed input mixed under path A's sound, in dB relative to Output Level. Off plays no DI, exactly as on stock firmware.</td>
+        </tr>
+        <tr>
+        <td><strong>DI Delay</strong></td>
+        <td>0.0 to 20.0 ms</td>
+        <td data-i18n="di-blend.what2">How much later the DI plays than the input it comes from, to line it up with path A's blocks. 0 ms plays it as without the knob.</td>
         </tr>
         </tbody>
         </table></div>
@@ -531,6 +537,7 @@
   <ul>
   <li data-i18n="breathing-line.li1"><strong>Where it shows:</strong> on the Home screen only. Other screens stay stock, and the line stops animating while you're on them.</li>
   <li data-i18n="breathing-line.li2"><strong>The selected part of the line</strong> is still thicker, as on the stock line, and <strong>Off</strong> gives the stock line back.</li>
+  <li data-i18n="breathing-line.li3"><strong>No DSP:</strong> it uses nothing of the DSP that processes the audio signal.</li>
     </ul>
       <div class="settings">
         <h3 data-i18n="settings">Settings</h3>
@@ -1566,6 +1573,7 @@ var LANGS = {
     "breathing-line.p1": "Solo por diversión: la línea que cruza el centro de la pantalla de inicio, entre el flujo de señal y las perillas, cobra vida con los colores, el movimiento y la velocidad que elijas. Empieza en Rainbow, respirando una vez cada 4 s.",
     "breathing-line.li1": "<strong>Dónde aparece:</strong> solo en la pantalla de inicio. Las demás pantallas quedan como en el original, y la línea deja de animarse mientras estás en ellas.",
     "breathing-line.li2": "<strong>La parte seleccionada de la línea</strong> sigue siendo más gruesa, como en la línea original, y <strong>Off</strong> devuelve la línea original.",
+    "breathing-line.li3": "<strong>Sin DSP:</strong> no usa nada del DSP que procesa la señal de audio.",
     "breathing-line.what1": "Los colores de la línea. Los degradados fluyen a lo largo de la línea: Fire es rojo, naranja y amarillo; Ice, azul, cian y blanco; Sunset, morado, rosa y naranja; Ocean, azul oscuro, azul y aguamarina; Aurora, verde, azul cielo y violeta; Neon, magenta, índigo y cian; Rainbow, todos los tonos. Donde el movimiento atenúa la línea, los colores se atenúan con ella.",
     "breathing-line.what2": "Cómo se mueve. Breathe hace aparecer y desvanecerse lentamente toda la línea. Cylon barre una luz ancha de un extremo a otro y de vuelta, frenando en los extremos, con una estela detrás. Comet lanza una luz de lado a lado con una cola larga. Heart late con un doble latido desde el centro. Sparkle centellea al azar. Steady mantiene el color pleno. Off devuelve la línea original.",
     "breathing-line.what3": "Un ciclo dura 8 s en 1, 4 s en 4 y 0.8 s en 10. Tempo sigue el tempo (Global BPM o Preset BPM, según indique Tempo Select): un pulso por ciclo para Heart, dos para Breathe, Cylon y Comet, cuatro para Steady y ocho para Sparkle; sin tempo, va a 4.",
@@ -1791,16 +1799,18 @@ var LANGS = {
     "di-blend.name": "DI Blend",
     "di-blend.desc": "Reproduce la entrada sin procesar bajo el sonido procesado, como una segunda pista DI, a un nivel que fijas por preset.",
     "di-blend.floc": "El bloque Output del path A",
-    "di-blend.where": "El control DI Blend del bloque Output, junto a Pan y Level",
+    "di-blend.where": "El control DI Blend del bloque Output, junto a Pan y Level; DI Delay en la página siguiente",
     "di-blend.p1": "Un tercer control en el bloque Output del path A, en la misma página que Pan y Level, mezcla la entrada del HX Stomp, antes de cualquier bloque, bajo el sonido procesado: la DI limpia que un bajista suele grabar junto al ampli, ahora dentro del HX Stomp. Está en Off hasta que lo subas.",
     "di-blend.li1": "<strong>Nivel:</strong> el nivel de la DI es DI Blend más Output Level, así que al bajar Output Level también baja la DI y el equilibrio se mantiene.",
-    "di-blend.li2": "<strong>Adónde va:</strong> a Main L/R, a los auriculares y a USB 1/2, sin retardo respecto al sonido procesado.",
+    "di-blend.li2": "<strong>Adónde va:</strong> a Main L/R, a los auriculares y a USB 1/2, sin retardo respecto al sonido procesado salvo que DI Delay fije uno.",
     "di-blend.li3": "<strong>Con un bloque de cab</strong> el cab recorta graves y agudos, y la DI devuelve todo el rango, la cuerda B grave incluida. Donde el ampli y el cab desplazan la fase, una banda puede quedar más fina cuando ambas suenan más o menos igual de fuerte: en el HX Stomp hacia 60 Hz con un ampli limpio y hacia 100 Hz con un drive, en 3–6 dB con DI Blend de −6 a 0 dB. <strong>Sin cab</strong> (hacia un ampli de bajo o una simulación de cab externa) la DI aporta graves y ataque.",
     "di-blend.li4": "<strong>Sin filtro en la DI:</strong> es de rango completo a propósito. Para limitarla a lo que reproduce un cab, usa en su lugar un split con un path seco y un EQ Low Cut/High Cut.",
     "di-blend.li5": "<strong>Los presets</strong> guardan el control. Los presets que no lo tienen (del firmware de fábrica o de builds anteriores de HXtra bass) se cargan con DI Blend en Off. Para un valor por snapshot, asigna el control al controlador Snapshot, como con Output Level. El firmware de fábrica descarta los presets con un valor de DI Blend, igual que con los demás controles añadidos: expórtalos antes de volver.",
     "di-blend.li6": "<strong>HX Edit:</strong> el HX Edit instalado no muestra el control y sus exportaciones lo descartan; <a href=\"#hx-edit\">HXtra bass Edit</a> lo muestra y lo conserva.",
     "di-blend.li7": "<strong>Volumen:</strong> a +12 dB la DI suena cuatro veces más fuerte que a 0 dB. Baja Output Level si Main suena demasiado fuerte; en el HX Stomp la suma se mantuvo limpia al nivel con que se toca un bajo.",
+    "di-blend.li8": "<strong>DI Delay</strong>, en la segunda página del bloque Output, reproduce la DI de 0 a 20 ms más tarde, en pasos de 0,1 ms. Los amplis, los cabs y algunos efectos retrasan el sonido procesado, sobre todo en los graves; una DI retrasada más o menos lo mismo vuelve a alinearse con él. Un retardo solo encaja en un rango, así que ajústalo para las notas graves. Los presets sin el control se cargan con 0 ms.",
     "di-blend.what1": "El nivel de la entrada sin procesar que se mezcla bajo el sonido del path A, en dB relativos a Output Level. Off no reproduce DI, exactamente como en el firmware de fábrica.",
+    "di-blend.what2": "Cuánto más tarde suena la DI que la entrada de la que procede, para alinearla con los bloques del path A. Con 0 ms suena como sin el control.",
     "save-fix.name": "Corrección al guardar",
     "save-fix.desc": "Corrige un fallo del firmware original que puede guardar un preset con un byte de menos, de modo que ni HX Edit ni el HX Stomp pueden volver a cargarlo.",
     "save-fix.floc": "Al guardar un preset, en el HX Stomp o desde HX Edit",
@@ -1952,6 +1962,7 @@ var LANGS = {
     "breathing-line.p1": "Só por diversão: a linha que atravessa o meio da tela inicial, entre o fluxo de sinal e os knobs, ganha vida nas cores, no movimento e na velocidade que você escolher. Ela começa em Rainbow, respirando uma vez a cada 4 s.",
     "breathing-line.li1": "<strong>Onde aparece:</strong> só na tela inicial. As outras telas ficam como no original, e a linha para de animar enquanto você está nelas.",
     "breathing-line.li2": "<strong>A parte selecionada da linha</strong> continua mais grossa, como na linha original, e <strong>Off</strong> traz a linha original de volta.",
+    "breathing-line.li3": "<strong>Sem DSP:</strong> não usa nada do DSP que processa o sinal de áudio.",
     "breathing-line.what1": "As cores da linha. Os degradês correm ao longo da linha: Fire é vermelho, laranja e amarelo; Ice, azul, ciano e branco; Sunset, roxo, rosa e laranja; Ocean, azul-escuro, azul e água; Aurora, verde, azul-celeste e violeta; Neon, magenta, índigo e ciano; Rainbow, todas as cores. Onde o movimento escurece a linha, as cores escurecem junto.",
     "breathing-line.what2": "Como ela se move. Breathe acende e apaga a linha inteira devagar. Cylon varre uma luz larga de uma ponta à outra e de volta, desacelerando nas pontas, com um rastro atrás. Comet dispara uma luz de um lado ao outro com uma cauda longa. Heart bate tum-tum a partir do meio. Sparkle cintila ao acaso. Steady mantém a cor cheia. Off traz de volta a linha original.",
     "breathing-line.what3": "Um ciclo leva 8 s em 1, 4 s em 4 e 0,8 s em 10. Tempo segue o andamento (Global BPM ou Preset BPM, conforme Tempo Select): uma batida por ciclo no Heart, duas no Breathe, Cylon e Comet, quatro no Steady e oito no Sparkle; sem andamento, roda em 4.",
@@ -2177,16 +2188,18 @@ var LANGS = {
     "di-blend.name": "DI Blend",
     "di-blend.desc": "Toca a entrada sem processamento por baixo do som processado, como uma segunda faixa DI, num nível que você define por preset.",
     "di-blend.floc": "O bloco Output do path A",
-    "di-blend.where": "O controle DI Blend do bloco Output, ao lado de Pan e Level",
+    "di-blend.where": "O controle DI Blend do bloco Output, ao lado de Pan e Level; DI Delay na página seguinte",
     "di-blend.p1": "Um terceiro controle no bloco Output do path A, na mesma página que Pan e Level, mistura a entrada do HX Stomp, antes de qualquer bloco, por baixo do som processado: a DI limpa que o baixista costuma gravar ao lado do ampli, agora dentro do HX Stomp. Fica em Off até você aumentá-lo.",
     "di-blend.li1": "<strong>Nível:</strong> o nível da DI é DI Blend mais Output Level, então baixar o Output Level baixa a DI também e o equilíbrio se mantém.",
-    "di-blend.li2": "<strong>Para onde vai:</strong> Main L/R, os fones e USB 1/2, sem atraso em relação ao som processado.",
+    "di-blend.li2": "<strong>Para onde vai:</strong> Main L/R, os fones e USB 1/2, sem atraso em relação ao som processado, a menos que o DI Delay defina um.",
     "di-blend.li3": "<strong>Com um bloco de cab</strong> o cab corta graves e agudos, e a DI traz de volta a faixa inteira, inclusive a corda B grave. Onde o ampli e o cab deslocam a fase, uma faixa pode ficar mais fina quando os dois têm volume parecido: no HX Stomp por volta de 60 Hz com um ampli limpo e por volta de 100 Hz com um drive, em 3–6 dB com DI Blend de −6 a 0 dB. <strong>Sem cab</strong> (para um ampli de baixo ou uma simulação de cab externa) a DI acrescenta graves e ataque.",
     "di-blend.li4": "<strong>Sem filtro na DI:</strong> ela é de faixa inteira de propósito. Para limitá-la ao que um cab reproduz, use no lugar um split com um path seco e um EQ Low Cut/High Cut.",
     "di-blend.li5": "<strong>Os presets</strong> salvam o controle. Presets sem ele (do firmware de fábrica ou de builds mais antigos do HXtra bass) são carregados com DI Blend em Off. Para um valor por snapshot, atribua o controle ao controlador Snapshot, como no Output Level. O firmware de fábrica descarta presets com um valor de DI Blend, como faz com os outros controles adicionados: exporte-os antes de voltar.",
     "di-blend.li6": "<strong>HX Edit:</strong> o HX Edit instalado não mostra o controle e suas exportações o descartam; o <a href=\"#hx-edit\">HXtra bass Edit</a> o mostra e o mantém.",
     "di-blend.li7": "<strong>Volume:</strong> a +12 dB a DI soa quatro vezes mais alta que a 0 dB. Baixe o Output Level se o Main ficar alto demais; no HX Stomp a soma continuou limpa no nível em que se toca um baixo.",
+    "di-blend.li8": "<strong>DI Delay</strong>, na segunda página do bloco Output, toca a DI de 0 a 20 ms mais tarde, em passos de 0,1 ms. Amps, cabs e alguns efeitos atrasam o som processado, sobretudo nos graves; uma DI atrasada mais ou menos o mesmo volta a se alinhar com ele. Um atraso só se ajusta a uma faixa, então ajuste-o para as notas graves. Presets sem o controle são carregados com 0 ms.",
     "di-blend.what1": "O nível da entrada sem processamento misturada por baixo do som do path A, em dB em relação ao Output Level. Off não toca DI, exatamente como no firmware de fábrica.",
+    "di-blend.what2": "Quanto mais tarde a DI toca em relação à entrada de onde vem, para alinhá-la com os blocos do path A. Com 0 ms toca como sem o controle.",
     "save-fix.name": "Correção ao salvar",
     "save-fix.desc": "Corrige uma falha do firmware original que pode salvar um preset com um byte a menos, de modo que nem o HX Edit nem o HX Stomp conseguem carregá-lo de novo.",
     "save-fix.floc": "Ao salvar um preset, no HX Stomp ou pelo HX Edit",
@@ -2338,6 +2351,7 @@ var LANGS = {
     "breathing-line.p1": "Juste pour le plaisir : la ligne qui traverse le milieu de l'écran d'accueil, entre le flux du signal et les potentiomètres, s'anime dans les couleurs, le mouvement et la vitesse de votre choix. Elle démarre sur Rainbow, avec une respiration toutes les 4 s.",
     "breathing-line.li1": "<strong>Où elle s'affiche :</strong> sur l'écran d'accueil uniquement. Les autres écrans restent d'origine, et la ligne cesse de s'animer tant que vous y êtes.",
     "breathing-line.li2": "<strong>La partie sélectionnée de la ligne</strong> reste plus épaisse, comme sur la ligne d'origine, et <strong>Off</strong> rétablit la ligne d'origine.",
+    "breathing-line.li3": "<strong>Sans DSP :</strong> elle n'utilise rien du DSP qui traite le signal audio.",
     "breathing-line.what1": "Les couleurs de la ligne. Les dégradés défilent le long de la ligne : Fire est rouge, orange et jaune ; Ice bleu, cyan et blanc ; Sunset violet, rose et orange ; Ocean bleu profond, bleu et aqua ; Aurora vert, bleu ciel et violet ; Neon magenta, indigo et cyan ; Rainbow toutes les teintes. Là où le mouvement atténue la ligne, les couleurs s'atténuent avec elle.",
     "breathing-line.what2": "Son mouvement. Breathe fait lentement apparaître et disparaître toute la ligne. Cylon balaie une large lumière d'un bout à l'autre et retour, en ralentissant aux extrémités, avec une traînée derrière elle. Comet lance une lumière à longue queue d'un bout à l'autre. Heart bat « boum-boum » depuis le milieu. Sparkle scintille au hasard. Steady garde la couleur pleine. Off rétablit la ligne d'origine.",
     "breathing-line.what3": "Un cycle dure 8 s à 1, 4 s à 4, 0,8 s à 10. Tempo suit le tempo (Global BPM ou Preset BPM, selon Tempo Select) : un temps par cycle pour Heart, deux pour Breathe, Cylon et Comet, quatre pour Steady, huit pour Sparkle ; sans tempo, la ligne tourne à 4.",
@@ -2563,16 +2577,18 @@ var LANGS = {
     "di-blend.name": "DI Blend",
     "di-blend.desc": "Joue l'entrée non traitée sous le son traité, comme une seconde piste DI, à un niveau que vous réglez par preset.",
     "di-blend.floc": "Le bloc Output du path A",
-    "di-blend.where": "Le réglage DI Blend du bloc Output, à côté de Pan et Level",
+    "di-blend.where": "Le réglage DI Blend du bloc Output, à côté de Pan et Level ; DI Delay à la page suivante",
     "di-blend.p1": "Un troisième réglage sur le bloc Output du path A, sur la même page que Pan et Level, mélange l'entrée du HX Stomp, avant tout bloc, sous le son traité : la DI propre qu'un bassiste enregistre souvent à côté de l'ampli, désormais dans le HX Stomp. Il reste sur Off tant que vous ne l'augmentez pas.",
     "di-blend.li1": "<strong>Niveau :</strong> le niveau de la DI est DI Blend plus Output Level ; baisser Output Level baisse donc aussi la DI, et l'équilibre est conservé.",
-    "di-blend.li2": "<strong>Où elle va :</strong> Main L/R, le casque et USB 1/2, sans retard par rapport au son traité.",
+    "di-blend.li2": "<strong>Où elle va :</strong> Main L/R, le casque et USB 1/2, sans retard par rapport au son traité, sauf si DI Delay en fixe un.",
     "di-blend.li3": "<strong>Avec un bloc de cab</strong>, le cab coupe les graves et les aigus, et la DI ramène toute la bande, la corde de si grave comprise. Là où l'ampli et le cab décalent la phase, une bande peut s'amincir quand les deux ont à peu près le même niveau : sur le HX Stomp vers 60 Hz avec un ampli clair et vers 100 Hz avec une saturation, de 3 à 6 dB avec DI Blend de −6 à 0 dB. <strong>Sans cab</strong> (vers un ampli basse ou une simulation de cab externe), la DI ajoute des graves et de l'attaque.",
     "di-blend.li4": "<strong>Pas de filtre dans la DI :</strong> elle est volontairement sur toute la bande. Pour la limiter à ce que joue un cab, utilisez plutôt un split avec un path sec et un EQ Low Cut/High Cut.",
     "di-blend.li5": "<strong>Les presets</strong> enregistrent le réglage. Les presets qui n'en ont pas (du firmware d'origine ou de builds HXtra bass plus anciens) se chargent avec DI Blend sur Off. Pour une valeur par snapshot, assignez le réglage au contrôleur Snapshot, comme pour Output Level. Le firmware d'origine rejette les presets avec une valeur DI Blend, comme pour les autres réglages ajoutés : exportez-les avant de revenir en arrière.",
     "di-blend.li6": "<strong>HX Edit :</strong> le HX Edit installé n'affiche pas le réglage et ses exports le suppriment ; <a href=\"#hx-edit\">HXtra bass Edit</a> l'affiche et le conserve.",
     "di-blend.li7": "<strong>Volume :</strong> à +12 dB, la DI est quatre fois plus forte qu'à 0 dB. Baissez Output Level si Main devient trop fort ; sur le HX Stomp, la somme est restée propre au niveau de jeu d'une basse.",
+    "di-blend.li8": "<strong>DI Delay</strong>, à la deuxième page du bloc Output, joue la DI 0 à 20 ms plus tard, par pas de 0,1 ms. Les amplis, les cabs et certains effets retardent le son traité, surtout dans les graves ; une DI retardée à peu près d'autant s'aligne à nouveau sur lui. Un retard ne convient qu'à une plage, réglez-le donc pour les notes graves. Les presets sans ce réglage se chargent avec 0 ms.",
     "di-blend.what1": "Le niveau de l'entrée non traitée mélangée sous le son du path A, en dB par rapport à Output Level. Off ne joue aucune DI, exactement comme sur le firmware d'origine.",
+    "di-blend.what2": "De combien la DI joue plus tard que l'entrée dont elle vient, pour l'aligner sur les blocs du path A. À 0 ms elle joue comme sans ce réglage.",
     "save-fix.name": "Correctif d'enregistrement",
     "save-fix.desc": "Corrige un défaut du firmware d'origine qui peut enregistrer un preset avec un octet en moins, si bien que ni HX Edit ni le HX Stomp ne peuvent plus le charger.",
     "save-fix.floc": "À l'enregistrement d'un preset, sur le HX Stomp ou depuis HX Edit",
@@ -2724,6 +2740,7 @@ var LANGS = {
     "breathing-line.p1": "Einfach zum Spaß: Die Linie quer durch die Mitte des Home-Bildschirms, zwischen Signalfluss und Reglern, erwacht in Farben, Bewegung und Geschwindigkeit deiner Wahl zum Leben. Sie startet mit Rainbow und atmet einmal alle 4 s.",
     "breathing-line.li1": "<strong>Wo sie erscheint:</strong> nur auf dem Home-Bildschirm. Andere Bildschirme bleiben wie im Original, und die Animation pausiert, solange du dort bist.",
     "breathing-line.li2": "<strong>Der ausgewählte Teil der Linie</strong> ist weiterhin dicker, wie bei der originalen Linie, und <strong>Off</strong> bringt die originale Linie zurück.",
+    "breathing-line.li3": "<strong>Kein DSP:</strong> Sie nutzt nichts vom DSP, der das Audiosignal bearbeitet.",
     "breathing-line.what1": "Die Farben der Linie. Die Farbverläufe fließen die Linie entlang: Fire ist Rot, Orange und Gelb; Ice Blau, Cyan und Weiß; Sunset Lila, Pink und Orange; Ocean Tiefblau, Blau und Aqua; Aurora Grün, Himmelblau und Violett; Neon Magenta, Indigo und Cyan; Rainbow jeder Farbton. Wo die Bewegung die Linie dimmt, werden auch die Farben gedimmt.",
     "breathing-line.what2": "Wie sie sich bewegt. Breathe blendet die ganze Linie langsam ein und aus. Cylon lässt ein breites Licht von Ende zu Ende und zurück wandern, an den Enden langsamer, mit einer Spur dahinter. Comet schießt ein Licht mit langem Schweif hinüber. Heart schlägt „bu-bumm“ aus der Mitte. Sparkle funkelt zufällig. Steady hält die volle Farbe. Off bringt die originale Linie zurück.",
     "breathing-line.what3": "Ein Zyklus dauert 8 s bei 1, 4 s bei 4 und 0,8 s bei 10. Tempo folgt dem Tempo (Global BPM oder Preset BPM, je nach Tempo Select): ein Schlag pro Zyklus bei Heart, zwei bei Breathe, Cylon und Comet, vier bei Steady, acht bei Sparkle; ohne Tempo läuft sie wie auf 4.",
@@ -2949,16 +2966,18 @@ var LANGS = {
     "di-blend.name": "DI Blend",
     "di-blend.desc": "Spielt das unbearbeitete Eingangssignal unter dem bearbeiteten Klang, wie eine zweite DI-Spur, mit einem Pegel, den du pro Preset einstellst.",
     "di-blend.floc": "Der Output-Block von Path A",
-    "di-blend.where": "Der Regler DI Blend des Output-Blocks, neben Pan und Level",
+    "di-blend.where": "Der Regler DI Blend des Output-Blocks, neben Pan und Level; DI Delay auf der nächsten Seite",
     "di-blend.p1": "Ein dritter Regler am Output-Block von Path A, auf einer Seite mit Pan und Level, mischt den Eingang des HX Stomp, vor jedem Block, unter den bearbeiteten Klang: die cleane DI, die Bassist:innen oft neben dem Amp aufnehmen, jetzt im HX Stomp. Er steht auf Off, bis du ihn aufdrehst.",
     "di-blend.li1": "<strong>Pegel:</strong> Der Pegel der DI ist DI Blend plus Output Level; wer Output Level herunterdreht, dreht also auch die DI herunter, und das Verhältnis bleibt.",
-    "di-blend.li2": "<strong>Wohin sie geht:</strong> an Main L/R, den Kopfhörer und USB 1/2, ohne Verzögerung gegenüber dem bearbeiteten Klang.",
+    "di-blend.li2": "<strong>Wohin sie geht:</strong> an Main L/R, den Kopfhörer und USB 1/2, ohne Verzögerung gegenüber dem bearbeiteten Klang, solange DI Delay keine einstellt.",
     "di-blend.li3": "<strong>Mit einem Cab-Block</strong> beschneidet das Cab Tiefen und Höhen, und die DI bringt den vollen Frequenzbereich zurück, die tiefe H-Saite eingeschlossen. Wo Amp und Cab die Phase verschieben, kann ein Band dünner werden, wenn beide etwa gleich laut sind: auf dem HX Stomp um 60 Hz mit einem cleanen Amp und um 100 Hz mit einem Drive, um 3–6 dB bei DI Blend −6 bis 0 dB. <strong>Ohne Cab</strong> (in einen Bassverstärker oder eine externe Cab-Simulation) bringt die DI Tiefen und Attack hinzu.",
     "di-blend.li4": "<strong>Kein Filter in der DI:</strong> Sie ist absichtlich vollbandig. Um sie auf das zu begrenzen, was ein Cab spielt, nimm stattdessen einen Split mit einem trockenen Path und einen Low Cut/High Cut EQ.",
     "di-blend.li5": "<strong>Presets</strong> speichern den Regler. Presets ohne ihn (von der Original-Firmware oder älteren HXtra-bass-Builds) laden mit DI Blend Off. Für einen Wert pro Snapshot weise den Regler dem Snapshot-Controller zu, wie bei Output Level. Die Original-Firmware verwirft Presets mit einem DI-Blend-Wert, wie bei den anderen hinzugefügten Reglern: Exportiere sie, bevor du zurückgehst.",
     "di-blend.li6": "<strong>HX Edit:</strong> Das installierte HX Edit zeigt den Regler nicht, und seine Exporte verwerfen ihn; <a href=\"#hx-edit\">HXtra bass Edit</a> zeigt ihn und behält ihn.",
     "di-blend.li7": "<strong>Lautstärke:</strong> Bei +12 dB ist die DI viermal so laut wie bei 0 dB. Drehe Output Level herunter, wenn Main zu laut wird; auf dem HX Stomp blieb die Summe bei der Spielstärke eines Basses sauber.",
+    "di-blend.li8": "<strong>DI Delay</strong> auf der zweiten Seite des Output-Blocks spielt die DI 0 bis 20 ms später, in Schritten von 0,1 ms. Amps, Cabs und manche Effekte verzögern den bearbeiteten Klang, am stärksten in den Tiefen; eine etwa ebenso stark verzögerte DI liegt wieder mit ihm in einer Linie. Eine Verzögerung passt nur zu einem Bereich, stelle sie deshalb für die tiefen Töne ein. Presets ohne den Regler laden mit 0 ms.",
     "di-blend.what1": "Der Pegel des unbearbeiteten Eingangssignals, das unter den Klang von Path A gemischt wird, in dB relativ zu Output Level. Off spielt keine DI, genau wie bei der Original-Firmware.",
+    "di-blend.what2": "Wie viel später die DI spielt als der Eingang, aus dem sie kommt, um sie an die Blöcke von Path A anzugleichen. Bei 0 ms spielt sie wie ohne den Regler.",
     "save-fix.name": "Speicher-Fix",
     "save-fix.desc": "Behebt einen Fehler der Original-Firmware, durch den ein Preset ein Byte zu kurz gespeichert werden kann, sodass weder HX Edit noch der HX Stomp es wieder laden können.",
     "save-fix.floc": "Speichern eines Presets, am HX Stomp oder aus HX Edit",
@@ -3110,6 +3129,7 @@ var LANGS = {
     "breathing-line.p1": "Solo per divertimento: la linea al centro della schermata Home, tra il flusso del segnale e le manopole, prende vita con i colori, il movimento e la velocità che scegli. Parte su Rainbow, con un respiro ogni 4 s.",
     "breathing-line.li1": "<strong>Dove appare:</strong> solo nella schermata Home. Le altre schermate restano come in origine, e la linea smette di animarsi mentre sei su di esse.",
     "breathing-line.li2": "<strong>La parte selezionata della linea</strong> resta più spessa, come sulla linea originale, e <strong>Off</strong> ripristina la linea originale.",
+    "breathing-line.li3": "<strong>Niente DSP:</strong> non usa nulla del DSP che elabora il segnale audio.",
     "breathing-line.what1": "I colori della linea. Le sfumature scorrono lungo la linea: Fire è rosso, arancione e giallo; Ice blu, ciano e bianco; Sunset viola, rosa e arancione; Ocean blu scuro, blu e acquamarina; Aurora verde, azzurro e violetto; Neon magenta, indaco e ciano; Rainbow tutte le tinte. Dove il movimento attenua la linea, i colori si attenuano con essa.",
     "breathing-line.what2": "Come si muove. Breathe fa apparire e svanire lentamente tutta la linea. Cylon fa scorrere una luce ampia da un capo all'altro e ritorno, rallentando agli estremi, con una scia dietro. Comet lancia una luce da un capo all'altro con una lunga coda. Heart pulsa con un doppio battito dal centro. Sparkle scintilla a caso. Steady mantiene il colore pieno. Off ripristina la linea originale.",
     "breathing-line.what3": "Un ciclo dura 8 s a 1, 4 s a 4, 0.8 s a 10. Tempo segue il tempo (Global BPM o Preset BPM, secondo Tempo Select): un battito per ciclo per Heart, due per Breathe, Cylon e Comet, quattro per Steady, otto per Sparkle; senza tempo va come a 4.",
@@ -3335,16 +3355,18 @@ var LANGS = {
     "di-blend.name": "DI Blend",
     "di-blend.desc": "Riproduce l'ingresso non elaborato sotto il suono elaborato, come una seconda traccia DI, a un livello che imposti per preset.",
     "di-blend.floc": "Il blocco Output del path A",
-    "di-blend.where": "Il controllo DI Blend del blocco Output, accanto a Pan e Level",
+    "di-blend.where": "Il controllo DI Blend del blocco Output, accanto a Pan e Level; DI Delay alla pagina successiva",
     "di-blend.p1": "Un terzo controllo sul blocco Output del path A, nella stessa pagina di Pan e Level, mescola l'ingresso dell'HX Stomp, prima di qualsiasi blocco, sotto il suono elaborato: la DI pulita che un bassista spesso registra accanto all'ampli, ora dentro l'HX Stomp. Resta su Off finché non lo alzi.",
     "di-blend.li1": "<strong>Livello:</strong> il livello della DI è DI Blend più Output Level, quindi abbassando Output Level si abbassa anche la DI e il bilanciamento resta.",
-    "di-blend.li2": "<strong>Dove va:</strong> a Main L/R, alle cuffie e a USB 1/2, senza ritardo rispetto al suono elaborato.",
+    "di-blend.li2": "<strong>Dove va:</strong> a Main L/R, alle cuffie e a USB 1/2, senza ritardo rispetto al suono elaborato, a meno che DI Delay non ne imposti uno.",
     "di-blend.li3": "<strong>Con un blocco cab</strong> il cab taglia bassi e alti, e la DI riporta l'intera gamma, compresa la corda Si grave. Dove ampli e cab spostano la fase, una banda può assottigliarsi quando i due hanno circa lo stesso volume: sull'HX Stomp intorno a 60 Hz con un ampli pulito e intorno a 100 Hz con un drive, di 3–6 dB con DI Blend da −6 a 0 dB. <strong>Senza cab</strong> (verso un ampli per basso o una simulazione di cab esterna) la DI aggiunge bassi e attacco.",
     "di-blend.li4": "<strong>Nessun filtro nella DI:</strong> è a gamma piena di proposito. Per limitarla a ciò che riproduce un cab, usa invece uno split con un path secco e un EQ Low Cut/High Cut.",
     "di-blend.li5": "<strong>I preset</strong> salvano il controllo. I preset che non lo hanno (dal firmware originale o da build HXtra bass più vecchie) si caricano con DI Blend su Off. Per un valore per snapshot, assegna il controllo al controller Snapshot, come per Output Level. Il firmware originale scarta i preset con un valore DI Blend, come fa con gli altri controlli aggiunti: esportali prima di tornare indietro.",
     "di-blend.li6": "<strong>HX Edit:</strong> l'HX Edit installato non mostra il controllo e le sue esportazioni lo scartano; <a href=\"#hx-edit\">HXtra bass Edit</a> lo mostra e lo mantiene.",
     "di-blend.li7": "<strong>Volume:</strong> a +12 dB la DI è quattro volte più forte che a 0 dB. Abbassa Output Level se Main diventa troppo forte; sull'HX Stomp la somma è rimasta pulita al livello a cui si suona un basso.",
+    "di-blend.li8": "<strong>DI Delay</strong>, alla seconda pagina del blocco Output, riproduce la DI da 0 a 20 ms più tardi, a passi di 0,1 ms. Ampli, cab e alcuni effetti ritardano il suono elaborato, soprattutto sulle basse; una DI ritardata più o meno altrettanto torna ad allinearsi con esso. Un ritardo si adatta a una sola gamma, quindi regolalo per le note basse. I preset senza il controllo si caricano con 0 ms.",
     "di-blend.what1": "Il livello dell'ingresso non elaborato mescolato sotto il suono del path A, in dB rispetto a Output Level. Off non riproduce alcuna DI, esattamente come sul firmware originale.",
+    "di-blend.what2": "Di quanto la DI suona più tardi rispetto all'ingresso da cui proviene, per allinearla ai blocchi del path A. A 0 ms suona come senza il controllo.",
     "save-fix.name": "Correzione del salvataggio",
     "save-fix.desc": "Corregge un difetto del firmware originale che può salvare un preset con un byte in meno, così che né HX Edit né l'HX Stomp riescono più a caricarlo.",
     "save-fix.floc": "Al salvataggio di un preset, sull'HX Stomp o da HX Edit",
@@ -3496,6 +3518,7 @@ var LANGS = {
     "breathing-line.p1": "お遊び機能です。ホーム画面の中央、シグナルフローとノブの間を横切るラインが、選んだ色・動き・速さで動き出します。初期設定は Rainbow で、4 s に 1 回呼吸します。",
     "breathing-line.li1": "<strong>表示される場所：</strong>ホーム画面のみです。ほかの画面は純正のままで、それらの画面を表示している間はラインのアニメーションが止まります。",
     "breathing-line.li2": "<strong>ラインの選択中の部分</strong>は純正のラインと同様に太く表示され、<strong>Off</strong> にすると純正のラインに戻ります。",
+    "breathing-line.li3": "<strong>DSP 不使用:</strong> オーディオ信号を処理する DSP を一切使いません。",
     "breathing-line.what1": "ラインの色。グラデーションはラインに沿って流れます。Fire は赤・オレンジ・黄、Ice は青・シアン・白、Sunset は紫・ピンク・オレンジ、Ocean は濃い青・青・アクア、Aurora は緑・スカイブルー・バイオレット、Neon はマゼンタ・インディゴ・シアン、Rainbow はすべての色相です。動きによってラインが暗くなるところでは、色も一緒に暗くなります。",
     "breathing-line.what2": "動き方。Breathe はライン全体をゆっくりフェードイン・フェードアウトさせます。Cylon は幅の広い光を端から端へ往復させ、端で減速し、後ろに残像を引きます。Comet は長い尾を引く光を走らせます。Heart は中央から「ドクン、ドクン」と鼓動します。Sparkle はランダムにきらめきます。Steady は色を一定に保ちます。Off で純正のラインに戻ります。",
     "breathing-line.what3": "1 サイクルは、1 で 8 s、4 で 4 s、10 で 0.8 s です。Tempo はテンポ（Tempo Select に従い Global BPM または Preset BPM）に合わせ、1 サイクルが Heart は 1 拍、Breathe・Cylon・Comet は 2 拍、Steady は 4 拍、Sparkle は 8 拍です。テンポがないときは 4 の速さで動きます。",
@@ -3721,16 +3744,18 @@ var LANGS = {
     "di-blend.name": "DI Blend",
     "di-blend.desc": "処理前の入力を処理後の音の下で鳴らします。2 本目の DI トラックのようなもので、レベルはプリセットごとに設定します。",
     "di-blend.floc": "Path A の Output ブロック",
-    "di-blend.where": "Output ブロックの DI Blend ノブ（Pan と Level の隣）",
+    "di-blend.where": "Output ブロックの DI Blend ノブ（Pan と Level の隣）、次のページに DI Delay",
     "di-blend.p1": "Path A の Output ブロックに 3 つ目のノブがあり、Pan と Level と同じページで、HX Stomp の入力（どのブロックよりも前の信号）を処理後の音の下にミックスします。ベーシストがアンプの横でよく録るクリーンな DI を、HX Stomp の中で使えるようにしたものです。上げるまでは Off です。",
     "di-blend.li1": "<strong>レベル：</strong>DI のレベルは DI Blend に Output Level を足したものです。そのため Output Level を下げると DI も下がり、バランスは保たれます。",
-    "di-blend.li2": "<strong>出力先：</strong>Main L/R、ヘッドホン、USB 1/2 に出力されます。処理後の音との遅延はありません。",
+    "di-blend.li2": "<strong>出力先：</strong>Main L/R、ヘッドホン、USB 1/2 に出力されます。DI Delay を設定しない限り、処理後の音との遅延はありません。",
     "di-blend.li3": "<strong>キャブブロックを使うとき</strong>、キャブは低域と高域をカットし、DI は低い B 弦を含む全帯域を戻します。アンプとキャブが位相をずらす帯域では、両方がほぼ同じ音量のときにその帯域が薄くなることがあります。HX Stomp では、クリーンなアンプで 60 Hz 付近、ドライブでは 100 Hz 付近で、DI Blend が −6〜0 dB のとき 3〜6 dB です。<strong>キャブなし</strong>（ベースアンプや外部のキャブシミュレーションへ送る場合）では、DI が低域とアタックを加えます。",
     "di-blend.li4": "<strong>DI にフィルターはありません：</strong>意図的に全帯域です。キャブが鳴らす範囲に絞りたいときは、代わりにドライのパスを使うスプリットと Low Cut/High Cut の EQ を使ってください。",
     "di-blend.li5": "<strong>プリセット</strong>はこのノブを保存します。ノブを持たないプリセット（純正ファームウェアや古い HXtra bass ビルドのもの）は DI Blend が Off の状態で読み込まれます。スナップショットごとに値を持たせるには、Output Level と同様にノブを Snapshot コントローラーに割り当てます。純正ファームウェアは、他の追加ノブと同じく DI Blend の値を持つプリセットを破棄します。戻す前にエクスポートしてください。",
     "di-blend.li6": "<strong>HX Edit：</strong>インストール済みの HX Edit はこのノブを表示せず、書き出すと値が失われます。<a href=\"#hx-edit\">HXtra bass Edit</a> なら表示され、値も保持されます。",
     "di-blend.li7": "<strong>音量：</strong>+12 dB の DI は 0 dB のときの 4 倍の音量です。Main が大きくなりすぎるときは Output Level を下げてください。HX Stomp では、ベースの演奏レベルで合計がクリーンなままでした。",
+    "di-blend.li8": "<strong>DI Delay</strong>（Output ブロックの 2 ページ目）は DI を 0〜20 ms 遅らせて鳴らします（0.1 ms 刻み）。アンプ、キャビネット、一部のエフェクトは処理後の音を遅らせ、特に低域で大きく遅れます。DI をほぼ同じだけ遅らせると、再びそろいます。1 つの遅延が合うのは 1 つの帯域だけなので、低い音に合わせて設定してください。このノブを持たないプリセットは 0 ms で読み込まれます。",
     "di-blend.what1": "パス A の音の下にミックスされる処理前の入力のレベルで、Output Level を基準にした dB で指定します。Off では DI は鳴らず、純正ファームウェアとまったく同じです。",
+    "di-blend.what2": "DI が元の入力よりどれだけ遅れて鳴るか。パス A のブロックとそろえるために使います。0 ms ではノブがないときと同じです。",
     "save-fix.name": "保存の修正",
     "save-fix.desc": "純正ファームウェアの不具合で、プリセットが 1 バイト欠けて保存され、HX Edit でも HX Stomp でも読み込めなくなることがあります。それを修正します。",
     "save-fix.floc": "プリセットの保存（HX Stomp 本体または HX Edit から）",
@@ -3882,6 +3907,7 @@ var LANGS = {
     "breathing-line.p1": "纯属好玩：主屏幕中间那条横线，位于信号链和旋钮之间，会按你选择的颜色、动态和速度活起来。默认为 Rainbow，每 4 s 呼吸一次。",
     "breathing-line.li1": "<strong>显示位置：</strong>仅在主屏幕上。其他界面保持原样，停留在这些界面时横线停止动画。",
     "breathing-line.li2": "<strong>横线上选中的部分</strong>仍和原厂横线一样更粗，<strong>Off</strong> 则恢复原厂横线。",
+    "breathing-line.li3": "<strong>不占用 DSP：</strong>不使用任何处理音频信号的 DSP。",
     "breathing-line.what1": "横线的颜色。渐变色沿横线流动：Fire 为红、橙、黄；Ice 为蓝、青、白；Sunset 为紫、粉、橙；Ocean 为深蓝、蓝、水绿；Aurora 为绿、天蓝、紫罗兰；Neon 为品红、靛蓝、青；Rainbow 包含所有色相。动态让横线变暗的地方，颜色也随之变暗。",
     "breathing-line.what2": "动态方式。Breathe 让整条线缓慢地渐亮渐暗。Cylon 让一道宽光从一端扫到另一端再扫回，到两端时减速，身后拖着余光。Comet 让一束光拖着长尾划过。Heart 从中间“扑通、扑通”地跳动。Sparkle 随机闪烁。Steady 保持全亮的颜色。Off 恢复原厂横线。",
     "breathing-line.what3": "一个周期在 1 时为 8 s，4 时为 4 s，10 时为 0.8 s。Tempo 跟随速度（按 Tempo Select 的设置取 Global BPM 或 Preset BPM）：Heart 一个周期一拍，Breathe、Cylon 和 Comet 两拍，Steady 四拍，Sparkle 八拍；没有速度时按 4 运行。",
@@ -4107,16 +4133,18 @@ var LANGS = {
     "di-blend.name": "DI Blend",
     "di-blend.desc": "把未经处理的输入放在处理后的声音之下播放，就像第二条 DI 音轨，电平可按预设设定。",
     "di-blend.floc": "Path A 的 Output 模块",
-    "di-blend.where": "Output 模块的 DI Blend 旋钮，位于 Pan 和 Level 旁边",
+    "di-blend.where": "Output 模块的 DI Blend 旋钮，位于 Pan 和 Level 旁边；下一页是 DI Delay",
     "di-blend.p1": "Path A 的 Output 模块上多了第三个旋钮，与 Pan 和 Level 在同一页，它把 HX Stomp 的输入（在任何模块之前）混在处理后的声音之下：贝斯手常在音箱旁录的那路干净 DI，现在就在 HX Stomp 里。在你调高之前它是 Off。",
     "di-blend.li1": "<strong>电平：</strong>DI 的电平是 DI Blend 加上 Output Level，所以调低 Output Level 时 DI 也随之降低，平衡保持不变。",
-    "di-blend.li2": "<strong>送往哪里：</strong>Main L/R、耳机和 USB 1/2，与处理后的声音之间没有延迟。",
+    "di-blend.li2": "<strong>送往哪里：</strong>Main L/R、耳机和 USB 1/2；除非 DI Delay 设置了延迟，否则与处理后的声音之间没有延迟。",
     "di-blend.li3": "<strong>使用箱体模块时</strong>，箱体会切掉低频和高频，而 DI 把全频段带回来，包括低音 B 弦。在音箱和箱体使相位偏移的频段，两者响度相近时该频段可能变薄：在 HX Stomp 上，干净音箱约在 60 Hz，带失真时约在 100 Hz，DI Blend 为 −6 至 0 dB 时变薄 3–6 dB。<strong>不用箱体时</strong>（接入贝斯音箱或外部箱体模拟），DI 会增加低频和起音。",
     "di-blend.li4": "<strong>DI 中没有滤波器：</strong>这是有意为之，它是全频段的。若想把它限制在箱体所播放的范围内，请改用带干声路径的分路，再加一个 Low Cut/High Cut EQ。",
     "di-blend.li5": "<strong>预设</strong>会保存该旋钮。没有它的预设（来自原厂固件或较旧的 HXtra bass 构建）载入时 DI Blend 为 Off。若想让每个快照有不同的值，请像 Output Level 一样把旋钮分配给 Snapshot 控制器。原厂固件会丢弃带有 DI Blend 值的预设，其他新增旋钮也是如此：返回之前请先导出。",
     "di-blend.li6": "<strong>HX Edit：</strong>已安装的 HX Edit 不显示该旋钮，其导出也会丢弃它；<a href=\"#hx-edit\">HXtra bass Edit</a> 会显示并保留它。",
     "di-blend.li7": "<strong>响度：</strong>在 +12 dB 时，DI 的响度是 0 dB 时的四倍。如果 Main 太响，请降低 Output Level；在 HX Stomp 上，以贝斯的演奏电平，合成后的信号保持干净。",
+    "di-blend.li8": "<strong>DI Delay</strong> 位于 Output 模块第二页，可让 DI 晚 0 到 20 ms 播放，步进 0.1 ms。音箱头、箱体和部分效果会延迟处理后的声音，低频延迟最大；把 DI 延迟大致相同的时间，二者就会重新对齐。一个延迟值只适合一个频段，因此请按低音设置。没有该旋钮的预设载入时为 0 ms。",
     "di-blend.what1": "混在 Path A 声音之下的未处理输入的电平，单位 dB，以 Output Level 为基准。Off 时不播放 DI，与原厂固件完全一样。",
+    "di-blend.what2": "DI 比其来源的输入晚多少播放，用来与 Path A 的模块对齐。0 ms 时与没有该旋钮时相同。",
     "save-fix.name": "保存修复",
     "save-fix.desc": "修复原厂固件的一个缺陷：它可能把预设少保存一个字节，之后 HX Edit 和 HX Stomp 都无法再加载它。",
     "save-fix.floc": "保存预设时（在 HX Stomp 上或从 HX Edit）",
@@ -4268,6 +4296,7 @@ var LANGS = {
     "breathing-line.p1": "재미로 넣은 기능입니다. 홈 화면 가운데, 신호 흐름과 노브 사이를 가로지르는 선이 원하는 색, 움직임, 속도로 살아 움직입니다. 처음에는 Rainbow로, 4 s에 한 번 숨 쉬듯 움직입니다.",
     "breathing-line.li1": "<strong>표시되는 곳:</strong> 홈 화면에서만 표시됩니다. 다른 화면은 순정 그대로이고, 그 화면에 있는 동안에는 선의 애니메이션이 멈춥니다.",
     "breathing-line.li2": "<strong>선에서 선택된 부분</strong>은 순정 선처럼 여전히 더 두껍고, <strong>Off</strong>로 하면 순정 선으로 돌아갑니다.",
+    "breathing-line.li3": "<strong>DSP 사용 없음:</strong> 오디오 신호를 처리하는 DSP를 전혀 사용하지 않습니다.",
     "breathing-line.what1": "선의 색. 그라데이션은 선을 따라 흐릅니다. Fire는 빨강, 주황, 노랑, Ice는 파랑, 청록, 흰색, Sunset은 보라, 분홍, 주황, Ocean은 짙은 파랑, 파랑, 아쿠아, Aurora는 초록, 하늘색, 바이올렛, Neon은 마젠타, 인디고, 청록, Rainbow는 모든 색입니다. 움직임 때문에 선이 어두워지면 색도 함께 어두워집니다.",
     "breathing-line.what2": "움직이는 방식. Breathe는 선 전체가 천천히 밝아졌다 어두워집니다. Cylon은 넓은 빛이 끝에서 끝으로 오가며 양 끝에서 느려지고, 뒤에 잔상을 남깁니다. Comet은 긴 꼬리를 단 빛이 가로질러 날아갑니다. Heart는 가운데에서 쿵쿵 박동합니다. Sparkle은 무작위로 반짝입니다. Steady는 색을 그대로 유지합니다. Off는 순정 선으로 돌아갑니다.",
     "breathing-line.what3": "한 사이클은 1에서 8 s, 4에서 4 s, 10에서 0.8 s 걸립니다. Tempo는 템포(Tempo Select에 따라 Global BPM 또는 Preset BPM)를 따릅니다. 한 사이클이 Heart는 1박, Breathe, Cylon, Comet은 2박, Steady는 4박, Sparkle은 8박이며, 템포가 없으면 4로 동작합니다.",
@@ -4493,16 +4522,18 @@ var LANGS = {
     "di-blend.name": "DI Blend",
     "di-blend.desc": "처리되지 않은 입력을 처리된 소리 아래에서 재생합니다. 두 번째 DI 트랙과 같으며, 레벨은 프리셋마다 설정합니다.",
     "di-blend.floc": "Path A의 Output 블록",
-    "di-blend.where": "Output 블록의 DI Blend 노브, Pan과 Level 옆",
+    "di-blend.where": "Output 블록의 DI Blend 노브, Pan과 Level 옆; 다음 페이지에 DI Delay",
     "di-blend.p1": "Path A의 Output 블록에 Pan, Level과 같은 페이지에 세 번째 노브가 있어, HX Stomp의 입력(어떤 블록보다 앞의 신호)을 처리된 소리 아래에 섞습니다. 베이시스트가 흔히 앰프 옆에서 따로 녹음하는 클린 DI를 이제 HX Stomp 안에서 쓸 수 있습니다. 올리기 전까지는 Off입니다.",
     "di-blend.li1": "<strong>레벨:</strong> DI의 레벨은 DI Blend에 Output Level을 더한 값입니다. 그래서 Output Level을 낮추면 DI도 함께 낮아지고 밸런스는 유지됩니다.",
-    "di-blend.li2": "<strong>나가는 곳:</strong> Main L/R, 헤드폰, USB 1/2로 나갑니다. 처리된 소리와의 지연은 없습니다.",
+    "di-blend.li2": "<strong>나가는 곳:</strong> Main L/R, 헤드폰, USB 1/2로 나갑니다. DI Delay를 설정하지 않으면 처리된 소리와의 지연은 없습니다.",
     "di-blend.li3": "<strong>캐비닛 블록을 쓸 때</strong> 캐비닛은 저역과 고역을 깎고, DI는 낮은 B현을 포함한 전 대역을 되돌려 줍니다. 앰프와 캐비닛이 위상을 옮기는 곳에서는 둘의 음량이 비슷할 때 한 대역이 얇아질 수 있습니다. HX Stomp에서는 클린 앰프일 때 60 Hz 부근, 드라이브일 때 100 Hz 부근에서, DI Blend가 −6~0 dB이면 3~6 dB입니다. <strong>캐비닛이 없을 때</strong>(베이스 앰프나 외부 캐비닛 시뮬레이션으로 보낼 때) DI는 저역과 어택을 더해 줍니다.",
     "di-blend.li4": "<strong>DI에는 필터가 없습니다:</strong> 일부러 전 대역으로 두었습니다. 캐비닛이 재생하는 범위로 제한하려면 대신 드라이 패스가 있는 스플릿과 Low Cut/High Cut EQ를 쓰세요.",
     "di-blend.li5": "<strong>프리셋</strong>은 노브를 저장합니다. 노브가 없는 프리셋(순정 펌웨어나 이전 HXtra bass 빌드의 것)은 DI Blend가 Off인 상태로 불러옵니다. 스냅샷마다 값을 두려면 Output Level처럼 노브를 Snapshot 컨트롤러에 할당하세요. 순정 펌웨어는 다른 추가 노브와 마찬가지로 DI Blend 값이 있는 프리셋을 버립니다. 되돌아가기 전에 내보내 두세요.",
     "di-blend.li6": "<strong>HX Edit:</strong> 설치된 HX Edit는 노브를 보여 주지 않고 내보내기에서도 빠집니다. <a href=\"#hx-edit\">HXtra bass Edit</a>는 노브를 보여 주고 유지합니다.",
     "di-blend.li7": "<strong>음량:</strong> +12 dB에서 DI는 0 dB일 때보다 네 배 크게 들립니다. Main이 너무 크면 Output Level을 낮추세요. HX Stomp에서는 베이스를 연주하는 레벨에서 합이 깨끗하게 유지되었습니다.",
+    "di-blend.li8": "<strong>DI Delay</strong>는 Output 블록의 두 번째 페이지에 있으며, DI를 0~20 ms 늦게, 0.1 ms 단위로 재생합니다. 앰프, 캐비닛, 일부 이펙트는 처리된 소리를 지연시키며 저음역에서 가장 크게 지연됩니다. DI를 거의 같은 만큼 늦추면 다시 맞춰집니다. 한 지연 값은 한 대역에만 맞으므로 낮은 음에 맞춰 설정하세요. 이 노브가 없는 프리셋은 0 ms로 불러옵니다.",
     "di-blend.what1": "Path A의 소리 아래에 섞이는 처리되지 않은 입력의 레벨이며, Output Level을 기준으로 한 dB입니다. Off이면 DI를 재생하지 않으며 순정 펌웨어와 똑같습니다.",
+    "di-blend.what2": "DI가 원래 입력보다 얼마나 늦게 재생되는지이며, Path A의 블록과 맞추기 위한 것입니다. 0 ms이면 노브가 없을 때와 같습니다.",
     "save-fix.name": "저장 수정",
     "save-fix.desc": "순정 펌웨어의 결함으로 프리셋이 1바이트 모자라게 저장되어 HX Edit와 HX Stomp 모두 다시 불러올 수 없게 되는 문제를 고칩니다.",
     "save-fix.floc": "프리셋 저장 시 (HX Stomp에서 또는 HX Edit에서)",
@@ -4654,6 +4685,7 @@ var LANGS = {
     "breathing-line.p1": "Просто для удовольствия: линия посередине главного экрана, между схемой сигнала и ручками, оживает в выбранных вами цветах, движении и скорости. По умолчанию это Rainbow с одним вдохом каждые 4 s.",
     "breathing-line.li1": "<strong>Где видна:</strong> только на главном экране. Остальные экраны остаются стоковыми, и пока вы на них, линия не анимируется.",
     "breathing-line.li2": "<strong>Выбранная часть линии</strong> по-прежнему толще, как на стоковой линии, а <strong>Off</strong> возвращает стоковую линию.",
+    "breathing-line.li3": "<strong>Без DSP:</strong> она не использует ничего из DSP, который обрабатывает аудиосигнал.",
     "breathing-line.what1": "Цвета линии. Градиенты текут вдоль линии: Fire — красный, оранжевый и жёлтый; Ice — синий, голубой и белый; Sunset — фиолетовый, розовый и оранжевый; Ocean — тёмно-синий, синий и цвет морской волны; Aurora — зелёный, небесно-голубой и фиолетовый; Neon — пурпурный, индиго и голубой; Rainbow — все оттенки. Где движение приглушает линию, вместе с ней приглушаются и цвета.",
     "breathing-line.what2": "Как она движется. Breathe медленно зажигает и гасит всю линию. Cylon гоняет широкий огонёк от края до края и обратно, замедляясь у краёв, со шлейфом позади. Comet пускает огонёк через всю линию с длинным хвостом. Heart бьётся «тук-тук» из середины. Sparkle мерцает в случайных местах. Steady держит полный цвет. Off возвращает стоковую линию.",
     "breathing-line.what3": "Один цикл длится 8 s на 1, 4 s на 4, 0.8 s на 10. Tempo следует за темпом (Global BPM или Preset BPM, как указано в Tempo Select): одна доля на цикл для Heart, две для Breathe, Cylon и Comet, четыре для Steady, восемь для Sparkle; без темпа работает как на 4.",
@@ -4879,16 +4911,18 @@ var LANGS = {
     "di-blend.name": "DI Blend",
     "di-blend.desc": "Играет необработанный вход под обработанным звуком, как вторую DI-дорожку, на уровне, который вы задаёте для каждого пресета.",
     "di-blend.floc": "Блок Output path A",
-    "di-blend.where": "Регулятор DI Blend блока Output, рядом с Pan и Level",
+    "di-blend.where": "Регулятор DI Blend блока Output, рядом с Pan и Level; DI Delay на следующей странице",
     "di-blend.p1": "Третий регулятор на блоке Output path A, на одной странице с Pan и Level, подмешивает вход HX Stomp, до любого блока, под обработанный звук: чистую DI, которую басист часто записывает рядом с усилителем, теперь прямо внутри HX Stomp. Пока вы его не поднимете, он в положении Off.",
     "di-blend.li1": "<strong>Уровень:</strong> уровень DI равен DI Blend плюс Output Level, поэтому при уменьшении Output Level DI тоже становится тише, и баланс сохраняется.",
-    "di-blend.li2": "<strong>Куда идёт:</strong> на Main L/R, наушники и USB 1/2, без задержки относительно обработанного звука.",
+    "di-blend.li2": "<strong>Куда идёт:</strong> на Main L/R, наушники и USB 1/2, без задержки относительно обработанного звука, если DI Delay её не задаёт.",
     "di-blend.li3": "<strong>С блоком кабинета</strong> кабинет срезает низ и верх, а DI возвращает весь диапазон, включая низкую струну B. Там, где усилитель и кабинет сдвигают фазу, одна полоса может стать тоньше, когда оба звучат примерно одинаково громко: на HX Stomp около 60 Hz с чистым усилителем и около 100 Hz с овердрайвом, на 3–6 dB при DI Blend от −6 до 0 dB. <strong>Без кабинета</strong> (в басовый усилитель или во внешнюю симуляцию кабинета) DI добавляет низ и атаку.",
     "di-blend.li4": "<strong>В DI нет фильтра:</strong> она сознательно полнодиапазонная. Чтобы ограничить её тем, что играет кабинет, используйте вместо этого сплит с сухим путём и эквалайзер Low Cut/High Cut.",
     "di-blend.li5": "<strong>Пресеты</strong> сохраняют регулятор. Пресеты без него (с заводской прошивки или из более старых сборок HXtra bass) загружаются с DI Blend в положении Off. Чтобы задать значение для каждого снапшота, назначьте регулятор на контроллер Snapshot, как Output Level. Заводская прошивка отбрасывает пресеты со значением DI Blend, как и с другими добавленными регуляторами: экспортируйте их, прежде чем вернуться.",
     "di-blend.li6": "<strong>HX Edit:</strong> установленный HX Edit не показывает регулятор, а его экспорт его отбрасывает; <a href=\"#hx-edit\">HXtra bass Edit</a> показывает его и сохраняет.",
     "di-blend.li7": "<strong>Громкость:</strong> при +12 dB DI вчетверо громче, чем при 0 dB. Уменьшите Output Level, если Main становится слишком громким; на HX Stomp сумма оставалась чистой на уровне игры на басу.",
+    "di-blend.li8": "<strong>DI Delay</strong> на второй странице блока Output воспроизводит DI на 0–20 ms позже, с шагом 0,1 ms. Усилители, кабинеты и некоторые эффекты задерживают обработанный звук, сильнее всего на низах; DI, задержанный примерно на столько же, снова совпадает с ним. Одна задержка подходит только для одного диапазона, поэтому настраивайте её по низким нотам. Пресеты без регулятора загружаются с 0 ms.",
     "di-blend.what1": "Уровень необработанного входа, подмешиваемого под звук path A, в dB относительно Output Level. Off не играет DI, точно как на заводской прошивке.",
+    "di-blend.what2": "Насколько позже DI звучит относительно входа, из которого берётся, чтобы совместить его с блоками path A. При 0 ms звучит как без регулятора.",
     "save-fix.name": "Исправление сохранения",
     "save-fix.desc": "Исправляет ошибку стоковой прошивки, из-за которой пресет может сохраниться на один байт короче, и тогда ни HX Edit, ни HX Stomp больше не могут его загрузить.",
     "save-fix.floc": "Сохранение пресета, на HX Stomp или из HX Edit",

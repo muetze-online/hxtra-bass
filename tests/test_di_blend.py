@@ -337,10 +337,150 @@ def test_the_feature_after_usb_monitor_and_auto_gain():
     for rid, entry in ((pd.USB_OUT, 'ENTRY_2AAC'), (pd.METER, 'ENTRY_2390'), (pd.BUS, 'ENTRY_261A')):
         assert after[rid] == rows[rid][:5] + [syms[entry]] + rows[rid][6:]
     params, meta, row = knob_view(new)
-    assert params[3] == (4, pd.KNOB_NAME, -120.0, 12.0, -120.0) and row == (4, 4, 4)
-    assert (meta['displayParamCount'], meta['presetParamCount']) == ('4', '4')
+    assert params[3] == (4, pd.KNOB_NAME, -120.0, 12.0, -120.0) and row == (5, 5, 5)
+    assert params[4][:2] == (5, pd.DELAY_NAME) and params[4][2:] == pytest.approx((0.0, 20.0, 0.0))
+    import kit_patch_amp as kp
+    e3n = kp.parse_entry3_full(kp.get_entry_swapped(new, 3))
+    dmeta = kp.find_model(e3n, pd.MODEL)['params'][4]['meta']
+    assert dmeta['displayType'] == 'tenths' and dmeta['units'] == pd.DELAY_UNITS, '0.1 ms a click, shown as ms'
+    glitz = [p for p in kp.find_model(e3n, 'HD2_ReverbGlitzMono')['params'] if p['name'] == 'Predelay'][0]['meta']
+    assert glitz['displayType'] == 'time', 'the source keeps its type'
+    assert (meta['displayParamCount'], meta['presetParamCount']) == ('5', '5')
+    ring_blocks = [b for b in ldr_blocks(_e2(new)) if b[2] == pd.ring()[0]]
+    assert ring_blocks == [(1, pd.ring()[1], pd.ring()[0])], 'the ring: one zero fill'
     old, now = pd.pa.l6ia.parse(before), pd.pa.l6ia.parse(new)
     for k, (a, b) in enumerate(zip(old, now)):
         if k not in (0, 2, 3):
             assert before[a['payload_off']: a['payload_off'] + a['payload_len']] == \
                 new[b['payload_off']: b['payload_off'] + b['payload_len']], f'entry {k}'
+
+
+# ---- DI Delay: the ring in DDR2 and the delay band
+
+def x_block(b):
+    """Block b's input: L and R ramps that differ from block to block, so a sample's place in time shows."""
+    return [0.001 * (16 * b + k) for k in range(16)], [0.0005 * (k % 3) - 0.0002 * b for k in range(16)]
+
+
+def delayed_run(d, blocks, silent_first=False):
+    """(got, want) of the DI on the Main bus's L half for each block, DB_DELAY = d samples, the gain 0 dB.
+    silent_first: before each block's capture the graph captures a silent one too, as the unit does (M12d)."""
+    s, syms = build(0.0)
+    s.wr(syms['DB_DELAY'], d)
+    x = []
+    got = []
+    for b in range(blocks):
+        xl, xr = x_block(b)
+        for k in range(16):
+            s.wr(IN_L + k, f2u(xl[k]))
+            s.wr(IN_R + k, f2u(xr[k]))
+        x += [0.5 * (a + c) for a, c in zip(xl, xr)]
+        if silent_first:
+            keep = [s.rd(IN_L + k) for k in range(16)], [s.rd(IN_R + k) for k in range(16)]
+            for k in range(16):
+                s.wr(IN_L + k, 0)
+                s.wr(IN_R + k, 0)
+            usb_out(s, syms, 5)
+            meters(s, syms)
+            for k in range(16):
+                s.wr(IN_L + k, keep[0][k])
+                s.wr(IN_R + k, keep[1][k])
+        usb_out(s, syms, 5)
+        meters(s, syms)
+        out = bus(s, syms, 2)
+        got.append(([o - p for o, p in zip(out[:16], BUS[:16])], [o - p for o, p in zip(out[16:], BUS[16:])]))
+    want = [[x[n - d] if n >= d else 0.0 for n in range(16 * b, 16 * b + 16)] for b in range(blocks)]
+    return got, want
+
+
+@pytest.mark.parametrize('silent_first', [False, True])
+@pytest.mark.parametrize('d', [0, 1, 15, 16, 17, 480, 959, 960])
+def test_the_di_comes_d_samples_late(d, silent_first):
+    """silent_first: two captures between adds (the unit, M12d: a ring step per capture gave D/2 and silence at 16)."""
+    blocks = d // 16 + 63                   # past one turn of the ring and over its end
+    got, want = delayed_run(d, blocks, silent_first)
+    for b in range(blocks):
+        assert got[b][0] == pytest.approx(want[b], abs=1e-6), f'L, block {b}'
+        assert got[b][1] == pytest.approx(want[b], abs=1e-6), f'R, block {b}'
+
+
+def test_the_ring_is_in_ddr2_and_a_whole_number_of_blocks():
+    src = pd.dsp_asm(0xe7a00, 0xe5000)
+    ring, n, dmax = (int(re.search(rf'\.equ {k},\s*(\w+)', src).group(1), 0) for k in ('DB_RING', 'RING_N', 'DL_MAX'))
+    assert n % 16 == 0 and n >= dmax + 16
+    assert dmax == 20 * 48
+    import nam_multi
+    assert max(block3.layout(s).ddr2_to for s in (1, 2, 3)) <= ring and ring + n <= nam_multi.DDR2_END
+
+
+def test_the_add_puts_the_capture_into_the_ring():
+    s, syms = build(0.0)
+    usb_out(s, syms, 5)
+    meters(s, syms)
+    assert s.rd(syms['DB_WPOS']) == 0, 'not before the add'
+    bus(s, syms, 2)
+    ring = int(re.search(r'\.equ DB_RING,\s*(\w+)', pd.dsp_asm(0xe7a00, 0xe5000)).group(1), 0)
+    assert [u2f(s.rd(ring + k)) for k in range(16)] == pytest.approx(di(1.0), abs=1e-7)
+    assert s.rd(syms['DB_WPOS']) == 16
+
+
+def dl_code(d):
+    """What src/m4/di_blend.s sends for a delay of d samples."""
+    return 140000.0 + 10.0 * d
+
+
+@pytest.mark.parametrize('d', [0, 1, 2, 47, 48, 480, 481, 959, 960])
+def test_the_delay_code_sets_the_delay_and_goes_no_further(d):
+    s, syms = ctrl_dsp(-6.0)
+    (calls, _, _), g = ctrl(s, syms, 1, dl_code(d))
+    assert calls == 0, 'the stock function must not see the code'
+    assert s.rd(syms['DB_DELAY']) == d
+    assert g == pytest.approx(10 ** (-6 / 20), rel=1e-6), 'DB_GAIN as it was'
+
+
+@pytest.mark.parametrize('value', [134001.0, 139999.0, 149601.0, 150000.0])
+def test_values_beside_the_delay_band_go_on(value):
+    s, syms = ctrl_dsp(-6.0)
+    s.wr(syms['DB_DELAY'], 7)
+    (calls, pid, got), _ = ctrl(s, syms, 1, value)
+    assert (calls, pid, got) == (1, 1, value)
+    assert s.rd(syms['DB_DELAY']) == 7
+
+
+def ldr_blocks(e2):
+    """(tag, count, address) of each LDR block of Entry 2 up to FINAL_INIT."""
+    w = struct.unpack('<%dI' % (len(e2) // 4), e2)
+    i, out = 384, []
+    while i + 3 <= len(w) and w[i]:
+        tag, cnt, addr = w[i:i + 3]
+        out.append((tag, cnt, addr))
+        i += 3 + {5: ((cnt + 1) & ~1) * 3 // 2, 4: cnt, 3: (cnt + 1) // 2, 6: cnt * 2, 10: cnt, 9: cnt}.get(tag, 0)
+    return out
+
+
+@pytest.mark.firmware
+def test_no_stock_code_names_the_free_ddr2_the_ring_takes():
+    """Between NAM's DDR2 tables and Heap 4 nothing in stock Entry 2 names an address: no LDR block, no data word, no ISA or VISA
+    branch or immediate. Heap 4 starts at 0x328000 (VISA immediates: its start, its end 0xed7000) and grows up from there."""
+    import firmware
+    import nam_multi
+    import visa_dis
+    lo, hi = max(block3.layout(s).ddr2_to for s in (1, 2, 3)), nam_multi.DDR2_END
+    at, n = pd.ring()
+    assert lo <= at and at + n <= hi
+    e2 = _e2(firmware.stock())
+    assert not [b for b in ldr_blocks(e2) if b[2] < hi and b[2] + b[1] > lo]
+    img = visa_dis.parse_entry2(e2)
+    inside = lambda v: lo <= v < hi
+    assert not [a for a, w in img.dm.items() if inside(w) or inside(a)]
+    num = re.compile(r'0x[0-9a-f]+', re.I)
+    for a, w in img.pm.items():
+        assert not any(inside(int(h, 16)) for h in num.findall(visa_dis.isa_text(w, a) or '')), hex(a)
+    imm = set()
+    for a in sorted(img.sw):
+        if a - 1 not in img.sw:
+            for ins in visa_dis.disasm(img.sw, a, a + 0x100000):
+                vals = [int(h, 16) for h in num.findall(ins.text)]
+                assert not any(inside(v) for v in vals), hex(ins.addr)
+                imm.update(vals)
+    assert {hi, 0xed7000} <= imm, "Heap 4's bounds"
