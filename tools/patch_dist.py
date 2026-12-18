@@ -868,6 +868,19 @@ if MIX_SONE_K:
         if 'dp_xover' in _v:
             _fc['p_xover'] = _p(_fc.get('p_xover', MIX_P_XOVER), _v['dp_xover'])
 # -- end MIX_SONE_P50
+# Mix 50 % level (Dry Align, 2026-12-18): with the comb notch closed the sum at Mix 50 % rose ~1.3 dB. HX_MIX_P_SHIFT
+# adds one constant to every exponent p (Off, Full, Xover: K = 3.0103 (1 - p), so wet and dry each fall by 3.0103 d at
+# Mix 50 %, nothing at the ends); 1/6 is about -0.5 dB each (the "-4.5 to -5 dB" step). Default 0: unchanged.
+MIX_P_SHIFT = float(os.environ.get('HX_MIX_P_SHIFT', '0'))
+if MIX_P_SHIFT:
+    _sh = lambda v: [round(x + MIX_P_SHIFT, 4) for x in (v if isinstance(v, list) else [float(v)] * 9)]
+    for _n in MIX_DELTAS:                                 # the auto-gain models: every one has its MIX_LAWS entry
+        MIX_LAWS[_n] = _sh(MIX_LAWS.get(_n, MIX_LAW))
+    for _fc in MIX_FREQ.values():
+        for _k in ('p_full', 'p_xover'):
+            if _k in _fc:
+                _fc[_k] = _sh(_fc[_k])
+    MIX_P_XOVER = _sh(MIX_P_XOVER)
 MIX_RISE = [math.sin(math.pi * min(k / 8, 0.5)) for k in range(9)]
 MIX_NAMES = ('Mix', 'Blend')                           # Entry 3 name: Blend where the model has a Mix of its own
 GAIN_KNOBS = ('Gain', 'Drive', 'Fuzz', 'Sustain', 'Grit', 'Dist')   # D's knob: the first of these the model has
