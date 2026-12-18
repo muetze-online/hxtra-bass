@@ -101,6 +101,7 @@ var SOURCES = [
   "tools/features/bpm.py",
   "tools/features/breathing_line.py",
   "tools/features/dist_xover.py",
+  "tools/features/cc_snap_lit.py",
   "tools/features/dsp_meter.py",
   "tools/features/exp_display.py",
   "tools/features/footswitch_view.py",
@@ -113,6 +114,7 @@ var SOURCES = [
   "tools/features/looper.py",
   "tools/features/metronome.py",
   "tools/features/midi_block.py",
+  "tools/features/more_blocks.py",
   "tools/features/more_snapshots.py",
   "tools/features/phones_block.py",
   "tools/features/preset_color.py",
@@ -145,6 +147,8 @@ var SOURCES = [
   "src/m4/di_blend.s",
   "src/m4/bpm.s",
   "src/m4/breathing_line.s",
+  "src/m4/cc_snap_lit.s",
+  "src/m4/di_blend.s",
   "src/m4/dsp_meter.s",
   "src/m4/exp_display.s",
   "src/m4/footswitch_view.s",
@@ -155,6 +159,7 @@ var SOURCES = [
   "src/m4/long_press_xl.s",
   "src/m4/metronome.s",
   "src/m4/midi_block.s",
+  "src/m4/more_blocks.s",
   "src/m4/more_snapshots.s",
   "src/m4/more_snapshots_xl.s",
   "src/m4/page_mode_xl.s",
@@ -185,6 +190,7 @@ var SOURCES = [
   "src/sharc/gate_sidechain.asm",
   "src/sharc/usb_monitor.asm",
   "src/sharc/main_send.asm",
+  "src/sharc/di_blend.asm",
 ];
 // The release's M4 code for the features (tools/m4cache.py); a page from a checkout has none, and offers no features.
 var CACHE = { HX_Stomp: "m4cache.json", HX_Stomp_XL: "m4cache-xl.json" };

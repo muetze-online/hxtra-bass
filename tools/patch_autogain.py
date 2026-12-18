@@ -4,7 +4,7 @@
 usage: patch_autogain.py <in .hxf | L6IA> <out .hxf | L6IA> [--donor stock.hxf]
 
 The M4 (tools/features/auto_gain.py) sends the setting inside USB Input Trim, the app parameter usbInGain0_1 that reaches the
-Level gains [99] and [105] (0x80, pid 1) unchanged: trim + 10000 * (1 + off), above USB Monitor's trim + 1000 * (mode + 1)
+Level gains [99] and [105] (0x80, pid 1) unchanged: trim + 10000 * (5 + off), above USB Monitor's and the Phones block's trim + 1000 * K (K 1..24) and K 30
 (tools/patch_usbmon.py), so the two stay apart. The auto mixers of tools/patch_dist.py read the setting in a map node op 0x2 on
 the message key patch_dist.AG_KEY (docs/research/sharc/model-blobs.md, Messages between DSP code and parameter maps).
   Entry 2: src/sharc/auto_gain.asm in Block 3 where tools/block3.py places it; 0x80's control function, outermost (after
@@ -28,7 +28,8 @@ GAIN, GAIN_CTRL = 0x80, 0x60f3e2        # the Level gain and its stock control f
 OP_RECV, RECV_INIT = 0x2, 0x617242      # map op 0x2 (a message reader) and its stock init
 REGISTRY = 0x200000                     # Entry 2's registry: 8-word rows, the id first; a primitive's control function word 4,
                                         # its process code (a map op's init) word 5
-BAND = 10000.0                          # the M4 sends trim + BAND * (1 + off)
+BAND = 10000.0                          # the M4 sends trim + BAND * (BAND_K0 + off)
+BAND_K0 = 5                             # 50000, 60000: clear of the Phones block's K up to 24 and USB In 3/4 Trim's K 30
 
 
 def dsp_asm(dm, pm, next_ctrl=GAIN_CTRL):

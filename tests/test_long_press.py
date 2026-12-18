@@ -28,6 +28,7 @@ FS_MODE = 21
 PRESS, RELEASE, CLICK, HOLD = 1, 2, 3, 5
 TUNER, FS4, FS5 = 1, 2, 3
 FS6 = 4                             # FS6..FS10: 4..8
+DIRECT = 10                         # Hold values 10..15: PresetUp, PresetDn, SnpshtUp, SnpshtDn, FS Mode>, GlobalEQ
 GET_CONTROLLERS, CONTROLLERS, LOCK, UNLOCK = 0x28d9608c, 0x28480000, 0x28e24c00, 0x28e24bb0
 TONE_OF, TONE, GET_BYPASS, CONTROL = 0x28d92a98, 0x28490000, 0x28e04514, 0x28dde408
 ON, OFF = 0x3f800000, 0
@@ -209,8 +210,11 @@ def test_hold_settings():
     assert long_press.SETTINGS[:5] == long_press.HOLDS
     for n, s in zip((1, 2, 3, 4, 5), long_press.HOLDS):
         assert (s.key, s.label, s.default) == (f'fs{n}', f'Function\nFS{n} Hold'.encode(), n + 3), 'FS1..FS5 Hold default to FS6..FS10'
-        assert s.values == (b'Off', b'Tuner', b'FS4', b'FS5', b'FS6', b'FS7', b'FS8', b'FS9', b'FS10')
-        assert all(len(v) <= 8 for v in s.values)
+        assert s.values == (b'Off', b'Tuner', b'FS4', b'FS5', b'FS6', b'FS7', b'FS8', b'FS9', b'FS10', None,
+                            b'PresetUp', b'PresetDn', b'SnpshtUp', b'SnpshtDn', b'FS Mode>', b'GlobalEQ')
+        assert s.removed == (9,), 'a unit that ran a Stomp banks build may hold FlexBnk> on 9: it reads the default here'
+        assert s.max == 15, 'the fields in container 108 are 4 bits'
+        assert all(len(v) <= 8 for v in s.values if v)
     assert HOLD_IDS == [0xd2, 0xd3, 0xd4, 0xd5, 0xd6], 'a unit keeps a setting\'s value by ID: never move it once a build has used it'
     assert long_press.FLAG == 'HX_LONG_PRESS' and long_press.VIRTUAL_CC == 20
 
@@ -238,7 +242,7 @@ def test_xl_hold_settings_cover_eight_switches_and_five_virtual_functions():
     assert not setting_ids.virtual_problems()
     include = pm.hxtra_inc(MODS, IDS, layout=pm.XL_MENU)
     assert '.equ SETTING_LONG_PRESS_FS8_HOLD, 239\n' in include
-    assert '.equ VIRTUAL_FIRST, 9\n' == long_press.long_press_inc(pm.XL_MENU)
+    assert long_press.long_press_inc(pm.XL_MENU).startswith('.equ VIRTUAL_FIRST, 9\n')
 
 
 @pytest.mark.firmware
@@ -300,7 +304,7 @@ def test_xl_holds_default_off_and_pass_all_native_switch_events(m4emu):
         machine.call(CODE + symbols['xl_hold_event'], EVENT, OBJ, 0)
 
     events = []
-    for code in range(17, 25):
+    for code in range(17, 27):
         events.extend((code, kind) for kind in (1, 5, 2, 3))
     for code in range(9, 17):
         events.extend((code, kind) for kind in (1, 5, 2))
@@ -309,7 +313,11 @@ def test_xl_holds_default_off_and_pass_all_native_switch_events(m4emu):
     assert [(item[1], struct.unpack_from('<I', item, 4)[0]) for item in seen] == events
 
 
-@pytest.mark.parametrize('physical, action, cc', [(0, 2, 20), (1, 3, 21), (2, 4, 22), (3, 5, 23), (7, 6, 24)])
+# FS1..FS8 Hold's switches: 6 and 7 are the dedicated ones (7 is TAP), so FS7, FS8 are 8, 9 (codes 25, 26)
+XL_SWITCHES = (0, 1, 2, 3, 4, 5, 8, 9)
+
+
+@pytest.mark.parametrize('physical, action, cc', [(0, 2, 20), (1, 3, 21), (2, 4, 22), (3, 5, 23), (6, 4, 22), (7, 6, 24)])
 def test_xl_long_press_maps_physical_holds_to_virtual_ccs(m4emu, physical, action, cc):
     code, symbols = m4emu.assemble('src/m4/long_press_xl.s', MODS, IDS, inc={
         'long_press_xl.inc': long_press.xl_long_press_inc()}, layout=pm.XL_MENU)
@@ -340,26 +348,65 @@ def test_xl_long_press_maps_physical_holds_to_virtual_ccs(m4emu, physical, actio
     machine.stub(0x28de40d0, lambda m: controls.append((m.reg('r0'), m.reg('r1'), m.reg('r2'), m.reg('r3'))))
     machine.stub(long_press.XL_HANDLER + 4, lambda m: seen.append(m.read(m.reg('r0'), 8)),
                  code=bytes.fromhex('bde8f083'))
-    machine.u8(manager + 4 + physical * 2, 2)
+    switch = XL_SWITCHES[physical]
+    machine.u8(manager + 4 + switch * 2, 2)
 
     def event(kind):
-        key_code = 17 + physical
-        machine.write(EVENT, bytes([1, key_code, 0, 0]) + struct.pack('<I', kind))
+        machine.write(EVENT, bytes([1, 17 + switch, 0, 0]) + struct.pack('<I', kind))
         machine.call(CODE + symbols['xl_hold_event'], EVENT, OBJ, 0)
 
     event(1)
     event(5)
     event(2)
     assert controls == [(controllers, 11, cc, ON)]
-    assert [(item[1], struct.unpack_from('<I', item, 4)[0]) for item in seen] == [(17 + physical, 2)]
+    assert [(item[1], struct.unpack_from('<I', item, 4)[0]) for item in seen] == [(17 + switch, 2)]
 
 
-def test_xl_hold_to_tuner_withholds_the_press_and_releases_stock(m4emu):
+XL_SWITCH_SLOTS = 0x2800228c         # stock: each switch's Command Center slot, which the momentary check takes
+
+
+@pytest.mark.parametrize('fs, switch, slot', [(1, 0, 0), (6, 5, 5), (7, 8, 6), (8, 9, 7)])
+def test_xl_hold_to_tuner_withholds_the_press_and_releases_stock(m4emu, fs, switch, slot):
     code, symbols = m4emu.assemble('src/m4/long_press_xl.s', MODS, IDS, inc={
         'long_press_xl.inc': long_press.xl_long_press_inc()}, layout=pm.XL_MENU)
     machine = m4emu.M4(code, CODE)
-    hold_id = IDS['long_press.fs8_hold']
+    hold_id = IDS[f'long_press.fs{fs}_hold' if fs > 5 else f'long_press.fs{fs}']
     settings = {21: 0, hold_id: 1}
+    seen, requests, slots = [], [], []
+
+    def get_setting(m):
+        pid, output = m.reg('r0'), m.reg('r1')
+        if pid not in settings:
+            m.reg('r0', -1)
+            return
+        m.u8(output, 2)
+        m.u32(output + 4, settings[pid])
+        m.reg('r0', 0)
+
+    machine.stub(pm.XL_MENU.get, get_setting)
+    machine.stub(0x28d98ce4, lambda m: m.reg('r0', 0))
+    machine.stub(0x28d98c0c, lambda m: m.reg('r0', 0x28470000))
+    machine.stub(0x28d98c14, lambda m: m.reg('r0', 0))
+    machine.stub(0x28de05ac, lambda m: (slots.append(m.reg('r1')), m.reg('r0', 0)))
+    machine.stub(0x28d9919c, lambda m: requests.append('tuner'))
+    machine.stub(long_press.XL_HANDLER + 4, lambda m: seen.append(m.read(m.reg('r0'), 8)),
+                 code=bytes.fromhex('bde8f083'))
+    machine.write(XL_SWITCH_SLOTS, bytes([0, 1, 2, 3, 4, 5, 0xff, 0xff, 6, 7]))
+    machine.u8(0x28470000 + 4 + switch * 2, 2)
+
+    for kind in (1, 5, 2):
+        machine.write(EVENT, bytes([1, 17 + switch, 0, 0]) + struct.pack('<I', kind))
+        machine.call(CODE + symbols['xl_hold_event'], EVENT, OBJ, 0)
+    assert requests == ['tuner']
+    assert set(slots) == {slot}
+    assert [(item[1], struct.unpack_from('<I', item, 4)[0]) for item in seen] == [(17 + switch, 2)]
+
+
+def test_xl_dedicated_switches_never_take_the_fs7_fs8_holds(m4emu):
+    code, symbols = m4emu.assemble('src/m4/long_press_xl.s', MODS, IDS, inc={
+        'long_press_xl.inc': long_press.xl_long_press_inc()}, layout=pm.XL_MENU)
+    machine = m4emu.M4(code, CODE)
+    settings = {21: 0, IDS['long_press.fs7_hold']: 1, IDS['long_press.fs8_hold']: 1}
     seen, requests = [], []
 
     def get_setting(m):
@@ -379,13 +426,14 @@ def test_xl_hold_to_tuner_withholds_the_press_and_releases_stock(m4emu):
     machine.stub(0x28d9919c, lambda m: requests.append('tuner'))
     machine.stub(long_press.XL_HANDLER + 4, lambda m: seen.append(m.read(m.reg('r0'), 8)),
                  code=bytes.fromhex('bde8f083'))
-    machine.u8(0x28470000 + 4 + 7 * 2, 2)
-
-    for kind in (1, 5, 2):
-        machine.write(EVENT, bytes([1, 24, 0, 0]) + struct.pack('<I', kind))
+    for switch in range(10):
+        machine.u8(0x28470000 + 4 + switch * 2, 2)
+    events = [(code, kind) for code in (23, 24) for kind in (1, 5, 2, 3)]
+    for code, kind in events:
+        machine.write(EVENT, bytes([1, code, 0, 0]) + struct.pack('<I', kind))
         machine.call(CODE + symbols['xl_hold_event'], EVENT, OBJ, 0)
-    assert requests == ['tuner']
-    assert [(item[1], struct.unpack_from('<I', item, 4)[0]) for item in seen] == [(24, 2)]
+    assert requests == []
+    assert [(item[1], struct.unpack_from('<I', item, 4)[0]) for item in seen] == events
 
 
 @pytest.mark.parametrize('physical', range(5))
@@ -545,11 +593,20 @@ def test_each_footswitch_has_its_own_hold_action(h):
     assert h.run(*held(12)) == ([(15, PRESS), (15, RELEASE), (12, RELEASE)], 0)
 
 
+@pytest.mark.parametrize('n, code', [(1, 12), (2, 13), (3, 14)])
 @pytest.mark.parametrize('mode', [2, 3])
-def test_preset_and_snapshot_modes_stay_stock(h, mode):
-    h.hold_action(1, TUNER)
+def test_fs1_to_fs3_stay_stock_in_preset_and_snapshot_mode(h, mode, n, code):
+    h.hold_action(n, TUNER)
     h.settings[FS_MODE] = mode
-    assert h.run(*held(12), *tap(12)) == (held(12) + tap(12), 0)
+    assert h.run(*held(code), *tap(code)) == (held(code) + tap(code), 0)
+
+
+@pytest.mark.parametrize('function', [1, 7, 14])
+def test_fs4_that_is_not_a_stomp_stays_stock_in_snapshot_mode(h, function):
+    h.hold_action(4, TUNER)
+    h.settings[FS_MODE] = 3
+    h.function(3, function)
+    assert h.run(*held(15)) == (held(15), 0)
 
 
 @pytest.mark.parametrize('function', [1, 5, 14])
@@ -678,8 +735,11 @@ def test_a_footswitch_with_no_hold_action_skips_the_walk(h):
 
 
 @pytest.mark.parametrize('n, code', [(4, 15), (5, 16)])
-def test_external_footswitches_4_and_5_have_hold_actions(h, n, code):
+@pytest.mark.parametrize('mode', [0, 1, 2, 3])
+def test_external_footswitches_4_and_5_have_hold_actions_in_every_mode(h, mode, n, code):
+    """Stock sends codes 15/16 to the dispatch in every footswitch mode, as FS4/FS5 keep their function in each."""
     h.hold_action(n, TUNER)
+    h.settings[FS_MODE] = mode
     assert h.run(*held(code)) == ([(code, RELEASE)], 1)
     assert h.run(*tap(code)) == ([(code, RELEASE), (code, PRESS), (code, RELEASE)], 0)
 
@@ -828,6 +888,56 @@ def test_a_stored_function_out_of_range_reads_stomp(h):
     h.hold_action(1, FS6)
     h.virtual_function(6, GLOBAL_EQ + 1)
     assert h.hold(12) == [('control', CONTROLLERS, 8, 20, ON)]
+    assert h.cases == []
+
+
+def test_the_direct_values_are_fs6_function_values():
+    """long_press.inc's table: Hold value 10 + i runs FS6..FS10 Function value DIRECT_FUNCTIONS[i], the same name."""
+    inc = long_press.long_press_inc()
+    assert '.equ DIRECT_FIRST, 10' in inc and '.byte 4, 5, 6, 7, 8, 12' in inc
+    names = long_press.FUNCTIONS[0].values
+    assert [names[i] for i in (4, 5, 6, 7, 8, 12)] == list(long_press.DIRECT) == list(long_press.VALUES[10:])
+
+
+def test_no_direct_value_is_stomp_or_toggl_exp():
+    """direct_switch enters run_function with r1 the table address, not a virtual footswitch: only Stomp and TogglEXP read r1."""
+    line = next(s for s in long_press.long_press_inc().splitlines() if s.strip().startswith('.byte'))
+    table = [int(v) for v in line.split(None, 1)[1].split(',')]
+    assert STOMP not in table and TOGGLE_EXP not in table
+    for f in long_press.FUNCTIONS:
+        assert f.values[STOMP].startswith(b'Stomp') and f.values[TOGGLE_EXP] == b'TogglEXP'
+        assert not {f.values[STOMP], f.values[TOGGLE_EXP]} & set(long_press.DIRECT)
+
+
+@pytest.mark.parametrize('value, function', [(DIRECT, PRESET_UP), (DIRECT + 1, PRESET_UP + 1), (DIRECT + 2, SNAPSHOT_DN - 1),
+                                             (DIRECT + 3, SNAPSHOT_DN), (DIRECT + 4, FS_MODE_UP)])
+@pytest.mark.parametrize('n, code', [(1, 12), (4, 15)])
+def test_a_direct_value_runs_its_function_as_a_press_and_release_of_the_held_footswitch(h, value, function, n, code):
+    """As a virtual footswitch on that function does, with no FS6..FS10 Function read: those stay on Stomp."""
+    h.hold_action(n, value)
+    assert h.hold(code) == []
+    assert h.cases == [('switch', n - 1, function + 1, 1), ('switch', n - 1, function + 1, 0)]
+    assert h.m.read(OBJ + 0x78 + n - 1, 1) == b'\0'
+    assert h.seen == [(1, code, RELEASE)]
+    assert not [v for v, *_ in h.m.calls(pm.GET_VALUE) if v in FUNCTION_IDS]
+
+
+def test_a_direct_global_eq_opens_global_eq(h):
+    h.hold_action(3, DIRECT + 5)
+    h.node(0, kind=2, cc=22, block=4)
+    assert h.run(*held(14)) == ([(14, RELEASE)], 0)
+    assert h.requests() == [('view', GLOBAL_EQ_VIEW), ('panel', 8)]
+    assert h.cases == [] and not h.m.calls(CONTROL)
+
+
+def test_a_direct_value_keeps_the_hold_rules(h):
+    """Only a stomp footswitch takes a hold, in Stomp and Scroll mode: the direct values change what a hold does, not when."""
+    h.hold_action(1, DIRECT + 4)
+    h.settings[FS_MODE] = 2
+    assert h.run(*held(12)) == (held(12), 0)
+    h.settings[FS_MODE] = 0
+    h.function(0, 1)
+    assert h.run(*held(12)) == (held(12), 0)
     assert h.cases == []
 
 

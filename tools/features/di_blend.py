@@ -45,6 +45,7 @@ REDRAW = 0x28dc094c                 # in 0x28dc06b0 (a parameter's new value red
 REDRAW_CHECK = 0x28e0268c           # its stock target, REDRAW_CHECK in src/m4/di_blend.s
 OUTPUT = 'HelixStomp_AppDSPFlowOutputMain'
 OUT_PRESET = 517                    # its preset ID, OUT_PRESET in src/m4/di_blend.s
+KNOB_INDEX = 3                      # the knob's parameter index (slot 4), KNOB_INDEX in src/m4/di_blend.s
 
 
 def preset_id(p, name):

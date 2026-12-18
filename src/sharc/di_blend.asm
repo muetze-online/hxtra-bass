@@ -6,8 +6,12 @@
 // Main and the phones) runs its stock code, then adds DB_GAIN * DB_CAP into both halves of the 32 words it wrote at I2
 // (L: 16 samples, R: 16 samples), once for each capture.
 // The wrappers hand on to NEXT_2AAC and NEXT_2390, what the registry held before (tools/patch_diblend.py: stock or an earlier
-// feature's wrapper), so they chain with USB monitoring's and Gate Sidechain's. DB_GAIN is linear; 0 is Off.
-// Level: the Level gain 0x80's control function, outermost (after USB monitoring's and Auto-Gain's wrappers, NEXT_CTRL_80),
+// feature's wrapper), so they chain with the Phones block's, USB monitoring's and Gate Sidechain's. DB_GAIN is linear; 0 is Off.
+// The I/O composite runs for path B's Input and then path A's (root members 0 and 26), so each arms a capture and path A's,
+// the last before the add, is the one added.
+// Path A Out (USB monitoring's mode word, @MODE_WORD@; DB_NOMODE, always 0, in a build without it): Send/USB and USB Only take path A
+// off Main, so the DI is added only while the mode is Main L/R (0) or Main+Snd (3), whose Send copy carries it too.
+// Level: the Level gain 0x80's control function, outermost (after USB monitoring's and the Phones block's, NEXT_CTRL_80),
 // takes the DI level from USB Input Trim (usbInGain0_1, pid 1 of the app's [99] and [105]): the M4 sends
 // CODE_0DB + 100 * dB (src/m4/di_blend.s), and every value from BAND_LO to BAND_HI is ours alone. Below CODE_OFF is Off
 // (DB_GAIN 0), else DB_GAIN = 10^(dB / 20) = 2^y, y = (v - CODE_0DB) * K: 2^n with n = TRUNC y by the exponent bits, times
@@ -25,9 +29,9 @@
 .equ NEXT_2AAC, 0x8ce11                 // what USB out's writer entered before (stock process code by default)
 .equ NEXT_2390, 0x8da6a                 // the meter's
 .equ ORIG_261A, 0x8d88a                 // the stereo bus reader's stock process code
-.equ NEXT_CTRL_80, 0x60f3e2             // the Level gain's control function before ours: Auto-Gain's, USB monitoring's or stock
+.equ NEXT_CTRL_80, 0x60f3e2             // the Level gain's control function before ours: the Phones block's, USB monitoring's or stock
 .equ GAIN_PID, 1
-.equ BAND_LO,  0x47C34FC0               // 99999.5: above Auto-Gain's codes (trim + 20000 at most)
+.equ BAND_LO,  0x47C34FC0               // 99999.5: above every other field on the trim (USB In 3/4 Trim's K 30: 30000 + dB)
 .equ BAND_HI,  0x4802DC20               // 134000.5: +40 dB
 .equ CODE_OFF, 0x47C35040               // 100000.5: below it Off (-300 dB)
 .equ CODE_0DB, 0x47FDE800               // 130000.0: 0 dB
@@ -64,6 +68,7 @@ DB_DELAY: .space 1                      // the delay, samples (0..DL_MAX)
 DB_WPOS:  .space 1                      // where the next capture goes in the ring (a multiple of BLOCK)
 DB_SAVE:  .space 10
 DB_CAP:   .space 16
+DB_NOMODE: .space 1                     // Main L/R: the mode word of a build without USB monitoring
 
 .section pm DB_PM_BASE
 ENTRY_2AAC:                             // I0 the instance, DM(0, I0) its channel
@@ -186,6 +191,11 @@ b_w:  DM(I5, 1) = F2;
     F3 = DM(DB_GAIN);
     R3 = PASS R3;
     IF EQ JUMP b_out;                   // Off
+    R0 = DM(@MODE_WORD@);
+    R0 = R0 - 1;                        // Send/USB 1 and USB Only 2 -> 0, 1
+    R1 = 1;
+    COMPU(R0, R1);
+    IF LE JUMP b_out;                   // path A on Send/USB or USB Only, not on Main
     R0 = DM(DB_WPOS);                   // the capture just written starts at WPOS - BLOCK; DB_DELAY samples before it
     R1 = BLOCK;
     R0 = R0 - R1;

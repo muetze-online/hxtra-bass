@@ -1,6 +1,9 @@
 """DI Blend: src/sharc/di_blend.asm in ssim, with stand-ins for what it hands on to. USB out's writer with channel 5 arms the
 Input block's two meters, which capture (L + R) / 2; the stereo bus reader on the Main bus (2) adds DB_GAIN times the capture
-into both halves of its 32 output words, once a capture; every other instance runs as it came."""
+into both halves of its 32 output words, once a capture, while Path A Out keeps path A on Main; every other instance runs as it
+came."""
+import itertools
+import os
 import re
 import struct
 
@@ -38,8 +41,11 @@ def counter(addr, k, body=''):
 """
 
 
-def build(db):
-    src = pd.dsp_asm(0xe7a00, 0xe5000, NEXT_A, NEXT_M, db)
+MODE = 0x6f20                       # stands in for USB monitoring's mode word
+
+
+def build(db, mode=None):
+    src = pd.dsp_asm(0xe7a00, 0xe5000, NEXT_A, NEXT_M, db, mode=mode)
     src, n = re.subn(r'(\.equ ORIG_261A,\s*)0x[0-9a-fA-F]+', r'\g<1>%#x' % BUS_RD, src)
     assert n == 1
     fill = ''.join(f'\n    R10 = {f2u(v):#x};\n    DM({k}, I2) = R10;' for k, v in enumerate(BUS))
@@ -169,16 +175,45 @@ def test_gain_word(db):
     assert u2f(pd.gain_word(db)) == pytest.approx(10 ** (db / 20), rel=1e-6)
 
 
-def test_dsp_is_the_forks_last_in_block3():
-    # the bass fork's own features keep the addresses they had before upstream's MIDI block, Phones block and Hold Sustain
-    feats = [f for f, _ in block3.FEATURES]
-    assert (pd.FLAG, 'patch_diblend') in block3.FEATURES
-    assert feats[feats.index(pd.FLAG) + 1:] == ['HX_MIDI_BLOCK', 'HX_PHONES_BLOCK', 'HX_HOLD_SUSTAIN']
-    env = {f: '1' for f in feats[:feats.index(pd.FLAG) + 1]}
-    env['HX_NAM_SLOTS'] = '2'
+@pytest.mark.parametrize('mode, added', [(0, True), (1, False), (2, False), (3, True)])
+def test_path_a_out_mode(mode, added):
+    # Send/USB (1) and USB Only (2) take path A off Main; Main L/R (0) and Main+Snd (3) keep it there
+    s, syms = build(-6.0, MODE)
+    s.wr(MODE, mode)
+    usb_out(s, syms, 5)
+    meters(s, syms)
+    got = bus(s, syms, 2)
+    d = di(10 ** (-6 / 20)) if added else [0.0] * 16
+    assert got[:16] == pytest.approx([b + x for b, x in zip(BUS[:16], d)], abs=1e-6)
+    assert got[16:] == pytest.approx([b + x for b, x in zip(BUS[16:], d)], abs=1e-6)
+
+
+def test_without_usb_monitoring_its_own_mode_word_is_main():
+    s, syms = build(-6.0)
+    assert s.rd(syms['DB_NOMODE']) == 0
+    assert '@MODE_WORD@' not in pd.dsp_asm(0xe7a00, 0xe5000) and 'DM(DB_NOMODE)' in pd.dsp_asm(0xe7a00, 0xe5000)
+    assert f'DM({MODE:#x})' in pd.dsp_asm(0xe7a00, 0xe5000, mode=MODE)
+
+
+def test_dsp_is_last_in_block3():
+    # next's last, so every other DSP feature of next keeps its place in a build with DI Blend; bass's Auto-Gain comes after
+    assert block3.FEATURES[-2:] == ((pd.FLAG, 'patch_diblend'), ('HX_AUTO_GAIN', 'patch_autogain'))
+    env = {f: '1' for f, _ in block3.FEATURES if f != 'HX_HOLD_SUSTAIN'}
+    env['HX_NAM_SLOTS'] = '0'
     dm, pm = block3.place(pd.FLAG, env)
     n_dm, n_pm = pd.dsp_size()
-    assert dm + n_dm == block3.nw(pm) and pm % 2 == 0 and dm >= block3.room(2)[0]
+    assert dm + n_dm == block3.nw(pm) and pm % 2 == 0 and dm >= block3.room(0)[0]
+    without = {k: v for k, v in env.items() if k != pd.FLAG}
+    for f in without:
+        if f.startswith('HX_') and f not in ('HX_NAM_SLOTS', 'HX_AUTO_GAIN'):
+            assert block3.place(f, env) == block3.place(f, without), f'{f} moved'
+
+
+def test_mode_word_follows_usb_monitoring():
+    import patch_usbmon
+    env = {'HX_USB_MONITOR': '1', pd.FLAG: '1', 'HX_NAM_SLOTS': '2'}
+    assert pd.mode_word(env) == patch_usbmon.mode_word(env)
+    assert pd.mode_word({pd.FLAG: '1', 'HX_NAM_SLOTS': '2'}) is None
 
 
 def knob_view(l6ia_bytes):
@@ -194,24 +229,6 @@ def knob_view(l6ia_bytes):
     row = next(tab + 44 * i for i in range(4096) if struct.unpack('<I', read(tab + 44 * i, 4))[0] == m['words'][2])
     params = [(p['slot'], p['name'], p['min'], p['max'], p['default']) for p in m['params']]
     return params, m['meta'], struct.unpack('<3I', read(row + 24, 12))
-
-
-@pytest.mark.firmware
-@pytest.mark.parametrize('shown, counts', [(False, (2, 2, 4)), (True, (4, 4, 4))])
-def test_probe_knob(shown, counts):
-    import firmware
-    stock = firmware.stock()
-    params, meta, row = knob_view(stock)
-    assert row == (2, 2, 3) and [p[1] for p in params] == ['pan', 'gain', 'select']
-    new = pd.patch_knob(stock, shown, log=lambda *_: None)
-    params, meta, row = knob_view(new)
-    assert params[:3] == knob_view(stock)[0], 'Pan, Level, select stay at slots 1..3 (blob 1 maps them there)'
-    assert params[3] == (4, 'DryThru', -120.0, 6.0, -120.0)
-    assert row == counts
-    n = '4' if shown else '2'
-    assert (meta['displayParamCount'], meta['presetParamCount']) == (n, n)
-    for e in (1, 2, 4):
-        assert pd.kp.get_entry_swapped(new, e) == pd.kp.get_entry_swapped(stock, e)
 
 
 # The Level gain's control function: the DI level from USB Input Trim (CTRL_80, a C function).
@@ -284,7 +301,7 @@ def test_off_is_zero():
 
 
 @pytest.mark.parametrize('value', [-120.0, -12.0, 0.0, 20.0, 1000 * 2 + 3.5, 1000 * 4 + 20.0, 10000 * 2 - 60.0,
-                                   10000 * 2 + 20.0, 24999.0, 99999.0, 134001.0, 1e9])
+                                   10000 * 2 + 20.0, 24999.0, 40000.0, 41000.0, 99999.0, 134001.0, 1e9])
 def test_other_values_go_on_as_they_came(value):
     s, syms = ctrl_dsp(-6.0)
     (calls, pid, got), g = ctrl(s, syms, 1, value)
@@ -319,19 +336,36 @@ def _e2(data):
 
 
 @pytest.mark.firmware
-def test_the_feature_after_usb_monitor_and_auto_gain():
-    """patch_diblend.patch after patch_usbmon and patch_autogain: 0x80's control function ours, handing on to Auto-Gain's; the
-    process entries of 0x2aac, 0x2390 and 0x261a ours, handing on to what was there; the knob named DI Blend, shown and saved;
-    only Entries 0, 2 and 3 change."""
+@pytest.mark.parametrize('wrappers', [w for n in range(4) for w in itertools.combinations(
+    ('HX_PHONES_BLOCK', 'HX_GATE_SC', 'HX_USB_MONITOR'), n)])
+def test_the_feature_after_the_other_wrappers(monkeypatch, wrappers):
+    """patch_diblend.patch after whichever of patch_phones, patch_sidechain and patch_usbmon are on, as build.py runs them: 0x80's
+    control function ours, handing on to what was there; the process entries of 0x2aac, 0x2390 and 0x261a ours, handing on to
+    what was there; the add reads USB monitoring's mode word; the knob named DI Blend, shown and saved; only Entries 0, 2 and 3
+    change."""
     import firmware
-    import patch_autogain
+    import patch_phones
+    import patch_sidechain
     import patch_usbmon
+    for k in (*wrappers, pd.FLAG):
+        monkeypatch.setenv(k, '1')
+    monkeypatch.setenv('HX_NAM_SLOTS', '1')
     quiet = dict(log=lambda *_: None)
-    before = patch_autogain.patch_dsp(patch_usbmon.patch_dsp(firmware.stock(), **quiet), **quiet)
+    before = firmware.stock()
+    if 'HX_PHONES_BLOCK' in wrappers:
+        before = patch_phones.add_phones(before, **quiet)[0]
+    if 'HX_GATE_SC' in wrappers:
+        before = patch_sidechain.patch_dsp(before, **quiet)
+    if 'HX_USB_MONITOR' in wrappers:
+        before = patch_usbmon.patch_dsp(before, **quiet)
     rows = {rid: pd.registry_row(_e2(before), rid)[1] for rid in (pd.USB_OUT, pd.METER, pd.BUS, pd.GAIN)}
+    out = 'HX_PHONES_BLOCK' in wrappers or 'HX_USB_MONITOR' in wrappers
+    assert (rows[pd.GAIN][4] != pd.GAIN_CTRL, rows[pd.USB_OUT][5] != pd.USB_OUT_PROC) == (out, out)
+    assert (rows[pd.METER][5] != pd.METER_PROC) == ('HX_GATE_SC' in wrappers) and rows[pd.BUS][5] == pd.BUS_PROC
     new = pd.patch(before, **quiet)
     dm, pm = pd.dsp_place()
-    _, syms = pd.pa.sasm.assemble(pd.dsp_asm(dm, pm, rows[pd.USB_OUT][5], rows[pd.METER][5], None, rows[pd.GAIN][4]), 'x')
+    mode = pd.mode_word(os.environ)
+    _, syms = pd.pa.sasm.assemble(pd.dsp_asm(dm, pm, rows[pd.USB_OUT][5], rows[pd.METER][5], None, rows[pd.GAIN][4], mode), 'x')
     after = {rid: pd.registry_row(_e2(new), rid)[1] for rid in rows}
     assert after[pd.GAIN] == rows[pd.GAIN][:4] + [syms['CTRL_80']] + rows[pd.GAIN][5:], 'ours outermost'
     for rid, entry in ((pd.USB_OUT, 'ENTRY_2AAC'), (pd.METER, 'ENTRY_2390'), (pd.BUS, 'ENTRY_261A')):
@@ -484,3 +518,18 @@ def test_no_stock_code_names_the_free_ddr2_the_ring_takes():
                 assert not any(inside(v) for v in vals), hex(ins.addr)
                 imm.update(vals)
     assert {hi, 0xed7000} <= imm, "Heap 4's bounds"
+
+
+@pytest.mark.firmware
+def test_the_knob_on_stock():
+    import firmware
+    stock = firmware.stock()
+    params, meta, row = knob_view(stock)
+    assert row == (2, 2, 3) and [p[1] for p in params] == ['pan', 'gain', 'select']
+    new = pd.patch_knob(stock, log=lambda *_: None)
+    params, meta, row = knob_view(new)
+    assert params[:3] == knob_view(stock)[0], 'Pan, Level, select stay at slots 1..3 (blob 1 maps them there)'
+    assert params[3] == (4, pd.KNOB_NAME, -120.0, 12.0, -120.0) and row == (5, 5, 5)
+    assert params[4][:2] == (5, pd.DELAY_NAME) and params[4][2:] == pytest.approx((0.0, 20.0, 0.0))
+    for e in (1, 2, 4):
+        assert pd.pa.get_entry_swapped(new, e) == pd.pa.get_entry_swapped(stock, e)

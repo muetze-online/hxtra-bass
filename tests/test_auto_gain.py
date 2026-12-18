@@ -1,5 +1,5 @@
 """tools/features/auto_gain.py and src/m4/auto_gain.s: the handlers in unicorn (the setting sent inside USB Input Trim as
-trim + 10000 * (1 + off) after path A's send at an app's rebuild and after a routing change, again on a turn of the setting and on a
+trim + 10000 * (5 + off) after path A's send at an app's rebuild and after a routing change, again on a turn of the setting and on a
 page repaint that changed it), and the firmware it builds (its section, the virtual setting, the hooks)."""
 import struct
 
@@ -51,7 +51,7 @@ class Gain:
         assert (m.reg('r0'), m.reg('r2')) == (PCTX, HANDLE)
         kind, value = struct.unpack('<Bxxxf', m.read(m.reg('r3'), 8))
         band = round(value / 10000)
-        self.sent.append((m.reg('r1') - INST, kind, band - 1, value - 10000 * band))
+        self.sent.append((m.reg('r1') - INST, kind, band - 5, value - 10000 * band))
 
     def get_value(self, m):
         if m.reg('r0') == TRIM_ID:
