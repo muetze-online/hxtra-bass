@@ -38,10 +38,11 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 
 ### <img src="docs/assets/icons/di-blend.svg" width="28" height="28" align="top" alt=""> DI Blend
 
-*Path A's Output block, knob DI Blend (next to Pan and Level)*
+*Path A's Output block, knob DI Blend (next to Pan and Level); DI Delay on the next page*
 
 - Mixes the unprocessed input under the processed sound, like a second DI track: Off (the default) or −120 to +12 dB, saved with the preset.
-- The DI's level is DI Blend plus Output Level, so the balance stays when you turn Output Level. It goes to Main L/R, the phones and USB 1/2, with no delay against the processed sound.
+- The DI's level is DI Blend plus Output Level, so the balance stays when you turn Output Level. It goes to Main L/R, the phones and USB 1/2, with no delay against the processed sound unless DI Delay sets one. With Path A Out on Send/USB or USB Only it stays silent.
+- **DI Delay**, on the Output block's second page, plays the DI 0 to 20 ms later in 0.1 ms steps, to line it up with amps and cabs that delay the processed sound. Presets without the knob load with 0 ms.
 - Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
 
 ### HXtra bass Edit: HX Edit with HXtra bass knobs
@@ -97,7 +98,7 @@ The setup page builds HXtra bass locally from your own firmware file, right in y
 
 ## From HXtra v1.2.1 by wisemandenny
 
-By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `33e40e1`](https://github.com/wisemandenny/hxtra/commit/33e40e1); HXtra bass has all of them.
+By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `666b562`](https://github.com/wisemandenny/hxtra/commit/666b562); HXtra bass has all of them.
 
 <div align="center">
 
@@ -359,14 +360,6 @@ Up to 16 blocks a preset, on the two rows of eight the Edit view already has: th
 - The block counts 8.0% toward the DSP limit, whether it is on or off, and fits in a build with 1 NAM A2 Lite block or none.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#hold-sustain"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/di-blend.svg" width="28" height="28" align="top" alt=""> DI Blend
-
-*DI Blend knob on path A's Output block, next to Pan and Level*
-
-- Mixes the unprocessed input under the processed sound, like a second DI track: Off (the default) or −120 to +12 dB, saved with the preset.
-- Follows Output Level, and goes to Main L/R, the phones and USB 1/2 with no delay against the processed sound. With Path A Out on Send/USB or USB Only it stays silent.
-- Not tried with HX Edit yet: an edit there that writes the whole preset back may drop the knob. HX Stomp only.
 
 ### <img src="docs/assets/icons/nam.svg" width="28" height="28" align="top" alt=""> NAM A2 Lite
 

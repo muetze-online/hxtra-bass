@@ -15,7 +15,7 @@ Added by muetze in this fork.
 
 ## From HXtra v1.2.1
 
-By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `33e40e1`](https://github.com/wisemandenny/hxtra/commit/33e40e1); HXtra bass has all of them.
+By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `666b562`](https://github.com/wisemandenny/hxtra/commit/666b562); HXtra bass has all of them.
 
 - [BPM Display](https://muetze-online.github.io/hxtra-bass/web/features.html#bpm)
 - [Breathing Line](https://muetze-online.github.io/hxtra-bass/web/features.html#breathing-line)
