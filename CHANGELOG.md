@@ -2,6 +2,10 @@
 
 Major changes, newest first. The repository has no version numbers, so each entry is dated and names its commit. Status labels follow the README: "ran on" means a person ran that build on that unit.
 
+## 2026-12-18
+
+- **Setup page says what an HX Stomp XL build holds (#4):** an XL build has no choices; it always holds every feature ported to the XL (the GR meter, the FX Loop gate, the gate's input sidechain, the metronome, USB monitoring and the display features). DI Blend, Distortion Mix with auto-gain, the MIDI and Phones blocks and Hold Sustain are HX Stomp only. The page used to show an empty step 2 on the XL without saying why; step 1 and step 2 say it now, in every language.
+
 ## 2026-12-12: v1.2.1-bass.6
 
 - **Release v1.2.1-bass.6:** built on upstream `next` at `33e40e1` (2026-12-11), not on the release v1.2.1, so it already holds changes for the next upstream release (1.3.0, not out yet). From `next`: the MIDI and Phones blocks, Hold Sustain, Volume Off, Phones Monitor Dry and Input, Main+Snd, the Phones block sending to the phones only in HP Block mode, Metronome and Hold Sustain starting off, More snapshots' bank B fixes, Breathing Line Thick, the GR meter's Segment Size and Show dB, Label Color in Global Settings > Displays, Footswitch View tiles for Command Center commands, Long Press with the Command Center, more Block 3 room, and the HX Stomp XL on the setup page. From HXtra bass: the Save Fix in every build (also merged upstream).
