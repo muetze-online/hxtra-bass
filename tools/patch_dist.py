@@ -870,10 +870,11 @@ if MIX_SONE_K:
 # -- end MIX_SONE_P50
 # Mix 50 % level (Dry Align, 2026-12-18): with the comb notch closed the sum at Mix 50 % rose ~1.3 dB. HX_MIX_P_SHIFT
 # adds one constant to every exponent p (Off, Full, Xover: K = 3.0103 (1 - p), so wet and dry each fall by 3.0103 d at
-# Mix 50 %, nothing at the ends); 1/6 is about -0.5 dB each (the "-4.5 to -5 dB" step). Default 0: unchanged.
-MIX_P_SHIFT = float(os.environ.get('HX_MIX_P_SHIFT', '0'))
+# Mix 50 %, nothing at the ends); 1/6 (the default, muetze 2026-12-18 after measuring m3 against m4) is -0.5 dB each (the "-4.5 to -5 dB" step); 0 gives the m3 sound.
+MIX_P_SHIFT = float(os.environ.get('HX_MIX_P_SHIFT', '0.1667'))
 if MIX_P_SHIFT:
-    _sh = lambda v: [round(x + MIX_P_SHIFT, 4) for x in (v if isinstance(v, list) else [float(v)] * 9)]
+    # p = 2 is the correlated limit (-6 dB each at Mix 50 %), the test's and the curves' cap
+    _sh = lambda v: [round(min(x + MIX_P_SHIFT, 2.0), 4) for x in (v if isinstance(v, list) else [float(v)] * 9)]
     for _n in MIX_DELTAS:                                 # the auto-gain models: every one has its MIX_LAWS entry
         MIX_LAWS[_n] = _sh(MIX_LAWS.get(_n, MIX_LAW))
     for _fc in MIX_FREQ.values():
