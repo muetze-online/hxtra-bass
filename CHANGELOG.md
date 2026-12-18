@@ -1,6 +1,19 @@
 # Changelog
 
-Major changes, newest first. The repository has no version numbers, so each entry is dated and names its commit. Status labels follow the README: "ran on" means a person ran that build on that unit.
+HXtra has version numbers. Each release is a git tag with its notes on [GitHub Releases](https://github.com/wisemandenny/hxtra/releases): v1.0.0, v1.1.0, v1.1.1, v1.2.0 and v1.2.1, with v2.0.0 next. A tag is the exact source of that release's firmware build and setup page.
+
+**Building on HXtra?** Pin a release tag (for example `git checkout v1.2.1`), not a date or a branch: `main` moves with every release and `next` with every merge.
+
+## Before the releases: NAM A2 Lite history
+
+These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
+
+## 2026-12-18
+
+- **DI Delay** ([web/features.html](web/features.html#di-blend)): a fifth knob on path A's Output block, on its second page, plays DI Blend's signal 0 to 20 ms later in 0.1 ms steps (a ring in DDR2 memory). Amps, cabs and some effects delay the processed sound, most of all in the lows; a DI delayed by about as much lines up with it again. Saved with the preset, presets without it load with 0 ms; HXtra bass Edit shows and keeps it. Ran on an HX Stomp from RAM and installed: the DI came exactly that many samples later at every setting tested, per snapshot too, after a cold start and through an HX Edit export and import.
+- **Merged upstream `next` at `666b562`** (2026-12-17): Lit Snapshot Switches, More Snapshots' CC 69 out, more Hold values for Long press, More Blocks' Lower Knob switch in place, EXP Display holding MIDI CC 1/2, virtual settings kept through HX Edit's Global Settings upload, HX Stomp XL fixes. `next` now has DI Blend too (a port of this fork's); HXtra bass takes its Path A Out handling (no DI on Send/USB and USB Only; without USB monitoring in the build, Path A Out reads as Main) and keeps DI Delay on top.
+- **Fix: Distortion Mix's Auto-Gain with the Phones block** (in v1.2.1-bass.6): in a build with both, the Phones block's codes on the USB Input Trim channel (trim + 1000 · K, K 5 to 24) fell in Auto-Gain's band (5000 to 24999) and could be read as Auto-Gain settings. Auto-Gain's band is now trim + 10000 · (5 + off), 50000 and 60000, clear of USB monitoring, the Phones block, USB In 3/4 Trim and DI Blend. Found by upstream's `test_usb34_trim`; not yet run on the unit.
+- **Setup page says what an HX Stomp XL build holds (#4):** an XL build has no choices; it always holds every feature ported to the XL (the GR meter, the FX Loop gate, the gate's input sidechain, the metronome, USB monitoring and the display features). DI Blend, Distortion Mix with auto-gain, the MIDI and Phones blocks and Hold Sustain are HX Stomp only. The page used to show an empty step 2 on the XL without saying why; step 1 and step 2 say it now, in every language.
 
 ## 2026-12-12: v1.2.1-bass.6
 

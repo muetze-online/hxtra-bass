@@ -6,7 +6,10 @@ again flips between 1-3 and 4-6. In 4-6 the snapshot icon at the top right and t
 has a bank B, the next and previous snapshot footswitches and MIDI CC 69 run through all six: next on 3 goes to 4, next on 6 to 1,
 previous on 1 to 6, previous on 4 to 3. MIDI CC 69's values 0..2 select snapshots 1..3 and 3..5 snapshots 4..6, from either bank. In
 4-6 the preset list's Knob 2 shows 4, 5 or 6 and CC69:003..005, so they are renamed there as 1-3 are, and a cleared name is SNAPSHOT 4..6.
-On the HX Stomp XL (src/m4/more_snapshots_xl.s) the lit snapshot footswitch pressed again flips between 1-4 and 5-8."""
+MIDI out's CC 69 sends 3..5 for snapshots 4..6, as CC 69 in takes them, and a save in bank B sends none.
+On the HX Stomp XL (src/m4/more_snapshots_xl.s) the lit snapshot footswitch pressed again flips between 1-4 and 5-8, and 5-8
+send 4..7."""
+import usb_commands
 import struct
 import types
 
@@ -24,6 +27,7 @@ XL_PORTED = True
 XL_SETTINGS = ()
 MODULE = 'src/m4/more_snapshots.s'
 XL_MODULE = 'src/m4/more_snapshots_xl.s'
+REGISTER_ALL_CALL, REGISTER_ALL = 0x28d96adc, 0x28e1661c       # the boot's call of the editor's command registrations (Stomp)
 
 SELECT = 0x28de2f90                 # (manager, index): recalls a snapshot; chained before, for the snapshot it leaves
 SELECT_STOCK = bytes.fromhex('2de9 f04f')                         # push.w {r4-r11,lr}
@@ -38,6 +42,12 @@ CC_WRAP_CALLS, MANAGER_GET, CC_SELECT = (0x28d9b676, 0x28d9b6d8), 0x28d960a4, 0x
 # getter at CC_VALUE_CALL, as next and previous within a bank select 0..2 through the same tail call
 CC_RANGE, CC_RANGE_STOCK, CC_RANGE_SIX, CC_VALUE_CALL = 0x28d9b5a2, bytes.fromhex('0229'), bytes.fromhex('0529'), 0x28d9b63a
 PARSE, PARSE_STOCK = 0x28de42c4, bytes.fromhex('2de9 f04f')     # the preset's snapshots into the manager; push.w {r4-r11,lr}
+# A preset change's load (0x28df22f8, under D): its one call of the section loop 0x28df2234 (whose loop 0x28deb4e8 has the file's
+# parser call at 0x28deb862), the loop's call after a parse that went through, and its select of a snapshot asked for while the load
+# ran (manager +0x9aa and +0x9ab, from 0x28d9baca); a preset saved in bank B crosses there once the whole load is done
+LOAD_CALL, LOAD = 0x28df2360, 0x28df2234
+PARSED_CALL, PARSED = 0x28deb86c, 0x28df3400
+PENDING_SELECT_CALL = 0x28deb8a0
 # The preset serializers: each copies the blocks, with their live values, then calls the snapshot writer 0x28de3c9c; a load takes the
 # live values as its current snapshot's. 0x28dea8c4 (push.w {r4-r8,lr}) is the one a save on the unit took [verified on unit],
 # 0x28deacf4 (push.w {r4-r11,lr}) the other save path's and HX Edit's (0x28e1c5b2). They are the writer's only callers.
@@ -67,23 +77,49 @@ LIST_PAINT_LIT, LIST_PAINT = 0x28d96e0c, 0x28dd0095
 LIST_CC_CALL, TEXT_SET = 0x28dcfb44, 0x28e24bc0
 # Clear Snapshot Name 0x28de38c8(manager, k)'s call that writes k + 1 into the default name "SNAPSHOT n"
 CLEAR_NUMBER_CALL, NUMBER_TEXT = 0x28de38e6, 0x28daaf6c
+# Select's last call, every recall's: it posts event {2, 0x0d, index}, which the MIDI task sends out as CC 69 = index (0x28d958f6)
+CC69_OUT_CALL, CC69_POST = 0x28de32de, 0x28df0684
+XL_CC69_OUT_CALL, XL_CC69_POST = 0x28de911a, 0x28df66c0
 XL = types.SimpleNamespace(record=0x278, native=4, extra=4, cur=0xa03, prev=0xa04, busy=0xc81,
                            manager_get=0x28d98c35, select=0x28de8dcd, record_init=0x28de718d, redraw=0x28dbb631,
                            cc_done=0x28d9e055, cc_direct=0x28d9e4e7, cc_remainder=0x28d9e397,
                            cc_range=0x28d9e390, cc_range_stock=bytes.fromhex('032940f2a880'),
-                           select_sites=((0x28e2243a, 0x28de8dcc), (0x28dd5940, 0x28de8dcc),
-                                         (0x28dc43be, 0x28de8dcc), (0x28dd2008, 0x28de8dcc),
-                                         (0x28deb86c, 0x28de8dcc), (0x28deb890, 0x28de8dcc)),
+                           # the selects that go through snaps_select, which flips the bank for the current snapshot
+                           select_sites=(
+                               (0x28e2243a, 0x28de8dcc),    # HX Edit's snapshot select (editor command 0x58): can flip
+                               (0x28dd5940, 0x28de8dcc),    # a step under panel 12 (0x28dd580c): the next or previous only, never flips
+                           ),
+                           # the Command Center's SNAP (0x28deb86c) and Next/Prev (0x28deb890) stay stock, as on the HX Stomp
+                           cc_snap_sites=((0x28deb86c, 0x28de8dcc), (0x28deb890, 0x28de8dcc)),
+                           recall_sites=(
+                               (0x28dd2008, 0x28de8dcc),    # after a paste onto the current snapshot: stock, a recall, never a flip
+                               (0x28dc43be, 0x28de8dcc),    # after the snapshot reset: stock, a recall, never a flip
+                           ),
+                           # 64 controller entries of 7 bytes at a record's +0x28 and 14 footswitch entries of 9 at +0x1e8 (the
+                           # add path's mark at +0x266 follows them), with the manager's counts of each
+                           controllers=0xa01, switches=0xa02, slots=14,
+                           remove=(0x28de89d0, bytes.fromhex('2de9f04f')),
+                           # select (0x28de8dcc) is the HX Stomp's 0x28de2f90 moved by 0x5e3c, the same four sends with it
+                           sends=((0x28de93da, 0x28dec2dc, 'snaps_send_instant'), (0x28de94ae, 0x28deb788, 'snaps_send_hotkey'),
+                                  (0x28de94f2, 0x28debb5c, 'snaps_send_fire'), (0x28de9506, 0x28deb6fc, 'snaps_send_toggle')),
                            snapshot_button=(0x28dd987c, 0x28de8dcc),
                            snapshot_mode_branch=(0x28dd988c, bytes.fromhex('7ff44fae'), 0x28dd952e, 0x28dd9890),
                            next_cur=(0x28dd992a, 0x28de958c), prev_cur=(0x28dd975a, 0x28de958c),
                            load_finish_sites=((0x28df183e, bytes.fromhex('bde8f081')),
-                                              (0x28df1880, bytes.fromhex('bde8f081'))))
+                                              (0x28df1880, bytes.fromhex('bde8f081'))),
+                           # 0x15's parse (0x28df138a) stays stock: the XL's 0x16 read gives the live bank, which a write-back restores
+                           parse_call=(0x28df189a, 0x28dea140),
+                           # one flip for the save's two writers: its first writer call, and the save lock's release both paths reach
+                           save_first=(0x28df877a, 0x28df8174), save_unlock=(0x28df878e, 0x28e2aef8),
+                           # a load that converts the file rewrites it here, its first writer bracketed as every writer once was
+                           convert_first=(0x28df8392, 0x28df8174))
+# 0x28dca844 and 0x28dca876: Snapshot mode's blink tick (0x28dca644), whose second phase sets the lit tile again
 XL_PLAY_SET_CALLS = tuple((site, 0x28e2ade0) for site in (
-    0x28dca844, 0x28dd5532, 0x28dca91c, 0x28dca93c, 0x28dca94c, 0x28dca95e,
+    0x28dca844, 0x28dca876, 0x28dd5532, 0x28dca91c, 0x28dca93c, 0x28dca94c, 0x28dca95e,
     0x28dca96c, 0x28dca97a, 0x28dca986, 0x28dca992, 0x28dcf3d4, 0x28dcf3f4,
     0x28dcf404, 0x28dcf416, 0x28dcf424, 0x28dcf432, 0x28dcf43e, 0x28dcf44a))
 XL_PLAY_LOOKUP = (0x28dcbae8, bytes.fromhex('53f82610'))
+XL_PLAY_LOOKUP_MEDIUM = (0x28dcbcd0, bytes.fromhex('52f82610'))   # the same tile's Medium tables: ldr.w r1, [r2, r6, lsl #2]
 XL_PLAY_STYLE_NAMES = (
     (b'Play_Snapshot1', b'Play_Snapshot2', b'Play_Snapshot3', b'Play_Snapshot4', 19017, 65535),
     (b'Play_Snapshot1Medium', b'Play_Snapshot2Medium', b'Play_Snapshot3Medium', b'Play_Snapshot4Medium', 19017, 65535),
@@ -99,7 +135,10 @@ def snapshots_inc(play_originals=(), play_variants=()):
               'SNAP_CUR': XL.cur, 'SNAP_PREV': XL.prev, 'SNAP_BUSY': XL.busy,
               'SNAP_MANAGER_GET': XL.manager_get, 'SNAP_SELECT': XL.select,
               'SNAP_RECORD_INIT': XL.record_init, 'SNAP_REDRAW': XL.redraw,
-              'SNAP_CC_DONE': XL.cc_done, 'SNAP_CC_DIRECT': XL.cc_direct, 'SNAP_CC_REMAINDER': XL.cc_remainder}
+              'SNAP_CC_DONE': XL.cc_done, 'SNAP_CC_DIRECT': XL.cc_direct, 'SNAP_CC_REMAINDER': XL.cc_remainder,
+              'SNAP_CONTROLLERS': XL.controllers, 'SNAP_SWITCHES': XL.switches, 'SNAP_SLOTS': XL.slots,
+              'SNAP_CC69_POST': XL_CC69_POST | 1,
+              **{f'SNAP_{handler[11:].upper()}_SEND': target | 1 for _, target, handler in XL.sends}}
     text = ''.join(f'.equ {name}, {value:#x}\n' for name, value in values.items())
     play_originals = play_originals or (0,) * 24
     play_variants = play_variants or (0,) * 24
@@ -190,9 +229,13 @@ def apply_xl(p):
             struct.pack_into('<I', record, word * 4, item_index)
         play_variants.append(e7.add_record(record))
     m = p.module(XL_MODULE, inc={'snapshots.inc': snapshots_inc(play_originals, play_variants)})
-    p.preset_key(FILE_KEY, m['snaps_key_write'], m['snaps_key_found'], before=m['snaps_saving'], after=m['snaps_saved'])
+    p.preset_key(FILE_KEY, m['snaps_key_write'], m['snaps_key_found'])
     for site, stock in XL.load_finish_sites:
         p.own_entry(site, stock, 'the XL preset-load snapshot state', m['snaps_xl_load_finish'])
+    p.chain_bl(*XL.parse_call, before=m['snaps_xl_parsing'])
+    p.chain_bl(*XL.save_first, before=m['snaps_saving'])
+    p.chain_bl(*XL.save_unlock, before=m['snaps_saved'])
+    p.chain_bl(*XL.convert_first, before=m['snaps_saving'], after=m['snaps_saved'])
     for site, stock in XL.select_sites:
         p.own_call(site, stock, 'the XL native snapshot selection', m['snaps_select'])
     site, stock = XL.snapshot_button
@@ -206,15 +249,21 @@ def apply_xl(p):
     p.put(XL.cc_range, pm.thumb_bw(XL.cc_range, m['snaps_xl_cc69']) + bytes.fromhex('00bf'), 'the XL MIDI CC 69 snapshot range')
     for site, stock in XL_PLAY_SET_CALLS:
         p.own_call(site, stock, 'the XL Play snapshot tile image', m['snaps_xl_play_set'])
-    site, stock = XL_PLAY_LOOKUP
-    p.expect(site, stock, 'the XL Play snapshot tile lookup')
-    p.put(site, pm.bl(site, m['snaps_xl_play_lookup']), 'the XL Play snapshot tile lookup')
+    fn, stock = XL.remove
+    p.chain_entry(fn, stock, before=m['snaps_removing'])
+    for site, stock, handler in XL.sends:
+        p.own_call(site, stock, f"the XL select's Command Center send at {site:#x}", m[handler])
+    p.own_call(XL_CC69_OUT_CALL, XL_CC69_POST, "the XL select's MIDI CC 69 out", m['snaps_cc69_out'])
+    for (site, stock), handler in ((XL_PLAY_LOOKUP, 'snaps_xl_play_lookup'), (XL_PLAY_LOOKUP_MEDIUM, 'snaps_xl_play_lookup_medium')):
+        p.expect(site, stock, 'the XL Play snapshot tile lookup')
+        p.put(site, pm.bl(site, m[handler]), 'the XL Play snapshot tile lookup')
 
 
 def apply(p):
     if getattr(p, 'layout', pm.STOMP_MENU).base == pm.XL_MENU.base:
         return apply_xl(p)
-    m = p.module(MODULE)
+    m = p.module(MODULE, inc={'usb.inc': usb_commands.inc('more_snapshots')})
+    p.chain_bl(REGISTER_ALL_CALL, REGISTER_ALL, after=m['snaps_usb_register'])
     p.own_call(FS_SELECT_CALL, SELECT, "the footswitch functions' call of select", m['snaps_select'])
     p.own_call(ACTION_SELECT_CALL, SELECT, "the snapshot action's call of select", m['snaps_action_select'])
     p.own_call(NEXT_CUR, CUR_GET, "footswitch next's read of the current snapshot", m['snaps_next_cur'])
@@ -227,12 +276,16 @@ def apply(p):
     p.put(CC_RANGE, CC_RANGE_SIX, "MIDI CC 69's values 3..5, snapshots 4..6")
     p.chain_entry(SELECT, SELECT_STOCK, before=m['snaps_selecting'])
     p.chain_entry(PARSE, PARSE_STOCK, before=m['snaps_loaded'])
+    p.chain_bl(PARSED_CALL, PARSED, before=m['snaps_parsed'])
+    p.chain_bl(PENDING_SELECT_CALL, SELECT, before=m['snaps_load_pending'])
+    p.chain_bl(LOAD_CALL, LOAD, after=m['snaps_load_end'])
     p.preset_key(FILE_KEY, m['snaps_key_write'], m['snaps_key_found'])
     for fn, stock in SERIALIZERS:
         p.chain_entry(fn, stock, before=m['snaps_saving'], after=m['snaps_saved'])
     p.chain_entry(REMOVE, REMOVE_STOCK, before=m['snaps_removing'])
     for site, stock, handler in SENDS:
         p.own_call(site, stock, f"select's Command Center send at {site:#x}", m[handler])
+    p.own_call(CC69_OUT_CALL, CC69_POST, "select's MIDI CC 69 out", m['snaps_cc69_out'])
     p.chain_ptr(TOP_PAINT_LIT, TOP_PAINT, after=m['snaps_paint'])
     p.chain_ptr(HOME_PAINT_LIT, HOME_PAINT, after=m['snaps_home_paint'])
     p.own_call(EVENT_CALL, SELECTED_BLOCK, "the footswitch event handler's call of the selected block's getter", m['snaps_event'])

@@ -83,6 +83,7 @@ body:
         - Six snapshots
         - Long press and virtual footswitches
         - Looper
+        - More blocks
         - Tap LED color
         - Preset LED color
         - Tap command
@@ -91,6 +92,7 @@ body:
         - Metronome
         - Hold Sustain block
         - Gain-reduction meter
+        - DI Blend
         - Tuner settings
         - Real block names
         - Custom boot screen

@@ -117,7 +117,7 @@ def ctrl(s, syms, pid, word):
 
 
 def band(off, rest):
-    return f2u(rest + pg.BAND * (1 + off))
+    return f2u(rest + pg.BAND * (pg.BAND_K0 + off))
 
 
 @pytest.mark.parametrize('rest', [-60.0, 0.0, 18.0, 1000 * 3 - 12.5, 1000 * 4 + 20.0])
@@ -152,7 +152,9 @@ def test_usb_monitor_codes_keep_the_setting():
     assert s.rd(syms['AG_VAL']) == f2u(1.0)
 
 
-@pytest.mark.parametrize('pid, word', [(1, f2u(v)) for v in (0.0, -120.0, 4999.0, 30000.0, 1e30, -1e30, -20000.0)]
+@pytest.mark.parametrize('pid, word', [(1, f2u(v)) for v in (0.0, -120.0, 4999.0, 30000.0, 1e30, -1e30, -20000.0,
+                                                         # the Phones block's K 5..24 and USB In 3/4 Trim's K 30, DI Blend's band
+                                                         5000.0 - 6, 12000.0 - 6, 24000.0 + 12, 30000.0 - 60, 45000.0, 100000.5, 145000.5)]
                          + [(p, band(1, 0.0)) for p in (0, 2, 3, 100)] + [(2, 7)])
 def test_everything_else_reaches_the_next_control_function_unchanged(pid, word):
     s, syms = dsp()
@@ -202,8 +204,8 @@ def test_other_readers_on_or_a_failed_init_post_nothing(key, val, ret):
 
 
 def test_dsp_comes_after_the_features_before_it_in_block3():
-    # newer features (DI Blend) go after it, so its place stays where it was
-    assert [f for f, _ in block3.FEATURES].index(pg.FLAG) == 5 and block3.FEATURES[5] == (pg.FLAG, 'patch_autogain')
+    # bass's own, last: next's features keep the places next gives them, in a build with it or without
+    assert block3.FEATURES[-1] == (pg.FLAG, 'patch_autogain')
     env = {f: '1' for f, _ in block3.FEATURES}
     env['HX_NAM_SLOTS'] = '0'
     dm, pm = block3.place(pg.FLAG, env)

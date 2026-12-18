@@ -6,13 +6,22 @@
 // Main and the phones) runs its stock code, then adds DB_GAIN * DB_CAP into both halves of the 32 words it wrote at I2
 // (L: 16 samples, R: 16 samples), once for each capture.
 // The wrappers hand on to NEXT_2AAC and NEXT_2390, what the registry held before (tools/patch_diblend.py: stock or an earlier
-// feature's wrapper), so they chain with USB monitoring's and Gate Sidechain's. DB_GAIN is linear; 0 is Off.
-// Level: the Level gain 0x80's control function, outermost (after USB monitoring's and Auto-Gain's wrappers, NEXT_CTRL_80),
+// feature's wrapper), so they chain with the Phones block's, USB monitoring's and Gate Sidechain's. DB_GAIN is linear; 0 is Off.
+// The I/O composite runs for path B's Input and then path A's (root members 0 and 26), so each arms a capture and path A's,
+// the last before the add, is the one added.
+// Path A Out (USB monitoring's mode word, @MODE_WORD@; DB_NOMODE, always 0, in a build without it): Send/USB and USB Only take path A
+// off Main, so the DI is added only while the mode is Main L/R (0) or Main+Snd (3), whose Send copy carries it too.
+// Level: the Level gain 0x80's control function, outermost (after USB monitoring's and the Phones block's, NEXT_CTRL_80),
 // takes the DI level from USB Input Trim (usbInGain0_1, pid 1 of the app's [99] and [105]): the M4 sends
 // CODE_0DB + 100 * dB (src/m4/di_blend.s), and every value from BAND_LO to BAND_HI is ours alone. Below CODE_OFF is Off
 // (DB_GAIN 0), else DB_GAIN = 10^(dB / 20) = 2^y, y = (v - CODE_0DB) * K: 2^n with n = TRUNC y by the exponent bits, times
 // 2^f, f = y - n in (-1, 1), by its Taylor series to f^7 (relative error below 3e-6, 0.00003 dB). None of the band goes on: the
 // stock function would set the gains to it as a Level in dB. Everything else goes on to NEXT_CTRL_80 as it came.
+// DI Delay: the add puts the last whole capture into a ring of RING_N samples in DDR2 (DB_RING: free external RAM between NAM's
+// tables and Heap 4, which no stock code names; the build zero-fills it), and the add reads its 16 samples DB_DELAY samples
+// back from the block just written, through circular addressing (B4/L4), so 0 adds the capture itself as before. The delay
+// rides in the same USB Input Trim value as the level, in a band of its own: DL_0 + 10 * D, D in samples (0..DL_MAX); CTRL_80
+// takes it into DB_DELAY and hands nothing of it on.
 // tools/patch_diblend.py places it in Block 3 (DB_DM_BASE, DB_PM_BASE).
 
 .equ PEYEN,   0x200000
@@ -20,9 +29,9 @@
 .equ NEXT_2AAC, 0x8ce11                 // what USB out's writer entered before (stock process code by default)
 .equ NEXT_2390, 0x8da6a                 // the meter's
 .equ ORIG_261A, 0x8d88a                 // the stereo bus reader's stock process code
-.equ NEXT_CTRL_80, 0x60f3e2             // the Level gain's control function before ours: Auto-Gain's, USB monitoring's or stock
+.equ NEXT_CTRL_80, 0x60f3e2             // the Level gain's control function before ours: the Phones block's, USB monitoring's or stock
 .equ GAIN_PID, 1
-.equ BAND_LO,  0x47C34FC0               // 99999.5: above Auto-Gain's codes (trim + 20000 at most)
+.equ BAND_LO,  0x47C34FC0               // 99999.5: above every other field on the trim (USB In 3/4 Trim's K 30: 30000 + dB)
 .equ BAND_HI,  0x4802DC20               // 134000.5: +40 dB
 .equ CODE_OFF, 0x47C35040               // 100000.5: below it Off (-300 dB)
 .equ CODE_0DB, 0x47FDE800               // 130000.0: 0 dB
@@ -40,6 +49,13 @@
 .equ MAIN_BUS, 2                        // the stereo bus the Output block's 0x25e8 feeds for Main
 .equ HALF,    0x3F000000
 .equ BLOCK,   16                        // samples a call
+.equ DB_RING, 0x327800                  // the delay ring in DDR2: 0x324ce6 (NAM's tables' end) .. 0x328000 (Heap 4) is free
+.equ RING_N,  976                       // 61 blocks: DL_MAX + BLOCK, a whole number of blocks, so a capture never wraps
+.equ DL_MAX,  960                       // 20 ms at 48 kHz
+.equ DL_LO,   0x4808B7E0                // 139999.5: the delay band, DL_0 + 10 * D
+.equ DL_HI,   0x48121820                // 149600.5: D = 960
+.equ DL_0,    0x4808B800                // 140000.0
+.equ TENTH,   0x3DCCCCCD                // 0.1: D per code step
 
 .section dm DB_DM_BASE
 DB_GAIN:  .word GAIN_INIT               // linear, 0 = Off
@@ -48,8 +64,11 @@ DB_SEQ:   .space 1                      // whole captures so far
 DB_USED:  .space 1                      // DB_SEQ at the last add
 DB_I0:    .space 1
 DB_I2:    .space 1
-DB_SAVE:  .space 9
+DB_DELAY: .space 1                      // the delay, samples (0..DL_MAX)
+DB_WPOS:  .space 1                      // where the next capture goes in the ring (a multiple of BLOCK)
+DB_SAVE:  .space 10
 DB_CAP:   .space 16
+DB_NOMODE: .space 1                     // Main L/R: the mode word of a build without USB monitoring
 
 .section pm DB_PM_BASE
 ENTRY_2AAC:                             // I0 the instance, DM(0, I0) its channel
@@ -140,6 +159,7 @@ ENTRY_261A:                             // I0 the instance (DM(0, I0) its bus), 
     DM(DB_SAVE + 6) = I5;
     DM(DB_SAVE + 7) = L4;
     DM(DB_SAVE + 8) = L5;
+    DM(DB_SAVE + 9) = B4;
     I4 = DM(DB_I0);
     R0 = DM(0, I4);
     R1 = MAIN_BUS;
@@ -152,12 +172,45 @@ ENTRY_261A:                             // I0 the instance (DM(0, I0) its bus), 
     COMP(R0, R1);
     IF EQ JUMP b_out;                   // no capture since the last add
     DM(DB_USED) = R0;
+    L4 = 0;                             // the last capture into the ring: once per add, as the graph may capture
+    L5 = 0;                             // more than once between adds (a capture per ring step would halve the delay)
+    I4 = DB_CAP;
+    R1 = DM(DB_WPOS);
+    R2 = DB_RING;
+    R2 = R1 + R2;
+    I5 = R2;
+    LCNTR = BLOCK, DO b_w UNTIL LCE;
+      F2 = DM(I4, 1);
+b_w:  DM(I5, 1) = F2;
+    R2 = BLOCK;
+    R1 = R1 + R2;
+    R2 = RING_N;
+    COMP(R1, R2);
+    IF GE R1 = R1 - R1;
+    DM(DB_WPOS) = R1;
     F3 = DM(DB_GAIN);
     R3 = PASS R3;
     IF EQ JUMP b_out;                   // Off
-    L4 = 0;
-    L5 = 0;
-    I4 = DB_CAP;
+    R0 = DM(@MODE_WORD@);
+    R0 = R0 - 1;                        // Send/USB 1 and USB Only 2 -> 0, 1
+    R1 = 1;
+    COMPU(R0, R1);
+    IF LE JUMP b_out;                   // path A on Send/USB or USB Only, not on Main
+    R0 = DM(DB_WPOS);                   // the capture just written starts at WPOS - BLOCK; DB_DELAY samples before it
+    R1 = BLOCK;
+    R0 = R0 - R1;
+    R1 = DM(DB_DELAY);
+    R0 = R0 - R1;
+    IF GE JUMP b_pos;
+    R1 = RING_N;
+    R0 = R0 + R1;
+b_pos:
+    R1 = DB_RING;
+    B4 = R1;
+    L4 = RING_N;
+    R0 = R0 + R1;
+    DM(DB_I0) = R0;                     // the start, for the R half (DB_I0 is not needed again)
+    I4 = R0;
     I5 = DM(DB_I2);
     LCNTR = BLOCK, DO b_l UNTIL LCE;    // L half
       F1 = DM(I4, 1);
@@ -165,7 +218,7 @@ ENTRY_261A:                             // I0 the instance (DM(0, I0) its bus), 
       F2 = DM(0, I5);
       F2 = F2 + F1;
 b_l:  DM(I5, 1) = F2;
-    I4 = DB_CAP;
+    I4 = DM(DB_I0);
     LCNTR = BLOCK, DO b_r UNTIL LCE;    // R half
       F1 = DM(I4, 1);
       F1 = F1 * F3;
@@ -181,6 +234,8 @@ b_out:
     I5 = DM(DB_SAVE + 6);
     L4 = DM(DB_SAVE + 7);
     L5 = DM(DB_SAVE + 8);
+    B4 = DM(DB_SAVE + 9);               // sets I4 too: I4 goes back after it
+    I4 = DM(DB_SAVE + 5);
     MODE1 = DM(DB_SAVE + 0);
     NOP;
     RTS;
@@ -196,7 +251,7 @@ CTRL_80:                                // (pid R4, the value at R8, the gain's 
     IF LT JUMP NEXT_CTRL_80;
     R2 = BAND_HI;
     COMP(F0, F2);
-    IF GT JUMP NEXT_CTRL_80;
+    IF GT JUMP c_delay;
     R1 = 0;
     R2 = CODE_OFF;
     COMP(F0, F2);
@@ -236,8 +291,29 @@ CTRL_80:                                // (pid R4, the value at R8, the gain's 
     F1 = F4 * F1;
 c_set:
     DM(DB_GAIN) = R1;
+c_ret:
     R0 = 0;
     I12 = DM(M7, I6);
     JUMP (M14, I12) (DB);
     NOP;
     RFRAME;
+
+c_delay:                                // above the level band: the delay band, or not ours
+    R2 = DL_LO;
+    COMP(F0, F2);
+    IF LT JUMP NEXT_CTRL_80;
+    R2 = DL_HI;
+    COMP(F0, F2);
+    IF GT JUMP NEXT_CTRL_80;
+    R2 = DL_0;
+    F0 = F0 - F2;
+    R2 = TENTH;
+    F0 = F0 * F2;
+    R2 = HALF;
+    F0 = F0 + F2;
+    R1 = TRUNC F0;                      // D, rounded: F0 >= 0.45 in the band, so TRUNC of D + 0.5 rounds
+    R2 = DL_MAX;
+    COMP(R1, R2);
+    IF GT R1 = PASS R2;
+    DM(DB_DELAY) = R1;
+    JUMP c_ret;

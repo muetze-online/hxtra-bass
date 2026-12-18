@@ -42,7 +42,7 @@ class DI:
         code, self.sym = _code['db']
         self.m = m4emu.M4(code, MOD)
         self.stock_result, self.has_param, self.send_result, self.trim = 0, True, 0, -6.0
-        self.stocked, self.sent = [], []
+        self.stocked, self.all = [], []
         self.m.stub(STOCK, self.stock)
         self.m.stub(PARAM_FIND, self.find)
         self.m.stub(PARAM_SEND, self.param)
@@ -56,6 +56,16 @@ class DI:
         self.m.u32(APPS + 0x150 + 0x2a4, OUT_B)
         self.m.u32(APPS + 0xac8, INST)
 
+    @property
+    def sent(self):
+        """The DI level codes sent (below the delay band)."""
+        return [s for s in self.all if s[1] < 139999.5]
+
+    @property
+    def delays(self):
+        """The DI Delay codes sent, as samples."""
+        return [(ty, (v - 140000.0) / 10.0) for ty, v in self.all if v >= 139999.5]
+
     def stock(self, m):
         self.stocked.append((m.reg('r0'), m.reg('r1'), m.reg('r2'), m.reg('r3'), *m.stack_args(2)))
         m.reg('r0', self.stock_result & 0xffffffff)
@@ -68,7 +78,7 @@ class DI:
 
     def param(self, m):
         assert (m.reg('r0'), m.reg('r1'), m.reg('r2')) == (PCTX, INST, HANDLE)
-        self.sent.append(struct.unpack('<Bxxxf', m.read(m.reg('r3'), 8)))
+        self.all.append(struct.unpack('<Bxxxf', m.read(m.reg('r3'), 8)))
         m.reg('r0', self.send_result & 0xffffffff)
 
     def get_value(self, m):
@@ -85,16 +95,21 @@ class DI:
             m.u32(m.reg('r2'), NODE)
         m.reg('r0', self.found & 0xffffffff)
 
-    def node(self, count=4, kind=5, knob=-120.0, knob_type=FLOAT):
-        """Path A's Output node: its kind, how many values it has, the knob's slot."""
-        self.m.write(NODE, bytes(0x100))
+    def node(self, count=4, kind=5, knob=-120.0, knob_type=FLOAT, delay=0.0):
+        """Path A's Output node: its kind, how many values it has, the knob's slot, DI Delay's slot (index 4)."""
+        self.m.write(NODE, bytes(0x110))
         self.m.u8(NODE + 5, kind)
         self.m.u32(NODE + 0x3c, count)
         self.m.u8(NODE + 0xd0, knob_type)
         self.m.u32(NODE + 0xd4, f2u(knob))
+        self.m.u8(NODE + 0xfc, FLOAT)
+        self.m.u32(NODE + 0x100, f2u(delay))
 
     def knob(self):
         return struct.unpack('<f', self.m.read(NODE + 0xd4, 4))[0]
+
+    def delay(self):
+        return struct.unpack('<f', self.m.read(NODE + 0x100, 4))[0]
 
     def load(self, values, key2=None, key3=None, kind=1, path=0, types=None):
         """db_load as at 0x28e0d0bc, after an entry with values (key 2 and key 3 by default their count) -> r0-r3 after it."""
@@ -273,7 +288,7 @@ class View(DI):
 
     def __init__(self, m4emu):
         super().__init__(m4emu)
-        self.preset, self.shown, self.info_result, self.model = 517, 4, 0, 0
+        self.preset, self.shown, self.info_result, self.model = 517, 5, 0, 0
         self.out = (0, 0)
         self.m.stub(VIEW_STOCK, self.stock_view)
         self.m.stub(MAP_MODEL, self.map_model)
@@ -307,7 +322,7 @@ class View(DI):
         r = self.m.call(MOD + self.sym['db_info'], 0x11, 0x22, INFO)
         return (r - (1 << 32) if r & 0x80000000 else r), struct.unpack('<I', self.m.read(INFO + 0x14, 4))[0]
 
-    def map(self, ui, index, flag=0, shown=3):
+    def map(self, ui, index, flag=0, shown=4):
         self.mode = 'map'
         self.m.write(INFO, bytes(0x34))
         self.m.write(INFO + 1, struct.pack('<I', self.preset))
@@ -321,7 +336,7 @@ class View(DI):
 
     MIDI_INFO, MIDI_PARAM = STACK_TOP + 0x84, STACK_TOP + 0x54     # the caller's frame: the info, the mapped parameter
 
-    def midi(self, index, flag=0, shown=3):
+    def midi(self, index, flag=0, shown=4):
         """db_midi as the bl at MIDI with the caller's frame -> (index, flag) MIDI_READ saw, and its result; checks the registers
         and stack arguments reached it untouched."""
         self.m.write(self.MIDI_INFO, bytes(0x34))
@@ -347,7 +362,7 @@ class View(DI):
         """The info's first three words and its out pointer as stack arguments at STACK_TOP."""
         self.m.write(STACK_TOP, struct.pack('<IIII', 0x22 | self.preset << 8, 0x33, 0x44, OUTV))
 
-    def sel(self, ui, index, flag=0, shown=3, model=0):
+    def sel(self, ui, index, flag=0, shown=4, model=0):
         """db_sel as SEL(ui, shown, 0, model, words, &out), the stock map stubbed -> (index, flag)."""
         self.mode, self.out = 'sel', (index, flag)
         self.words(shown)
@@ -359,7 +374,7 @@ class View(DI):
 
     PICK_INFO = STACK_TOP + 0x24
 
-    def pick(self, index, flag=0, shown=3, model=0):
+    def pick(self, index, flag=0, shown=4, model=0):
         """db_pick as the bl at PICK in the refresh's frame, SEL stubbed to give (index, flag) -> (index, flag, the frame's shown)."""
         self.words(shown)
         self.m.write(self.PICK_INFO, bytes(0x34))
@@ -379,7 +394,7 @@ class View(DI):
 
     FIND_INFO, FIND_PARAM = STACK_TOP + 0x2c, STACK_TOP + 0x20
 
-    def find_ui(self, ui, shown=3):
+    def find_ui(self, ui, shown=4):
         """db_find as the bl at FIND in the footswitch's frame -> the index FIND_CHECK sees for UI index ui."""
         self.m.write(self.FIND_INFO, bytes(0x34))
         self.m.write(self.FIND_INFO + 1, struct.pack('<I', self.preset))
@@ -392,7 +407,7 @@ class View(DI):
 
     REDRAW_INDEX, REDRAW_INFO = STACK_TOP + 0x1c, STACK_TOP + 0x54
 
-    def redraw(self, index, shown=3, model=0):
+    def redraw(self, index, shown=4, model=0):
         """db_redraw as the bl at REDRAW in 0x28dc06b0's frame -> (the index the frame reads after it, REDRAW_CHECK's arguments)."""
         self.m.write(self.REDRAW_INFO, bytes(0x34))
         self.m.u32(self.REDRAW_INFO + 0x14, shown)
@@ -411,8 +426,8 @@ def view(m4emu):
     return View(m4emu)
 
 
-def test_the_output_shows_three_knobs(view):
-    assert view.info() == (0, 3), "OutputMain's shown count 4 -> 3, the stock result back"
+def test_the_output_shows_four_knobs(view):
+    assert view.info() == (0, 4), "OutputMain's shown count 5 -> 4, the stock result back"
     assert view.stocked == [(0x11, 0x22, INFO)]
 
 
@@ -425,13 +440,13 @@ def test_other_infos_keep_their_count(view, why, kw):
     assert (r, shown) == (view.info_result, view.shown), why
 
 
-@pytest.mark.parametrize('ui, index, want', [(0, 0, 0), (1, 1, 1), (2, 2, 3)])
+@pytest.mark.parametrize('ui, index, want', [(0, 0, 0), (1, 1, 1), (2, 2, 3), (3, 3, 4)])
 def test_the_ui_skips_select(view, ui, index, want):
-    assert view.map(ui, index) == (want, 0), 'Pan, Level, then the knob (index 3)'
+    assert view.map(ui, index) == (want, 0), 'Pan, Level, then DI Blend (index 3) and DI Delay (index 4)'
 
 
 @pytest.mark.parametrize('why, kw, model', [('a special knob (flag 1)', dict(flag=1), 0),
-                                            ('a count db_info did not lower', dict(shown=4), 0),
+                                            ('a count db_info did not lower', dict(shown=5), 0),
                                             ('the second model shown', {}, 1)])
 def test_other_maps_stay(view, why, kw, model):
     view.model = model
@@ -443,25 +458,25 @@ def test_other_models_stay(view):
     assert view.map(2, 2) == (2, 0)
 
 
-@pytest.mark.parametrize('index, want', [(0, 0), (1, 1), (2, 3)])
+@pytest.mark.parametrize('index, want', [(0, 0), (1, 1), (2, 3), (3, 4)])
 def test_midi_skips_select(view, index, want):
-    assert view.midi(index) == (want, 0), 'CC 75-77: Pan, Level, then the knob (index 3)'
+    assert view.midi(index) == (want, 0), 'CC 75-77: Pan, Level, DI Blend (index 3); on page 2 DI Delay (index 4)'
 
 
 @pytest.mark.parametrize('why, kw, model, preset', [('a special knob (flag 1)', dict(flag=1), 0, 517),
-                                                    ('a count db_info did not lower', dict(shown=4), 0, 517),
+                                                    ('a count db_info did not lower', dict(shown=5), 0, 517),
                                                     ('the second model shown', {}, 1, 517), ('another model', {}, 0, 518)])
 def test_other_midi_knobs_stay(view, why, kw, model, preset):
     view.model, view.preset = model, preset
     assert view.midi(2, **kw) == (2, kw.get('flag', 0)), why
 
 
-@pytest.mark.parametrize('ui, want', [(0, (0, 0)), (1, (1, 0)), (2, (3, 0))])
+@pytest.mark.parametrize('ui, want', [(0, (0, 0)), (1, (1, 0)), (2, (3, 0)), (3, (4, 0))])
 def test_assignment_skips_select(view, ui, want):
     assert view.sel(ui, ui) == want, 'the Controller Assign page: Pan, Level, then the knob'
 
 
-@pytest.mark.parametrize('why, kw, preset', [('a special knob (flag 1)', dict(flag=1), 517), ('a stock count', dict(shown=4), 517),
+@pytest.mark.parametrize('why, kw, preset', [('a special knob (flag 1)', dict(flag=1), 517), ('a stock count', dict(shown=5), 517),
                                              ('the second model', dict(model=1), 517), ('another model', {}, 518)])
 def test_other_assignments_stay(view, why, kw, preset):
     view.preset = preset
@@ -469,23 +484,24 @@ def test_other_assignments_stay(view, why, kw, preset):
 
 
 def test_the_refresh_keeps_the_knob(view):
-    assert view.pick(3) == (3, 0, 4), 'the frame counts the knob, so the refresh keeps it selected'
+    assert view.pick(4) == (4, 0, 5), 'the frame counts DI Delay, so the refresh keeps it selected'
+    assert view.pick(3) == (3, 0, 4), 'DI Blend is below the count: as stock'
 
 
-@pytest.mark.parametrize('why, kw, preset', [('below the count', dict(index=1), 517), ('a special knob', dict(index=3, flag=1), 517),
-                                             ('a stock count past it', dict(index=4, shown=4), 517),
-                                             ('another model', dict(index=3), 518), ('the second model', dict(index=3, model=1), 517)])
+@pytest.mark.parametrize('why, kw, preset', [('below the count', dict(index=1), 517), ('a special knob', dict(index=4, flag=1), 517),
+                                             ('a stock count past it', dict(index=5, shown=5), 517),
+                                             ('another model', dict(index=4), 518), ('the second model', dict(index=4, model=1), 517)])
 def test_other_refreshes_stay(view, why, kw, preset):
     view.preset = preset
-    shown = kw.get('shown', 3)
+    shown = kw.get('shown', 4)
     assert view.pick(**kw) == (kw['index'], kw.get('flag', 0), shown), why
 
 
 def test_a_turn_redraws_the_knob(view):
-    assert [view.redraw(i) for i in range(4)] == [0, 1, 2, 2], 'the knob (index 3) redraws at the UI index 2'
+    assert [view.redraw(i) for i in range(5)] == [0, 1, 2, 2, 3], 'DI Blend (index 3) redraws at UI 2, DI Delay (4) at UI 3'
 
 
-@pytest.mark.parametrize('why, kw', [('stock count', {'shown': 4}), ('second model', {'model': 1})])
+@pytest.mark.parametrize('why, kw', [('stock count', {'shown': 5}), ('second model', {'model': 1})])
 def test_other_redraws_stay(view, why, kw):
     assert view.redraw(3, **kw) == 3, why
 
@@ -496,7 +512,7 @@ def test_other_models_redraw_as_stock(view):
 
 
 def test_a_footswitch_finds_the_knob(view):
-    assert [view.find_ui(ui) for ui in range(3)] == [0, 1, 3], 'its parameter 3 at the UI index 2'
+    assert [view.find_ui(ui) for ui in range(4)] == [0, 1, 3, 4], 'DI Blend (3) at UI 2, DI Delay (4) at UI 3'
     view.preset = 518
     assert view.find_ui(2) == 2, 'other models as stock'
 
@@ -514,7 +530,7 @@ class Image:
     FIND, COUNTS, MEMSET, IS_SPECIAL, NODE = 0x28e01d30, 0x28de8f28, 0x10001328, 0x28e0268c, 0x28e099c4
     SRC, SRC2, INF, OUT = 0x28e80000, 0x28e80100, 0x28e80201, 0x28e80300
 
-    def __init__(self, m4emu, e0, counts=(4, 4), model=0):
+    def __init__(self, m4emu, e0, counts=(5, 5), model=0):
         import patch_amp as pa
         segs = [s for s in pa._parse_e0_segments(e0) if 0x28000000 <= s[3] < 0x29000000]
         _, poff, slen, dst, _ = segs[0]
@@ -641,27 +657,27 @@ class Image:
 @pytest.mark.firmware
 def test_the_built_output_view(m4emu, built_e0):
     im = Image(m4emu, built_e0)
-    assert im.info(db.OUT_PRESET) == (0, 3, 4), 'shown 3, saved still 4: the preset keeps all four values'
-    assert [im.map(ui) for ui in range(4)] == [(0, 0), (1, 0), (3, 0), (0, 1)], \
-        'Pan, Level, DI Blend; a fourth UI index is past the shown ones (flag 1, as stock)'
-    assert [im.midi(i) for i in range(3)] == [(0, 0), (1, 0), (3, 0)], 'CC 75-77 as the knobs'
-    assert [im.sel(ui) for ui in range(4)] == [(0, 0), (1, 0), (3, 0), (0, 1)], 'controller assignment as the knobs'
-    assert [im.pick(ui) for ui in range(3)] == [(0, 0, 3), (1, 0, 3), (3, 0, 4)], "the refresh keeps the knob's index 3"
-    assert [im.find_ui(ui) for ui in range(3)] == [0, 1, 3], "a footswitch finds its parameter 3 at the UI's 2"
-    assert [im.refresh(ui) for ui in range(3)] == [(0, (-2, 0, 0)), (1, (-2, 1, 0)), (2, (-2, 3, 0))], \
-        "the whole refresh: the knob stays selected and its assignment is the knob's (index 3)"
+    assert im.info(db.OUT_PRESET) == (0, 4, 5), 'shown 4, saved still 5: the preset keeps all five values'
+    assert [im.map(ui) for ui in range(5)] == [(0, 0), (1, 0), (3, 0), (4, 0), (0, 1)], \
+        'Pan, Level, DI Blend, DI Delay; a fifth UI index is past the shown ones (flag 1, as stock)'
+    assert [im.midi(i) for i in range(4)] == [(0, 0), (1, 0), (3, 0), (4, 0)], 'CC 75-77 as the knobs'
+    assert [im.sel(ui) for ui in range(5)] == [(0, 0), (1, 0), (3, 0), (4, 0), (0, 1)], 'controller assignment as the knobs'
+    assert [im.pick(ui) for ui in range(4)] == [(0, 0, 4), (1, 0, 4), (3, 0, 4), (4, 0, 5)], "the refresh keeps DI Delay's 4"
+    assert [im.find_ui(ui) for ui in range(4)] == [0, 1, 3, 4], "a footswitch finds parameters 3 and 4 at the UI's 2 and 3"
+    assert [im.refresh(ui) for ui in range(4)] == [(0, (-2, 0, 0)), (1, (-2, 1, 0)), (2, (-2, 3, 0)), (3, (-2, 4, 0))], \
+        "the whole refresh: each knob stays selected with its own assignment"
 
 
 @pytest.mark.firmware
-def test_the_units_edit_view_has_three_knobs(m4emu, built_e0):
+def test_the_units_edit_view_has_four_knobs(m4emu, built_e0):
     # every builder of a block's info lowers the count: a build with db_info alone (0x28e0fce4) still showed select on the unit,
     # and so did one with 0x28e0ed14 too (2026-12-06)
     im = Image(m4emu, built_e0)
-    assert im.view_info(db.OUT_PRESET) == (0, 3, 4)
-    assert [im.map(ui) for ui in range(4)] == [(0, 0), (1, 0), (3, 0), (0, 1)]
+    assert im.view_info(db.OUT_PRESET) == (0, 4, 5)
+    assert [im.map(ui) for ui in range(5)] == [(0, 0), (1, 0), (3, 0), (4, 0), (0, 1)]
     # the one the unit's Edit view draws from (2026-12-06: Pan, Level, DI Blend once this was hooked too)
-    assert im.block_info(db.OUT_PRESET) == (0, 3, 4)
-    assert [im.map(ui) for ui in range(4)] == [(0, 0), (1, 0), (3, 0), (0, 1)]
+    assert im.block_info(db.OUT_PRESET) == (0, 4, 5)
+    assert [im.map(ui) for ui in range(5)] == [(0, 0), (1, 0), (3, 0), (4, 0), (0, 1)]
     assert Image(m4emu, built_e0, counts=(6, 6)).block_info(518) == (0, 6, 6)
     assert Image(m4emu, built_e0, counts=(6, 6)).view_info(518) == (0, 6, 6)
     assert Image(m4emu, built_e0, counts=(2, 2)).view_info(db.OUT_PRESET) == (0, 2, 2)
@@ -670,7 +686,7 @@ def test_the_units_edit_view_has_three_knobs(m4emu, built_e0):
 @pytest.mark.firmware
 def test_the_refresh_needs_db_pick(m4emu, built_e0):
     """Counter-check: with PICK's stock call back (patched before loading: unicorn keeps code it ran), the refresh drops a selected
-    DI Blend to Pan and looks up Pan's assignment."""
+    DI Delay (the last knob, at the count) to Pan and looks up Pan's assignment."""
     import patch_amp as pa
     from patch_menu import bl
     e0 = bytearray(built_e0)
@@ -679,7 +695,7 @@ def test_the_refresh_needs_db_pick(m4emu, built_e0):
             e0[poff + db.PICK - dst:poff + db.PICK - dst + 4] = bl(db.PICK, db.SEL)
     im = Image(m4emu, bytes(e0))
     im.info(db.OUT_PRESET)
-    assert im.refresh(2) == (0, (-2, 0, 0))
+    assert im.refresh(3) == (0, (-2, 0, 0))
 
 
 @pytest.mark.firmware
@@ -694,3 +710,52 @@ def test_the_built_view_of_other_blocks(m4emu, built_e0):
     im = Image(m4emu, built_e0, counts=(2, 2))
     assert im.info(db.OUT_PRESET) == (0, 2, 2), 'an Output model without the knob keeps its count'
     assert [im.map(ui) for ui in range(3)] == [(0, 0), (1, 0), (0, 1)]
+
+
+# ---- DI Delay (index 4, milliseconds): sent as 140000 + 10 * D, D = round(48 * t) samples, in the same trim
+
+@pytest.mark.parametrize('result', [-3, 0])
+def test_the_delay_goes_to_the_stock_function_and_to_the_dsp(di, result):
+    di.stock_result = result
+    assert di.set(OUT_A, 4, 5.0, flag=5) == result, "the stock function's result, as the knob's"
+    assert di.stocked == [(CTX, OUT_A, 0x22, 4, 5, VAL)]
+    assert di.delays == [(TRIM_TYPE, 240.0)], 'noted whatever the stock function says'
+
+
+@pytest.mark.parametrize('t, d', [(0.0, 0), (0.1, 5), (0.01, 0), (1.0, 48), (12.3, 590), (19.9, 955), (20.0, 960), (12.5, 600),
+                                  (30.0, 960), (-10.0, 0)])
+def test_the_delay_in_samples(di, t, d):
+    di.set(OUT_A, 4, t)
+    assert di.delays[-1] == (TRIM_TYPE, d), f'{t:g} ms'
+
+
+def test_each_code_goes_only_when_it_changed(di):
+    di.set(OUT_A, 4, 2.0)
+    di.set(OUT_A, 3, -12.0)
+    di.set(OUT_A, 4, 2.0)
+    di.set(OUT_A, 4, 2.1)
+    assert [d for _, d in di.delays] == [96.0, 101.0], 'the delay once per change'
+    assert [v for _, v in di.sent] == [100000.0, code(-12.0)], 'the level once per change'
+
+
+def test_a_preset_brings_the_delay(di):
+    di.node(count=5)
+    di.load([0.5, -10.0, 0, -6.0, 12.5])
+    assert di.delay() == pytest.approx(12.5), 'in the node'
+    assert di.delays[-1] == (TRIM_TYPE, 600.0)
+
+
+def test_a_bass5_preset_plays_the_nodes_delay(di):
+    di.node(count=5)
+    di.set(OUT_A, 4, 10.0)                  # turned before
+    di.node(count=5, delay=0.0)             # the load's new node: the default 0 ms
+    di.load([0.5, -10.0, 0, -6.0])          # four values
+    assert di.delay() == 0.0
+    assert di.delays[-1] == (TRIM_TYPE, 0.0)
+
+
+def test_a_node_without_the_delay_sends_none_from_a_load(di):
+    di.node(count=4, delay=7.0)
+    di.load([0.5, -10.0, 0, -6.0, 12.5])
+    assert di.delay() == pytest.approx(7.0), 'the node has no fifth value: left alone'
+    assert di.delays == [(TRIM_TYPE, 0.0)], 'db_send still sends the noted delay, 0 at first'

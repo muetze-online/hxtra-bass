@@ -172,7 +172,7 @@ def main():
         run(py, "tools/patch_autogain.py", image, titled)
         os.replace(titled, image)
     if os.environ.get("HX_DI_BLEND"):
-        # after patch_usbmon, patch_sidechain and patch_autogain: it wraps what they leave in the registry, 0x80's control
+        # after patch_phones, patch_sidechain, patch_usbmon and patch_autogain: it wraps what they leave in the registry, 0x80's control
         # function outermost
         run(py, "tools/patch_diblend.py", image, titled)
         os.replace(titled, image)
