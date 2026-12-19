@@ -46,14 +46,17 @@ def built():
 
 
 def _outer_ok(b0, outer, root):
-    """Group mix's outer composite: in-port -> 0, tap 0 -> 1, HP x2 on 0, the stock root 0 -> 0, LP x2 on 1, 0x84
-    [0, 1] -> 0, out-port 0; two buffers, no connections, no list; the nested record sums the stock root's members."""
+    """Group mix's outer composite: in-port -> 0, tap 0 -> 1, HP x2 on 0, the stock root 0 -> 0, LP x2 on 1, the
+    dry delay 0x2396 on 1 (its list entry 1, the Rochester Comp's 1024 words), 0x84 [0, 1] -> 0, out-port 0; two
+    buffers, no connections; the nested record sums the stock root's members."""
     h, mem = _members(b0, outer)
-    assert h[0] == 0 and h[1] == 2 and h[4] == 0
+    assert h[0] == 0 and h[1] == 2 and h[4] == 1 and list(b0[h[5]: h[5] + 4]) == [1, 1, 0, pdist.DLY_BUF]
     assert [(m[0], m[1], m[2], m[3]) for m in mem] == [
         (0, 4, [], [0]), (0, 1, [0], [1]), (0x102, 0, [0], [0]), (0x102, 0, [0], [0]), (root, 0, [0], [0]),
-        (0x102, 0, [1], [1]), (0x102, 0, [1], [1]), (0x84, 0, [0, 1], [0]), (0, 8, [0], [])]
+        (0x102, 0, [1], [1]), (0x102, 0, [1], [1]), (pdist.DLY_PRIM, 0, [1], [1]), (0x84, 0, [0, 1], [0]),
+        (0, 8, [0], [])]
     _, recs = pdist._composite(b0, outer)
+    assert recs[pdist.DLY - 1][0][19] == 1 and recs[pdist.DLY - 1][0][13:16] == [4, 3, 0]
     assert all(r[4] is None and r[0][1] == 0 for r in recs)
     assert recs[pdist.S - 1][0][13:19] == pdist.sub_record(b0, root)
 
@@ -166,7 +169,7 @@ def test_scream_808_knobs_write_filters_mixer_and_types(built):
     mixer = {((pdist.MIX,), 1), ((pdist.MIX,), 2)}             # auto gain: E and the exponent follow Freq and Mode
     assert {k for k, v in writes.items() if 'Frequency' in v} == ({((s,), 2) for s in pdist.HP + pdist.LP} |
                                                                  {((s,), 1) for s in pdist.HP} | mixer)   # Off: type 0
-    assert {k for k, v in writes.items() if 'Mix' in v} == mixer
+    assert {k for k, v in writes.items() if 'Mix' in v} == mixer | {((pdist.DLY,), 1)}   # and the dry delay's time
     assert ((pdist.MIX,), 2) in {k for k, v in writes.items() if 'Gain' in v}   # the delta follows Gain
     assert {k for k, v in writes.items() if 'Mode' in v} == {((s,), 1) for s in pdist.LP} | mixer
     assert {k for k, v in writes.items() if 'Level' in v} == {((pdist.S, 6), 1), ((pdist.MIX,), 2)}   # dry follows
@@ -278,19 +281,21 @@ def test_minotaur_filters_its_clean_paths_and_its_drive_path_in_place():
     XOVER_MIX: the dry path starts there too, a low-pass from buffer 0 into buffer 5 (one more than stock, not a copy
     member) and a second on 5; before the out-port a copy of the wet buffer 2 into 4, the buffer just below the dry
     one (a member reads its inputs as consecutive buffers), and a 0x84 mixer [wet 4, dry 5] -> [4], which the
-    out-port then reads."""
+    out-port then reads; between them the dry delay 0x2396 on 5 (DRY_ALIGN), on a list entry after Minotaur's own."""
     stock = firmware.stock()
     fw = pdist.Fw(kp.get_entry_swapped(stock, 3), _w4(stock))
     p = pdist.plan_model(fw, kp.find_model(fw.e3, 'HD2_DistMinotaurMono'))
     assert (p['group'], p['form'], p['at'], p['drive'], p['clean']) == ('xover', 'parallel', 3, [0], [1, 2])
     assert p['knobs'] == pdist.ALL_KNOBS and p['auto'] and p['level'][0] == 3
     members, smap, sl = pdist.build_xover(fw.b0, p['root'], p)
-    assert sl['hp'] == (6, 7) and sl['lp'] == (4, 5, 8, 9, 10, 11) and smap[4] == 12 and smap[10] == 20
-    assert sl['mix'] == 19 and sl['buffers'] == 6 and len(members) == 20
+    assert sl['hp'] == (6, 7) and sl['lp'] == (4, 5, 8, 9, 10, 11) and smap[4] == 12 and smap[10] == 21
+    assert sl['mix'] == 20 and sl['dly'] == 19 and sl['buffers'] == 6 and len(members) == 21
     assert [(m[1], m[2]) for m in members[3:11]] == [([0], [5]), ([5], [5])] + [([0], [0])] * 2 + \
         [([1], [1])] * 2 + [([2], [2])] * 2
     assert (members[17][0][6], members[17][0][4], members[17][1], members[17][2]) == (0, 1, [2], [4])
-    assert members[18][0][6] == 0x84 and (members[18][1], members[18][2]) == ([4, 5], [4]) and members[19][1] == [4]
+    assert members[18][0][6] == pdist.DLY_PRIM and (members[18][1], members[18][2]) == ([5], [5])
+    assert members[18][0][19] == len(sl['list']) and sl['list'][-1] == [len(sl['list']), 1, 0, pdist.DLY_BUF]
+    assert members[19][0][6] == 0x84 and (members[19][1], members[19][2]) == ([4, 5], [4]) and members[20][1] == [4]
     assert members[16][0][6] == 0x80 and members[16][2] == [2], 'the stock wet chain still ends on buffer 2'
     assert all(0x600000 <= members[s - 1][0][6] < 0x700000 for s in (2, 3, 12))
     o = kp.find_model(fw.e3, 'HD2_DistObsidian7000Mono')
@@ -416,7 +421,9 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     mix = _writes(rn, mixn['name'])
     if p['group'] == 'mix':
         assert {k[0] for k in freq} == {(s,) for s in pdist.HP + pdist.LP} and {k[0] for k in mode} == {(s,) for s in pdist.LP}
-    assert set(mix) == {(mx, 1), (mx, 2)} and _type(rn, mx) == '0x84'
+    dl = {k for k in mix if _type(rn, k[0]) == hex(pdist.DLY_PRIM)}       # the dry delay's time (dly_expr)
+    assert dl == {((mx[0] - 1,), 1)}
+    assert set(mix) - dl == {(mx, 1), (mx, 2)} and _type(rn, mx) == '0x84'
     wet, dry = mix[(mx, 1)]['expr'], mix[(mx, 2)]['expr']
     knobs = {q['slot']: q['default'] for q in rn['params']}
 
@@ -463,7 +470,7 @@ def test_each_models_stock_writes_survive_renumbered(full, name):
     n = _n_new(p)
     # path [0]: the root itself; group mix moves its switch writers (Clawthorn Drive, Bitcrusher) to the stock root
     last = len(ro['chain'] and [c for c in ro['chain'] if len(c['path']) == 1])   # the stock out-port's slot
-    tail = 2 * ('mix' in p['knobs'])                       # XOVER_MIX: wet copy and mixer before the out-port
+    tail = 3 * ('mix' in p['knobs'])                       # XOVER_MIX: wet copy, dry delay, mixer before the out-port
     shift = (lambda path: (path[0] if path[0] <= p['at'] else path[0] + n + (tail if path[0] == last else 0),) +
              tuple(path[1:])) \
         if p['group'] == 'xover' else (lambda path: (pdist.S,) + (tuple(path) if list(path) != [0] else ()))
@@ -491,20 +498,54 @@ def test_each_models_composite_keeps_its_connections(full, name):
         assert pdist._composite(bn, p['root']) == (ho, old)
         _outer_ok(bn, outer, p['root'])
         return
-    shift = lambda s: s if s <= p['at'] else s + _n_new(p) + 2 * ('mix' in p['knobs'] and s == len(old))
+    shift = lambda s: s if s <= p['at'] else s + _n_new(p) + 3 * ('mix' in p['knobs'] and s == len(old))
     hn, mem = pdist._composite(bn, outer)                 # asserts the form of every connection
     assert hn[0] == ho[0]
     assert [mem[shift(k + 1) - 1][4] for k in range(len(old))] == [o[4] for o in old]
     kept = {shift(k + 1) - 1 for k in range(len(old))}
     assert all(m[4] is None and m[0][1] == 0 for k, m in enumerate(mem) if k not in kept)
-    wet_copy = {len(mem) - 3} if 'mix' in p['knobs'] else set()   # XOVER_MIX: the copy of the wet output (mixer input)
+    wet_copy = {len(mem) - 4} if 'mix' in p['knobs'] else set()   # XOVER_MIX: the copy of the wet output (mixer input)
     assert all(m[0][4] != 1 for k, m in enumerate(mem) if k not in kept | wet_copy), 'a new copy member (tap)'
 
 
 @pytest.mark.firmware
 @pytest.mark.parametrize('name', PATCHED)
+def test_each_mixed_models_dry_path_is_delayed_by_its_dry_align(full, name):
+    """Dry align (muetze 2026-12-17): every model with a Mix knob has one 0x2396 on the top level, between the dry
+    path's low-passes and the mixer, initialised per model to DRY_ALIGN samples (a quarter sample over, so rounding
+    and truncating agree) without feedback; Obsidian 7000 (its own Blend) has none."""
+    _, _, plans, reports = full
+    rn = reports[name][1]
+    dl = [c for c in rn['chain'] if len(c['path']) == 1 and c['type'] == hex(pdist.DLY_PRIM)]
+    if 'mix' not in plans[name]['knobs']:
+        assert not dl
+        return
+    assert len(dl) == 1, dl
+    d, mx = dl[0], _mix_path(rn)
+    assert d['path'][0] == mx[0] - 1 and d['in'] == d['out'] == [_dry_buffer(rn, mx)]
+    n = pdist.DRY_ALIGN[name]
+    assert 1 <= n < pdist.DLY_BUF                          # time 0 delays by the whole list entry
+    t = d['init'][1] * pdist.FS                            # pmap shows 6 decimals of a second: 0.05 samples
+    assert d['init'][2] == -120.0 and abs(t - (n + 0.25)) < 0.05 and int(t) == round(t) == n
+    # the Mix knob writes the same time as a constant (the init record alone did not reach Prize Drive's delay)
+    w = [x for x in rn['writes'] if list(x['path']) == list(d['path']) and x['pid'] == 1]
+    assert len(w) == 1 and w[0]['expr']['ins']['0']['ins']['0']['knob'] in MIXES, w
+    assert [abs(v * pdist.FS - t) < 0.05 for v in w[0]['expr']['data']] == [True, True], w
+
+
+def _dry_buffer(r, mx):
+    return next(c['in'][1] for c in r['chain'] if tuple(c['path']) == mx)
+
+
+def test_dry_align_covers_every_model_with_a_mix_knob():
+    assert set(pdist.DRY_ALIGN) == {n for n in PATCHED if n != 'HD2_DistObsidian7000Mono'}
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('name', PATCHED)
 def test_each_models_composite_keeps_its_list(full, name):
-    """Header words 4/5 (count and offset of the composite's list, 4 words an entry) are the stock root's, and no
+    """Header words 4/5 (count and offset of the composite's list, 4 words an entry) are the stock root's (XOVER_MIX:
+    a copy of its entries and one more, the dry delay's buffer), and no
     member names (record word 19) an entry past the count. A build that wrote 0 left Megaphone's member 0x2396 naming
     entry 1 of an empty list and hung the unit after a run of model changes (2026-11-21)."""
     stock, new, plans, reports = full
@@ -514,7 +555,13 @@ def test_each_models_composite_keeps_its_list(full, name):
         assert pdist._composite(bn, plans[name]['root'])[0] == ho
         return
     hn, mem = pdist._composite(bn, int(reports[name][1]['root'], 16))
-    assert hn[4] == ho[4] and (hn[5] == ho[5] or not ho[4])
+    if 'mix' in plans[name]['knobs']:                      # XOVER_MIX: the stock entries, then the dry delay's
+        n = ho[4]
+        assert hn[4] == n + 1 and [list(bn[hn[5] + 4 * k: hn[5] + 4 * k + 4]) for k in range(n)] == \
+            [list(bo[ho[5] + 4 * k: ho[5] + 4 * k + 4]) for k in range(n)]
+        assert list(bn[hn[5] + 4 * n: hn[5] + 4 * n + 4]) == [n + 1, 1, 0, pdist.DLY_BUF]
+    else:
+        assert hn[4] == ho[4] and (hn[5] == ho[5] or not ho[4])
     assert max(m[0][19] for m in mem) <= hn[4]
 
 
