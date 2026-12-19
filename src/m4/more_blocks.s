@@ -1590,10 +1590,16 @@ move_empty:                         @ (-, from, to) with r6 the engine: HX Edit'
 
 .thumb_func
 mb_hx_load:                         @ the bl at 0x28e1c1c2, 0x15's load of a whole preset (blob, length): refused while it would
-    push {r0, r1, r4, lr}           @ drop row B. HX Edit shows one block a column and no serial flag, and some of its drags write
-    bl drops_row_b                  @ back its own copy, without the other block of a column and without the flag
-    cbnz r0, 8f
-    pop {r0, r1, r4, lr}
+    push {r0, r1, r4, lr}           @ drop row B. Stock HX Edit shows one block a column and no serial flag, and some of its drags
+    bl drops_row_b                  @ write back its own copy, without the other block of a column and without the flag. A parallel
+    cbz r0, 7f                      @ preset loads when the blob itself holds two blocks in a column: a copy that kept row B, as
+    adr r3, bound                   @ HXtra bass Edit writes it; a serial one stays refused, no blob carries the flag
+    ldrb r3, [r3]
+    cbnz r3, 8f
+    ldm sp, {r0, r1}
+    bl blob_two_in_column
+    cbz r0, 8f
+7:  pop {r0, r1, r4, lr}
     ldr r12, =LOAD_EDIT_BUFFER
     bx r12
 8:  ldr r0, =REFUSED
@@ -1695,6 +1701,201 @@ drops_row_b:                        @ -> r0 1 when row B holds a block and eithe
     ldrb r0, [r0]
     orrs r0, r6
 3:  pop {r4-r6, pc}
+
+blob_two_in_column:                 @ (blob, length) -> r0 1 when the preset in the blob holds a block in row A's and row B's cell of
+    push {r4-r7, lr}                @ one column: preset[0][22]'s entries 1 + k and 11 + k with a type ([19]) other than empty (8).
+    sub sp, #4                      @ 0 when it does not parse. MessagePack: the magic, the offset table, then the sections' map
+    mov r4, r0
+    adds r5, r0, r1
+    bl mp_skip                      @ the magic
+    cmp r4, #0
+    beq 8f
+    bl mp_skip                      @ the offset table
+    cmp r4, #0
+    beq 8f
+    movs r0, #0
+    bl map_find                     @ section 0
+    cmp r4, #0
+    beq 8f
+    movs r0, #22
+    bl map_find                     @ the flow, an array of 20
+    cmp r4, #0
+    beq 8f
+    subs r0, r5, r4
+    cmp r0, #3
+    blo 8f
+    ldrb r0, [r4], #1
+    cmp r0, #0x94
+    beq 1f
+    cmp r0, #0xdc
+    bne 8f
+    ldrb r0, [r4], #1
+    ldrb r1, [r4], #1
+    orr r0, r1, r0, lsl #8
+    cmp r0, #20
+    bne 8f
+1:  movs r6, #0                     @ the entry
+    movs r7, #0                     @ bit i: entry i holds a block
+2:  str r4, [sp]
+    movs r0, #19
+    bl map_find
+    cmp r4, #0
+    beq 8f
+    bl mp_uint
+    cmp r4, #0
+    beq 8f
+    cmp r0, #8
+    beq 3f
+    movs r1, #1
+    lsls r1, r6
+    orrs r7, r1
+3:  ldr r4, [sp]
+    bl mp_skip
+    cmp r4, #0
+    beq 8f
+    adds r6, #1
+    cmp r6, #20
+    blo 2b
+    lsrs r0, r7, #11
+    and r0, r0, r7, lsr #1
+    ands r0, r0, #0xff
+    it ne
+    movne r0, #1
+    b 9f
+8:  movs r0, #0
+9:  add sp, #4
+    pop {r4-r7, pc}
+
+map_find:                           @ r4 at a map: r4 at the value of key r0 (an unsigned int), 0 when absent or on an error;
+    push {r6, r7, lr}               @ r5 the end; r0-r3 not kept
+    mov r7, r0
+    subs r0, r5, r4
+    cmp r0, #3
+    blo 8f
+    ldrb r0, [r4], #1
+    and r1, r0, #0xf0
+    cmp r1, #0x80
+    bne 1f
+    and r6, r0, #0x0f
+    b 2f
+1:  cmp r0, #0xde
+    bne 8f
+    ldrb r0, [r4], #1
+    ldrb r1, [r4], #1
+    orr r6, r1, r0, lsl #8
+2:  cmp r6, #0
+    beq 8f
+    bl mp_uint
+    cmp r4, #0
+    beq 8f
+    cmp r0, r7
+    beq 9f
+    bl mp_skip
+    cmp r4, #0
+    beq 8f
+    subs r6, #1
+    b 2b
+8:  movs r4, #0
+9:  pop {r6, r7, pc}
+
+mp_uint:                            @ r0 the unsigned int at r4 (a fixint, or 1 or 2 bytes after 0xcc/0xd0 or 0xcd/0xd1), -1 when
+    push {r6, lr}                   @ it is none; r4 past it, 0 on an error; r1-r3 not kept
+    mov r6, r4
+    bl mp_skip
+    cmp r4, #0
+    beq 8f
+    ldrb r0, [r6]
+    cmp r0, #0x80
+    blo 9f
+    ldrb r1, [r6, #1]
+    cmp r0, #0xcc
+    beq 1f
+    cmp r0, #0xd0
+    beq 1f
+    ldrb r2, [r6, #2]
+    orr r1, r2, r1, lsl #8
+    cmp r0, #0xcd
+    beq 1f
+    cmp r0, #0xd1
+    bne 8f
+1:  mov r0, r1
+    b 9f
+8:  mov r0, #-1
+9:  pop {r6, pc}
+
+mp_skip:                            @ r4 past one MessagePack item, r5 the end; r4 0 past the end or on 0xc1; r0-r3 not kept
+    movs r3, #1                     @ items left
+1:  cmp r4, r5
+    bhs 8f
+    ldrb r0, [r4], #1
+    cmp r0, #0x80
+    blo 6f                          @ fixint
+    cmp r0, #0xe0
+    bhs 6f                          @ negative fixint
+    cmp r0, #0x90
+    bhs 2f
+    and r0, r0, #0x0f               @ fixmap
+    add r3, r3, r0, lsl #1
+    b 6f
+2:  cmp r0, #0xa0
+    bhs 3f
+    and r0, r0, #0x0f               @ fixarray
+    add r3, r0
+    b 6f
+3:  cmp r0, #0xc0
+    bhs 4f
+    and r1, r0, #0x1f               @ fixstr
+    b 5f
+4:  adr r1, mp_kinds
+    subs r0, #0xc0
+    ldrb r0, [r1, r0]
+    lsrs r2, r0, #5                 @ the kind
+    and r0, r0, #0x1f               @ n
+    cbz r2, 7f                      @ 0: n bytes
+    cmp r2, #7
+    beq 8f
+    cmp r2, #2
+    it eq
+    subeq r0, #1                    @ 2, an ext: the length's n - 1 bytes, then its type
+    subs r1, r5, r4
+    cmp r1, r0
+    blo 8f
+    movs r1, #0
+11: ldrb r12, [r4], #1              @ the length or count, big-endian
+    orr r1, r12, r1, lsl #8
+    subs r0, #1
+    bne 11b
+    cmp r2, #3
+    beq 13f
+    cmp r2, #4
+    beq 14f
+    cmp r2, #2                      @ 1: bin or str, 2: ext with its type byte
+    it eq
+    addeq r1, #1
+    b 5f
+13: add r3, r1                      @ 3: an array's count
+    b 6f
+14: add r3, r3, r1, lsl #1          @ 4: a map's count
+    b 6f
+5:  subs r0, r5, r4
+    cmp r1, r0
+    bhi 8f
+    add r4, r1
+    b 6f
+7:  subs r1, r5, r4
+    cmp r0, r1
+    bhi 8f
+    add r4, r0
+6:  subs r3, #1
+    bne 1b
+    bx lr
+8:  movs r4, #0
+    bx lr
+
+.balign 4
+mp_kinds:                           @ 0xc0..0xdf: kind << 5 | n (0 n bytes, 1 bin/str with an n-byte length, 2 ext, 3 array, 4 map, 7 none)
+    .byte 0x00, 0xe0, 0x00, 0x00, 0x21, 0x22, 0x24, 0x42, 0x43, 0x45, 0x04, 0x08, 0x01, 0x02, 0x04, 0x08
+    .byte 0x01, 0x02, 0x04, 0x08, 0x02, 0x03, 0x05, 0x09, 0x11, 0x21, 0x22, 0x24, 0x62, 0x64, 0x82, 0x84
 
 mb_ui_on:                           @ -> r0 1 when More Blocks is On, or the preset needs both rows: a block on row B and either a
     push {r4, lr}                   @ column with two or a serial preset (bound). Off, a preset with one block a column steps, moves

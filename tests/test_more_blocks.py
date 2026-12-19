@@ -1433,24 +1433,77 @@ def hx_guard(patched, taken, bound=0, model=DSP_RECORDS):
     return emu, m, calls
 
 
-@pytest.mark.parametrize('taken, bound, refused', [
-    (range(8), 0, False), (range(16), 0, True), (list(range(8)) + [8], 0, True), ([0, 8, 1, 9], 0, True),
-    ([0, 1, 8], 0, True), ([0, 1, 2, 3, 12, 13, 14, 15], 0, False), ([0, 1, 2, 3, 12, 13, 14, 15], 1, True),
-    ([0], 1, False), ((), 1, False), ((), 0, False)])
-def test_hx_edits_whole_preset_write_is_refused_when_it_would_drop_row_b(patched, taken, bound, refused):
+BLOB = 0x28fa0000
+
+
+def preset_blob(cells, routing=1, wide=False):
+    """An l6-helix blob whose preset[0][22] holds a Gain block in the given cells (A k at 1 + k, B k at 11 + k), the rest
+    empty (type 8). wide: the flow as array16 and the entries' types as int16, as a writer may pack them."""
+    import hx_ctl
+    flow = []
+    for i in range(20):
+        t = 0 if i in (0, 9, 10, 19) else (6 if i in cells else 8)
+        flow.append({19: t, 20: {24: {23: False, 25: 260, 26: -1}, 9: 1, 10: True,
+                                 11: {2: 1, 3: 1, 4: [-1.5, 'x' * 40]}} if t == 6 else {5: 1}})
+    blob = hx_ctl.encode_preset('l6-helix\0', {7: {36: 'P33\0', 35: 58720256}, 0: {21: routing, 22: flow}, 1: [0.5] * 3})
+    if wide:
+        blob = blob.replace(b'\x94\x82\x13', b'\xdc\x00\x14\x82\x13', 1)
+        blob = blob.replace(b'\x13\x06', b'\x13\xd1\x00\x06').replace(b'\x13\x08', b'\x13\xd1\x00\x08')
+    return blob
+
+
+A_ONLY = range(1, 9)
+TWO = (1, 2, 11)                                        # A1 + A2 + B1: column 1 holds two
+
+
+@pytest.mark.parametrize('taken, bound, cells, refused', [
+    (range(8), 0, A_ONLY, False), (range(16), 0, A_ONLY, True), (list(range(8)) + [8], 0, A_ONLY, True),
+    ([0, 8, 1, 9], 0, A_ONLY, True), ([0, 1, 8], 0, A_ONLY, True), ([0, 1, 2, 3, 12, 13, 14, 15], 0, A_ONLY, False),
+    ([0, 1, 2, 3, 12, 13, 14, 15], 1, A_ONLY, True), ([0], 1, A_ONLY, False), ((), 1, A_ONLY, False), ((), 0, A_ONLY, False),
+    (range(16), 0, range(1, 19), False), ([0, 1, 8], 0, TWO, False), ([0, 1, 8], 0, (1, 12), True),
+    (range(16), 1, range(1, 19), True), (range(16), 0, (), True)])
+def test_hx_edits_whole_preset_write_is_refused_when_it_would_drop_row_b(patched, taken, bound, cells, refused):
     """Refused while row B holds a block and a column holds two (A1 + A2 + B1 would lose B1) or the preset is serial (bound):
-    HX Edit shows one block a column and no serial flag. A single-row or a parallel preset with one block a column loads."""
+    stock HX Edit shows one block a column and no serial flag. A single-row or a parallel preset with one block a column loads,
+    and so does a parallel one when the blob itself holds two blocks in a column (HXtra bass Edit's copy kept row B)."""
     emu, m, calls = hx_guard(patched, set(taken), bound)
+    blob = preset_blob(set(cells))
+    emu.uc.mem_write(BLOB, blob)
     loaded = []
     emu.stub(0x28df03a8, lambda e: (loaded.append((e.reg('r0'), e.reg('r1'))), e.setreg('r0', 0)))
     emu.stop_at(more_blocks.HX_LOAD_CALL + 4)
-    emu.call(more_blocks.HX_LOAD_CALL - 4, regs={'r7': 0x28225170, 'r3': 0x1234})     # mov r1, r3; mov r0, r7; bl
+    emu.call(more_blocks.HX_LOAD_CALL - 4, regs={'r7': BLOB, 'r3': len(blob)})     # mov r1, r3; mov r0, r7; bl
     assert emu.stopped == more_blocks.HX_LOAD_CALL + 4
     if refused:
         assert loaded == [] and emu.reg('r0') == 0xfffffed0
     else:
-        assert loaded == [(0x28225170, 0x1234)] and emu.reg('r0') == 0
+        assert loaded == [(BLOB, len(blob))] and emu.reg('r0') == 0
     assert calls.count('lock') == calls.count('unlock')
+
+
+@pytest.mark.parametrize('cells, wide, cut, want', [
+    (TWO, False, 0, 1), (TWO, True, 0, 1), ((1, 12), False, 0, 0), ((), False, 0, 0), (range(1, 19), False, 0, 1),
+    ((8, 18), True, 0, 1), (TWO, False, 40, 0), (TWO, False, 1, 1)])
+def test_blob_two_in_column_reads_the_flow(patched, cells, wide, cut, want):
+    """cut: bytes taken off the blob's end: 40 cut into the flow, which then does not parse; 1 only into section 1, after the
+    flow, which is not read."""
+    e0, m = patched
+    emu = fresh(e0, m)
+    blob = preset_blob(set(cells), wide=wide)
+    if wide:
+        assert b'\xdc\x00\x14' in blob
+    blob = blob[:len(blob) - cut]
+    emu.uc.mem_write(BLOB, blob + b'\x82' * 64)
+    assert emu.call(m['blob_two_in_column'], BLOB, len(blob)) == want
+
+
+def test_blob_two_in_column_refuses_what_is_no_preset(patched):
+    e0, m = patched
+    emu = fresh(e0, m)
+    emu.uc.mem_write(BLOB, b'\xc1' + bytes(range(200)))
+    assert emu.call(m['blob_two_in_column'], BLOB, 201) == 0
+    emu.uc.mem_write(BLOB, b'\xdb\xff\xff\xff\xf0abc')
+    assert emu.call(m['blob_two_in_column'], BLOB, 7) == 0
 
 
 @pytest.mark.parametrize('to, taken, refused', [(2, {1}, True), (2, {0}, False), (12, {9}, True), (12, {1}, False),
