@@ -59,6 +59,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   label_color  the labels of the settings the features above add to Preferences page 2, Displays and Ins/Outs page 4 in Teal,
              the stock ones white (the Stomp's HX_LABEL_COLOR, Global Settings half; tools/patch_floor_label_color.py). Needs
              auto_gain, dsp_meter, tap_color, bpm, tuner or breathing_line.
+  transient_shaper   the stock firmware's hidden Transient Shaper (preset IDs 586 mono, 587 stereo) in the browser,
+             Dynamics > Mono and Stereo after Autoswell, as the HX Stomp's HX_TRANSIENT_SHAPER (tools/patch_transient_shaper.py
+             on kit_patch_amp's Floor branch: the two lists go into the tables' home, A.TABLE_HOME). Entry 0 data only; both bases.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON).
@@ -90,6 +93,7 @@ import patch_floor_mirror  # noqa: E402
 import patch_floor_sidechain  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
 import patch_floor_tuner  # noqa: E402
+import patch_transient_shaper  # noqa: E402
 
 # The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
 #   block3  words of the SHARC's Block 3 free for new code per DSP: the LDR stream's gaps in 0xe729a..0xe8000 (the
@@ -134,6 +138,8 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color, bpm: its value texts go before theirs
     'breathing_line': patch_floor_breathing_line.patch,   # after bpm (tick) and the value texts above; Preferences page 2
     'label_color': patch_floor_label_color.patch,     # after the features that fill Preferences page 2, Displays, Ins/Outs page 4
+    # after every feature that adds a model (click, dist_mix): it moves the two Dynamics lists into the tables' home
+    'transient_shaper': lambda d: patch_transient_shaper.patch(d, amp=kp),
     'screen_mirror': screen_mirror,
 }
 

@@ -78,10 +78,15 @@ def test_only_its_entries_change(images):
 
 
 def test_dsp_memory(images):
-    """Entry 2 differs in our own Block 3 words and one word of each registry row."""
+    """Entry 2 differs in our own Block 3 words, one word of each registry row and DI Delay's ring (zero-filled in DDR2, which
+    visa_dis counts as VISA code space: two short words a word)."""
     a, b = (i.e2 for i in images)
     dm, pm = fd.place()
-    assert a.sw == b.sw and {k: v for k, v in b.pm.items() if k < pm} == a.pm
+    at, n = patch_diblend.ring()
+    ring = {visa_dis.DDR_VISA + 2 * (at - 0x300000) + k for k in range(2 * n)}
+    assert {k: v for k, v in b.sw.items() if k not in ring} == a.sw and not ring & set(a.sw)
+    assert [b.sw[k] for k in sorted(ring)] == [0] * 2 * n
+    assert {k: v for k, v in b.pm.items() if k < pm} == a.pm
     rows = {registry_row(images[0].entries[2], rid)[0] + k: rid for rid, k, *_ in fd.ROWS}
     new = {k for k in b.dm if a.dm.get(k) != b.dm[k]}
     assert {k for k in new if not dm <= k < fd.BLOCK3[1]} == set(rows) and not {k for k in a.dm if dm <= k < fd.BLOCK3[1]}
@@ -99,13 +104,15 @@ def test_needs(images):
 
 
 def test_knob(images):
-    """The Output model's third parameter is the HX Stomp's knob under its names, the block shows and saves it, all else as stock."""
+    """The Output model's third and fourth parameters are the HX Stomp's knobs under their names, the block shows and saves them,
+    all else as stock."""
     stock, new = (i.model for i in images)
     par = [(p['slot'], p['name'], p['displayName'], p['min'], p['max'], p['default']) for p in new['params']]
     old = [(p['slot'], p['name'], p['displayName'], p['min'], p['max'], p['default']) for p in stock['params']]
     knob = (4, patch_diblend.KNOB_NAME, patch_diblend.KNOB_LABEL, -120.0, 12.0, -120.0)
-    assert repr(par) == repr(old[:2] + [knob] + old[2:]) and [p[1] for p in old[:3]] == ['pan', 'gain', 'select']
-    assert {**stock['meta'], 'displayParamCount': '3', 'presetParamCount': '3'} == new['meta']
+    delay = (5, patch_diblend.DELAY_NAME, patch_diblend.DELAY_LABEL, 0.0, 20.0, 0.0)
+    assert repr(par) == repr(old[:2] + [knob, delay] + old[2:]) and [p[1] for p in old[:3]] == ['pan', 'gain', 'select']
+    assert {**stock['meta'], 'displayParamCount': '4', 'presetParamCount': '4'} == new['meta']
     ms, mn = ({m['name']: (m['words'][2], repr(m['params']), m['meta']) for m in kp.parse_entry3_full(i.e3)['models']} for i in images)
     assert [n for n in ms if ms[n] != mn[n]] == [fd.MODEL] and list(ms) == list(mn)
 
@@ -113,7 +120,30 @@ def test_knob(images):
         f, _, _, t2, n2 = pd.e0_tables(i.e0)
         return [struct.unpack_from('<3I', i.e0, f(t2 + 44 * k + 24, 12)) for k in range(n2)
                 if struct.unpack_from('<I', i.e0, f(t2 + 44 * k))[0] == i.model['words'][2]]
-    assert [counts(i) for i in images] == [[(2, 2, 4)], [(3, 3, 5)]]
+    assert [counts(i) for i in images] == [[(2, 2, 4)], [(4, 4, 6)]]
+
+
+def test_delay_shows_as_the_stomps(images):
+    """DI Delay's meta: the HX Stomp's names, tenths, units 0xFFFF1063 (the Floor's formatter writes " ms" for it, 0x28123884);
+    Glitz's Predelay, its source, keeps its own."""
+    i = images[1]
+    e3 = i.e3
+    S = fd.patch_comp.e3_strings(e3)[3]
+    R = {v: k for k, v in S.items()}
+
+    def meta(model, name):
+        m = kp.find_model(kp.parse_entry3_full(e3), model)
+        k = [p['name'] for p in m['params']].index(name)
+        prec = struct.unpack_from('<8I', e3, m['words'][11] + 32 * k)
+        return {R[a]: (c if R[a] == 'units' and c >> 16 == 0xffff else R.get(c)) for a, _, c in
+                (struct.unpack_from('<3I', e3, prec[1] + 12 * j) for j in range(prec[0]))}
+    assert meta(fd.MODEL, patch_diblend.DELAY_NAME) == {'units': 0xFFFF1063, 'displayType': 'tenths', 'displayName': 'DI Delay',
+                                                       'displayNameShort': 'DI Dly'}
+    assert meta('HD2_ReverbGlitzMono', 'Predelay') == {'units': 'sec', 'displayType': 'time', 'displayName': 'Predelay',
+                                                      'displayNameShort': 'Predly'}
+    m = kp.find_model(kp.parse_entry3_full(e3), fd.MODEL)
+    states = [(R[w[2]], w[4]) for w in (struct.unpack_from('<5I', e3, m['words'][10] + 20 * k) for k in range(m['words'][6]))]
+    assert states[3:] == [('DIBlendState', 3), ('DIDelayState', 4)]
 
 
 def test_refused_on_unbound():
@@ -393,12 +423,192 @@ def test_level(dsp, db):
 def test_other_values_go_on(dsp):
     """Every value the firmware sends (a level in dB, the HX Stomp features' codes) and pid 0 and 2 reach the stock function."""
     dsp.ctrl(code(0, 1, -6.0))
-    for v in (-120.0, 0.0, 20.0, 100000.0, 134000.0, float((1 << 21) - 1), float(1 << 22), 1e9, -float(1 << 21)):
+    for v in (-120.0, 0.0, 20.0, 100000.0, 134000.0, 140000.0, float((1 << 21) - 1), float(1 << 23), 1e9, -float(1 << 21)):
         assert dsp.ctrl(v), v
     assert all(dsp.ctrl(code(0, 1, 0.0), pid) for pid in (0, 2))
     dsp.capture()
     assert dsp.read(2)[:16] == near([lin(-6.0) * x for x in DI])
     assert not dsp.ctrl(float(1 << 21)) and not dsp.ctrl(float((1 << 22) - 1))      # the band's ends are ours
+    assert not dsp.ctrl(float(1 << 22)) and not dsp.ctrl(float((1 << 23) - 1))      # and the delay band's
+
+
+# ------------------------------------------------------------------ DI Delay: the ring and the delay band
+RING, RING_N = patch_diblend.ring()
+
+
+def dl(o, d):
+    """What floor_di_blend.s sends for Output block o's DI Delay of d samples."""
+    return float(1 << 22 | o << 19 | d)
+
+
+def x_block(b):
+    """Block b's input: L and R ramps that differ from block to block, so a sample's place in time shows."""
+    return [0.001 * (16 * b + k) for k in range(16)], [0.0005 * (k % 3) - 0.0002 * b for k in range(16)]
+
+
+def delayed_run(dsp, blocks, bus=0, silent_first=False):
+    """(each block's L and R half as the bus reads them, the DI as it came in, sample by sample)."""
+    x, got = [], []
+    for b in range(blocks):
+        xl, xr = x_block(b)
+        x += [0.5 * (a + c) for a, c in zip(xl, xr)]
+        if silent_first:
+            dsp.capture([0.0] * 16, [0.0] * 16)
+        dsp.capture(xl, xr)
+        out = dsp.read(bus)
+        got.append((out[:16], out[16:]))
+    return got, x
+
+
+def late(x, d, b):
+    return [x[n - d] if n >= d else 0.0 for n in range(16 * b, 16 * b + 16)]
+
+
+def test_the_ring_is_the_stomps():
+    """The Floor's ring: the HX Stomp's address, size and DL_MAX (patch_floor_diblend checks the source), a whole number of blocks
+    from Heap 6's end (moved by patch_dist.FLOOR_E2) to Heap c."""
+    eq = fd.ring_equs()
+    assert (eq['DB_RING'], eq['RING_N']) == (RING, RING_N) and eq['DL_MAX'] == 20 * 48
+    assert RING_N % 16 == 0 and RING_N >= eq['DL_MAX'] + 16
+    assert pd.FLOOR_E2[43536][1] < RING and RING + RING_N <= 0x328000
+    assert all(fd_equ(k) == v for k, v in eq.items())
+
+
+def test_the_ring_is_zero_filled(images):
+    blocks = [b for b in ldr_blocks(images[1].entries[2]) if b[2] == RING]
+    assert blocks == [(1, RING_N, RING)]
+    assert not [b for b in ldr_blocks(images[0].entries[2]) if b[2] == RING]
+
+
+@pytest.mark.parametrize('silent_first', [False, True])
+@pytest.mark.parametrize('d', [0, 1, 15, 16, 17, 480, 959, 960])
+def test_the_di_comes_d_samples_late(images, d, silent_first):
+    """Past one turn of the ring and over its end; silent_first: two captures before an add, as the unit may capture (the Stomp's
+    M12d: a ring step per capture gave D/2): the ring steps once."""
+    dsp = Dsp(images[1])
+    dsp.ctrl(code(1, 2, 0.0))                                   # 1B on bus 0
+    dsp.ctrl(dl(1, d))
+    blocks = d // 16 + 63
+    got, x = delayed_run(dsp, blocks, silent_first=silent_first)
+    for b in range(blocks):
+        assert got[b][0] == near(late(x, d, b)) and got[b][1] == near(late(x, d, b)), (d, b)
+
+
+def test_two_blocks_two_delays_on_one_bus(images):
+    """1A at -6 dB 0 samples and 2A at 0 dB 100 samples late, both on Multi's bus 4: each comes at its own time."""
+    dsp = Dsp(images[1])
+    dsp.ctrl(code(0, 1, -6.0)), dsp.ctrl(dl(0, 0))
+    dsp.ctrl(code(2, 1, 0.0)), dsp.ctrl(dl(2, 100))
+    got, x = delayed_run(dsp, 12, bus=4)
+    for b in range(12):
+        want = [lin(-6.0) * a + c for a, c in zip(late(x, 0, b), late(x, 100, b))]
+        assert got[b][0] == near(want) and got[b][1] == near(want), b
+
+
+def test_mono_buses_delay_too(images):
+    dsp = Dsp(images[1])
+    dsp.ctrl(code(3, 7, 0.0)), dsp.ctrl(dl(3, 33))               # 2B on Send 1/2: mono 0 and 1
+    for b in range(6):
+        xl, xr = x_block(b)
+        dsp.capture(xl, xr)
+        for bus in (10, 11, 12):
+            got = dsp.read(bus)
+            if bus < 12:
+                assert got == near(late([0.5 * (a + c) for k in range(b + 1) for a, c in zip(*x_block(k))], 33, b)), (b, bus)
+            else:
+                assert got == [0.0] * 16
+
+
+def f32(x):
+    return struct.unpack('<f', struct.pack('<f', x))[0]
+
+
+def test_zero_delay_is_the_capture_itself(images):
+    """D = 0: what DI Blend added before DI Delay, bit for bit, on every target and both halves: the block's gain word times
+    (L / 2 + R / 2), each step in float32, onto the bus's 0.0."""
+    cap = [f32(f32(0.5 * a) + f32(0.5 * c)) for a, c in zip(X_L, X_R)]
+    for select in range(1, 13):
+        dsp = Dsp(images[1])
+        dsp.ctrl(code(0, select, -6.0))
+        g = u2f(dsp.s.rd(fd_sym(dsp, 'DB_OUT')))
+        dsp.capture()
+        for b in TARGETS[select]:
+            assert dsp.read(b) == [f32(g * x) for x in cap] * (1 if b >= 10 else 2), (select, b)
+
+
+@pytest.mark.parametrize('d, want', [(0, 0), (1, 1), (48, 48), (959, 959), (960, 960), (961, 960), (1023, 960)])
+def test_the_delay_code_sets_the_delay_and_goes_no_further(dsp, d, want):
+    for o in range(4):
+        assert not dsp.ctrl(dl(o, d))
+        assert dsp.s.rd(fd_sym(dsp, 'DB_DLY') + o) == want
+    assert [dsp.s.rd(fd_sym(dsp, 'DB_OUT') + k) for k in range(8)] == [0] * 8, 'no level, no target'
+
+
+def test_dsp1_never_writes_the_ring(dsp):
+    """Without a capture (DSP 1, the tuner) the readers write nothing into the ring."""
+    dsp.ctrl(code(0, 1, 0.0)), dsp.ctrl(dl(0, 5))
+    for _ in range(3):
+        for b in range(14):
+            assert dsp.read(b) == [0.0] * (16 if b >= 10 else 32)
+    assert not [k for k in dsp.s.dm if RING <= k < RING + RING_N] and dsp.s.rd(fd_sym(dsp, 'DB_WPOS')) == 0
+
+
+def fd_sym(dsp, name):
+    """A data label of floor_di_blend.asm as placed."""
+    dm, pm = fd.place()
+    return pa_assemble()[1][name]
+
+
+def pa_assemble():
+    dm, pm = fd.place()
+    return fd.pa.sasm.assemble(fd.dsp_asm(dm, pm), 'floor_di_blend.asm')
+
+
+def ldr_blocks(e2):
+    """(tag, count, address) of each LDR block of Entry 2 up to FINAL_INIT."""
+    w = struct.unpack('<%dI' % (len(e2) // 4), e2)
+    i, out = 384, []
+    while i + 3 <= len(w) and w[i]:
+        tag, cnt, addr = w[i:i + 3]
+        out.append((tag, cnt, addr))
+        i += 3 + {5: ((cnt + 1) & ~1) * 3 // 2, 4: cnt, 3: (cnt + 1) // 2, 6: cnt * 2, 10: cnt, 9: cnt}.get(tag, 0)
+    return out
+
+
+@pytest.fixture(scope='module')
+def image_all(images):
+    """Every stock-base feature, Image F's set."""
+    return Image(fo.overlay(images[0].data, ['click', 'dist_mix', 'auto_gain', 'di_blend', 'fx_gate', 'gate_sidechain',
+                                             'dsp_meter', 'tap_color', 'bpm', 'tuner', 'breathing_line', 'label_color',
+                                             'screen_mirror']))
+
+
+@pytest.mark.parametrize('which', ['stock', 'all'])
+def test_no_code_names_the_free_ddr2_the_ring_takes(images, image_all, which):
+    """From Heap 6's end (as patch_dist moves it) to Heap c nothing names an address, on the stock image and with every feature
+    (besides the ring's own zero fill): no LDR block, no data word, no ISA or VISA branch or immediate. Heap c starts at
+    0x328000."""
+    import re
+    lo, hi = pd.FLOOR_E2[43536][1] + 1, 0x328000
+    img = images[0] if which == 'stock' else image_all
+    e2 = img.entries[2]
+    assert not [b for b in ldr_blocks(e2) if b[2] < hi and b[2] + b[1] > lo and b != (1, RING_N, RING)]
+    e = visa_dis.parse_entry2(e2)
+    inside = lambda v: lo <= v < hi and not (which == 'all' and RING <= v <= RING + RING_N)   # DI Delay names its ring
+    assert not [a for a, w in e.dm.items() if inside(w) or inside(a)]
+    num = re.compile(r'0x[0-9a-f]+', re.I)
+    for a, w in e.pm.items():
+        assert not any(inside(int(h, 16)) for h in num.findall(visa_dis.isa_text(w, a) or '')), hex(a)
+    ring = {visa_dis.DDR_VISA + 2 * (RING - 0x300000) + k for k in range(2 * RING_N)}
+    sw = {a: w for a, w in e.sw.items() if a not in ring}
+    imm = set()
+    for a in sorted(sw):
+        if a - 1 not in sw:
+            for ins in visa_dis.disasm(sw, a, a + 0x100000):
+                vals = [int(h, 16) for h in num.findall(ins.text)]
+                assert not any(inside(v) for v in vals), hex(ins.addr)
+                imm.update(vals)
+    assert hi in imm, "Heap c's start"
 
 
 # ------------------------------------------------------------------ the M4
@@ -513,7 +723,9 @@ class Unit:
         assert all(t == 3 for i, p, t, _ in s if p == TRIM and i == 0x9000)
         app = [u2f(v) for i, p, _, v in s if (i, p) == (0x9000, TRIM)]
         band = [(1 << 21) <= v < (1 << 22) for v in app]
-        assert not app or (band[-1], app[-1]) == (False, u2f(f2u(TRIM_DB))), app
+        dband = [(1 << 22) <= v < (1 << 23) for v in app]
+        assert not app or (band[-1] or dband[-1], app[-1]) == (False, u2f(f2u(TRIM_DB))), app
+        self.delays = [v for v, b in zip(app, dband) if b]                      # DI Delay's codes, by the way
         return [v for v, b in zip(app, band) if b], [e for e in s if e[:2] != (0x9000, TRIM)]
 
     def setting(self, db, kind):
@@ -560,8 +772,8 @@ def unit(m4emu, images):
 
 
 def test_defaults(m4emu, images):
-    """The defaults function is ours as a whole: it leaves the nodes and sends what the firmware's does, plus the knob at Off in the node
-    and the four codes."""
+    """The defaults function is ours as a whole: it leaves the nodes and sends what the firmware's does, plus the knobs at Off and
+    0 ms in the node and the four level and four delay codes."""
     a, b = (Unit(m4emu, i) for i in images)
     for send in (0, 1):
         for o in range(4):
@@ -570,10 +782,11 @@ def test_defaults(m4emu, images):
             assert sa == sb and len(sa) == 2 * send and ca == []
             sel = [0] * 4
             assert cb == ([code(k, sel[k], None) for k in range(4)] if send else [])
-            assert b.values(o) == a.values(o) + [-120.0] and len(a.values(o)) == 2
+            assert b.delays == ([dl(k, 0) for k in range(4)] if send else [])
+            assert b.values(o) == a.values(o) + [-120.0, 0.0] and len(a.values(o)) == 2
             na, nb = (u.m.read(u.node(o), 0x48 + 2 * 0x2c) for u in (a, b))
             diff = {k & ~3 for k in range(len(na)) if na[k] != nb[k]}
-            assert diff == {0x34, 0x3c} and (nb[0x34], nb[0x3c]) == (3, 3), diff    # the counts of the Model Info Table
+            assert diff == {0x34, 0x3c} and (nb[0x34], nb[0x3c]) == (4, 4), diff    # the counts of the Model Info Table
 
 
 def test_knob_and_level(unit):
@@ -604,7 +817,7 @@ def test_set_level_error(unit):
     """What the firmware refuses stays refused, and sends no code."""
     unit.set(0x10, 2, -6.0)
     unit.sent()
-    assert unit.set(0x10, 3, 1.0) < 0 and unit.sent() == ([], [])               # past its values
+    assert unit.set(0x10, 4, 1.0) < 0 and unit.sent() == ([], [])               # past its values
 
 
 @pytest.mark.parametrize('select', range(13))
@@ -620,17 +833,22 @@ def test_target(unit, images, m4emu, select):
 
 
 def test_preset(unit):
-    """A preset saved with the knob brings it back on all four blocks; a stock one (two values) leaves Off after the defaults."""
+    """A preset saved with the knobs brings them back on all four blocks; a stock one (two values) leaves Off and 0 ms after the
+    defaults, one with DI Blend alone (three, Image F) 0 ms."""
     for o in range(4):
-        assert unit.entry(o, 1, [0.5, -10.0, -6.0]) == 0
+        assert unit.entry(o, 1, [0.5, -10.0, -6.0, 12.5]) == 0
         c, rest = unit.sent()
-        assert c[-1] == code(o, 1, -16.0) and unit.values(o) == [0.5, -10.0, -6.0], o
-        assert [e[1] for e in rest if e[0] == 0x7000 + o] == [1, 2]             # the knob never goes to its instance
+        assert c[-1] == code(o, 1, -16.0) and unit.values(o) == [0.5, -10.0, -6.0, 12.5], o
+        assert unit.delays == [dl(o, 600)]
+        assert [e[1] for e in rest if e[0] == 0x7000 + o] == [1, 2]             # the knobs never go to their instance
     for o in range(4):
         unit.init(o)
         unit.sent()
         assert unit.entry(o, 1, [0.5, 0.0]) == 0
-        assert unit.values(o) == [0.5, 0.0, -120.0] and unit.sent()[0] in ([], [code(o, 1, None)])
+        assert unit.values(o) == [0.5, 0.0, -120.0, 0.0] and unit.sent()[0] in ([], [code(o, 1, None)])
+        assert unit.delays == []
+        assert unit.entry(o, 1, [0.5, 0.0, -3.0]) == 0
+        assert unit.values(o) == [0.5, 0.0, -3.0, 0.0] and unit.sent()[0] == [code(o, 1, -3.0)] and unit.delays == []
 
 
 def test_preset_as_stock(m4emu, images):
@@ -647,13 +865,18 @@ def test_preset_as_stock(m4emu, images):
 
 
 def test_preset_odd_entries(unit):
-    """The knob counts only as a shown float value of an Output block's own entry."""
+    """A knob counts only as a shown float value of an Output block's own entry."""
     unit.set(0x10, 2, -30.0)
+    unit.set(0x10, 3, 7.5)
     unit.sent()
     for kw in (dict(shown=2), dict(kinds=[3, 3, 2])):
         v = [0.5, 0.0, 7 if 'kinds' in kw else -6.0]
         unit.entry(0, 0, v, **kw)
-        assert unit.values(0)[2] == -30.0, kw
+        assert unit.values(0)[2:] == [-30.0, 7.5], kw
+    for kw in (dict(shown=3), dict(kinds=[3, 3, 3, 2])):
+        v = [0.5, 0.0, -6.0, 9 if 'kinds' in kw else 3.0]
+        unit.entry(0, 0, v, **kw)
+        assert unit.values(0)[2:] == [-6.0, 7.5], kw
     assert unit.events.count(('lock',)) == unit.events.count(('unlock',))
 
 
@@ -720,7 +943,7 @@ def test_trim_range(unit, now, want):
 
 
 def test_ui(images):
-    """The Output view's first page counts three knobs, at the five places and nowhere else in the app."""
+    """The Output view's first page counts four knobs, at the five places and nowhere else in the app."""
     from patch_floor_mirror import offset
     a, b = (i.e0 for i in images)
     for va, old, new, _ in fd.UI:
@@ -730,11 +953,81 @@ def test_ui(images):
 def test_end_to_end(unit, dsp):
     """Knobs, levels and targets as the M4 sends them are what the buses get."""
     want = {0: (1, -6.0, -3.0), 1: (2, 0.0, -10.0), 2: (7, 12.0, 0.0), 3: (12, -20.0, 5.0)}
+    ms = {0: 0.0, 1: 0.01, 2: 12.6, 3: 20.0}
     for o, (select, knob, level) in want.items():
-        assert unit.entry(o, select, [0.5, level, knob]) == 0
-    for c in unit.sent()[0]:
+        assert unit.entry(o, select, [0.5, level, knob, ms[o]]) == 0
+    for c in unit.sent()[0] + unit.delays:
         assert not dsp.ctrl(c)
+    assert [dsp.s.rd(fd_sym(dsp, 'DB_DLY') + o) for o in range(4)] == [0, 0, 605, 960]
+    for o in range(4):                                          # back to 0 ms: the buses get the capture itself again
+        unit.set(0x10 + o, 3, 0.0)
+        unit.sent()
+        for c in unit.delays:
+            assert not dsp.ctrl(c)
+    assert [dsp.s.rd(fd_sym(dsp, 'DB_DLY') + o) for o in range(4)] == [0] * 4
     dsp.capture()
     for b in range(14):
         g = sum(lin(k + x) for s, k, x in want.values() if b in TARGETS[s])
         assert dsp.read(b)[:16] == near([g * x for x in DI]), b
+
+
+# ------------------------------------------------------------------ DI Delay on the M4
+@pytest.mark.parametrize('ms, d', [(0.0, 0), (0.01, 0), (0.0104, 0), (0.0105, 1), (1.0, 48), (10.0, 480), (12.5, 600), (12.6, 605),
+                                   (19.99, 960), (20.0, 960), (-1.0, 0), (25.0, 960), (float('nan'), 0), (float('inf'), 960)])
+def test_delay_code(unit, ms, d):
+    """DI Delay turned: D = round(48 * t), t held to 0..20 ms, its code alone goes out (no level code), the node keeps t."""
+    for o, h in enumerate(range(0x10, 0x14)):
+        assert unit.set(h, 3, ms) == 0
+        c, rest = unit.sent()
+        assert (c, rest, unit.delays) == ([], [], [dl(o, d)] if d else []), o
+        assert repr(unit.values(o)[3]) == repr(u2f(f2u(ms)))
+
+
+def test_delay_same_again_sends_nothing(unit):
+    unit.set(0x12, 3, 12.5)
+    unit.sent()
+    for ms in (12.5, 12.5001):                                  # the same D
+        assert unit.set(0x12, 3, ms) == 0 and unit.sent() == ([], []) and unit.delays == []
+    assert unit.set(0x12, 3, 12.52) == 0 and (unit.sent(), unit.delays) == (([], []), [dl(2, 601)])
+
+
+def test_delay_and_level_apart(unit):
+    """Level and DI Blend send the level code, DI Delay its own; neither touches the other's."""
+    unit.set(0x11, 3, 5.0)
+    unit.sent()
+    unit.set(0x11, 2, -6.0)
+    assert unit.sent()[0] == [code(1, 0, -6.0)] and unit.delays == []
+    unit.set(0x11, 3, 6.0)
+    assert unit.sent()[0] == [] and unit.delays == [dl(1, 288)]
+    assert unit.values(1)[2:] == [-6.0, 6.0]
+
+
+def test_delay_wrong_type(unit):
+    assert unit.set(0x10, 3, 5, kind=2) == -3 and unit.sent() == ([], []) and unit.delays == [] and unit.values(0)[3] == 0.0
+
+
+def test_delay_target_keeps_it(unit):
+    """A new target sends the level code; the delay stays as it was sent."""
+    unit.set(0x13, 3, 3.0)
+    unit.sent()
+    assert unit.target(3, 4) == 0
+    assert unit.sent()[0] == [code(3, 4, None)] and unit.delays == []
+
+
+def test_delay_after_defaults_again(unit):
+    """The defaults (a block rebuilt) send every code again, delay 0."""
+    unit.set(0x10, 3, 3.0)
+    unit.sent()
+    unit.init(0)
+    unit.sent()
+    assert unit.delays == [dl(o, 0) for o in range(4)] and unit.values(0)[3] == 0.0
+
+
+def test_lost_delay_goes_again(unit):
+    unit.fail = (0x9000, TRIM)
+    unit.set(0x10, 3, 2.0)
+    unit.fail = None
+    unit.sent()
+    unit.set(0x10, 3, 2.0)
+    unit.sent()
+    assert unit.delays == [dl(0, 96)]
