@@ -3,10 +3,12 @@ meter) on the stock Floor base (HELIX_FLOOR_HXF), alone and behind auto_gain, bu
 The image: Unbound's module bytes behind segment 0, the home view's paint literal on dm_paint, the two settings' labels and
 the value-text chain (the menu's jump, then dm_text, or Auto-Gain's ag_else before it). The M4: the built Entry 0's value-text
 function in the emulator, the stock rest stubbed.
-Not covered: the paint itself (checked live on the unit 2026-12-17, Image D with the module poked into RAM: block costs,
+The paint: a block that moves, with the render task's copy of the painted buffer into the other one.
+Not covered: how it looks (checked live on the unit 2026-12-17, Image D with the module poked into RAM: block costs,
 P1/P2 bars and numbers), saving the settings. HXtra's Blocks order Off, On: the replaced test alone in the emulator."""
 import hashlib
 import os
+import re
 import struct
 import sys
 from pathlib import Path
@@ -65,7 +67,7 @@ def module_at(e0):
 
 def test_page_labels_and_paint(images):
     code, sym = m4asm.assemble_module(dm.SRC)
-    code = dm.blocks_off_on(code, sym)
+    code = dm.hxtras(code, sym)
     for names in ('dsp_meter', 'dist_mix,auto_gain,dsp_meter'):
         e0 = images[names]
         for sid, label in dm.SETTINGS:
@@ -120,3 +122,60 @@ def test_blocks_off_on(m4emu, images):
     m = machine(m4emu, images['dsp_meter'])
     m.stub(at + 6, lambda m: None, bytes.fromhex('7047'))                # the strb: return there (bx lr)
     assert [m.call(at | 1, v) for v in (0, 1, 2)] == [0, 1, 1]
+
+
+def test_moved_block(m4emu, images):
+    """A block's icon moves over the place of its old label: the stock paints the icon once, the render task copies each painted
+    buffer into the other one, and no paint after the first wipes into the icon."""
+    e0 = images['dsp_meter']
+    m = machine(m4emu, e0)
+    model, table, node, view = 0x29f10000, 0x29f18000, 0x29f19000, 0x29f20000
+    fbs, size, width = (0x285a3f50, 0x285a3f50 + 0xbb800), 800 * 480 * 2, 800
+    src = Path(dm.SRC).read_text()
+    equ = {n: int(re.search(rf'^\.equ {n}, (0x[0-9a-f]+|\d+)', src, re.M)[1], 0)
+           for n in ('GET_VALUE', 'DSP_LOCK', 'DSP_UNLOCK', 'WLOCK', 'WUNLOCK', 'DSP_MODEL', 'NODES', 'SLOTS', 'STOCK_PAINT')}
+    for fn in ('DSP_LOCK', 'DSP_UNLOCK', 'WLOCK', 'WUNLOCK'):
+        m.stub(equ[fn])
+    m.stub(equ['GET_VALUE'], lambda m: (m.u32(m.reg('r1') + 4, {dm.SETTINGS[0][0]: 1}.get(m.reg('r0'), 0)), m.reg('r0', 0)))
+    m.u32(equ['DSP_MODEL'], model)
+    for k in range(32):
+        m.u32(model + 0x54 * k + 0x14, 0xffffffff)
+    m.u32(model + 0x14, 3)                                              # record 0: node 3, 12 per cent
+    m.u32(model + equ['NODES'], table)
+    m.u32(table + 0x24 + 4 * 3, node)
+    m.u8(node + 5, 1)
+    m.u32(node + 0x44, 1200)
+    for fb in fbs:
+        m.write(fb, bytes(size))
+    icon = []
+
+    def stock(m):                                                       # paints only what changed: the icon, once
+        fb = m.reg('r0')
+        for x, y in icon:
+            m.write(fb + 2 * (width * y + x), b'\xff\x7f')
+        icon.clear()
+    m.stub(equ['STOCK_PAINT'], stock)
+    paint = struct.unpack('<I', rd(e0, dm.PAINT_LIT, 4))[0]
+
+    def place(y):
+        m.write(view + equ['SLOTS'], struct.pack('<7I2B', 0, 0, 0, 100, y, 48, 48, 0, 1))
+        return {(x, yy) for x in range(100, 148) for yy in range(y, y + 48)}
+
+    def paints(k):                                                      # -> the last frame's pixels that are not black
+        fb, other = fbs[k % 2], fbs[1 - k % 2]
+        m.call(paint, fb, view)
+        raw = m.read(fb, size)
+        m.write(other, raw)
+        return {(i % width, i // width): c for i, c in enumerate(struct.unpack(f'<{size // 2}H', raw)) if c}
+    old = place(200)
+    icon.extend(old)
+    for k in range(3):
+        got = paints(k)
+    label = set(got) - old
+    assert label and all(y >= 248 for _, y in label)
+    new = place(230)                                                    # over the old label
+    assert label & new
+    icon.extend(new)
+    for k in range(3, 7):
+        got = paints(k)
+        assert {at for at in new if got.get(at) != 0x7fff} == set(), k

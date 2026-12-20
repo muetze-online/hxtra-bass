@@ -124,7 +124,7 @@ def patch(l6ia_bytes, log=print):
     before_paint = struct.unpack('<I', rd(PAINT_LIT, 4))[0]
     if before_paint != PAINT:                   # the DSP meter's dm_paint: its module's bytes there
         dm_code, dm_sym = m4asm.assemble_module(dm.SRC)
-        dm_code = dm.blocks_off_on(dm_code, dm_sym)
+        dm_code = dm.hxtras(dm_code, dm_sym)
         at = (before_paint & ~1) - dm_sym['dm_paint']
         if not before_paint & 1 or rd(at, len(dm_code)) != dm_code:
             raise SystemExit(f"patch_floor_bpm.py: the home view's paint is neither stock nor the DSP meter's: {before_paint:#x}")

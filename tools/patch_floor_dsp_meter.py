@@ -64,16 +64,24 @@ STOCK = (                                       # what the module calls or reads
 # movne r0, #1" (1 for not 0), and dt_onoff's two strings swap.
 BLOCKS_UNBOUND = bytes.fromhex('b0fa80f04009')  # clz r0, r0; lsrs r0, r0, #5
 BLOCKS_HXTRA = bytes.fromhex('002818bf0120')    # cmp r0, #0; it ne; movne r0, #1
+# The second change: one record of the labels on the screen, not one for each framebuffer. After every paint the render task
+# copies the painted buffer into the other one, so the other's record was a paint behind: a label that moved was wiped a second
+# time, then in an icon the stock had drawn there since (seen on a unit 2026-12-20: a gap in an icon of path 2 once a split was
+# taken out). "it ne; addne r9, r9, #136" goes to the second record; with #0 both paints use the first.
+TRACK_UNBOUND = bytes.fromhex('18bf09f18809')   # it ne; addne.w r9, r9, #136
+TRACK_HXTRA = bytes.fromhex('18bf09f10009')     # it ne; addne.w r9, r9, #0
 ONOFF_UNBOUND, ONOFF_HXTRA = b'On'.ljust(8, b'\0') + b'Off'.ljust(8, b'\0'), b'Off'.ljust(8, b'\0') + b'On'.ljust(8, b'\0')
 
 
-def blocks_off_on(code, sym):
-    """Unbound's module bytes with Blocks as Off, On (see BLOCKS_HXTRA)."""
+def hxtras(code, sym):
+    """Unbound's module bytes with HXtra's changes: Blocks as Off, On (BLOCKS_HXTRA), one record of the labels (TRACK_HXTRA)."""
     code = bytearray(code)
-    if code.count(BLOCKS_UNBOUND) != 1:
-        raise SystemExit('patch_floor_dsp_meter.py: the Blocks test (clz; lsrs #5) is not once in the module')
-    at = code.index(BLOCKS_UNBOUND)
-    code[at:at + 6] = BLOCKS_HXTRA
+    for old, new, what in ((BLOCKS_UNBOUND, BLOCKS_HXTRA, 'the Blocks test (clz; lsrs #5)'),
+                           (TRACK_UNBOUND, TRACK_HXTRA, "the second buffer's record (addne r9, r9, #136)")):
+        if code.count(old) != 1:
+            raise SystemExit(f'patch_floor_dsp_meter.py: {what} is not once in the module')
+        at = code.index(old)
+        code[at:at + len(old)] = new
     o = sym['dt_onoff']
     if code[o:o + 16] != ONOFF_UNBOUND:
         raise SystemExit(f'patch_floor_dsp_meter.py: dt_onoff is {bytes(code[o:o + 16])}')
@@ -107,7 +115,7 @@ def patch(l6ia_bytes, log=print):
         if rd(ag, 4) != bytes(4):
             raise SystemExit(f'patch_floor_dsp_meter.py: Auto-Gain already goes on to {rd(ag, 4).hex()}')
     code, sym = m4asm.assemble_module(SRC)
-    code = blocks_off_on(code, sym)
+    code = hxtras(code, sym)
     e0, va = add_code(e0, code)
     e0 = bytearray(e0)
 

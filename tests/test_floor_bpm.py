@@ -80,7 +80,7 @@ def test_image(images):
     assert bl_target(stock, bp.SLEEP_SITE) == bp.SLEEP and rd(stock, bp.PAINT_LIT, 4) == struct.pack('<I', bp.PAINT)
     assert rd(stock, bp.LIMIT_CASE, 6) == bp.LIMIT_STOCK
     dm_code, dm_sym = m4asm.assemble_module(dm.SRC)
-    dm_code = dm.blocks_off_on(dm_code, dm_sym)
+    dm_code = dm.hxtras(dm_code, dm_sym)
     for names in CASES:
         e0 = images[names]
         va, _ = module(e0)

@@ -382,7 +382,7 @@ TYPE, SIZE = bl.SETTINGS[0][0], bl.SETTINGS[3][0]
 FONT = {'0': '111101101101111', '1': '010110010010111', '2': '111001111100111', '3': '111001111001111', '4': '101101111001001',
         '5': '111100111001111', '6': '111100111101111', '7': '111001010010010', '8': '111101111101111', '9': '111101111001111',
         '-': '000000111000000', ' ': '000000000000000', 'd': '001001111101111', 'b': '100100111101111'}   # rows top down
-DARK, LIT = 0x8841, 0xffff
+DARK, LIT = 0x8841, 0xfffe
 
 
 def segments(img, pos, n, at, thick, reverse=False):
@@ -727,6 +727,30 @@ def test_what_is_under_the_lights_comes_back(m4emu, images, pos):
     u.knobs[4] = (other, 0, 0)
     got = u.show(5.0)
     assert {at: c for at, c in got.items() if at not in LINE} == {}
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('show', (0, 1))
+@pytest.mark.parametrize('pos', (1, 2, 3, 4))
+def test_stock_white_comes_back(m4emu, images, pos, show):
+    """The stock draws the preset's name in 0xffff, bit 15 set: under the lights and the readout it comes back too, also a name drawn
+    while they show."""
+    at = first(pos, 20)
+    area = list(edge(pos, 10, 0, 20)) + list(readout(pos, 0, at, 20))
+    u = Unit(m4emu, images['gr'])
+    u.setting(SHOW, show)
+    u.fill(shown={p: 0xffff for p in area[::3]})
+    u.block(3, 0, 4, knobs=(pos, 0, 4))
+
+    def want(db, n):
+        return {p: c for p, c in {**edge(pos, n, 0, 20), **(readout(pos, db, at, 20) if show else {})}.items()}
+    for db, n in ((26, 10), (0, 0), (5, 4)):
+        assert u.show(float(db)) == want(db, n), db
+    u.stock({p: 0xffff if k % 2 else 0 for k, p in enumerate(area)})        # another preset's name
+    assert u.show(5.0) == want(5, 4)
+    assert u.show(0.0) == want(0, 0)
+    u.knobs[4] = (pos, 0, 0)
+    assert u.show(5.0) == {}
 
 
 @pytest.mark.firmware

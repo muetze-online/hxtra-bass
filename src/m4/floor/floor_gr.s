@@ -14,9 +14,9 @@
 @ other one, so what a paint draws stays until something draws over it. So the pixels under each lit light are kept (SAVE), as the
 @ Stomp keeps its bars', and come back when it goes out. At Middle the line's rows are black under the lights; once no bar is left
 @ there the line's two rect widgets are marked and the panel painted again. Above the line the signal flow comes first: its lower
-@ blocks' icons and costs stay visible, with a gap in the light around them. A readout's pixels are kept the same way; they have bit
-@ 15 set, which no stock colour (RGB555) has, so they are found again. Breathing Line's rows above the line have it too: they count
-@ as black here, as its next paint clears them.
+@ blocks' icons and costs stay visible, with a gap in the light around them. A readout's pixels are kept the same way and found again
+@ by their two colours, which the stock does not draw. Breathing Line marks its pixels in the rows above the line with bit 15: there
+@ they count as black, as its next paint clears them. Elsewhere bit 15 says nothing: the stock draws its names in 0xffff.
 @ Integer maths only, as in gr.s.
 .syntax unified
 .thumb
@@ -50,6 +50,9 @@
 .equ PITCH, 80                      @ a light's place: 76 px wide, 2 px in
 .equ LIGHT_W, 76
 .equ LINE_Y, 350                    @ the line's two rows
+.equ BL_ROWS, 8                     @ Breathing Line's rows above it at its largest Size (floor_breathing_line.s: 2 (SIZES - 1))
+.equ BL_AT, (LINE_Y - BL_ROWS) * W * 2              @ the first one's bytes from the frame's start
+.equ BL_BYTES, BL_ROWS * W * 2
 .equ BOTTOM, 354                    @ the lowest bar's last row: from 355 on is the stock meter's scale
 .equ BOTTOM_S, 352                  @ ... at Mtr Size S: centred on the line
 .equ TOP_MIN, 312                   @ a bar that would start above this row is left out: the blocks' icons and costs
@@ -64,8 +67,8 @@
 .equ READ_H, 17
 .equ READ_ROOM, READ_W * READ_H * 2
 .equ READ_SAVE, SAVE + NBAR * 10 * SAVE_LIGHT       @ the pixels under the readouts, behind the lights'
-.equ READ_DARK, 0x8841              @ its two colours, marked
-.equ READ_LIT, 0xffff
+.equ READ_DARK, 0x8841              @ its two colours, with bit 15 and not 0xffff, the stock's white
+.equ READ_LIT, 0xfffe
 .equ STORE, 0x284e80ac              @ the settings' records, 40 B each: the value's type at +8 (0 until the boot fills the store),
 .equ SEG_SIZE, STORE + 40 * 132     @ the value at +12: Segment Size Large, Small
 .equ SHOW_DB, STORE + 40 * 119      @ Show dB Off, On
@@ -516,12 +519,19 @@ gr_pixels:                          @ r0 a light's first pixel in the frame, r1 
     rsb.w r6, r2, #W
     lsls r6, r6, #1                 @ from a row's end to the next one's start
 gr_px_row:
+    sub.w lr, r0, r11               @ lr Breathing Line's mark in its rows above the line, else 0
+    ldr r5, =BL_AT
+    sub.w lr, lr, r5
+    cmp.w lr, #BL_BYTES
+    ite lo
+    movwlo lr, #0x8000
+    movwhs lr, #0
     mov r5, r2
 gr_px:
     ldrh r4, [r0]
-    tst r4, #0x8000
+    tst.w r4, lr
     it ne
-    movne r4, #0                    @ Breathing Line's, above the line
+    movne r4, #0                    @ Breathing Line's: black
     cmp.w r8, #0
     bne gr_px_keep
     cmp r4, r12                     @ back only what is still ours: a stock paint may have drawn here since
@@ -662,10 +672,15 @@ gr_unread_row:
     movs r4, #READ_W
 gr_unread_px:
     ldrh r2, [r1], #2
-    ldrsh r12, [r0]
-    cmp.w r12, #0
-    it lt
-    strhlt r2, [r0]
+    ldrh.w r12, [r0]
+    movw lr, #READ_DARK
+    cmp r12, lr
+    ittt ne
+    movwne lr, #READ_LIT
+    cmpne r12, lr
+    bne gr_unread_next              @ not ours any more: a stock paint drew here
+    strh r2, [r0]
+gr_unread_next:
     adds r0, #2
     subs r4, #1
     bne gr_unread_px
@@ -746,10 +761,17 @@ gr_read_sign:
     strd r1, r2, [sp]
     movs r4, #0                     @ the row
 gr_read_row:
+    sub.w r0, r6, r11               @ r9 Breathing Line's mark in its rows above the line, else 0
+    ldr r1, =BL_AT
+    subs r0, r0, r1
+    cmp.w r0, #BL_BYTES
+    ite lo
+    movwlo r9, #0x8000
+    movwhs r9, #0
     movs r5, #0                     @ the column
 gr_read_px:
     ldrh r0, [r6]
-    tst r0, #0x8000
+    tst.w r0, r9
     it ne
     movne r0, #0
     strh r0, [r7], #2
