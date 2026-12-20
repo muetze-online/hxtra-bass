@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """hx_xover_resp.py IMAGE OUTDIR [--models 302,386,431,595] [--freq 250] [--level -40] [--secs 6] [--wavdir DIR]
                    [--set KNOB=VALUE ...] [--sweep KNOB=V1,V2,... ...] [--tag SUFFIX] [--signal WAV]
-: the Distortion Crossover (HX_DIST_XOVER) of HXtra bass measured on the HX Stomp over USB.
+: the Distortion Crossover (HX_DIST_XOVER) measured on the HX Stomp over USB.
 
 IMAGE is the .hxf running on the unit (its Entry 3 gives each model's knobs, its parameter map their defaults).
 Per model (Table 1 preset IDs) the block goes alone into slot 0 of path A with its stock defaults and, for the
@@ -219,7 +219,7 @@ def main():
                     help="an Entry 3 knob (e.g. ODLowBoost=1) set in every case of each model that has it")
     ap.add_argument("--sweep", action="append", default=[], metavar="KNOB=V1,V2,...",
                     help="one take per value (several --sweep: every combination) on top of each case; the take's "
-                         "key gets _KNOBVALUE per swept knob (branch bass-mix: Mix and Gain)")
+                         "key gets _KNOBVALUE per swept knob (Mix and Gain)")
     ap.add_argument("--tag", default="", help="appended to each take's key (and wav name), so takes with other "
                     "--set values keep their own")
     ap.add_argument("--gate-off", action="store_true", help="the input block's noise gate off (on at -60 dB in the "

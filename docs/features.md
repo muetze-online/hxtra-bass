@@ -16,7 +16,7 @@ Added by muetze in this fork.
 
 ## From HXtra v1.2.1
 
-By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `666b562`](https://github.com/wisemandenny/hxtra/commit/666b562); HXtra bass has all of them.
+By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `c2ca903`](https://github.com/wisemandenny/hxtra/commit/c2ca903); HXtra bass has all of them.
 
 - [BPM Display](https://muetze-online.github.io/hxtra-bass/web/features.html#bpm)
 - [Breathing Line](https://muetze-online.github.io/hxtra-bass/web/features.html#breathing-line)
@@ -25,6 +25,7 @@ By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.c
 - [Extra tuner settings](https://muetze-online.github.io/hxtra-bass/web/features.html#tuner-settings)
 - [Foot Switch Long Press](https://muetze-online.github.io/hxtra-bass/web/features.html#long-press)
 - [FX Loop Noise Gate](https://muetze-online.github.io/hxtra-bass/web/features.html#fx-loop-gate)
+- [I/O Meters](https://muetze-online.github.io/hxtra-bass/web/features.html#io-meters)
 - [Metronome](https://muetze-online.github.io/hxtra-bass/web/features.html#metronome)
 - [More Snapshots (4-6)](https://muetze-online.github.io/hxtra-bass/web/features.html#more-snapshots)
 - [NAM A2 Lite](https://muetze-online.github.io/hxtra-bass/web/features.html#nam-a2-lite)

@@ -1,4 +1,4 @@
-"""tools/patch_dist.py: mono distortions with Freq, Mix (branch bass-mix) and Mode, every model in one pass."""
+"""tools/patch_dist.py: mono distortions with Freq, Mix and Mode, every model in one pass."""
 import math
 import struct
 
@@ -427,10 +427,15 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     wet, dry = mix[(mx, 1)]['expr'], mix[(mx, 2)]['expr']
     knobs = {q['slot']: q['default'] for q in rn['params']}
 
-    def at(m, over=None):
+    def at(m, over=None, ag=1.0):
         k = {**knobs, mixn['slot']: m, **(over or {})}
-        return pmap.evaluate(wet, k), pmap.evaluate(dry, k)
-    # 0 %: the clean input alone at 0 dB; 100 %: the stock block alone (auto gain: lowered by the delta); 50 %: both
+        posted = pmap.POSTED[pdist.AG_KEY]
+        pmap.POSTED[pdist.AG_KEY] = ag                          # Auto-Gain On unless asked for Off
+        try:
+            return pmap.evaluate(wet, k), pmap.evaluate(dry, k)
+        finally:
+            pmap.POSTED[pdist.AG_KEY] = posted
+    # 0 %: the clean input alone at 0 dB; 100 %: the stock block alone (auto gain On: lowered by the delta); 50 %: both
     # at the model's law, the dry signal the delta above the wet one
     g = 0.5 if p['gain'] is None else knobs[p['gain']] / p.get('gain_max', 1.0)   # Bitcrusher: Gain / 48
     dg = pdist.pt.curve_at(p['delta'], g)
@@ -438,9 +443,10 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     assert auto == (name in pdist.MIX_DELTAS)
     assert at(0.0)[0] < -100 and at(0.0)[1] == pytest.approx(0.0, abs=1e-3)
     assert at(1.0)[0] == pytest.approx(-dg if auto else 0.0, abs=1e-3) and at(1.0)[1] < -100
-    if auto:   # a block inserted on the unit starts from the mixer's init values: those of the defaults (mix_init)
+    assert at(1.0, ag=0.0)[0] == pytest.approx(0.0, abs=1e-3), 'Auto-Gain Off: the stock level at Mix 100 %'
+    if auto:   # a block inserted on the unit starts from the mixer's init values: the defaults' with Auto-Gain Off
         mixer = next(c for c in rn['chain'] if tuple(c['path']) == mx)
-        w0, d0 = at(pdist.MIX_DEFAULT)
+        w0, d0 = at(pdist.MIX_DEFAULT, ag=0.0)
         assert mixer['init'][1] == pytest.approx(w0, abs=1e-3) and mixer['init'][2] == pytest.approx(d0, abs=1e-3)
     w5, d5 = at(0.5)
     pl = pdist.pt.curve_at(p['law'], g) if isinstance(p['law'], list) else p['law']   # per gain where measured
@@ -749,13 +755,15 @@ def test_compact_keeps_stock_and_patch_dist_writes_compact(full):
     assert e4_compact.compact(n4) == n4, 'patch_dist leaves no dead copy'
 
 
-def test_build_compacts_entry_4_last_with_or_without_features(tmp_path, monkeypatch):
+def test_build_compacts_entry_4_last(tmp_path, monkeypatch):
     from test_gate import build_steps
-    for env in ({}, {k: '1' for k in ('HX_CLICK', 'HX_FX_GATE', 'HX_DIST_XOVER', 'HX_GR')}):
-        for k in ('HX_DIST_XOVER', 'HX_GATE_SC', 'HX_USB_MONITOR'):
-            monkeypatch.delenv(k, raising=False)
+    for k in ('HX_DIST_XOVER', 'HX_GATE_SC', 'HX_USB_MONITOR'):
+        monkeypatch.delenv(k, raising=False)
+    for env in ({'HX_DIST_XOVER': '1'}, {k: '1' for k in ('HX_CLICK', 'HX_FX_GATE', 'HX_DIST_XOVER', 'HX_GR')}):
         ran = build_steps(tmp_path, monkeypatch, 'HX_Stomp', env)
         assert ran[-3:] == ['tools/e4_compact.py', 'tools/l6ia_verify.py', 'tools/hxf.py'], env
+    monkeypatch.delenv('HX_DIST_XOVER', raising=False)     # bass: every HX Stomp build compacts Entry 4
+    assert build_steps(tmp_path, monkeypatch, 'HX_Stomp', {})[-3] == 'tools/e4_compact.py'
 
 
 def test_web_worker_compacts_where_build_py_does():
@@ -770,18 +778,22 @@ def test_web_worker_compacts_where_build_py_does():
 
 def test_build_runs_it_after_every_step_that_adds_a_model_and_before_the_gr_knobs(tmp_path, monkeypatch):
     from test_gate import build_steps
-    for k in ('HX_DIST_XOVER', 'HX_GATE_SC', 'HX_USB_MONITOR'):
+    for k in ('HX_DIST_XOVER', 'HX_GATE_SC', 'HX_USB_MONITOR', 'HX_PHONES_BLOCK'):
         monkeypatch.delenv(k, raising=False)
-    flags = ('HX_CLICK', 'HX_FX_GATE', 'HX_GATE_SC', 'HX_USB_MONITOR', 'HX_DIST_XOVER', 'HX_GR')
+    flags = ('HX_CLICK', 'HX_FX_GATE', 'HX_GATE_SC', 'HX_USB_MONITOR', 'HX_PHONES_BLOCK', 'HX_DIST_XOVER', 'HX_GR')
     ran = build_steps(tmp_path, monkeypatch, 'HX_Stomp', {k: '1' for k in flags})
-    adders = ('tools/patch_click.py', 'tools/patch_gate.py', 'tools/patch_sidechain.py', 'tools/patch_usbmon.py')
+    adders = ('tools/patch_click.py', 'tools/patch_gate.py', 'tools/patch_sidechain.py', 'tools/patch_phones.py',
+              'tools/patch_usbmon.py')
     assert max(ran.index(s) for s in adders) < ran.index('tools/patch_dist.py') < ran.index('tools/patch_comp.py')
+    # Auto-Gain wraps the Level gain's control function the Phones block and USB monitoring leave
+    assert ran.index('tools/patch_dist.py') < ran.index('tools/patch_autogain.py') < ran.index('tools/patch_comp.py')
 
 
 def test_build_without_the_flag_has_no_crossover(tmp_path, monkeypatch):
     from test_gate import build_steps
     monkeypatch.delenv('HX_DIST_XOVER', raising=False)
-    assert 'tools/patch_dist.py' not in build_steps(tmp_path, monkeypatch, 'HX_Stomp', {})
+    ran = build_steps(tmp_path, monkeypatch, 'HX_Stomp', {})
+    assert 'tools/patch_dist.py' not in ran and 'tools/patch_autogain.py' not in ran
 
 
 def test_web_worker_runs_it_where_build_py_does():
@@ -790,8 +802,10 @@ def test_web_worker_runs_it_where_build_py_does():
     js = (Path(__file__).resolve().parent.parent / 'web/firmware-worker.js').read_text()
     at = lambda s: js.index(s, js.index('step(5,'))
     assert at('"tools/patch_usbmon.py", "build/') < at('"tools/patch_dist.py", "build/') < at('"tools/patch_comp.py", "build/')
+    assert at('"tools/patch_dist.py", "build/') < at('"tools/patch_autogain.py", "build/') < at('"tools/patch_comp.py", "build/')
     assert 'flags.indexOf("HX_DIST_XOVER")' in js
-    for f in ('tools/patch_dist.py', 'tools/features/dist_xover.py', 'tools/patch_teemah.py', 'tools/sharc/pmap.py'):
+    for f in ('tools/patch_dist.py', 'tools/features/dist_xover.py', 'tools/patch_teemah.py', 'tools/sharc/pmap.py',
+              'tools/patch_autogain.py', 'src/m4/dist_xover.s', 'src/sharc/dist_xover.asm'):
         assert f'"{f}"' in js
 
 
@@ -801,10 +815,10 @@ def test_off_unless_asked_for_and_a_box_on_the_page():
     from features import dist_xover
     mods = features.load()
     assert dist_xover.FLAG == 'HX_DIST_XOVER'
-    assert dist_xover.FLAG in m4cache.web_options() and dist_xover.FLAG not in m4cache.web_flags() + m4cache.web_dsp()
+    assert dist_xover.WEB == 'dsp' and dist_xover.FLAG in m4cache.web_dsp()
+    assert dist_xover.FLAG not in m4cache.web_flags() + m4cache.web_options()
     assert dist_xover not in features.enabled(mods, {})
     assert dist_xover in features.enabled(mods, {'HX_DIST_XOVER': '1'})
-    assert not hasattr(dist_xover, 'apply') and not hasattr(dist_xover, 'SETTINGS')
 
 
 # ---- tools/space_report.py: the space each limited part of the finished image uses
@@ -871,7 +885,7 @@ def test_patch_dist_gives_back_the_entry3_tables_add_model_left_dead():
     """The first add-model (NAM, Metronome) copies Entry 3's string section and model table to the tail and leaves the
     stock copies dead. patch_dist adds no string, so before it took them back (patch_comp.e3_add_strings with home=True) a build with NAM
     and Distortion Crossover but no DSP feature (none of whose steps moves them) made Entry 3 1,014,196 bytes, past
-    E3_MAX: the v1.2.1-bass.1 cache failed there. Moving them is patch_comp's move home, models and slots unchanged."""
+    E3_MAX: an earlier page cache failed there. Moving them is patch_comp's move home, models and slots unchanged."""
     import patch_click
     import patch_comp as pc
     added, _ = patch_click.add_click(firmware.stock(), log=lambda *_: None)
@@ -890,12 +904,13 @@ def test_patch_dist_gives_back_the_entry3_tables_add_model_left_dead():
     assert len(e3) < len(before)
 
 
-def test_measured_mix_delta_is_auto_gain(full):
+def test_measured_mix_delta_is_auto_gain(full, monkeypatch):
     """Each model with a table measured with a bass riff in LUFS (MIX_DELTAS) has auto gain: the wet signal lowered
     by the table on its gain knob at every Mix along its own law (MIX_LAWS; MIX_BALANCE: at 50 % and 100 %), the dry one D
     above it at 50 %; the
-    other models keep the constant MIX_DELTA and MIX_LAW."""
+    other models keep the constant MIX_DELTA and MIX_LAW. With Auto-Gain On."""
     import pmap
+    monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 1.0)
     _, _, plans, reports = full
     assert pdist.MIX_DELTAS and set(pdist.MIX_LAWS) == set(pdist.MIX_DELTAS)
     assert all(q['law'] == pdist.MIX_LAW for n, q in plans.items() if q['group'] == 'mix' and n not in pdist.MIX_LAWS)
@@ -929,9 +944,10 @@ def _recv(e, acc):
 
 
 def test_auto_gain_switch_takes_out_d(full, monkeypatch):
-    """Global Setting Auto-Gain: each auto mixer's wet gain reads AG_KEY in an op 0x2 node; with 1.0 posted (Off) wet
-    has no -D (and no E) left, with 0.0 (On) it is the auto gain law. Dry never reads the key."""
+    """Global Setting Auto-Gain: each auto mixer's wet gain reads AG_KEY in an op 0x2 node; with 0.0 posted (Off, and
+    before any post) wet has no -D (and no E), with 1.0 (On) it is the auto gain law. Dry never reads the key."""
     import pmap
+    assert pmap.POSTED[pdist.AG_KEY] == 0.0, 'a reader nothing has posted to is Off'
     _, _, plans, reports = full
     for name, table in pdist.MIX_DELTAS.items():
         p, (ro, rn) = plans[name], reports[name]
@@ -942,9 +958,9 @@ def test_auto_gain_switch_takes_out_d(full, monkeypatch):
         knobs = {q['slot']: q['default'] for q in rn['params']}
         for k, d in enumerate(table):
             kn = {**knobs, mixn['slot']: 1.0, p['gain']: k / 8 * p.get('gain_max', 1.0)}
-            monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 0.0)
-            on = pmap.evaluate(wet, kn)
             monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 1.0)
+            on = pmap.evaluate(wet, kn)
+            monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 0.0)
             off = pmap.evaluate(wet, kn)
             assert off == pytest.approx(0.0, abs=0.02), (name, k)          # Mix 100 %: C_w = 0 dB
             if name not in pdist.MIX_SONE_FREQ:
@@ -962,7 +978,7 @@ def _e_want(fc, g, f):
 
 
 def test_freq_constants_are_capped_and_on_the_grids():
-    """M2 (2026-11-29): a table per auto-gain model, E at most MIX_FREQ_CAP (6 dB, muetze 2026-11-28) on its grid,
+    """M2 (2026-11-29): a table per auto-gain model, E at most MIX_FREQ_CAP (6 dB, 2026-11-28) on its grid,
     exponents within 0.1..2, the warp rising from 0 to 1; Bitcrusher's BitDepth table 0 at 8 bits."""
     assert set(pdist.MIX_FREQ) == set(pdist.MIX_DELTAS) and pdist.MIX_FREQ_CAP == 6.0
     w = pdist.MIX_WARP
@@ -991,10 +1007,12 @@ def _mixer(p, ro, rn):
 
 @pytest.mark.firmware
 @pytest.mark.parametrize('name', sorted(pdist.MIX_FREQ))
-def test_freq_on_raises_the_wet_signal_by_e_and_takes_the_exponent_of_freq_and_mode(full, name):
-    """With Freq on the wet signal is E(g, f) louder than at Off, in both Modes; at Freq Off as before (-D); the
-    exponent at Mix 50 % follows p_full (Full) and the Xover curve (Mode 1) instead of the gain curve."""
+def test_freq_on_raises_the_wet_signal_by_e_and_takes_the_exponent_of_freq_and_mode(full, name, monkeypatch):
+    """With Auto-Gain On and Freq on the wet signal is E(g, f) louder than at Off, in both Modes; at Freq Off as before (-D);
+    the exponent at Mix 50 % follows p_full (Full) and the Xover curve (Mode 1) instead of the gain curve. With Auto-Gain Off
+    neither: Mix 100 % is the stock level at every Freq and Gain."""
     import pmap
+    monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 1.0)
     _, _, plans, reports = full
     if name not in plans:                                   # Xenomorph Fuzz: only in a build without NAM
         pytest.skip('not in this build')
@@ -1020,6 +1038,12 @@ def test_freq_on_raises_the_wet_signal_by_e_and_takes_the_exponent_of_freq_and_m
             assert ev(dry, f, 0.5, 0) == pytest.approx(pf * c45, abs=1e-3), (k, f)
             assert ev(dry, f, 0.5, 1) == pytest.approx(px * c45, abs=1e-3), (k, f)
             assert ev(wet, f, 0.5, 0) - ev(wet, f, 1.0, 0) == pytest.approx(pf * c45, abs=1e-3), (k, f)
+    monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 0.0)
+    for k in (0, 4, 8):
+        knobs_k = {**knobs, p['gain']: k / 8 * p.get('gain_max', 1.0)}
+        for f in (pdist.FREQ_OFF, 300.0):
+            for md in (0, 1):
+                assert pmap.evaluate(wet, {**knobs_k, sl['freq']: f, sl['mix']: 1.0, sl['mode']: md}) == pytest.approx(0.0, abs=1e-3)
 
 
 def test_balance_constants():
@@ -1036,7 +1060,7 @@ def test_balance_constants():
 @pytest.mark.firmware
 @pytest.mark.parametrize('name', sorted(pdist.MIX_BALANCE))
 def test_mix_balance_is_the_curve_of_its_mode_and_keeps_the_loudness(full, name):
-    """MIX_BALANCE models (muetze 2026-11-29): wet - dry is R = k(Mix) (dB(Mix) - dB(1 - Mix)) with Full's k at Freq
+    """MIX_BALANCE models (2026-11-29): wet - dry is R = k(Mix) (dB(Mix) - dB(1 - Mix)) with Full's k at Freq
     Off and in Full, Xover's in Xover, at every Freq; Mix 50 % keeps p * -3.01 dB, Mix 100 % -D + E; the sum with the rho
     of p (K = 3.0103 (1 - p) = -10 lg(1 + rho)) within 0.4 dB of the input. Other models keep their exponent."""
     import pmap
@@ -1064,9 +1088,11 @@ def test_mix_balance_is_the_curve_of_its_mode_and_keeps_the_loudness(full, name)
 
 
 @pytest.mark.firmware
-def test_bitcrusher_wet_follows_bitdepth_below_8_bits(full):
-    """Bitcrusher: below 8 bits the wet signal takes the BitDepth table on top of D (Freq Off), from 8 bits on none."""
+def test_bitcrusher_wet_follows_bitdepth_below_8_bits(full, monkeypatch):
+    """Bitcrusher, Auto-Gain On: below 8 bits the wet signal takes the BitDepth table on top of D (Freq Off), from 8 bits on
+    none. Auto-Gain Off: neither, the stock level at Mix 100 % at every BitDepth and Gain."""
     import pmap
+    monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 1.0)
     _, _, plans, reports = full
     name = 'HD2_DistBitcrusherMono'
     p, (ro, rn) = plans[name], reports[name]
@@ -1078,3 +1104,48 @@ def test_bitcrusher_wet_follows_bitdepth_below_8_bits(full):
             kn = {**knobs, p['gain']: g * 48.0, p['bits']: bd, sl['freq']: pdist.FREQ_OFF, sl['mix']: 1.0}
             want = sum(pt.curve_at(h, g) * pt.curve_at(r, bd / 8) for h, r in zip(pdist.E_HATS, bits['e'])) if bd <= 8 else 0.0
             assert pmap.evaluate(wet, kn) + pdist.pt.curve_at(p['delta'], g) == pytest.approx(want, abs=0.01), (k, bd)
+    monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 0.0)
+    for k in (0, 3, 4, 8):
+        for bd in (1.0, 2.0, 4.0, 5.0, 6.0, 8.0, 12.0, 24.0):
+            kn = {**knobs, p['gain']: k / 8 * 48.0, p['bits']: bd, sl['freq']: pdist.FREQ_OFF, sl['mix']: 1.0}
+            assert pmap.evaluate(wet, kn) == pytest.approx(0.0, abs=1e-3), ('Off', k, bd)
+
+
+# ---- whole builds through build.py, pinned as the other features' builds are
+
+DIST_BUILT_MD5 = {
+    'HX_DIST_XOVER': 'b0d46a79da9dc536c1de8cc9b555b23f',
+    'HX_DIST_XOVER HX_NAM_SLOTS=0': 'fb6c4f233055e54c127e343a77136892',               # Xenomorph Fuzz keeps its row and gets the knobs
+    # the page's worst selection, every DSP box and Real block names with no NAM: the most Entry 3 and RAM-run overlay
+    'HX_NAM_SLOTS=0 HX_DIST_XOVER HX_DI_BLEND HX_HOLD_SUSTAIN HX_GR HX_CLICK HX_FX_GATE HX_GATE_SC HX_USB_MONITOR HX_MIDI_BLOCK '
+    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '4310626d1d21b8e7ae3741eb7cf57fdf',
+}
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('flags', DIST_BUILT_MD5)
+def test_dist_build(tmp_path, flags):
+    import hashlib
+    import os
+    import re
+    import subprocess
+    import sys
+    from pathlib import Path
+    import hxf_ram
+    stock = os.environ.get('HX_STOMP_HXF')
+    if not stock:
+        pytest.skip('HX_STOMP_HXF is not set')
+    root = Path(__file__).resolve().parent.parent
+    out = tmp_path / 'dist.hxf'
+    env = {k: v for k, v in os.environ.items() if not k.startswith('HX_') or k == 'HX_STOMP_HXF'}
+    env |= dict(f.split('=', 1) if '=' in f else (f, '1') for f in flags.split())
+    r = subprocess.run([sys.executable, str(root / 'build.py'), stock, '-o', str(out), '--no-check', '--work', str(tmp_path / 'work')],
+                       capture_output=True, text=True, cwd=root, env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert 'ALL OK' in r.stdout
+    n = len(re.findall(r'knobs on slots \d+\.\.\d+; DSP cost \d+ -> \d+', r.stdout))
+    assert n == (58 if 'HX_NAM_SLOTS=0' in flags else 57)
+    assert hashlib.md5(out.read_bytes()).hexdigest() == DIST_BUILT_MD5[flags]
+    assert len(kp.get_entry_swapped(kp.load_l6ia_from_any(str(out))[0], 3)) <= 0xf10f0
+    _, _, summary = hxf_ram.plan(str(out), stock)
+    assert summary['end'] <= hxf_ram.RB_STAGE_BASE and summary['pool'][2] >= hxf_ram.POOL_MIN

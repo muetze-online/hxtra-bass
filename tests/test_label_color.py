@@ -228,12 +228,12 @@ def test_label_color_is_built_before_tuner():
     assert lc.ORDER < getattr(tuner, 'ORDER', 100) and tuner.LABEL_COLOR == lc.MODULE
 
 
-def stock_params(di_blend_on=False):
+def stock_params(di_blend_on=False, dist_on=False):
     import patch_amp as pa
     e0 = stock_e0()
     read = reader(e0)
     return lc.hxtra_params(read, lambda a: struct.unpack('<I', read(a, 4))[0], pa._parse_e0_segments(e0), stock_entry(3),
-                           di_blend_on)
+                           di_blend_on, dist_on)
 
 
 @pytest.mark.firmware
@@ -376,12 +376,11 @@ def test_builds_alongside_every_other_feature():
 
 
 @pytest.mark.firmware
-def test_with_dist_xover_the_distortions_follow_with_their_stock_counts(monkeypatch):
+def test_with_dist_xover_the_distortions_follow_with_their_stock_counts():
     import patch_amp as pa
     import patch_dist
     base = stock_params()
-    monkeypatch.setenv('HX_DIST_XOVER', '1')
-    params = stock_params()
+    params = stock_params(dist_on=True)
     info = pa.parse_entry3_full(stock_entry(3))
     names = patch_dist.candidates(info)
     assert params[:len(base)] == base and len(params) == len(base) + len(names) == len(base) + 61

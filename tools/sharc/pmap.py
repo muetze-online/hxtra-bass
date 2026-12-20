@@ -230,7 +230,7 @@ UNARY = {0x23: float, 0x24: int, 0x25: lambda x: int(x != 0), 0x26: lambda x: x,
 SELECT = {0x2a: 2, 0x2b: 2, 0x35: 4, 0x36: 4, 0x37: 8, 0x38: 8}
 
 
-# op 0x2 readers of HXtra's message keys and the value they hold until a post: Auto-Gain's (patch_dist.AG_KEY) 0.0, On
+# op 0x2 readers of HXtra's message keys and the value they hold until a post: Auto-Gain's (patch_dist.AG_KEY) 0.0, Off
 POSTED = {(1, 201, 1): 0.0}
 
 

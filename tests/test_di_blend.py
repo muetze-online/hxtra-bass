@@ -196,8 +196,8 @@ def test_without_usb_monitoring_its_own_mode_word_is_main():
 
 
 def test_dsp_is_last_in_block3():
-    # next's last, so every other DSP feature of next keeps its place in a build with DI Blend; bass's Auto-Gain comes after
-    assert block3.FEATURES[-2:] == ((pd.FLAG, 'patch_diblend'), ('HX_AUTO_GAIN', 'patch_autogain'))
+    # so every other DSP feature keeps its place in a build with DI Blend
+    assert block3.FEATURES[-1] == (pd.FLAG, 'patch_diblend')
     env = {f: '1' for f, _ in block3.FEATURES if f != 'HX_HOLD_SUSTAIN'}
     env['HX_NAM_SLOTS'] = '0'
     dm, pm = block3.place(pd.FLAG, env)
@@ -205,7 +205,7 @@ def test_dsp_is_last_in_block3():
     assert dm + n_dm == block3.nw(pm) and pm % 2 == 0 and dm >= block3.room(0)[0]
     without = {k: v for k, v in env.items() if k != pd.FLAG}
     for f in without:
-        if f.startswith('HX_') and f not in ('HX_NAM_SLOTS', 'HX_AUTO_GAIN'):
+        if f.startswith('HX_') and f != 'HX_NAM_SLOTS':
             assert block3.place(f, env) == block3.place(f, without), f'{f} moved'
 
 

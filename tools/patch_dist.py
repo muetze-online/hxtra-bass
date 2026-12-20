@@ -2,7 +2,7 @@
 """patch_dist.py IN OUT [--models NAME,...] [--cost N] [--donor STOCK.hxf]
 
 Mono distortions with Freq, Mix and Mode (test build D's knobs, docs/research/sharc/cores/teemah.md, Test build D, with
-Mix in place of Dry and Wet Level: branch bass-mix), every model in one pass: the core mono distortions, the
+Mix in place of Dry and Wet Level), every model in one pass: the core mono distortions, the
 legacy ones and Bronze Master (candidates), but SKIP:
 
   Full      (Mode 0): y = w * T(HP(x)) + d * L * x        (the low-passes type 0)
@@ -87,13 +87,13 @@ GAIN = {'0x80': 'db', '0x225': 'lin'}                 # members whose pid 1 the 
 # paths into buffers of their own, then the drive path (the one with the clipper 0x832) in place, nested composites
 # all, so the mix group's nesting would put them three levels deep (silent on the unit, 2026-11-22)
 XOVER = {'HD2_DistObsidian7000Mono': 'split', 'HD2_DistMinotaurMono': 'parallel'}
-# group xover models that get a Mix as well (muetze 2026-11-29, Mix 0 the plain input as on every other block): two
+# group xover models that get a Mix as well (2026-11-29: Mix 0 the plain input as on every other block): two
 # LR4 low-passes from the in-port's buffer into one buffer more than stock (before the high-pass) are the dry and follow
 # Mode, the wet is copied to the buffer below it and a 0x84 mixer [wet copy, dry] feeds the out-port; nothing nested,
 # so the composites stay two levels deep
 XOVER_MIX = {'HD2_DistMinotaurMono'}
 # in slot order: Mode before Mix, so the mixer's expressions can read Mode (an expression reads only knobs on lower
-# slots, Blob.add_param; muetze 2026-11-29: Frequency, Mode, Mix)
+# slots, Blob.add_param; 2026-11-29: Frequency, Mode, Mix)
 ALL_KNOBS, XOVER_KNOBS = ('freq', 'mode', 'mix'), ('freq', 'mode')
 # (parameter, state) names of the Mode knob; the second (stock strings of the Split XOver) where the model has a Mode
 # of its own (Pillars), shown as "Crossover" / "Xover" there
@@ -141,7 +141,8 @@ DRY_ALIGN = {
 # up to m = 0.5, then 1, raises the dry signal by D (how much louder the drive is than the clean input, dB) on the
 # way to the middle, so at 50 % both are equally loud and at 0 % the dry signal is the input at 0 dB. D is a curve
 # on the model's gain knob (GAIN_KNOBS): MIX_DELTAS where measured, else constant MIX_DELTA. Where D is measured
-# (auto gain, plan['auto']), the wet signal is lowered by D instead: wet dB = C_w(m) - D(gain), dry dB = C_d(m) +
+# (auto gain, plan['auto']), with Global Setting Auto-Gain On (AG_KEY, the default; Off keeps the stock level and
+# no rise), the wet signal is lowered by D instead: wet dB = C_w(m) - D(gain), dry dB = C_d(m) +
 # L(Level), so at the reference level the block is as loud as its input at every Mix and Gain; Level raises both.
 MIX_FLOOR = -120.0                                     # op 0x28's dB for 0
 MIX_END = 0.001                                        # Mix below (above 1 - it): wet (dry) at MIX_FLOOR
@@ -165,7 +166,7 @@ def mix_curves(law=MIX_LAW):
 MIX_WET, MIX_DRY = mix_curves()
 # the exponent per model where measured: the law that keeps the 50 % sum at the wet end's level, from the dry/wet
 # correlation rho in the bass (L = 10 log10(2 (1 + rho)) dB each); Teemah! rho 0.97..0.80 over Gain, best L 5.6..6.0
-# dB (Messungen/Mix-Regler Teemah, mixlaw.py, 2026-11-25)
+# dB (measured 2026-11-25)
 MIX_LAWS = {'HD2_DistTeemahMono': 2.0}
 # All other mix models (M3, 2026-11-27/28): D as above (Riff, LUFS, Wet at Mix 100 % against Dry at Mix 0 %); the
 # exponent per gain point (a 9-point curve on the gain knob, mix_exprs: dB(sin^p) = p * dB(sin)) from the loudness of
@@ -296,7 +297,7 @@ MIX_DELTAS['HD2_DistMinotaurMono'] = [-0.9, 2.8, 3.4, 3.4, 4.2, 5.1, 7.2, 9.8, 1
 MIX_LAWS['HD2_DistMinotaurMono'] = [2.0, 1.95, 1.95, 1.95, 1.9, 1.9, 1.85, 1.8, 1.55]
 # Auto gain with Freq on (M2, 2026-11-29): above the high-pass at Freq the drive gets less of the bass and the block
 # turns quieter (Mix 100 %, Riff, Mode Full: median over the models 5 dB at gain 0 / 200 Hz, 19 dB at 500 Hz). With Freq
-# on the wet signal is raised by E(g, f) on top of D, at most MIX_FREQ_CAP (muetze 2026-11-28: 6 dB, above it the highs
+# on the wet signal is raised by E(g, f) on top of D, at most MIX_FREQ_CAP (2026-11-28: 6 dB, above it the highs
 # turn too loud and hiss): E = -(Delta100(f) - Delta100(Off)) measured at gains 0, 1/2, 1 and Freq 100, 200, 300,
 # 500, 700, 1000 Hz (a silent take: the cap), linear in g, in f a least-squares fit of the log-f interpolation, so
 # E(g, u) = sum_j E_HATS[j](g) * e[j](u), exact on the gain points, within 0.61 dB at the measured ones (mean 0.40).
@@ -308,7 +309,7 @@ MIX_LAWS['HD2_DistMinotaurMono'] = [2.0, 1.95, 1.95, 1.95, 1.9, 1.9, 1.85, 1.8, 
 # keeps its own rank-3 sum on t = Freq / 1000 and its curves. Bitcrusher: below 8 bits its level moves with BitDepth
 # (Freq Off, Mix 100 %: up to +3.9 LU at Gain 0, -16 LU at Gain 48), so its wet also takes
 # sum_j E_HATS[j](g) * bits.e[j](BitDepth / 8) below 8 bits (D was measured at 8), uncapped like D.
-# Mix balance (muetze 2026-11-29, from playing: Xover is set near 50 % and wants a fine middle, its ends matter little;
+# Mix balance (2026-11-29, from playing: Xover is set near 50 % and wants a fine middle, its ends matter little;
 # Full wants a fine middle and fine ends below 10 %, a little drive under the clean signal being easy to hear, while
 # above 90 % a little dry under the drive is hard to hear, so there the dry comes in faster). The exponent p tied the
 # feel of the knob to the loudness (the middle's steepness was 0.27 p dB per %), so the balance R = wet - dry takes a
@@ -321,7 +322,7 @@ MIX_LAWS['HD2_DistMinotaurMono'] = [2.0, 1.95, 1.95, 1.95, 1.9, 1.9, 1.85, 1.8, 
 # on each), 2 N + 6.02 and its scaled form as curves of their own: fewer flat constants (Entry 4).
 # Loudness by ear (2026-11-30, stage A: Mix 100 %, Freq Off, Full, the riff at 85 dB SPL): c in dB by which the wet
 # sounds louder than the dry signal at equal LUFS, mean of ISO 532-1 N5 and ISO 532-3 (long-term loudness maximum),
-# on D's 9 gain points; silent takes at gain 0 take their neighbour's value. D rises by k c; k = 2/3 by muetze's
+# on D's 9 gain points; silent takes at gain 0 take their neighbour's value. D rises by k c; k = 2/3 by a
 # listening test 2026-11-30 (k 1 and 3/4: distortion a bit too quiet at Mix 100 %, 1/2: too loud). HX_MIX_SONE = k
 # overrides it, 0 gives D by LUFS alone
 MIX_SONE = {
@@ -387,7 +388,7 @@ MIX_SONE_K = float(os.environ.get('HX_MIX_SONE', '0.6667'))
 if MIX_SONE_K:
     for _n, _c in MIX_SONE.items():
         MIX_DELTAS[_n] = [round(d + MIX_SONE_K * x, 2) for d, x in zip(MIX_DELTAS[_n], _c)]
-MIX_BALANCE = set(MIX_DELTAS)                         # every auto-gain model (muetze 2026-11-29)
+MIX_BALANCE = set(MIX_DELTAS)                         # every auto-gain model (2026-11-29)
 MIX_BAL_K = {'full': [1.2, 1.2, 1.05, 0.9, 0.7, 0.86, 0.85, 0.7, 0.5],
              'xover': [1.0, 1.0, 0.9, 0.8, 0.7, 0.8, 0.9, 1.0, 1.0]}
 MIX_BAL_SX = [0.0] + [round(10 ** ((-48 + 6 * j) / 20), 6) for j in range(1, 9)]   # s at dB(s) = -48, -42 .. 0
@@ -1505,8 +1506,10 @@ def _sum(terms):
     return out
 
 
-# Global Setting Auto-Gain (src/m4/auto_gain.s, src/sharc/auto_gain.asm): the DSP posts 1.0 on this message key while it
-# is Off, 0 while On; every auto mixer's wet gain takes it in an op 0x2 node and leaves out -D and E while it is 1.
+# Global Setting Auto-Gain (src/m4/dist_xover.s, src/sharc/dist_xover.asm): the DSP posts 1.0 on this message key while it
+# is On, 0 while Off; every auto mixer's wet gain takes it in an op 0x2 node and adds -D, E and Bitcrusher's BitDepth term
+# only while it is 1. A reader holds 0 until a post, so a block nothing has posted to is Off: the stock block's level at
+# Mix 100 %, whatever its Gain, Freq and BitDepth.
 # Stock keys are (1, odd 13..111, 0 or 1) (docs/research/sharc/model-blobs.md, Messages)
 AG_KEY = (1, 201, 1)
 
@@ -1518,7 +1521,8 @@ def mix_exprs(plan):
     reference level; else the dry signal raised by D along MIX_RISE. plan['freq'] (MIX_FREQ): with Freq on, the wet
     signal raised by E_cap(g, Freq) (the drive path lost the lows below Freq) and the exponent p taken from Freq and
     Mode (p_full, MIX_P_XOVER) in place of the Off curve; Bitcrusher adds its BitDepth term (plan['bits']) below
-    MIX_BITS_TOP. Freq Off leaves both gains as they were."""
+    MIX_BITS_TOP. All three (D, E, the BitDepth term) only with Auto-Gain On (AG_KEY). Freq Off leaves both gains as they
+    were."""
     m = ('in',)
     law = plan.get('law', MIX_LAW)
     wcur, dcur = mix_curves(1.0 if plan.get('auto') or isinstance(law, list) else law)
@@ -1575,12 +1579,12 @@ def mix_exprs(plan):
         ag = ('curve', z([0.0 - d for d in plan['delta']]), g)      # Auto-Gain: -D, and with Freq on its E
         if e is not None:
             ag = ('add', ag, ('sel', on, ('const', 0.0), e))
-        wet = ('add', wdb, ('sel', ('recv', AG_KEY), ag, ('const', 0.0)))   # Global Setting Auto-Gain Off: none
         if plan.get('bits') is not None:                   # Bitcrusher below 8 bits (MIX_BITS_TOP), else 0
             kb = ('knob', plan['bits'])
             b = ('mul', kb, ('curve', [1.0 / MIX_BITS_TOP] * 9, m))
             eb = _sum([('mul', ('curve', z(a), g), ('curve', z(r), b)) for a, r in zip(E_HATS, fc['bits']['e']) if any(r)])
-            wet = ('add', wet, ('sel', ('gt', kb, MIX_BITS_TOP), eb, ('const', 0.0)))
+            ag = ('add', ag, ('sel', ('gt', kb, MIX_BITS_TOP), eb, ('const', 0.0)))
+        wet = ('add', wdb, ('sel', ('recv', AG_KEY), ('const', 0.0), ag))   # Global Setting Auto-Gain Off (0): none
         dry = ddb
     else:
         delta = (('curve', plan['delta'], ('knob', plan['gain'])) if plan.get('gain') is not None
@@ -1596,11 +1600,12 @@ def mix_exprs(plan):
 
 def mix_init(plan):
     """The mixer's init values [(pid, word)] for an auto-gain model: what mix_exprs gives at the knob defaults (Mix
-    MIX_DEFAULT, the gain knob at its default, Level at its default: 0 dB). The unit evaluates the expressions only when
-    a knob moves; a block inserted on the unit starts from these values, with the shared composite's (WET 0 dB, the
-    stock sound) it was D too loud until a knob moved (muetze 2026-11-28). A preset load evaluates them at once."""
+    MIX_DEFAULT, the gain knob at its default, Level at its default: 0 dB) with Auto-Gain Off, as nothing has posted
+    yet. The unit evaluates the expressions only when a knob moves or a post arrives; a block inserted on the unit
+    starts from these values (2026-11-28), and with Auto-Gain On src/sharc/dist_xover.asm posts On to its new reader.
+    A preset load evaluates them at once."""
     assert MIX_DEFAULT > 1.0 - MIX_END, 'mix_init assumes Mix at its wet end'
-    return [(1, f2u(0.0 - pt.curve_at(plan['delta'], plan['gain_default']))), (2, f2u(MIX_FLOOR))]
+    return [(1, f2u(0.0)), (2, f2u(MIX_FLOOR))]
 
 HIDDEN_SLOT = pt.HIDDEN_SLOT                           # Bronze Master's Smart: hidden, no state, writes nothing
 SHOWN_META = ('displayParamCount', 'presetParamCount')

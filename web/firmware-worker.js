@@ -5,8 +5,9 @@
 // minutes here). The features' M4 code comes from the release's m4cache.json
 // (m4cache-xl.json for the XL; tools/m4cache.py), next to the page, since there
 // is no clang here. The result's MD5 is then compared with the pinned build:
-// tests/test_firmware.py's with no features, the release's with them. A match
-// means the bytes are the very file that build makes on a desktop.
+// tests/test_firmware.py's with no features, the release's with them; where the
+// release pins only the image the .hxf holds (its "payload_md5"), the image's MD5
+// is compared. A match means the bytes are the very ones that build makes on a desktop.
 //
 // Messages in:  { stock: ArrayBuffer, device: "HX_Stomp" | "HX_Stomp_XL", features: ["HX_BPM", ...], slots: 3 | 2 | 1 | 0 (NAM A2 Lite's blocks; 0: none) }
 // It also lays out the RAM run of the result (tools/hxf_ram.py plan), for
@@ -81,6 +82,7 @@ var SOURCES = [
   "tools/patch_usbmon.py",
   "tools/patch_autogain.py",
   "tools/patch_diblend.py",
+  "tools/patch_iometer.py",
   "tools/patch_comp.py",
   "tools/patch_dist.py",
   "tools/patch_transient_shaper.py",
@@ -95,8 +97,8 @@ var SOURCES = [
   "tools/splash_hxtra.py",
   "tools/setting_ids.py",
   "tools/usb_commands.py",
+  "tools/numbox.py",
   "tools/features/__init__.py",
-  "tools/features/auto_gain.py",
   "tools/features/blocks_off.py",
   "tools/features/di_blend.py",
   "tools/features/bpm.py",
@@ -110,6 +112,7 @@ var SOURCES = [
   "tools/features/gate_sidechain.py",
   "tools/features/gr.py",
   "tools/features/hold_sustain.py",
+  "tools/features/io_meter.py",
   "tools/features/label_color.py",
   "tools/features/long_press.py",
   "tools/features/looper.py",
@@ -144,17 +147,20 @@ var SOURCES = [
   "tools/sharc/ssim.py",
   "tools/sharc/visa_dis.py",
   "tools/ramboot/ramboot-hook.bin",
-  "src/m4/auto_gain.s",
   "src/m4/blocks_off.s",
   "src/m4/di_blend.s",
   "src/m4/bpm.s",
   "src/m4/breathing_line.s",
   "src/m4/cc_snap_lit.s",
   "src/m4/di_blend.s",
+  "src/m4/dist_xover.s",
   "src/m4/dsp_meter.s",
   "src/m4/exp_display.s",
   "src/m4/footswitch_view.s",
   "src/m4/gr.s",
+  "src/m4/hold_blink.inc",
+  "src/m4/hold_time.inc",
+  "src/m4/io_meter.s",
   "src/m4/label_color.s",
   "src/m4/long_press.s",
   "src/m4/looper.s",
@@ -164,6 +170,7 @@ var SOURCES = [
   "src/m4/more_blocks.s",
   "src/m4/more_snapshots.s",
   "src/m4/more_snapshots_xl.s",
+  "src/m4/numbox.s",
   "src/m4/page_mode_xl.s",
   "src/m4/phones_block.s",
   "src/m4/preset_color.s",
@@ -175,12 +182,10 @@ var SOURCES = [
   "src/m4/tap_color.s",
   "src/m4/tap_command.s",
   "src/m4/tuner.s",
-  "src/m4/tuner_xl.s",
   "src/m4/usb_input.s",
   "src/m4/usb_monitor.s",
   "src/m4/virtual_settings.s",
   "src/m4/volume_off.s",
-  "src/sharc/auto_gain.asm",
   "src/sharc/di_blend.asm",
   "src/sharc/metronome.asm",
   "src/sharc/hold_sustain.asm",
@@ -191,7 +196,9 @@ var SOURCES = [
   "src/sharc/gate_sidechain.asm",
   "src/sharc/usb_monitor.asm",
   "src/sharc/main_send.asm",
+  "src/sharc/dist_xover.asm",
   "src/sharc/di_blend.asm",
+  "src/sharc/io_meter.asm",
 ];
 // The release's M4 code for the features (tools/m4cache.py); a page from a checkout has none, and offers no features.
 var CACHE = { HX_Stomp: "m4cache.json", HX_Stomp_XL: "m4cache-xl.json" };
@@ -419,20 +426,23 @@ async function build(stock, flags, slots, requestedUnit) {
            ["tools/patch_usbmon.py", "build/nam_lite.l6ia", "build/nam_lite_usbmon.l6ia"]);
       p.FS.rename("/repo/build/nam_lite_usbmon.l6ia", "/repo/build/nam_lite.l6ia");
     }
-    if (flags.indexOf("HX_AUTO_GAIN") >= 0) {       // as in build.py: after patch_usbmon, whose control function it wraps
-      step(5, "Adding the kernel to the DSP program…",
-           ["tools/patch_autogain.py", "build/nam_lite.l6ia", "build/nam_lite_autogain.l6ia"]);
-      p.FS.rename("/repo/build/nam_lite_autogain.l6ia", "/repo/build/nam_lite.l6ia");
-    }
-    if (flags.indexOf("HX_DI_BLEND") >= 0) {        // as in build.py: after patch_autogain, whose control function it wraps
-      step(5, "Adding the kernel to the DSP program…",
-           ["tools/patch_diblend.py", "build/nam_lite.l6ia", "build/nam_lite_diblend.l6ia"]);
-      p.FS.rename("/repo/build/nam_lite_diblend.l6ia", "/repo/build/nam_lite.l6ia");
-    }
     if (flags.indexOf("HX_DIST_XOVER") >= 0) {      // as in build.py: after every step that adds a model, before patch_comp
       step(5, "Adding the Distortion Mix knobs…",
            ["tools/patch_dist.py", "build/nam_lite.l6ia", "build/nam_lite_dist.l6ia"]);
       p.FS.rename("/repo/build/nam_lite_dist.l6ia", "/repo/build/nam_lite.l6ia");
+      step(5, "Adding the Auto-Gain setting's DSP code…",
+           ["tools/patch_autogain.py", "build/nam_lite.l6ia", "build/nam_lite_ag.l6ia"]);
+      p.FS.rename("/repo/build/nam_lite_ag.l6ia", "/repo/build/nam_lite.l6ia");
+    }
+    if (flags.indexOf("HX_DI_BLEND") >= 0) {        // as in build.py: after the steps whose wrappers it chains to
+      step(5, "Adding the kernel to the DSP program…",
+           ["tools/patch_diblend.py", "build/nam_lite.l6ia", "build/nam_lite_diblend.l6ia"]);
+      p.FS.rename("/repo/build/nam_lite_diblend.l6ia", "/repo/build/nam_lite.l6ia");
+    }
+    if (flags.indexOf("HX_IO_METER") >= 0) {        // as in build.py: after DI Blend, whose wrappers it chains to
+      step(5, "Adding the kernel to the DSP program…",
+           ["tools/patch_iometer.py", "build/nam_lite.l6ia", "build/nam_lite_iometer.l6ia"]);
+      p.FS.rename("/repo/build/nam_lite_iometer.l6ia", "/repo/build/nam_lite.l6ia");
     }
     // as in build.py: after every step that writes Entry 2
     step(5, "Packing the DSP program…", ["tools/e2_compact.py", "build/nam_lite.l6ia", "build/nam_lite_e2.l6ia"]);
@@ -464,21 +474,33 @@ async function build(stock, flags, slots, requestedUnit) {
   }
   var bytes = p.FS.readFile("/repo/build/" + file);
   var outMd5 = p.runPython("import hashlib; hashlib.md5(open('/repo/build/" + file + "','rb').read()).hexdigest()");
+  var imageMd5 = p.runPython("import hashlib; hashlib.md5(open('/repo/build/nam_lite.l6ia','rb').read()).hexdigest()");
   ["stock.hxf", "nam_lite.l6ia", file].forEach(function (f) {
     try { p.FS.unlink("/repo/build/" + f); } catch (e) {
       /* gone */
     }
   });
   var buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  var want = cache ? (cache.md5[unit] || {})[flags.concat(["HX_NAM_SLOTS=" + slots]).sort().join("+")]
-      : BUILT_MD5[unit];
+  var pin = pinFor(cache, unit, flags.concat(["HX_NAM_SLOTS=" + slots]).sort().join("+"), outMd5, imageMd5);
+  if (pin.by === "image")
+    post({ type: "log",
+           text: "image MD5 " + imageMd5 + (pin.pinned ? " (the release's pin)\n" : ", not the release's " + pin.want + "\n") });
   var name =
     "HXtra" +
     (unit === "HX_Stomp_XL" ? "_XL" : "") +
     (cache && cache.release ? "_" + cache.release : "") +
     ".hxf";
-  post({ type: "done", unit: unit, file: name, bytes: buf, md5: outMd5, pinned: want ? outMd5 === want : null, ram: ram },
+  post({ type: "done", unit: unit, file: name, bytes: buf, md5: outMd5, pinned: pin.pinned, ram: ram },
        [buf].concat(ram.regions ? ram.regions.map(function (r) { return r.bytes; }) : []));
+}
+
+// A release pins every build's image (tools/m4cache.py --payload) but only a sample's whole .hxf.
+function pinFor(cache, unit, key, outMd5, imageMd5) {
+  var want = cache ? (cache.md5[unit] || {})[key] : BUILT_MD5[unit];
+  if (want) return { pinned: outMd5 === want, by: "hxf", want: want };
+  var image = (cache && cache.payload_md5 && cache.payload_md5[unit]) || {};
+  if (image[key]) return { pinned: imageMd5 === image[key], by: "image", want: image[key] };
+  return { pinned: null };
 }
 
 // The RAM run of the built file: what tools/hxf_ram.py run would send. A failure here leaves the

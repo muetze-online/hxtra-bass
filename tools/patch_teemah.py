@@ -61,7 +61,7 @@ DRY_SRC = ('HD2_DelayDoubleDoubleMono', 'Dry Level')  # float -60..+9 dB, displa
 WET_SRC = ('HD2_DelayDoubleDoubleMono', 'Wet Level')
 LEVEL_MIN, LEVEL_MAX = -60.0, 9.0                     # Double Double's range
 D_MODE_LABELS = ('Full', 'Xover')                     # "Crossover" is cut short on the display; "Xover" is stock
-DRY_MAX = 18.0                                        # Dry Level's top raised (bass): the drive is ~9..19 dB louder
+DRY_MAX = 18.0                                        # Dry Level's top raised for bass: the drive is ~9..19 dB louder
 
 
 def curve_at(table, x):
