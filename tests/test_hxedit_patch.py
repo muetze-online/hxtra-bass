@@ -1026,3 +1026,72 @@ def test_rows_noted(app, monkeypatch):
     log = []
     assert hp.patch_app(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=False, log=log.append) is None
     assert any('make a new copy' in l for l in log)
+
+
+# a unit for probe(): hx_ctl's get-preset and load-preset on a JSON file. `knows` values at most in the Output
+# entry (more: the whole preset is dropped); a stored entry is filled up with the unit's defaults.
+FAKE_CTL = '''
+import json, os, shutil, sys
+a, unit = sys.argv[1:], os.environ['FAKE_UNIT']
+if 'get-preset' in a:
+    shutil.copy(unit, a[a.index('-o') + 1])
+else:
+    d, full = json.load(open(a[-1])), json.loads(os.environ['FAKE_DEFAULTS'])
+    open(os.environ['FAKE_LOG'], 'a').write(json.dumps(d['preset']['0']['22']) + '\\n')
+    e = d['preset']['0']['22'][9]['20']['7']
+    if len(e['4']) > len(full):
+        d['preset']['0']['22'] = json.load(open(os.environ['FAKE_EMPTY']))['preset']['0']['22']
+        e = d['preset']['0']['22'][9]['20']['7']
+    keep = [] if os.environ.get('FAKE_IGNORE') else e['4']
+    e['4'] = keep + full[len(keep):]
+    e['2'] = e['3'] = len(full)
+    json.dump(d, open(unit, 'w'))
+'''
+
+
+def _output_models():
+    stock = {'name': hp.OUTPUT_MODEL, 'words': [0, 0, 1], 'meta': {'presetParamCount': '2'},
+             'params': [knob('pan', lo=0, hi=1, de=0.5), knob('gain', lo=-120, hi=20, de=0),
+                        knob('select', 2, 0, 9, 0)]}
+    image = dict(stock, meta={'presetParamCount': '5'},
+                 params=stock['params'] + [knob('DIBlend', lo=-120, hi=12, de=-120), knob('DIDelay', lo=0, hi=20, de=0)])
+    return stock, image
+
+
+def _probe_output(monkeypatch, tmp_path, defaults, **env):
+    stock, image = _output_models()
+    monkeypatch.setattr(hp, 'e3_models', lambda p: [image if p == 'image' else stock])
+    monkeypatch.setattr(hp, 'preset_ids', lambda p: {1: 517})
+    monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})
+    bl = [{'19': 8, '20': None} for _ in range(20)]
+    bl[9] = {'19': 1, '20': {'6': 1, '7': {'2': 2, '3': 2, '4': [0.5, 0.0]}}}
+    (tmp_path / 'empty.json').write_text(json.dumps({'magic': 'l6-helix\0', 'preset': {'0': {'22': bl}}}))
+    bl[3] = {'19': 6, '20': {'24': {'23': False, '25': 260, '26': -1}, '9': 1, '10': True,
+                             '11': {'2': 1, '3': 1, '4': [0.0]}, '12': {'2': 0, '3': 0, '4': []}}}
+    (tmp_path / 'unit.json').write_text(json.dumps({'magic': 'l6-helix\0', 'preset': {'0': {'22': bl}}}))
+    (tmp_path / 'ctl.py').write_text(FAKE_CTL)
+    for k, v in dict(UNIT=tmp_path / 'unit.json', EMPTY=tmp_path / 'empty.json', LOG=tmp_path / 'log',
+                     DEFAULTS=json.dumps(defaults), **env).items():
+        monkeypatch.setenv('FAKE_' + k, str(v))
+    lines = []
+    res = hp.probe('image', 'stock', log=lines.append, hx_ctl=str(tmp_path / 'ctl.py'))
+    return res, lines, [json.loads(s) for s in (tmp_path / 'log').read_text().splitlines()], bl
+
+
+def test_probe_writes_the_output_in_its_own_place(monkeypatch, tmp_path):
+    res, lines, sent, before = _probe_output(monkeypatch, tmp_path, [0.5, 0.0, 0, -120.0, 0.0])
+    assert res == [(hp.OUTPUT_MODEL, 517, 5, True)] and 'accepted' in lines[0]
+    assert len(sent) == 1
+    assert sent[0][9] == {'19': 1, '20': {'6': 1, '7': {'2': 5, '3': 5, '4': [0.5, 0.0, 0, -87.0, 5.0]}}}
+    assert [e for i, e in enumerate(sent[0]) if i != 9] == [e for i, e in enumerate(before) if i != 9]
+
+
+def test_probe_output_on_stock_firmware_is_refused(monkeypatch, tmp_path):
+    res, lines, sent, _ = _probe_output(monkeypatch, tmp_path, [0.5, 0.0])
+    assert res[0][3] is False and 'without these knobs' in lines[0]
+    assert sent[1][9]['20']['7'] == {'2': 2, '3': 2, '4': [0.5, 0.0]}
+
+
+def test_probe_output_defaults_do_not_pass_for_an_ignored_entry(monkeypatch, tmp_path):
+    res, _, _, _ = _probe_output(monkeypatch, tmp_path, [0.5, 0.0, 0, -120.0, 0.0], IGNORE='1')
+    assert res[0][3] is False
