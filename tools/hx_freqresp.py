@@ -31,6 +31,9 @@ same for each expected curve with the largest deviation from it (30 Hz .. 16 kHz
 is within 40 dB of its maximum). --expect CSV: "Hz" and one column a case or case|variant, in dB.
 --reanalyse reads the WAVs already in OUTDIR and touches no device.
 
+A take with a gap, a sample jump against the noise or a stretch of digital silence is repeated, up to three
+takes a case; what stays disturbed is kept and named in the log ("KEPT, check this case").
+
 The edit buffer is saved first and written back at the end. Needs the installed firmware to answer hx_ctl
 (stock 3.80.0 or an HXtra build), HX Edit closed. Each case is one preset write, plus the input block and the
 restore: stock 3.80 stops answering after about 30 a boot, so a run refuses more than --max-writes (28).
@@ -126,11 +129,36 @@ def usb_input(tmp):
     return "verified" in ctl("load-preset", j).stdout
 
 
-def take(wav, secs, level_db):
-    play = subprocess.Popen([NOISE, "HX Stomp", str(secs + 2), "5,6", str(level_db)], stderr=subprocess.DEVNULL)
-    time.sleep(1.0)
-    subprocess.run([RECORDER, "HX Stomp", str(secs), wav], capture_output=True, timeout=secs + 30)
-    play.wait()
+def take(wav, secs, level_db, tries=3):
+    """Record USB 1 while the noise plays into USB 5/6. A disturbed take (take_faults) is repeated, up to
+    `tries` takes in all; the last one stays, with a warning. Returns the faults of the take kept ([] = clean)."""
+    muted = False
+    for n in range(1, tries + 1):
+        if os.path.exists(wav):
+            os.remove(wav)                                   # never analyse an older take in its place
+        play = subprocess.Popen([NOISE, "HX Stomp", str(secs + 2), "5,6", str(level_db)], stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(1.0)
+            r = subprocess.run([RECORDER, "HX Stomp", str(secs), wav], capture_output=True, text=True,
+                               timeout=secs + 30)
+        finally:
+            play.wait()
+        if r.returncode not in (0, 3) or not os.path.exists(wav):
+            raise RuntimeError(f"{RECORDER}: exit status {r.returncode}: {r.stderr.strip()}")
+        y, rate = read(wav)
+        faults = take_faults(y, rate, level_db)
+        if r.returncode == 3:
+            faults.insert(0, "gap in the recording's time stamps")
+        if not faults:
+            return []
+        name = os.path.basename(wav)
+        if muted and all(f.startswith("silence") for f in faults):
+            print(f"{name}: {'; '.join(faults)}, in the repeat too: the block's own (a gate?), kept", flush=True)
+            return faults
+        muted = any(f.startswith("silence") for f in faults)
+        print(f"{name}: disturbed take {n} of {tries}: {'; '.join(faults)}"
+              + ("" if n < tries else "; KEPT, check this case"), flush=True)
+    return faults
 
 
 # --------------------------------------------------------------------------- analysis
@@ -162,6 +190,37 @@ def align(y, x):
     a = np.abs(c)
     k = int(np.argmax(a))
     return k, float(a[k] / (np.median(a) + 1e-30))
+
+
+def take_faults(y, rate, level_db, parts=16, mute=32):
+    """What is wrong with a take of the noise, as a list of texts. A jump: the sections' lags against the noise
+    form steady runs (3 sections or more) that differ, so samples were lost or repeated. A block that moves
+    its delay (a chorus) has no steady runs and is not judged, nor are sections where the noise is not found.
+    Silence: `mute` samples or more below -140 dBFS between louder ones; a closed gate looks the same."""
+    out = []
+    if len(y) < parts * 4096:
+        return out
+    x = noise(len(y) + int(3.5 * rate), level_db)
+    size, runs = len(y) // parts, []
+    for k in range(parts):
+        lag, peak = align(y[k * size:(k + 1) * size], x)
+        lag = lag - k * size if peak >= 20 else None
+        if runs and runs[-1][0] == lag:
+            runs[-1][1] += 1
+        else:
+            runs.append([lag, 1])
+    steady = [r for r in runs if r[0] is not None and r[1] >= 3]
+    if sum(r[1] for r in steady) >= parts - 4:               # the rest: the sections that hold the jumps
+        jumps = [b[0] - a[0] for a, b in zip(steady, steady[1:]) if a[0] != b[0]]
+        if jumps:
+            out.append("sample jump " + ", ".join(f"{j:+d}" for j in jumps))
+    loud = np.flatnonzero(np.abs(y) >= 1e-7)
+    if len(loud):
+        holes = np.diff(loud) - 1
+        holes = holes[holes >= mute]
+        if len(holes):
+            out.append(f"silence {len(holes)} x, longest {holes.max()} samples")
+    return out
 
 
 def welch(y, x=None, n=NFFT):

@@ -319,12 +319,19 @@ def record(seconds, tries=4):
     power cycle or a re-plug brings it back)."""
     if not os.path.exists(RECORDER):
         return None
-    path = tempfile.mktemp(suffix=".wav")
+    path, got = tempfile.mktemp(suffix=".wav"), False
     for _ in range(tries):
-        subprocess.run([RECORDER, "HX Stomp", str(seconds), path], capture_output=True, timeout=seconds + 30)
+        r = subprocess.run([RECORDER, "HX Stomp", str(seconds), path], capture_output=True, timeout=seconds + 30)
         if os.path.exists(path) and os.path.getsize(path) > 1000:
-            return path
+            got = True
+            if r.returncode != 3:                            # 3 = a gap in the time stamps: once more
+                return path
+            print("    recording has a gap", flush=True)
+            continue
+        got = False
         time.sleep(3)
+    if got:
+        return path                                          # every take had a gap: the last one
     raise NoAudio("no audio frames from the unit (power-cycle or re-plug it)")
 
 

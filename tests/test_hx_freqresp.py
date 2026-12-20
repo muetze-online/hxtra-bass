@@ -47,3 +47,84 @@ def test_case_files_fit_the_stock_models(path):
         pytest.skip("HX_STOMP_HXF is not set")
     ref, cases = fr.load_cases(path)                # exits on a wrong model, knob count or range
     assert cases[0]["name"] == ref and all("model_name" in c for c in cases)
+
+
+def _recording(secs=4, lag=1234, level=-40.0):
+    return fr.noise(int((secs + 1) * RATE), level)[lag:lag + int(secs * RATE)].copy()
+
+
+def test_a_clean_take_has_no_faults():
+    assert fr.take_faults(_recording(), RATE, -40.0) == []
+    assert fr.take_faults(np.tanh(40 * _recording()), RATE, -40.0) == []             # a drive block
+    assert fr.take_faults(np.zeros(4 * RATE), RATE, -40.0) == []                     # a block that is shut
+
+
+@pytest.mark.parametrize("at", [0.3, 0.5, 0.77])
+@pytest.mark.parametrize("lost", [1, 7, 512])
+def test_lost_samples_are_a_jump(at, lost):
+    y = _recording()
+    k = int(at * len(y))
+    assert fr.take_faults(np.delete(y, slice(k, k + lost)), RATE, -40.0) == [f"sample jump +{lost}"]
+
+
+def test_a_muted_stretch_is_silence():
+    y = _recording()
+    y[50000:50064] = 0
+    assert fr.take_faults(y, RATE, -40.0) == ["silence 1 x, longest 64 samples"]
+
+
+def test_a_moving_delay_is_no_jump():
+    y = _recording()
+    n = np.arange(len(y) - 400)
+    mod = np.interp(n + 200 + 150 * np.sin(2 * np.pi * 0.8 * n / RATE), np.arange(len(y)), y)
+    assert not any(f.startswith("sample jump") for f in fr.take_faults(mod, RATE, -40.0))
+
+
+def _fake_audio(monkeypatch, takes):
+    """take() with no device: each recording is the next (samples, exit status) of `takes`."""
+    left = list(takes)
+
+    class Play:
+        def __init__(self, *a, **k): pass
+        def wait(self): pass
+
+    def run(cmd, **k):
+        y, status = left.pop(0)
+        if y is not None:
+            open(cmd[3], "wb").close()
+            monkeypatch.setattr(fr, "read", lambda wav: (y, RATE))
+        return fr.subprocess.CompletedProcess(cmd, status, "", "no input")
+
+    monkeypatch.setattr(fr.subprocess, "Popen", Play)
+    monkeypatch.setattr(fr.subprocess, "run", run)
+    monkeypatch.setattr(fr.time, "sleep", lambda s: None)
+    return left
+
+
+def test_take_repeats_a_disturbed_take(monkeypatch, tmp_path):
+    good = _recording()
+    left = _fake_audio(monkeypatch, [(np.delete(good, 99000), 0), (good, 3), (good, 0), (good, 0)])
+    assert fr.take(str(tmp_path / "a.wav"), 4, -40.0) == []
+    assert len(left) == 1
+
+
+def test_take_gives_up_after_three_and_says_so(monkeypatch, tmp_path, capsys):
+    left = _fake_audio(monkeypatch, [(_recording(), 3)] * 4)
+    assert fr.take(str(tmp_path / "a.wav"), 4, -40.0)
+    assert len(left) == 1 and "KEPT" in capsys.readouterr().out
+
+
+def test_take_repeats_a_gate_only_once(monkeypatch, tmp_path):
+    y = _recording()
+    y[50000:60000] = 0
+    left = _fake_audio(monkeypatch, [(y, 0)] * 3)
+    assert fr.take(str(tmp_path / "a.wav"), 4, -40.0)
+    assert len(left) == 1
+
+
+def test_take_never_leaves_an_older_recording(monkeypatch, tmp_path):
+    (tmp_path / "a.wav").write_bytes(b"old")
+    _fake_audio(monkeypatch, [(None, 1)])
+    with pytest.raises(RuntimeError, match="no input"):
+        fr.take(str(tmp_path / "a.wav"), 4, -40.0)
+    assert not (tmp_path / "a.wav").exists()

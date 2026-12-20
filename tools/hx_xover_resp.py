@@ -41,6 +41,7 @@ import argparse, json, os, struct, subprocess, sys, time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sharc"))
+import hx_freqresp
 import hx_smoke as hs
 import patch_dist as pdist
 import pmap
@@ -132,10 +133,7 @@ def input_state(tmp):
 
 
 def take(wav, secs, level_db):
-    play = subprocess.Popen([NOISE, "HX Stomp", str(secs + 2), "5,6", str(level_db)], stderr=subprocess.DEVNULL)
-    time.sleep(1.0)
-    subprocess.run([RECORDER, "HX Stomp", str(secs), wav], capture_output=True, timeout=secs + 30)
-    play.wait()
+    hx_freqresp.take(wav, secs, level_db)                    # repeats a disturbed take
     x, rate = hs.read_wav(wav)
     assert rate == FS, f"{wav}: {rate} Hz"
     return np.asarray(x, dtype=np.float64)
@@ -144,11 +142,15 @@ def take(wav, secs, level_db):
 def take_signal(wav, f32, n):
     """Record USB 1 while playf32_mac plays the float32 file f32 (n samples) once into USB 5/6."""
     secs = n / FS + 2.5
-    rec = subprocess.Popen([RECORDER, "HX Stomp", f"{secs:.2f}", wav], stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL)
-    time.sleep(0.8)
-    subprocess.run([PLAYF32, "HX Stomp", f32, "5,6"], capture_output=True, timeout=secs + 30)
-    rec.wait(timeout=secs + 30)
+    for _ in range(3):                                       # exit status 3: a gap, once more
+        rec = subprocess.Popen([RECORDER, "HX Stomp", f"{secs:.2f}", wav], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+        time.sleep(0.8)
+        subprocess.run([PLAYF32, "HX Stomp", f32, "5,6"], capture_output=True, timeout=secs + 30)
+        rec.wait(timeout=secs + 30)
+        if rec.returncode != 3:
+            return
+    print(f"{os.path.basename(wav)}: a gap in every take, KEPT, check this case", flush=True)
 
 
 def align(y, u):
