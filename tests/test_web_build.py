@@ -181,7 +181,8 @@ def test_sources_cover_the_build():
                 if (ROOT / d / name).is_file() and d == str(Path(f).parent):
                     need.add(f"{d}/{name}")
     # hx_ctl: only hxedit_patch.py's probe on the unit imports it (inside the function); the page's HX Edit patch never probes
-    assert need - {"tools/sharc/nam_a2.asm", "tools/hx_ctl.py"} <= listed
+    # hxedit_rows: imported for HX Edit's program only, which the page does not read (tests/test_hxedit_rows.py)
+    assert need - {"tools/sharc/nam_a2.asm", "tools/hx_ctl.py", "tools/hxedit_rows.py"} <= listed
 
 
 def listed_sources():

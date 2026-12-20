@@ -50,6 +50,10 @@ everything is read from the user's own files at patch time):
   hxtra-knobs.json      a note what was patched for which image (makes patch idempotent)
   Info.plist, Base.lproj/MainMenu.nib, HXtraBassEdit.icns   the copy's name "HXtra bass Edit" (--name) and its own icon
                         (HX Edit's with a band "bass"), so it is never taken for HX Edit (brand_app)
+  Contents/MacOS/HX Edit  for an image whose More Blocks takes HX Edit's writes of the bottom row: 66 instructions of
+                        the arm64 code, in place, so the copy shows and edits both rows (hxedit_rows.py). On an Intel Mac
+                        and on Windows the copy shows the top row only, as HX Edit does; a program hxedit_rows does not
+                        know stays as it is, with a note
 The *.models files are left alone: HX Edit does not load them (no such file name in the program).
 Display types come from HX Edit's own catalog: each new knob takes the type that stock knobs with the same firmware
 display data have (dB, Hz with Off, seconds, on/off), and a list knob the stock type with the same labels.
@@ -91,6 +95,10 @@ ICON_FILE = 'HXtraBassEdit'                           # Contents/Resources/<ICON
 STOCK_NAME = 'HX Edit'
 WIN_EXE = STOCK_NAME + '.exe'                         # Windows: the program, next to res/ (left as it is: Line 6 signs it)
 WIN_UNINSTALLER = STOCK_NAME + ' Uninstaller.exe'     # only in the installed HX Edit, never in a copy
+PROGRAM = os.path.join('Contents', 'MacOS', STOCK_NAME)
+# More Blocks' blob_keep_serial (src/m4/more_blocks.s) from its cmp r0, #0x11 on: in an image's Entry 0, the unit takes
+# a preset with both rows from HX Edit and keeps it serial. Builds before that refuse or flatten such presets.
+KEEPS_SERIAL = bytes.fromhex('112804d0012804d1112004f8010c012030bd002030bd')
 HIDE_EXTRA = ()                                     # extras never to add (none so far)
 SUFFIXES = ('Mono', 'Stereo')
 
@@ -1243,6 +1251,35 @@ def plan_inputs(stock, image):
     return sm, im, (model_pids(stock, sm), model_pids(image, im))
 
 
+def takes_rows(image):
+    """Does the unit with IMAGE take presets with blocks on both rows from HX Edit (KEEPS_SERIAL)?"""
+    kp = _fw()
+    return KEEPS_SERIAL in bytes(kp.get_entry_swapped(kp.load_l6ia_from_any(image)[0], 0))
+
+
+def patch_rows(app, image, write=True):
+    """Both block rows in the copy's program (hxedit_rows), for an image that takes them: 'both', or why the copy shows
+    the top row only; None for an image without them. WRITE False: only say it."""
+    if not takes_rows(image):
+        return None
+    if layout(app) == 'win':
+        return 'not on Windows yet'
+    path = os.path.join(app, PROGRAM)
+    if not os.path.isfile(path):
+        return 'the program is not here (the setup page patches the catalog only); hxedit_patch.py patch does both'
+    import hxedit_rows                                # here: the setup page has no program and does not load it
+    with open(path, 'rb') as f:
+        data = f.read()
+    try:
+        new, _ = hxedit_rows.patch(data)
+    except hxedit_rows.RowsError as e:
+        return f'not a program this knows ({e})'
+    if write:
+        with open(path, 'wb') as f:
+            f.write(new)
+    return 'both'
+
+
 def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME, shared='model', icon='make'):
     """Patch the copy APP for IMAGE and name it NAME (brand_app; ICON as there). Returns the plan; a second call for
     the same image changes nothing."""
@@ -1253,6 +1290,8 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
         old = json.load(open(mk))
         if all(old.get(k, 'donor' if k == 'shared' else None) == v for k, v in note.items()):
             log(f'{app}: already patched for this image; nothing to do')
+            if 'rows' not in old and layout(app) == 'mac' and takes_rows(image):
+                log('! made before the patch showed both block rows: make a new copy for that')
             return None
         raise PatchError(f'{app} is patched for {old.get("image")} (--labels {old.get("labels")}, shared mode '
                          f'{old.get("shared", "donor")}): start from an unpatched copy')
@@ -1282,6 +1321,7 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     note['dsp_load'] = {f'{did} {key}': v for did, keys in plan['load'].items() for key, v in keys.items()}
     note['dsp_load_skipped'] = plan['load_skipped']
     note['types'] = sorted(plan['types'])
+    note['rows'] = plan['rows'] = patch_rows(app, image)
     note['branded'] = brand_app(app, name, log, icon)
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)
@@ -1462,6 +1502,33 @@ def report(plan, log=print):
         log(f'~ DSP load {d} ({len(items)}): ' + ', '.join(items))
     for name, why in plan.get('load_skipped', {}).items():
         log(f'! DSP load of {name} not changed: {why}')
+    rows = plan.get('rows')
+    if rows == 'both':
+        log('+ both block rows shown and edited (More Blocks; on an Intel Mac the top row only)')
+    elif rows:
+        log(f'! More Blocks: the copy shows the top row only: {rows}')
+
+
+def check_rows(app, image):
+    """check's part for the block rows: a program that writes both rows needs an image that takes them."""
+    path = os.path.join(app, PROGRAM)
+    if not os.path.isfile(path):
+        return []
+    import hxedit_rows
+    with open(path, 'rb') as f:
+        data = f.read()
+    try:
+        both, why = hxedit_rows.has_both(data), 'the program shows the top row only'
+    except hxedit_rows.RowsError as e:
+        both, why = False, f'the program is neither HX Edit\'s nor fully patched ({e})'
+    if both:
+        return [] if takes_rows(image) else ['HX Edit writes both block rows, the image does not take them']
+    mk = os.path.join(resources(app), MARKER)
+    if os.path.exists(mk):
+        with open(mk) as f:
+            if json.load(f).get('rows') == 'both':
+                return [f'{MARKER} says both block rows, but {why}']
+    return []
 
 
 def check(app, image, stock):
@@ -1472,7 +1539,7 @@ def check(app, image, stock):
     st = {m['name']: m for m in e3_models(stock)}
     add = added_knobs(list(st.values()), e3_models(image))
     add.pop(None)
-    bad = []
+    bad = check_rows(app, image)
     for name, names in cat.sym.items():
         if name not in st:
             continue
@@ -1797,7 +1864,7 @@ def main(argv=None):
     a.add_argument('--from', dest='src', help='HX Edit to copy first (the .app, on Windows its folder)')
     a.add_argument('--labels', choices=('own', 'stock'), default='own')
     a.add_argument('--keep-xenomorph', action='store_true', help=KEEP_HELP)
-    a.add_argument('--no-sign', action='store_true')
+    a.add_argument('--no-sign', action='store_true', help='leave it unsigned: sign it before its start')
     a.add_argument('--name', default=APP_NAME, help=f'the copy\'s name in menu bar, Dock and window title '
                                                     f'(default: {APP_NAME})')
     a = sp.add_parser('check', help='check a patched copy against an image (reads only)')
@@ -1818,6 +1885,7 @@ def main(argv=None):
             sm, im, pids = plan_inputs(args.stock, args.image)
             plan = make_plan(sm, im, cat, args.labels, pids, (dsp_costs(args.stock), dsp_costs(args.image)),
                              'keep' if args.keep_xenomorph else 'model', (browser_pids(args.stock), browser_pids(args.image)))
+            plan['rows'] = patch_rows(args.app, args.image, write=False)
             report(plan)
         elif args.cmd == 'patch':
             if args.src:

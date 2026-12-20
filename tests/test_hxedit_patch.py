@@ -149,6 +149,7 @@ def fake_firmware(monkeypatch):
     monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: pids[m['name']] for m in models})
     monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: {})          # no DSP costs: loads stay (test_dsp_load sets them)
     monkeypatch.setattr(hp, 'browser_pids', lambda hxf: set())    # no browser lists: nothing to show (test_unhide sets them)
+    monkeypatch.setattr(hp, 'takes_rows', lambda hxf: False)      # no More Blocks (tests/test_hxedit_rows.py)
 
 
 def files(app):
@@ -1011,3 +1012,17 @@ def test_unhide(app, monkeypatch):
 def test_unhide_leaves_models_stock_lists(app, monkeypatch):
     monkeypatch.setattr(hp, 'browser_pids', lambda hxf: {3, 4})       # listed by stock as well: HX Edit's choice stays
     assert patch(app)['unhide'] == {}
+
+
+def test_rows_noted(app, monkeypatch):
+    """An image that takes both block rows: the state is noted, and a copy from before that is told to be made anew."""
+    monkeypatch.setattr(hp, 'takes_rows', lambda hxf: True)
+    plan = patch(app)
+    marker = app / 'Contents' / 'Resources' / hp.MARKER
+    old = json.loads(marker.read_text())
+    assert old['rows'] == plan['rows'] and 'the program is not here' in plan['rows']
+    del old['rows']
+    marker.write_text(json.dumps(old))
+    log = []
+    assert hp.patch_app(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=False, log=log.append) is None
+    assert any('make a new copy' in l for l in log)

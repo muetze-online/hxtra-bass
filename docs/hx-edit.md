@@ -92,7 +92,19 @@ NAM A2 Lite sits on Xenomorph Fuzz Mono's preset ID with Xenomorph's value types
 
 HX Edit adds up each block's DSP load from its own table and greys out what doesn't fit. Your build reserves more for some blocks than stock: NAM A2 Lite 22.75 % (Xenomorph Fuzz 10 %), Distortion Mix 1 % more on each distortion, the FX Loop gate 0.2 % (stereo 0.4 %), Input Sidechain on the Noise Gate 0.1 % (stereo 0.2 %). The copy takes each block's cost from your `.hxf` and raises HX Edit's figure by the difference, so it never lets through a preset the unit would refuse. `plan` lists every change.
 
-Only data files of the copy change: in `Contents/Resources` `Helix.sym`, `HelixModelDefs.bin`, `HX_ModelCatalog.bin`, `HX_ModelCatalog.json` and `HelixControls.json`, for the name `Contents/Info.plist` and `Base.lproj/MainMenu.nib`, and a new icon file `HXtraBassEdit.icns`. The program itself stays Line 6's. Every value comes from your own files when you patch: the knobs are the ones your `.hxf` has beyond stock 3.80 (Entry 3 of both images), and each new knob gets the display type that stock knobs with the same range use (dB, Hz with Off, percent, on/off). List knobs whose labels no stock knob has, such as Mode (Full/Xover), get a display type of their own. With `--labels stock` they take a stock type with as many labels instead (Off/On for Full/Xover).
+Apart from the two block rows (next section) only data files of the copy change: in `Contents/Resources` `Helix.sym`, `HelixModelDefs.bin`, `HX_ModelCatalog.bin`, `HX_ModelCatalog.json` and `HelixControls.json`, for the name `Contents/Info.plist` and `Base.lproj/MainMenu.nib`, and a new icon file `HXtraBassEdit.icns`. The program itself stays Line 6's. Every value comes from your own files when you patch: the knobs are the ones your `.hxf` has beyond stock 3.80 (Entry 3 of both images), and each new knob gets the display type that stock knobs with the same range use (dB, Hz with Off, percent, on/off). List knobs whose labels no stock knob has, such as Mode (Full/Xover), get a display type of their own. With `--labels stock` they take a stock type with as many labels instead (Off/On for Full/Xover).
+
+## More Blocks: both rows
+
+Stock HX Edit shows the 8 blocks of the top row. If your build's More Blocks takes both rows from HX Edit (development builds so far, no release), `patch` also changes the copy's program: the Edit view then shows up to 16 blocks on both rows, and you can add, delete and move blocks on the bottom row. `plan` and `patch` say so (`both block rows shown and edited`), `check` finds a copy that doesn't fit the build.
+
+- **Parallel presets** are tested on an HX Stomp with HX Edit 3.82: add, delete, move, change the row, drag a block between two others, undo and redo.
+- **Serial presets** show as two rows with a Split and a Merge, as HX Edit has no serial view. They stay serial. Adding and deleting blocks is tested on the unit; dragging a block between two others is not yet.
+- A preset with blocks on both rows of a column, sent to the unit while a serial preset is selected, becomes serial. Select another preset first.
+- Needs a Mac with Apple silicon and the `patch` command. On an Intel Mac, on Windows and in the setup page's copy HX Edit shows the top row only, as before. So does a copy of an HX Edit version the patcher doesn't know; `patch` then says why.
+- Use the copy only with the build it was made for: older More Blocks builds and firmware without More Blocks can't take both rows.
+
+`tools/hxedit_rows.py` finds the places by function names and the instructions around them, and changes all of them or none. No code of Line 6 is in this repository.
 
 ## Limits
 
