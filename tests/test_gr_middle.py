@@ -20,8 +20,8 @@ import pytest
 import patch_amp as pa
 import setting_ids
 from firmware import stock_e0
-from test_gr import (DIVIDER, DSP_LOCK, DSP_UNLOCK, FRAME_VA, GET_VALUE, LIGHTS_DB, MODULE, REDRAW, SELECTED, SET_COLOR,
-                     SET_POS, SET_SIZE, Meter, inc, show, stub_sync)
+from test_gr import (DIVIDER, DSP_LOCK, DSP_UNLOCK, FRAME_VA, GET_VALUE, LIGHTS_DB, MODULE, NUMBOX, REDRAW, SELECTED, SET_COLOR,
+                     SET_POS, SET_SIZE, Meter, inc, show, stub_sync, with_numbox)
 
 HOME, FB = 0x2812a05c, 0x28d1ce98                       # the Home view; framebuffer 0, 320 columns of 240 pixels, bottom-up
 INIT, LAYER, SET_VISIBLE = 0x28e24988, 0x28e24a18, 0x28e24b00
@@ -41,9 +41,11 @@ class Home:
 
     def __init__(self, m4emu):
         import features.gr as gr
+        box_code, box_inc = with_numbox(m4emu)
         code, self.sym = m4emu.assemble('src/m4/gr.s', [gr], setting_ids.by_name(),
-                                        inc={**inc(), 'gr_profile.inc': gr.profile_inc(gr.STOMP)})
+                                        inc={**inc(), 'gr_profile.inc': gr.profile_inc(gr.STOMP), **box_inc})
         m = self.m = m4emu.M4(code, MODULE)
+        m.load(NUMBOX, box_code)
         e0 = stock_e0()
         for _, off, n, dst, _ in pa._parse_e0_segments(e0):
             if dst == ROM_CODE or dst >= 0x28000000:        # the boot ROM's functions; the app's data and code
@@ -215,8 +217,8 @@ def test_the_mark_adds_no_old_damage_to_a_light_resized_in_the_same_paint(m4emu)
 
     h.m.uc.hook_add(m4emu.unicorn.UC_HOOK_CODE, fill, begin=BLACK_FILL, end=BLACK_FILL)
     h.meter(7, MIDDLE, 0, SIZES['M'])
-    rows = {x: (y, height) for x, y, w, height in fills if x >= 128}
-    assert rows[128] == rows[160] == rows[192] == rows[224]
+    rows = {x: (y, height) for x, y, w, height in fills if x >= 100}
+    assert rows[100] == rows[125] == rows[150] == rows[175]
 
 
 # ---- the mark alone, in test_gr.py's Meter: no firmware needed

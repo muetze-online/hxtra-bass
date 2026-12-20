@@ -240,6 +240,8 @@ target:                             @ r0 a view -> r0 what a paint draws there: 
     ldr r1, [r1]
     tst r1, #0xff00
     bne 1f                          @ GR away from Middle
+    tst r1, #GR_STACK
+    bne 0f                          @ a 3-Band Comp's bars reach them at every Mtr Size
     ubfx r1, r1, #24, #7
     cmp r1, #YIELD_FROM
     bhs 0f                          @ GR's Middle band covers Home's meter rows: the meters give way

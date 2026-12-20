@@ -444,8 +444,9 @@ def test_a_change_of_view_leaves_the_old_views_pixels(u):
 
 
 @pytest.mark.parametrize('shown, layout, yields', [
-    (1, 15 << 24, True), (1, 20 << 24, True), (1, 10 << 24, False), (1, 20 << 24 | 1 << 8, False), (0, 20 << 24, False)],
-    ids=['middle-L', 'middle-XL', 'middle-M', 'top-XL', 'hidden'])
+    (1, 15 << 24, True), (1, 20 << 24, True), (1, 10 << 24, False), (1, 20 << 24 | 1 << 8, False), (0, 20 << 24, False),
+    (1, 3 << 24 | gr.STACK, True), (1, 7 << 24 | gr.STACK, True), (1, 7 << 24 | gr.STACK | 1 << 8, False)],
+    ids=['middle-L', 'middle-XL', 'middle-M', 'top-XL', 'hidden', 'stack-S', 'stack-XL', 'stack-top'])
 def test_home_gives_way_to_a_gr_middle_band_over_its_rows(u, shown, layout, yields):
     u.m.u32(GRDATA + gr.SHOWN, shown)
     u.m.u32(GRDATA + gr.LAYOUT, layout)

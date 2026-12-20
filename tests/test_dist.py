@@ -1114,11 +1114,11 @@ def test_bitcrusher_wet_follows_bitdepth_below_8_bits(full, monkeypatch):
 # ---- whole builds through build.py, pinned as the other features' builds are
 
 DIST_BUILT_MD5 = {
-    'HX_DIST_XOVER': 'b0d46a79da9dc536c1de8cc9b555b23f',
-    'HX_DIST_XOVER HX_NAM_SLOTS=0': 'fb6c4f233055e54c127e343a77136892',               # Xenomorph Fuzz keeps its row and gets the knobs
+    'HX_DIST_XOVER': 'bf0e3e8d9a94624eb84cf3841fff1655',
+    'HX_DIST_XOVER HX_NAM_SLOTS=0': '118f0536da710d1731339785b4afdb0b',               # Xenomorph Fuzz keeps its row and gets the knobs
     # the page's worst selection, every DSP box and Real block names with no NAM: the most Entry 3 and RAM-run overlay
     'HX_NAM_SLOTS=0 HX_DIST_XOVER HX_DI_BLEND HX_HOLD_SUSTAIN HX_GR HX_CLICK HX_FX_GATE HX_GATE_SC HX_USB_MONITOR HX_MIDI_BLOCK '
-    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '4310626d1d21b8e7ae3741eb7cf57fdf',
+    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': 'f7356599fce77f94fcdab1fbed8c6747',
 }
 
 

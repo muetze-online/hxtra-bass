@@ -1,18 +1,21 @@
 """In every build, no switch: the gain-reduction meter on the Home screen and a compressor's Edit view (src/m4/gr.s), set by each compressor block's own
 Mtr knobs (tools/patch_comp.py).
 
-Global Settings > GR Meter (HX Stomp only): Segment Size draws it, on Home and in the Edit view, as the ten lights (Large) or as 24
-segments of 1 dB (Small); Show dB adds the reduction as a -NNdb readout. Nothing goes in the DSP: the meter subscribes to each
-compressor's own GainEvent* events, as the Helix Floor's meter does, and reads its knobs through the UI's knob getter."""
+Global Settings > GR Meter (HX Stomp only): Segment Size draws it, on Home and in the Edit view, as the ten lights (Large), as 24
+segments of 1 dB (Small), or as the reduction alone in tenths, -18.1dB (Number); Show dB adds it in whole dB, -24dB. The number, the
+largest reduction of the bars on the screen, draws at the middle line's end through numbox.s (tools/numbox.py). Nothing goes in the
+DSP: the meter subscribes to each compressor's own GainEvent* events, as the Helix Floor's meter does, and reads its knobs through
+the UI's knob getter."""
 import types
 
+import numbox
 import patch_menu as pm
 from features import Setting
 
 XL_PORTED = True
 TITLE = 'GR Meter'
 SETTINGS = (     # a label's last line shows on top
-    Setting('seg_size', b'Size\nSegment', (b'Large', b'Small')),
+    Setting('seg_size', b'Size\nSegment', (b'Large', b'Small', b'Number')),
     Setting('show_db', b'Show dB', (b'Off', b'On')),
 )
 XL_SETTINGS = ()                    # the XL meter keeps its lights alone
@@ -20,10 +23,12 @@ ORDER = 90                          # before the breathing line and EXP display,
 MODULE = 'src/m4/gr.s'
 SHOWN = 20                          # data + 20 in the module: nonzero while the meter shows
 LAYOUT = 40                         # data + 40, while SHOWN: Position (POSITIONS) in bits 8..15, Mtr Size in px in bits 24..30
-DRAWN = 48                          # data + 48: layout drawn into the framebuffer, or 0
+DRAWN = 48                          # data + 48: the layout on the screen this paint (a bar at Middle first; 0x10 with the number), or 0
+STACK, STACK_DROP = 0x80, 5         # the layout's bit for a 3-Band Comp's bars; at Middle they start that far under a single bar
 HELD = 64                           # data + 64 (HX Stomp): nonzero while Footswitch View's screen shows; the repaint waits
 POSITIONS = ('Middle', 'Top', 'Left', 'Bottom', 'Right')
 SIZES = (5, 10, 15, 20)             # Mtr Size S, M, L and XL in px
+STACK_SIZES = (3, 5, 6, 7)          # each bar of a 3-Band Comp's stack, 2 px apart
 
 RX_CB_LIT, RX_CB = 0x28da6134, 0x10001095                   # the receive callback of the DSP stream (frames of 256 words)
 HOME_CTOR_CALL, HOME_CTOR = 0x28d96c44, 0x28dc91d0          # bl to the Home view's constructor at boot
@@ -71,6 +76,12 @@ def middle_rows(t):
     t px high, and a rectangle widget's layer 6 fills rows [y - t, y)."""
     top = (t + 1) // 2 + 117
     return top - t + 1, top
+
+
+def stack_rows(t):
+    """The lowest and highest row of a stack's three bars of t px at Middle."""
+    low = middle_rows(t)[0] - STACK_DROP
+    return low, low + 3 * t + 3
 
 
 def comp_names(e3):
@@ -123,7 +134,8 @@ def apply(p):
     for va, stock, what in CALLED.values():
         p.expect(va[profile is XL], bytes.fromhex(stock), what)
     e3 = p.load(3)
-    m = p.module(MODULE, inc={**inc(comp_names(e3), comp_knobs(e3), event_names(e3)), 'gr_profile.inc': profile_inc(profile)})
+    box = numbox.inc(None if profile is XL else numbox.build(p))     # the number's box: HX Stomp only
+    m = p.module(MODULE, inc={**inc(comp_names(e3), comp_knobs(e3), event_names(e3)), 'gr_profile.inc': profile_inc(profile), **box})
     p.chain_ptr(profile.rx_cb_lit, profile.rx_cb, before=m['frame'])
     if profile is XL:
         p.chain_ptr(profile.play_paint_lit, profile.play_paint, after=m['gr_play'])

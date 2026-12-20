@@ -532,11 +532,17 @@ geometry:
     ldr r0, =GR_LAYOUT
     ldr r0, [r0]
     ubfx r1, r0, #24, #7
+    and lr, r0, #GR_STACK
     ubfx r0, r0, #8, #8
     cmp r0, #0
     bne 1f
     movs r4, #1
-    sub.w r7, r7, r1, lsr #1
+    cmp.w lr, #0
+    beq 4f
+    movs r4, #3                     @ a 3-Band Comp's stack: higher and lower than one bar
+    movs r7, #STACK_TOP
+    b 5f
+4:  sub.w r7, r7, r1, lsr #1
     cmp r1, #SMALL_FROM
     it hs
     movhs r4, #3

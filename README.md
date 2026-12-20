@@ -173,6 +173,7 @@ HXtra bass's settings and block knobs have teal labels, so you can tell them fro
 - **Mtr Dir** (Normal, Reverse): Normal fills left to right or top to bottom; Reverse the other way. Useful for Left/Right position settings.
 - **Segment Size** (Large, Small, Number), in Global Settings › GR Meter: Large draws the ten lights; Small draws 24 evenly spaced segments of 1 dB; Number shows the reduction alone in tenths (e.g. -18.1dB), in the knob values' font at the right end of the middle line (the left end in Reverse), whatever the meter's position. Small at Middle and Number hide the middle line and the Breathing Line while they show; both come back when they're off. On the Home screen and in the compressor's Edit view.
 - **Show dB** (Off, On), in Global Settings › GR Meter: adds the reduction in whole dB (e.g. -8dB), in the knob values' font at the right end of the middle line (the left end in Reverse), wherever the meter is; the middle line and the Breathing Line hide while it shows and come back when it's off.
+- With several bars on the screen, the number (Number or Show dB) is the largest reduction among them; for a 3-Band Comp, of its three bands.
 - Segment Size and Show dB are HX Stomp only: the HX Stomp XL has no GR Meter section, and its meter always draws the ten lights.
 
 Each compressor with Mtr Size on gets its own bar (the 3-Band Comp one per band), six at most on the Home screen. The meter also shows while you edit the compressor, so you can dial in Threshold, Ratio, Attack and Release while you play.
