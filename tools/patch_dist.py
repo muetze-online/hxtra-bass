@@ -18,7 +18,7 @@ take type 0 and pass the drive path through (an op 0x40 test of Freq into an op 
 
 Groups (docs/research/sharc/cores/teemah.md, Rollout D6):
   mix    the stock root nested whole in a new composite (outer_members): in-port, tap into the dry buffer, HP, the
-         stock root, LP on the dry buffer, the 0x84 mixer, out-port. The stock members keep their buffers, taps and
+         stock root, LP and the delay (DRY_ALIGN) on the dry buffer, the 0x84 mixer, out-port. The stock members keep their buffers, taps and
          connections, out of the dry path's reach. Dry follows Level where Level writes one gain member through one
          curve or in dB (plan_model); LEVEL names other Level knobs, None where there is no single one (Dry alone).
   xover  Obsidian 7000, whose Blend mixes its own clean path: Freq and Mode only, HP on the drive path, LP on the
@@ -241,6 +241,37 @@ MODE_NAMES = ((pt.MODE_NAME, pt.MODE_NAME + 'State'), ('Xover', 'XoverState'))
 MODE_DISP2 = ('Crossover', 'Xover')
 FREQ, DRY, WET, MODE = 19.9, pt.LEVEL_MIN, 0.0, 0      # defaults: the stock sound (Freq Off)
 MIX_DEFAULT = 1.0                                         # Mix's default: wet alone, the stock sound
+# Dry align (muetze 2026-12-17): the dry path runs through a stock delay line, primitive 0x2396 (the Rochester Comp's
+# look-ahead: pid 1 the time in s, pid 2 the feedback in dB, -120 off; whole samples, no interpolation; its buffer is
+# the list entry its record word 19 names), so dry and wet line up at Mix's middle values and the comb filter there
+# goes; Mix 0 % then has the block's latency. DRY_ALIGN: the delay in samples per model, the wet path's latency
+# against the dry one measured with Mix 100 % (split runs 2026-12-02: the 1-8 kHz phase rounded where the coherence is
+# >= 0.5, else the cross-correlation's whole lag). Wringer: 10, its lag at -24 dBFS (10) and -10 dBFS (12) on 2026-12-04,
+# the -40 dBFS lag (2321) a side peak; ZeroAmp Bass DI 1 (-0.83, its filter phase leads); Bronze Master 1, its lag
+# follows level and gain (5 at Gain 1/8, 104 at -24 dBFS and 223 at -40 / -10 dBFS with Drive min), no one value fits.
+# 1, not 0: time 0 delays by the whole list entry (2026-12-18, both lagged 1024 samples at Mix 0).
+# Eight models moved 1.6..4 samples between Gain 1/8 and Drive min (Triangle, Heavy Dist, Swedish Chainsaw, Killer Z,
+# Dark Dove, ..): the delay follows Gain there. Provisional: to be refined per model by the notch at Mix 50 %.
+DLY_PRIM, DLY_BUF, FS = 0x2396, 1024, 48000            # the delay's list entry: the Rochester Comp's 1024
+DRY_ALIGN = {
+    'HD2_DistArbitratorFuzzMono': 3, 'HD2_DistCompulsiveDriveMono': 5, 'HD2_DistHedgehogD9Mono': 3,
+    'HD2_DistIndustrialFuzzMono': 5, 'HD2_DistMegaphoneMono': 6, 'HD2_DistMinotaurMono': 4,
+    'HD2_DistScream808Mono': 3, 'HD2_DistTopSecretODMono': 3, 'HD2_DistTriangleFuzzMono': 13,
+    'HD2_DistTycoctaviaFuzzMono': 3, 'HD2_DistValveDriverMono': 7, 'HD2_DistVerminDistMono': 5, 'HD2_DistKWBMono': 5,
+    'HD2_DistBitcrusherMono': 37, 'HD2_DistTeemahMono': 3, 'HD2_DistWringerFuzzMono': 10, 'HD2_DistStuporODMono': 3,
+    'HD2_DistClawthornDriveMono': 3, 'HD2_DistThrifterFuzzMono': 6, 'HD2_DM4BuzzSaw': 3,
+    'HD2_DM4ClassicDistortion': 5, 'HD2_DM4ColorDrive': 3, 'HD2_DM4FacialFuzz': 6, 'HD2_DM4FuzzPi': 5,
+    'HD2_DM4HeavyDistortion': 10, 'HD2_DM4JetFuzz': 11, 'HD2_DM4JumboFuzz': 5, 'HD2_DM4Line6Distortion': 7,
+    'HD2_DM4Line6Drive': 10, 'HD2_DM4OctaveFuzz': 3, 'HD2_DM4Overdrive': 4, 'HD2_DM4Screamer': 3,
+    'HD2_DM4SubOctFuzz': 10, 'HD2_DM4TubeDrive': 5, 'HD2_DistDeezOneModMono': 5, 'HD2_DistDeezOneVintageMono': 7,
+    'HD2_DistDerangedMasterMono': 4, 'HD2_DistAmpegScramblerODMono': 12, 'HD2_DistZeroAmpBassDIMono': 1,
+    'HD2_DistDhyanaDriveMono': 3, 'HD2_DistHeirApparentMono': 6, 'HD2_DistToneSovereignMono': 12,
+    'HD2_DistAlpacaRougeMono': 4, 'HD2_DistXenomorphFuzzMono': 41, 'HD2_DistLegendaryDriveMono': 11,
+    'HD2_DistRamsHeadMono': 11, 'HD2_DistHorizonDriveMono': 7, 'HD2_DistSwedishChainsawMono': 6,
+    'HD2_DistBallisticFuzzMono': 18, 'HD2_DistPocketFuzzMono': 3, 'HD2_DistRatatouilleDistMono': 8,
+    'Line6BronzeMaster': 1, 'KillerZ': 8, 'HD2_DistVitalDistMono': 14, 'HD2_DistPillarsMono': 3,
+    'HD2_DistDarkDoveFuzzMono': 12, 'HD2_DistPrizeDriveMono': 14,
+}
 # Mix m (0..1, shown in percent) writes both gains of the 0x84 mixer through 9-point curves (op 0x3, linear between
 # m = 0, 1/8, .., 1): wet dB = C_w(m), dry dB = C_d(m) + w(m) * D(gain) + L(Level). C_w = dB(sin(pi m / 2) ^ 1.5) and
 # C_d = dB(cos(pi m / 2) ^ 1.5), the curves in linear amplitude and op 0x28 to dB after them (curves in dB put the
@@ -977,6 +1008,20 @@ if MIX_SONE_K:
         if 'dp_xover' in _v:
             _fc['p_xover'] = _p(_fc.get('p_xover', MIX_P_XOVER), _v['dp_xover'])
 # -- end MIX_SONE_P50
+# Mix 50 % level (Dry Align, 2026-12-18): with the comb notch closed the sum at Mix 50 % rose ~1.3 dB. HX_MIX_P_SHIFT
+# adds one constant to every exponent p (Off, Full, Xover: K = 3.0103 (1 - p), so wet and dry each fall by 3.0103 d at
+# Mix 50 %, nothing at the ends); 1/6 (the default, muetze 2026-12-18 after measuring m3 against m4) is -0.5 dB each (the "-4.5 to -5 dB" step); 0 gives the m3 sound.
+MIX_P_SHIFT = float(os.environ.get('HX_MIX_P_SHIFT', '0.1667'))
+if MIX_P_SHIFT:
+    # p = 2 is the correlated limit (-6 dB each at Mix 50 %), the test's and the curves' cap
+    _sh = lambda v: [round(min(x + MIX_P_SHIFT, 2.0), 4) for x in (v if isinstance(v, list) else [float(v)] * 9)]
+    for _n in MIX_DELTAS:                                 # the auto-gain models: every one has its MIX_LAWS entry
+        MIX_LAWS[_n] = _sh(MIX_LAWS.get(_n, MIX_LAW))
+    for _fc in MIX_FREQ.values():
+        for _k in ('p_full', 'p_xover'):
+            if _k in _fc:
+                _fc[_k] = _sh(_fc[_k])
+    MIX_P_XOVER = _sh(MIX_P_XOVER)
 MIX_RISE = [math.sin(math.pi * min(k / 8, 0.5)) for k in range(9)]
 MIX_NAMES = ('Mix', 'Blend')                           # Entry 3 name: Blend where the model has a Mix of its own
 GAIN_KNOBS = ('Gain', 'Drive', 'Fuzz', 'Sustain', 'Grit', 'Dist')   # D's knob: the first of these the model has
@@ -993,6 +1038,40 @@ LP_FREQ = ('expr', ('sel', ('gt', ('in',), FREQ_ON), ('const', LP_OFF), ('in',))
 N_KNOBS = 3
 COST = 100
 f2u = pt.f2u
+
+
+def dly_secs(n):
+    """0x2396's pid 1 for a delay of n samples: a quarter sample over n, so that rounding and truncating to whole
+    samples both give n (the unit: whole samples, 2026-12-18). n >= 1: time 0 gives the whole list entry."""
+    assert 1 <= n < DLY_BUF, n
+    return (n + 0.25) / FS
+
+
+def dly_inits(n):
+    """0x2396's init pairs for n samples: the time, no feedback."""
+    return [(1, f2u(dly_secs(n))), (2, f2u(-120.0))]
+
+
+def dly_expr(n):
+    """The Mix knob's writer of 0x2396's pid 1: dly_secs(n) whatever the knob (op 0x2a with both data words that
+    constant, its test 0x40 never true for Mix in 0..1). The init record alone did not reach the unit for Prize Drive
+    (2026-12-18: Mix 0 lagged 1024 samples, the whole list entry, i.e. time 0; Bitcrusher and 23 others gave
+    DRY_ALIGN exactly); a writer reaches every member, as the mixer's own behind it shows."""
+    s = dly_secs(n)
+    return ('expr', ('sel', ('gt', ('in',), 2.0), ('const', s), ('const', s)))
+
+
+def dly_record(b0):
+    """A stock record of the delay primitive (DLY_PRIM), the first in composite order; its list entry is set by the
+    caller (record word 19)."""
+    ct = b0[0x10]
+    for c in range(b0[0xf]):
+        h = b0[ct + 7 * c: ct + 7 * c + 7]
+        for k in range(h[2]):
+            r = list(b0[h[3] + 20 * k: h[3] + 20 * k + 20])
+            if r[6] == DLY_PRIM and r[4] == 0:
+                return r
+    raise SystemExit(f'no {DLY_PRIM:#x} member in Blob 0')
 
 
 class Fw:
@@ -1209,18 +1288,24 @@ def build_xover(b0, root, plan, shift=0):
         cp = prim(tmpl[0][0], [out[0]], [w], [], typ=0, flags=1)
         mix = prim(tmpl[5][0], [w, h[1]], [w], [(1, f2u(WET)), (2, f2u(DRY))], typ=0x84)
         mix[0][13], mix[0][14] = 2, 2                      # 0x84: DM 2, PM 2 (registry row 0x200340)
-        tail = [cp, mix]
+        dly = prim(dly_record(b0), dry, dry, dly_inits(1))  # the dry delay (DRY_ALIGN, per model) on its own list entry
+        dly[0][19] = h[4] + 1
+        tail = [cp, dly, mix]
         port = [(old[-1][0], [w], [], old[-1][3], old[-1][4])]
     members = old[:L] + new + old[L:-1] + tail + port
     smap = {s: s if s <= L else s + n + (len(tail) if s == len(old) else 0) for s in range(1, len(old) + 1)}
     slots = {'hp': (L + 1 + t, L + 2 + t), 'lp': tuple(range(L + 1, L + 1 + t)) + tuple(range(L + 3 + t, L + 1 + n)),
-             'mix': len(old) + n + 1 if mixed else None, 'buffers': h[1] + len(dry), 'head': h[0], 'list': (h[4], h[5])}
+             'mix': len(old) + n + len(tail) - 1 if mixed else None, 'dly': len(old) + n + 1 if mixed else None,
+             'buffers': h[1] + len(dry), 'head': h[0],
+             'list': ([list(b0[h[5] + 4 * k: h[5] + 4 * k + 4]) for k in range(h[4])] + [[h[4] + 1, 1, 0, DLY_BUF]]
+                      if mixed else (h[4], h[5]))}
     assert len(members) == len(old) + n + len(tail) and all(members[s - 1][0][6] == 0x102 for s in slots['hp'] + slots['lp'])
-    assert not mixed or (members[slots['mix'] - 1][0][6] == 0x84 and members[L][1:3] == ([wet_in], dry))
+    assert not mixed or (members[slots['mix'] - 1][0][6] == 0x84 and members[L][1:3] == ([wet_in], dry)
+                         and members[slots['dly'] - 1][0][6] == DLY_PRIM)
     return members, smap, slots
 
 
-S, HP, LP, MIX = 5, (3, 4), (6, 7), 8                  # group mix: slots of the outer composite (outer_members)
+S, HP, LP, DLY, MIX = 5, (3, 4), (6, 7), 8, 9          # group mix: slots of the outer composite (outer_members)
 # A writer's data is {path, pid, kind}: kind 1 a parameter, 0 a switch of a composite (header word 0 counts them; a
 # member's connection names one); an init record's word 3 is 1 for a parameter, 2 for a switch. Clawthorn Drive (Low
 # Boost) and Bitcrusher (Low Cut, High Cut off) switch members of their stock root this way.
@@ -1246,7 +1331,8 @@ def sub_record(b0, cid):
 def outer_members(b0, root, shift=0):
     """Members of group mix's new composite around stock root `root` (Teemah! test build D's layout, its stock
     members now the one composite member at slot S): 1 in-port -> [0], 2 tap [0] -> [1], 3, 4 HP on [0], 5 the
-    stock root [0] -> [0], 6, 7 LP on [1], 8 0x84 [wet 0, dry 1] -> [0], 9 out-port [0]. The stock root stays as
+    stock root [0] -> [0], 6, 7 LP on [1], 8 the dry delay 0x2396 on [1] (list entry 1, DRY_ALIGN), 9 0x84 [wet 0,
+    dry 1] -> [0], 10 out-port [0]. The stock root stays as
     it is, with its own buffers, taps and connections, so nothing it does reaches the dry buffer: on the unit
     Thrifter Fuzz and Screamer lost the dry path and Pocket Fuzz's followed the high-pass while their members shared
     one composite with it (2026-11-22, measured: dry 0 dB flat, Xover an LR4 low-pass, off -58 dB)."""
@@ -1273,10 +1359,12 @@ def outer_members(b0, root, shift=0):
     nest[0][13:19] = sub_record(b0, root)
     mix = prim(tmpl[5][0], [0, 1], [0], [(1, f2u(WET)), (2, f2u(DRY))], typ=0x84)
     mix[0][13], mix[0][14] = 2, 2                          # 0x84: DM 2, PM 2 (registry row 0x200340)
+    dly = prim(dly_record(b0), [1], [1], dly_inits(1))      # per model: DRY_ALIGN
+    dly[0][19] = 1                                         # the outer composite's list entry 1 (mix_slots['list'])
     members = [(old[0][0], [], [0], old[0][3], None), prim(tmpl[0][0], [0], [1], [], typ=0, flags=1),
-               biquad(HP_TYPE, 0), biquad(HP_TYPE, 0), nest, biquad(lp_t, 1, True), biquad(lp_t, 1, True), mix,
+               biquad(HP_TYPE, 0), biquad(HP_TYPE, 0), nest, biquad(lp_t, 1, True), biquad(lp_t, 1, True), dly, mix,
                (old[-1][0], [0], [], old[-1][3], None)]
-    assert members[S - 1][0][6] == root and members[MIX - 1][0][6] == 0x84
+    assert members[S - 1][0][6] == root and members[MIX - 1][0][6] == 0x84 and members[DLY - 1][0][6] == DLY_PRIM
     assert all(members[k - 1][0][6] == 0x102 for k in HP + LP)
     return members
 
@@ -1398,7 +1486,9 @@ def append_composites(b0, composites, blob0_max=kp.SHARC_BLOB0_MAX_WORDS):
     root's list (count, offset; 4 words an entry) that members name by record word 19 (1..count): the new header
     points at the stock list, which stays where it is. A build that wrote 0 there left Megaphone's member 0x2396
     naming entry 1 of an empty list ([1, 1, 0, 0xbc00] in stock) and hung the unit after a run of model changes
-    (2026-11-21). Returns (Blob 0, [new composite ids])."""
+    (2026-11-21). In place of (count, offset) a list of 4-word entries [index 1.., 1, 0, words] gives the composite
+    a list of its own, written after its members (the dry delay's buffer, DRY_ALIGN). Returns (Blob 0, [new
+    composite ids])."""
     b0 = list(b0)
     n_comp, ctab = b0[0xf], b0[0x10]
     new_ctab = len(b0)
@@ -1406,7 +1496,14 @@ def append_composites(b0, composites, blob0_max=kp.SHARC_BLOB0_MAX_WORDS):
     hdrs = len(b0)
     b0.extend([0] * (7 * len(composites)))
     ids = []
-    for c, (members, n_buf, head, (n_list, list_off)) in enumerate(composites):
+    for c, (members, n_buf, head, lst) in enumerate(composites):
+        entries = None
+        if isinstance(lst, list):                          # [[index, 1, 0, words], ..]: entries to write
+            entries = lst
+            assert [e[0] for e in entries] == list(range(1, len(entries) + 1)), f'composite {c}: list {entries}'
+            n_list, list_off = len(entries), None
+        else:
+            n_list, list_off = lst
         mem_off = len(b0)
         b0.extend([0] * (20 * len(members)))
         for k, (rec, ins, outs, init, conn) in enumerate(members):
@@ -1423,6 +1520,9 @@ def append_composites(b0, composites, blob0_max=kp.SHARC_BLOB0_MAX_WORDS):
             b0[mem_off + 20 * k: mem_off + 20 * k + 20] = r
         refs = max(rec[19] for rec, *_ in members)
         assert refs <= n_list, f'composite {c}: a member names list entry {refs} of {n_list}'
+        if entries is not None:                            # a list of its own, written after the members
+            list_off = len(b0)
+            b0.extend(w for e in entries for w in e)
         b0[hdrs + 7 * c: hdrs + 7 * c + 7] = [head, n_buf, len(members), mem_off, n_list,
                                               list_off if n_list else len(b0), 0]
         ids.append(0x600000 + n_comp + c)
@@ -1762,7 +1862,7 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print, hidden_ag=False)
     teemah = kp.find_model(info, pt.MODEL)
     assert int(pmap.model_report(fw, teemah)['root'], 16) == pt.STOCK_COMP + dev['COMP_SHIFT'], \
         f"{dev['name']}: Teemah!'s root is not {pt.STOCK_COMP + dev['COMP_SHIFT']:#x} (COMP_SHIFT)"
-    mix_slots = {'hp': HP, 'lp': LP, 'mix': MIX, 'buffers': 2, 'head': 0, 'list': (0, 0)}
+    mix_slots = {'hp': HP, 'lp': LP, 'mix': MIX, 'dly': DLY, 'buffers': 2, 'head': 0, 'list': [[1, 1, 0, DLY_BUF]]}
     built = {root: build_xover(b0, root, p, dev['COMP_SHIFT']) if p['group'] == 'xover' else (outer_members(b0, root, dev['COMP_SHIFT']), None, mix_slots)
              for root, (_, p) in roots.items()}
     b0_new, ids = append_composites(b0, [(mem, sl['buffers'], sl['head'], sl['list']) for mem, _, sl in built.values()],
@@ -1797,9 +1897,15 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print, hidden_ag=False)
                        input_op=patch_comp.INT_INPUT_OP)
         if 'mix' in s:                                     # last: its expressions read Freq and Mode (lower slots)
             wet, dry = mix_exprs(dict(p, slots=s))
-            blob.add_param(s['mix'], f2u(MIX_DEFAULT), [(sl['mix'], 1, wet), (sl['mix'], 2, dry)])
+            outs = [(sl['mix'], 1, wet), (sl['mix'], 2, dry)]
+            if sl.get('dly'):                              # the dry delay's time as a constant the Mix knob writes
+                outs.append((sl['dly'], 1, dly_expr(DRY_ALIGN[m['name']])))
+            blob.add_param(s['mix'], f2u(MIX_DEFAULT), outs)
         new = sl['hp'] + sl['lp'] + ((sl['mix'],) if sl['mix'] else ())
         inits = {k: members[k - 1][3] for k in new}
+        if sl.get('dly'):                                  # the dry delay, per model (models may share a composite)
+            assert m['name'] in DRY_ALIGN, f"{m['name']}: no DRY_ALIGN value"
+            inits[sl['dly']] = dly_inits(DRY_ALIGN[m['name']])
         if sl['mix'] and p.get('auto'):
             inits[sl['mix']] = mix_init(p)
         blob.register(inits)
@@ -1812,6 +1918,8 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print, hidden_ag=False)
         e0, old_cost = e0_add_cost(e0, m['words'][2], cost)
         where = ((f"crossover after slot {p['at']}" + (f", tap and mixer at slot {sl['mix']}" if sl['mix'] else ''))
                  if p['group'] == 'xover' else f"stock root nested at slot {S}") + (', dry follows Level' if p['level'] else '')
+        if sl.get('dly'):
+            where += f", dry delayed {DRY_ALIGN[m['name']]} samples"
         log(f"[+] {m['displayName']} ({p['group']}): composite {new_comp[root]:#x} on {root:#x} ({len(members)} "
             f"members), {where}; {len(p['knobs'])} knobs on slots {first}..{first + len(p['knobs']) - 1}; "
             f"DSP cost {old_cost} -> {old_cost + cost}")

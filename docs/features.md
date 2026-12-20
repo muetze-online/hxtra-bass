@@ -12,10 +12,11 @@ Added by muetze in this fork.
 | [HXtra bass Edit: HX Edit with HXtra bass knobs](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [v1.2.1-bass.3](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.3) |
 | [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [v1.2.1-bass.4](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.4) |
 | [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) | [v1.2.1-bass.6](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.6) |
+| [Transient Shaper: the hidden Dynamics block in the browser and in HXtra bass Edit](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper) | unreleased (on `bass`) |
 
 ## From HXtra v1.2.1
 
-By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `33e40e1`](https://github.com/wisemandenny/hxtra/commit/33e40e1); HXtra bass has all of them.
+By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `666b562`](https://github.com/wisemandenny/hxtra/commit/666b562); HXtra bass has all of them.
 
 - [BPM Display](https://muetze-online.github.io/hxtra-bass/web/features.html#bpm)
 - [Breathing Line](https://muetze-online.github.io/hxtra-bass/web/features.html#breathing-line)

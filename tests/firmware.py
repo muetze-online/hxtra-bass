@@ -40,6 +40,11 @@ def menu_entry0(e0, *args, **kw):
     return pm.menu_entry0(e0, *args, others=stock_entry, **kw)
 
 
+def without_gr(mods=None):
+    """The features but the GR meter, which is in every build: for a test of a build without it."""
+    return [m for m in (features.load() if mods is None else mods) if features.name(m) != 'gr']
+
+
 def reader(e0):
     """read(va, n): the n bytes of Entry 0 e0 at address va."""
     segs = pa._parse_e0_segments(e0)

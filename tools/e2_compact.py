@@ -11,7 +11,7 @@ LDR blocks before FINAL_INIT; two kinds of word in them load nothing the stream 
   - runs of zeros in an INIT_L32 block (the NAM kernel's tables, the features' data): a run of RUN words or more becomes a
     ZERO_LDATA block (tag 1, no data words, as the stock stream zeroes its own data).
 The loader only writes memory before FINAL_INIT (no block calls code), so a boot sees the same memory; the step checks that
-over every block and stops otherwise. Run it before tools/patch_comp.py, which appends its own blocks and checks the size.
+over every block and stops otherwise. Run it after every step that appends blocks.
 An image without such words comes out unchanged.
 """
 import argparse

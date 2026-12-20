@@ -40,8 +40,9 @@ NEEDS = {
     # Distortion Mix (patch_dist): 58 models on 42 new composites; Blob 0 +14 205 W and Entry 4 +25 280 B measured
     # 2026-12-10 on the Unbound base (Entwicklungsweg Floor 7c; stock 2026-12-11: +14 198 W, +25 280 B); Entry 5 +843 536 B
     # on the stock base (the Unbound base's has dead copies, written compactly it shrinks by 1.17 MB); the stock
-    # base's Entry 2 changes words only (patch_dist.floor_expand_blob0)
-    'dist_mix': dict(blob0=14_205, meta=25_280, db=843_536),
+    # base's Entry 2 changes words only (patch_dist.floor_expand_blob0). With Dry Align (2026-12-20, a delay member and its
+    # list entry per Mix composite): Blob 0 +15 435 W (stock +15 428 W), Entry 5 +867 608 B; Entry 4 as before
+    'dist_mix': dict(blob0=15_435, meta=25_280, db=867_608),
     # the Auto-Gain setting (patch_floor_auto_gain): its M4 code, and dist_mix's hidden parameter in 57 models
     'auto_gain': dict(m4=456, meta=19_720, db=47_036),
     # DI Blend (patch_floor_diblend): DSP code in Block 3 and its LDR blocks, M4 code, the knob's records; Entry 4's string

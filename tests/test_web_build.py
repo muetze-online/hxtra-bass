@@ -169,7 +169,7 @@ def test_sources_cover_the_build():
             "tools/patch_hold_sustain.py", "src/sharc/hold_sustain.asm",                # the Hold Sustain block
             "tools/patch_gate.py", "src/sharc/fx_gate.asm",                 # the gate in the FX Loop and Return blocks
             "tools/patch_sidechain.py", "src/sharc/gate_sidechain.asm",            # the Noise Gate's Input Sidechain
-            "tools/patch_comp.py", "src/sharc/gr.asm"}             # the GR meter's knobs and DSP code
+            "tools/patch_comp.py"}                                 # the GR meter's knobs
     for d in ("tools", "tools/sharc"):
         for f in listed:
             if not f.endswith(".py"):
@@ -389,7 +389,7 @@ def page_combo(slots, leave_out=(), add=(), options=()):
 
 
 # the default selection, then one of each kind the v1.2.0 cache lacked a module for (issue #163), then the Hold Sustain block
-PAGE_COMBOS = {"default": (2, ()), "no GR": (2, ("HX_GR",)), "no Metronome": (2, ("HX_CLICK",)),
+PAGE_COMBOS = {"default": (2, ()), "no Metronome": (2, ("HX_CLICK",)),
                "no USB Monitor": (2, ("HX_USB_MONITOR",)), "3 NAM slots": (3, ()), "no NAM, no DSP": (0, tuple(m4cache.web_dsp())),
                "Hold Sustain": (1, (), ("HX_HOLD_SUSTAIN",)),
                # Label Color's table reads HX_DIST_XOVER, so its module differs with the box ticked

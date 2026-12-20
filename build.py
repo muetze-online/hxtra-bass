@@ -12,7 +12,7 @@ or in --work's directory: builds that run at once each need their own (tools/m4c
 
 NAM A2 Lite runs as up to three blocks at once, each playing its own capture from a User IR slot.
 HX_NAM_SLOTS=3, 2, 1 or 0 sets how many (0: no NAM A2 Lite); unset, the most that
-leave room in Block 3 for the DSP features that are on (tools/block3.py: HX_GR=1 gives 2). The block's title shows the selected IR's name.
+leave room in Block 3 for the DSP features that are on (tools/block3.py). The block's title shows the selected IR's name.
 Amp > NAM > NAM A2 Lite, ten knobs: Input, Treble, Output, Polarity, Bass,
 Mid, Model, Mid Freq, Q, High Cut. See STEPS.
 
@@ -28,13 +28,14 @@ Steps:
      with HX_CLICK=1, then tools/patch_click.py: the Metronome block; with HX_HOLD_SUSTAIN=1, tools/patch_hold_sustain.py: the Hold
      Sustain block; with HX_MIDI_BLOCK=1, tools/patch_midi.py: the MIDI block;
      with HX_PHONES_BLOCK=1, tools/patch_phones.py: the Phones block and HP Block;
+     with HX_TRANSIENT_SHAPER=1, tools/patch_transient_shaper.py: the Transient Shaper in the browser;
      with HX_FX_GATE=1, tools/patch_gate.py: the gate in
      the FX Loop and Return blocks; with HX_GATE_SC=1, tools/patch_sidechain.py: the Noise Gate's Input Sidechain;
      with HX_AUTO_GAIN=1, tools/patch_autogain.py: the Global Setting Auto-Gain's DSP side;
      with HX_DI_BLEND=1, tools/patch_diblend.py: the DI Blend knob on the Output block and its DSP code;
      with HX_DIST_XOVER=1, tools/patch_dist.py: Freq, Mix and Mode on the mono distortions;
      then tools/e2_compact.py: Entry 2 in fewer words, loading the same memory (room in its partition);
-     with HX_GR=1, tools/patch_comp.py: the GR meter's compressor knobs and DSP code;
+     and always tools/patch_comp.py: the GR meter's compressor knobs;
      last, tools/e4_compact.py: Entry 4 without the dead copies those steps leave, and the space each limited part uses)
   4. tools/l6ia_verify.py: every checksum of the result
   5. tools/hxf.py pack: the .hxf
@@ -158,6 +159,10 @@ def main():
         # as the MIDI block's; before patch_usbmon.py, which leaves the phones' writer and the Level gain's control to its wrappers
         run(py, "tools/patch_phones.py", image, titled)
         os.replace(titled, image)
+    if os.environ.get("HX_TRANSIENT_SHAPER"):
+        # after the steps that add a model to the browser lists: it moves the two Dynamics lists it adds an item to
+        run(py, "tools/patch_transient_shaper.py", image, titled)
+        os.replace(titled, image)
     if os.environ.get("HX_FX_GATE"):
         run(py, "tools/patch_gate.py", image, titled)
         os.replace(titled, image)
@@ -180,13 +185,12 @@ def main():
         # after every step that adds a model, before patch_comp: its knobs live in the tails those steps rebuild
         run(py, "tools/patch_dist.py", image, titled)
         os.replace(titled, image)
-    # before patch_comp, which checks Entry 2's size after its own blocks: the steps' blocks in fewer words
+    # after every step that writes Entry 2: the steps' blocks in fewer words
     run(py, "tools/e2_compact.py", image, titled)
     os.replace(titled, image)
-    if os.environ.get("HX_GR"):
-        # after every step that adds a model: each rebuilds the Entry 3 and 4 tails the knobs live in
-        run(py, "tools/patch_comp.py", image, titled)
-        os.replace(titled, image)
+    # always, after every step that adds a model: each rebuilds the Entry 3 and 4 tails the GR meter's knobs live in
+    run(py, "tools/patch_comp.py", image, titled)
+    os.replace(titled, image)
     if unit == "HX_Stomp":
         # last of all that touch Entry 4: drops the dead copies the steps before leave (room in its partition), and reports
         # the space Blob 0, Entry 3 and Entry 4 use (tools/space_report.py)

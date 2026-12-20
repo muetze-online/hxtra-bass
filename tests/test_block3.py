@@ -12,6 +12,7 @@ import nam_multi
 
 ROOT = Path(__file__).resolve().parent.parent
 EVERY = [f for f, _ in block3.FEATURES]
+HOLD_PHONES_MIDI = ['HX_HOLD_SUSTAIN', 'HX_PHONES_BLOCK', 'HX_MIDI_BLOCK']   # fits Block 3 beside one NAM slot, but not Entry 2
 
 
 def env_of(flags, slots=None):
@@ -64,7 +65,7 @@ def test_room_ends_at_an_even_instruction():
 
 
 def test_costs_are_whole_instruction_pairs():
-    assert {f: block3.cost(f) for f in EVERY} == {'HX_CLICK': 213, 'HX_FX_GATE': 291, 'HX_GR': 732, 'HX_USB_MONITOR': 375,
+    assert {f: block3.cost(f) for f in EVERY} == {'HX_CLICK': 213, 'HX_FX_GATE': 291, 'HX_USB_MONITOR': 375,
                                                         'HX_GATE_SC': 249, 'HX_MIDI_BLOCK': 45, 'HX_PHONES_BLOCK': 570,
                                                         'HX_HOLD_SUSTAIN': 6441, 'HX_DI_BLEND': 381,
                                                         'HX_AUTO_GAIN': 147}
@@ -91,11 +92,10 @@ def test_every_selection_that_fits_places_clear_of_each_other_and_inside_the_roo
 
 def test_features_pack_down_from_the_top_in_order():
     env = env_of(EVERY, 0)
-    click, gate, gr, usb, sc, midi, phones, hold, di, ag = (ranges(f, env) for f in EVERY)
+    click, gate, usb, sc, midi, phones, hold, di, ag = (ranges(f, env) for f in EVERY)
     assert click[1][1] == block3.room(0)[1]
     assert sc[0][1] <= sc[1][0] <= sc[1][1] <= usb[0][0]
-    assert usb[0][1] <= usb[1][0] <= usb[1][1] <= gr[0][0]
-    assert gr[0][1] <= gr[1][0] <= gr[1][1] <= gate[0][0] <= gate[1][1] <= click[1][0]
+    assert usb[0][1] <= usb[1][0] <= usb[1][1] <= gate[0][0] <= gate[1][1] <= click[1][0]
     assert midi[1][1] <= sc[1][0]                       # code only: the pass-through keeps nothing
     assert phones[0][1] <= sc[0][0] and phones[1][1] <= midi[1][0]
     assert hold[0][1] <= hold[1][0] <= hold[1][1] <= phones[0][0]
@@ -107,19 +107,18 @@ def test_a_feature_keeps_its_place_whatever_comes_after_it():
     # the Metronome's kernel and the gate where #105 put them: under NAM's cold code, beside three slots
     env = env_of(['HX_CLICK', 'HX_FX_GATE'], 3)
     assert block3.place('HX_CLICK', env)[1] == 0xe5386 and block3.place('HX_FX_GATE', env) == (0xe7c26, 0xe52ee)
-    assert block3.place('HX_FX_GATE', env | {'HX_GR': '1', block3.VAR: '2'}) == (0xe7c26, 0xe52ee)
+    assert block3.place('HX_FX_GATE', env | {'HX_USB_MONITOR': '1', block3.VAR: '2'}) == (0xe7c26, 0xe52ee)
 
 
 def test_slots_unset_is_the_most_that_fit():
     assert block3.slots({}) == 3
     assert block3.slots(env_of(['HX_CLICK', 'HX_FX_GATE'])) == 3
-    assert block3.slots(env_of(['HX_GR'])) == 2
-    assert block3.slots(env_of([f for f in EVERY if f not in ('HX_HOLD_SUSTAIN', 'HX_DI_BLEND', 'HX_AUTO_GAIN')])) == 2
-    assert block3.slots(env_of([f for f in EVERY if f != 'HX_HOLD_SUSTAIN'])) == 1     # DI Blend's 306 words more than 2 slots leave
+    assert block3.slots(env_of(['HX_PHONES_BLOCK'])) == 2
+    assert block3.slots(env_of([f for f in EVERY if f != 'HX_HOLD_SUSTAIN'])) == 2     # DI Blend and Auto-Gain too
     assert block3.slots(env_of(['HX_HOLD_SUSTAIN'])) == 1
-    assert block3.slots(env_of(['HX_HOLD_SUSTAIN', 'HX_GR'])) == 0
-    assert block3.cost('HX_HOLD_SUSTAIN') + block3.cost('HX_GR') <= block3.words(1)    # Block 3 has room beside 1 slot,
-    assert block3.entry2(1, ['HX_HOLD_SUSTAIN', 'HX_GR']) > block3.ENTRY2_MAX          # Entry 2 not
+    assert block3.slots(env_of(HOLD_PHONES_MIDI)) == 0
+    assert sum(block3.cost(f, HOLD_PHONES_MIDI) for f in HOLD_PHONES_MIDI) <= block3.words(1)    # Block 3 has room beside 1 slot,
+    assert block3.entry2(1, HOLD_PHONES_MIDI) > block3.ENTRY2_MAX                                 # Entry 2 not
     assert block3.slots(env_of(EVERY)) == 0
 
 
@@ -138,8 +137,8 @@ def test_slots_set_is_checked():
     assert block3.slots(env_of(EVERY, 0)) == 0
     with pytest.raises(SystemExit, match='HX_NAM_SLOTS is one of 3, 2, 1, 0'):
         block3.slots({block3.VAR: '4'})
-    with pytest.raises(SystemExit, match='HX_GR take 732 words of Block 3; 3 NAM slots leave 512'):
-        block3.slots(env_of(['HX_GR'], 3))
+    with pytest.raises(SystemExit, match='HX_PHONES_BLOCK take 570 words of Block 3; 3 NAM slots leave 512'):
+        block3.slots(env_of(['HX_PHONES_BLOCK'], 3))
 
 
 def test_usb_monitoring_beside_the_phones_block_leaves_out_ctrl_80():
@@ -179,11 +178,11 @@ def test_build_py_kernel_takes_the_slot_count():
 # ---- whole builds with each slot count, pinned as tests/test_firmware.py pins the default one
 
 SLOTS_BUILT_MD5 = {
-    'HX_NAM_SLOTS=1 HX_GR HX_CLICK HX_FX_GATE': '318e8e6bc4b880ef44a4c16db3226c35',
-    'HX_NAM_SLOTS=0 HX_GR HX_CLICK HX_FX_GATE HX_REAL_NAMES': 'f208bd431cdfa4b4d2feea2911cec6bd',     # no NAM A2 Lite: no kernel, patch_menu.py on the stock image
-    'HX_NAM_SLOTS=0 HX_GR HX_FX_GATE': '55a725e290aff9a6a4fbb4c4f94f9702',               # no add-model before patch_comp: its strings grow at the tail
-    'HX_NAM_SLOTS=0 HX_GR HX_GATE_SC': '407fd90df368ddfa4abc5735d854b172',
-    'HX_NAM_SLOTS=0 HX_FX_GATE HX_GATE_SC': '079a383ba35f7ec9c905c2516e7adde5',      # patch_sidechain.py's strings, after patch_gate.py's
+    'HX_NAM_SLOTS=1 HX_GR HX_CLICK HX_FX_GATE': '514dc2e6d90ba4551dca339692ddc051',
+    'HX_NAM_SLOTS=0 HX_GR HX_CLICK HX_FX_GATE HX_REAL_NAMES': 'd547a13289e5c85b8193cc9bb85fa976',     # no NAM A2 Lite: no kernel, patch_menu.py on the stock image
+    'HX_NAM_SLOTS=0 HX_GR HX_FX_GATE': 'e919ff2f066947f92b590eb6ee22be03',               # no add-model before patch_comp: its strings grow at the tail
+    'HX_NAM_SLOTS=0 HX_GR HX_GATE_SC': 'c5243357cd170e16a9d92a76d7b18abb',
+    'HX_NAM_SLOTS=0 HX_FX_GATE HX_GATE_SC': 'c4b9391e43aec2394aad5393bb2a2a67',      # patch_sidechain.py's strings, after patch_gate.py's
 }
 
 
@@ -258,8 +257,8 @@ def test_every_selection_that_fits_fits_entry2():
 
 
 def test_fits_refuses_a_selection_entry2_has_no_room_for():
-    assert sum(block3.cost(f) for f in ['HX_HOLD_SUSTAIN', 'HX_GR']) <= block3.words(1)
-    assert not block3.fits(1, ['HX_HOLD_SUSTAIN', 'HX_GR']) and block3.fits(0, ['HX_HOLD_SUSTAIN', 'HX_GR'])
+    assert sum(block3.cost(f, HOLD_PHONES_MIDI) for f in HOLD_PHONES_MIDI) <= block3.words(1)
+    assert not block3.fits(1, HOLD_PHONES_MIDI) and block3.fits(0, HOLD_PHONES_MIDI)
 
 
 def test_di_delay_leaves_out_input_sidechain_and_di_blend_beside_hold_sustain_and_1_nam_slot():

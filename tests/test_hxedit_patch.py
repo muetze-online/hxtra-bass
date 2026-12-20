@@ -149,6 +149,7 @@ def fake_firmware(monkeypatch):
     monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: pids[m['name']] for m in models})
     monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: {})          # no DSP costs: loads stay (test_dsp_load sets them)
     monkeypatch.setattr(hp, 'device_name', lambda hxf: 'HX Stomp')     # the stub images are no firmware
+    monkeypatch.setattr(hp, 'browser_pids', lambda hxf: set())    # no browser lists: nothing to show (test_unhide sets them)
 
 
 def files(app):
@@ -1028,3 +1029,37 @@ def test_win_brand_icon_later(app, monkeypatch):
                  log=lambda *a: None, icon='later')
     assert json.loads((w / 'res' / hp.MARKER).read_text())['branded'] == [
         'icon HXtraBassEdit.ico and shortcut HXtra bass Edit.lnk (made by the installer)']
+
+
+def test_unhide(app, monkeypatch):
+    """A model HX Edit's catalog hides and the image lists, stock not (the Transient Shaper): both catalog files lose its
+    "hidden", in every occurrence, and nothing else changes; check() finds a copy that still hides it."""
+    r = app / 'Contents' / 'Resources'
+    cat = json.loads(json.dumps(CAT))
+    for sub in cat['categories'][0]['subcategories']:
+        for m in sub['models']:
+            if m['id'] == 'HD2_Baz':
+                m['hidden'] = True
+    text = cat_json_text(cat).replace('"image": "z.png",\n', '"image": "z.png",\n              "hidden": true,\n')
+    assert text.count('"hidden": true') == 2
+    (r / 'HX_ModelCatalog.json').write_text(text)
+    (r / 'HX_ModelCatalog.bin').write_bytes(hp.pack(zcat(cat)))
+    assert json.loads(text) == cat
+    listed = {'stock.hxf': {0, 1, 2, 5}, 'image.hxf': {0, 1, 2, 3, 4, 5}}     # 3, 4: HD2_BazMono and HD2_BazStereo
+    monkeypatch.setattr(hp, 'browser_pids', lambda hxf: listed[os.path.basename(str(hxf))])
+    bad = hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'))
+    assert any('HD2_Baz: the image lists it' in b for b in bad)
+    plan = patch(app)
+    assert plan['unhide'] == {'HD2_Baz': [3, 4]}
+    after = files(app)
+    new = after['HX_ModelCatalog.json'].decode()
+    assert '"hidden"' not in new and new.count('\n') == text.count('\n') + 7 - 2       # Foo, Bar, Baz's knobs (test_patch)
+    occ = hp.Catalog(str(r)).bin_occ('HD2_Baz')
+    assert len(occ) == 2 and not any(z('hidden') in m for _, m in occ)
+    assert json.loads((r / 'hxtra-knobs.json').read_text())['unhidden'] == {'HD2_Baz': [3, 4]}
+    assert not any('hides it' in b for b in hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf')))
+
+
+def test_unhide_leaves_models_stock_lists(app, monkeypatch):
+    monkeypatch.setattr(hp, 'browser_pids', lambda hxf: {3, 4})       # listed by stock as well: HX Edit's choice stays
+    assert patch(app)['unhide'] == {}
