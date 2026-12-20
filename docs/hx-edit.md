@@ -99,7 +99,7 @@ Apart from the two block rows (next section) only data files of the copy change:
 Stock HX Edit shows the 8 blocks of the top row. If your build's More Blocks takes both rows from HX Edit (development builds so far, no release), `patch` also changes the copy's program: the Edit view then shows up to 16 blocks on both rows, and you can add, delete and move blocks on the bottom row. `plan` and `patch` say so (`both block rows shown and edited`), `check` finds a copy that doesn't fit the build.
 
 - **Parallel presets** are tested on an HX Stomp with HX Edit 3.82: add, delete, move, change the row, drag a block between two others, undo and redo.
-- **Serial presets** show as two rows with a Split and a Merge, as HX Edit has no serial view. They stay serial. Adding and deleting blocks is tested on the unit; dragging a block between two others is not yet.
+- **Serial presets** show as two rows with a Split and a Merge, as HX Edit has no serial view. They stay serial. Tested on an HX Stomp: add, delete, move, change the row, drag a block between two others, undo and redo.
 - A preset with blocks on both rows of a column, sent to the unit while a serial preset is selected, becomes serial. Select another preset first.
 - Needs a Mac with Apple silicon and the `patch` command. On an Intel Mac, on Windows and in the setup page's copy HX Edit shows the top row only, as before. So does a copy of an HX Edit version the patcher doesn't know; `patch` then says why.
 - Use the copy only with the build it was made for: older More Blocks builds and firmware without More Blocks can't take both rows.

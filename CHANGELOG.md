@@ -10,7 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2026-12-20
 
-- **HXtra bass Edit shows and edits both block rows of More Blocks** ([docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows)): for a build whose More Blocks takes both rows from HX Edit, `tools/hxedit_patch.py patch` also changes the copy's program (Macs with Apple silicon, HX Edit 3.82). Parallel presets ran on an HX Stomp; dragging a block between two others in a serial preset is tested offline only. The setup page's copy, Intel Macs and Windows show the top row only, as before.
+- **HXtra bass Edit shows and edits both block rows of More Blocks** ([docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows)): for a build whose More Blocks takes both rows from HX Edit, `tools/hxedit_patch.py patch` also changes the copy's program (Macs with Apple silicon, HX Edit 3.82). Ran on an HX Stomp from RAM with parallel and serial presets: blocks dragged between others arrive as HX Edit shows them, and a serial preset stays serial. The setup page's copy, Intel Macs and Windows show the top row only, as before.
 
 ## 2026-12-18
 
