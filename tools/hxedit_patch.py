@@ -1759,13 +1759,44 @@ def block_values(values, stock_model, factory_values, model=None):
     return kept + tail
 
 
+OUTPUT_MODEL = 'HelixStomp_AppDSPFlowOutputMain'     # path A's Output block to Main
+OUTPUT_INDEX = 9                # its fixed place in preset[0][22]: no slot block, no preset id, no block kind
+OUTPUT_TYPE, OUTPUT_MAIN = 1, 1  # entry key 19, body key 6 (all 121 factory preset block lists of the Stomp)
+
+
+def output_entry(values, count):
+    """The preset entry of path A's Output to Main: the first `count` values, as the unit stores them (stock Pan
+    and Level; with DI Blend and DI Delay also the nameless select before them)."""
+    vals = list(values[:count])
+    return {19: OUTPUT_TYPE, 20: {6: OUTPUT_MAIN, 7: {2: len(vals), 3: len(vals), 4: vals}}}
+
+
+def output_test_values(model, stock_model):
+    """The Output's values for the probe: stock ones at their defaults, each added number a quarter up its range
+    (DI Blend -87 dB, not heard). The unit fills an Output with its own defaults and reads them back, so defaults
+    would look accepted even from a build that ignored them."""
+    out = []
+    for i, p in enumerate(model['params']):
+        v, lo, hi = (value_of(p, w) for w in ('default', 'min', 'max'))
+        new = i >= len(stock_model['params'])
+        out.append(type(v)(lo + (hi - lo) / 4) if new and type(v) in (int, float) else not v if new else v)
+    return out
+
+
+def same_values(got, sent):
+    return got is not None and len(got) == len(sent) and all(
+        (x == y) if isinstance(y, bool) else abs(float(x) - float(y)) < 1e-4 for x, y in zip(got, sent))
+
+
 def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, python=sys.executable, kinds=None):
     """Write each case into the edit buffer (current preset; select an empty test preset first) with the patched
     knobs and read it back; a dropped block is tried once more with the stock knobs, to tell a build without the
     knobs (stock accepted) from a wrong model id or block kind (both dropped). Each try is one write.
     The block is built here (hx_ctl's set_model, key 3 = presetParamCount, factory tail values) and sent with
     hx_ctl load-preset. Per kind of change it takes a model the factory presets hold (or kinds={pid: kind});
-    a case whose kind is unknown is reported, not written. Returns [(name, pid, patched count, accepted or None)]."""
+    a case whose kind is unknown is reported, not written. Path A's Output has a fixed place and an entry of its own
+    (output_entry): its case keeps the preset's blocks and replaces that entry.
+    Returns [(name, pid, patched count, accepted or None)]."""
     import copy
     import hx_ctl as H
     hx_cli = hx_ctl or os.path.join(TOOLS, 'hx_ctl.py')
@@ -1799,25 +1830,48 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
         magic, sec0 = base.get('magic', 'l6-helix\0'), H.from_json(base['preset'])
         path, pos = H._parse_slot(slot, sec0)
 
+        def write(sec):
+            json.dump({'magic': magic, 'preset': H.to_json(sec)}, open(put_f, 'w'))
+            run('load-preset', put_f)
+            g = run('get-preset', '-o', cur)
+            if g.returncode != 0:
+                raise PatchError(f'get-preset failed: {g.stderr.strip()[-300:]}')
+            return H.from_json(json.load(open(cur))['preset'])
+
+        def put_output(values, count):
+            sec = copy.deepcopy(sec0)
+            H.blocks(sec)[OUTPUT_INDEX] = output_entry(values, count)
+            e = H.blocks(write(sec))[OUTPUT_INDEX]
+            return e[20][7][4] if e.get(19) == OUTPUT_TYPE and e[20].get(6) == OUTPUT_MAIN else None
+
         def put(pid, values, count):
             sec = copy.deepcopy(sec0)
             H.set_model(sec, path, pos, pid, values, kind[pid], True, True, True)
             H.blocks(sec)[H.slot_index(path, pos)][20][11][3] = count
-            json.dump({'magic': magic, 'preset': H.to_json(sec)}, open(put_f, 'w'))
-            r = run('load-preset', put_f)
-            g = run('get-preset', '-o', cur)
-            if g.returncode != 0:
-                raise PatchError(f'get-preset failed: {g.stderr.strip()[-300:]}')
-            body = H.blocks(H.from_json(json.load(open(cur))['preset']))[H.slot_index(path, pos)].get(20)
+            body = H.blocks(write(sec))[H.slot_index(path, pos)].get(20)
             if isinstance(body, dict) and body.get(24, {}).get(25) == pid:      # the block at the written slot
-                return body[11][4], r
-            return None, r
+                return body[11][4]
+            return None
 
         for name, values, stock_values in probe_cases(e3_models(stock), list(models.values()), all_models,
                                                       prefer=lambda n: pid_of.get(n) in fac):  # factory-held: kind and tail values known
             pid = pid_of.get(name)
             if pid is None:
                 log(f'{name}: no preset id in the image (not in Table 1)')
+                continue
+            if name == OUTPUT_MODEL:
+                m, sm = models[name], smodels[name]
+                n, sn = preset_count(m), preset_count(sm)
+                sent = output_test_values(m, sm)[:n]
+                got = put_output(sent, n)
+                ok = same_values(got, sent)
+                msg = 'accepted' if ok else f'read back {got}, sent {sent}'
+                if not ok:
+                    g2 = put_output(stock_values, sn)
+                    msg += ('; the unit keeps the stock values only: it runs a build without these knobs'
+                            if g2 is not None and len(g2) == sn else f'; after the stock entry: {g2}')
+                results.append((name, pid, len(values), ok))
+                log(f'{name} (path A Output): {len(sent)} values ({sn} stock) -> {msg}')
                 continue
             if pid not in kind:
                 results.append((name, pid, len(values), None))
@@ -1826,13 +1880,12 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
                 continue
             fv = fac.get(pid, (None, None))[1]
             sent = block_values(values, smodels[name], fv, models[name])
-            got, r = put(pid, sent, preset_count(models[name]))
-            ok = got is not None and len(got) == len(sent) and all(
-                (x == y) if isinstance(y, bool) else abs(float(x) - float(y)) < 1e-4 for x, y in zip(got, sent))
+            got = put(pid, sent, preset_count(models[name]))
+            ok = same_values(got, sent)
             msg = 'accepted' if ok else 'DROPPED' if got is None else f'read back {got}, sent {sent}'
             if not ok:
                 ssent = block_values(stock_values, smodels[name], fv, smodels[name])
-                g2, _ = put(pid, ssent, preset_count(smodels[name]))
+                g2 = put(pid, ssent, preset_count(smodels[name]))
                 msg += ('; stock knobs accepted: the unit runs a build without these knobs' if g2 is not None
                         and len(g2) == len(ssent) else '; stock knobs dropped too: model id or block kind wrong')
             results.append((name, pid, len(values), ok))

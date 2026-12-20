@@ -80,7 +80,7 @@ A patched HX Edit sends every block of a patched model with the patched number o
 python3 tools/hxedit_patch.py probe path/to/HXtra_v1.2.1-bass.3.hxf
 ```
 
-It writes one block for each kind of change and reads it back. "N of N accepted" means the copy fits. Any block dropped: don't use the copy, and check that the `.hxf` is the one installed.
+It writes one block for each kind of change and reads it back. The knobs on path A's Output block (DI Blend, DI Delay) are tested in that block, with values other than the defaults; the preset's other blocks stay. "N of N accepted" means the copy fits. Any block dropped: don't use the copy, and check that the `.hxf` is the one installed.
 
 ## What it changes
 
