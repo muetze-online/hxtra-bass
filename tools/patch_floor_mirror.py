@@ -20,6 +20,7 @@ registrations' stock bytes refuses it.
 Checked 2026-12-13: tests/test_floor_mirror.py (emulator, on the built image). Not yet run on a unit on the stock base."""
 import os
 import struct
+import tempfile
 
 import kit_patch_amp as kp
 import l6ia
@@ -79,6 +80,15 @@ def add_code(e0, code):
         at = following
     struct.pack_into('<I', out, 4, len(out))
     return bytes(out), va
+
+
+def assemble(src, head):
+    """m4asm.assemble_module of src with head's lines before its own."""
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, os.path.basename(src))
+        with open(path, 'w') as f:
+            f.write(head + open(src).read())
+        return m4asm.assemble_module(path)
 
 
 def jump(target):

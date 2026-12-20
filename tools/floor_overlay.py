@@ -52,6 +52,11 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              Lock Tuner Settings (On: the tuner's knobs neither turn nor reset its settings; tools/patch_floor_tuner.py; the
              Stomp's HX_TUNER, there on a tuner page; the Floor's two tuner pages are full). After auto_gain, dsp_meter,
              tap_color and bpm: its value texts go before theirs.
+  gr         the GR Meter on the Home screen (tools/patch_floor_gr.py; the Stomp's tools/features/gr.py): ten lights on the line
+             between the signal flow and the block panel for each compressor whose Mtr Size is on, several at once; its knobs
+             Mtr Position (only Middle draws yet), Mtr Direction and Mtr Size (Off by default) after the compressors' own. The
+             stock meter in a compressor's panel stays. Stock base only: its M4 code is too large for the Unbound base's free
+             SRAM. After dsp_meter and bpm (it runs after their paints) and before breathing_line, which holds still under it.
   breathing_line  Global Settings > Preferences page 2 > Breathing Line (tools/patch_floor_breathing_line.py; the Stomp's
              HX_BREATHING_LINE): the Home screen's divider (the block panel's page indicator at y 350) animated in the
              selected block's colour, Off (the default), Breathe, Cylon, Comet, Heart, Sparkle, or Rainbow; the Stomp's
@@ -88,6 +93,7 @@ import patch_floor_click  # noqa: E402
 import patch_floor_diblend  # noqa: E402
 import patch_floor_dsp_meter  # noqa: E402
 import patch_floor_gate  # noqa: E402
+import patch_floor_gr  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_mirror  # noqa: E402
 import patch_floor_sidechain  # noqa: E402
@@ -136,6 +142,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
     'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint) and tap_color (value text, Displays place)
     'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color, bpm: its value texts go before theirs
+    'gr': patch_floor_gr.patch,                       # after every feature on the tick and the paints but breathing_line
     'breathing_line': patch_floor_breathing_line.patch,   # after bpm (tick) and the value texts above; Preferences page 2
     'label_color': patch_floor_label_color.patch,     # after the features that fill Preferences page 2, Displays, Ins/Outs page 4
     # after every feature that adds a model (click, dist_mix): it moves the two Dynamics lists into the tables' home

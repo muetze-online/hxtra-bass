@@ -65,16 +65,22 @@ NEEDS = {
     # the string section's copy, SHARED), their blobs rewritten in Entry 5; measured 2026-12-17 on the stock base (Entry 4 after
     # di_blend +620 B); Entry 2 since the sync with bass 2026-12-17: zeroed data as a zero-fill LDR block, 396 B less
     'gate_sidechain': dict(entry2=1_224, meta=105_720, db=4_576, block3=366),
+    # the GR Meter (patch_floor_gr): its code behind segment 0 of Entry 0, three knobs on fourteen models in Entry 4 (alone with the
+    # string section's copy, SHARED) and their blobs rewritten in Entry 5; measured 2026-12-20 on the stock base (Entry 4 alone
+    # +115 876 B, after dist_mix +116 196 B, after di_blend, fx_gate or gate_sidechain +10 776 B). No DSP code
+    'gr': dict(m4=3_868, meta=116_196, db=119_832),
 }
 
-SHARED = [            # (resource, amount, features): a copy each of them makes when it is the first, so counted once
+SHARED = [            # (resource, amount, features, without): a copy each of the features makes when it is the first, so counted once,
+                      # and not at all with one of `without`, after which none of them makes it
     # Entry 4's string section, copied to its end by the first feature adding strings (patch_comp.e3_add_strings): fx_gate
-    # alone +109 840 B, after di_blend +4 736 B; gate_sidechain alone +105 720 B, after di_blend +620 B (2026-12-17)
-    ('meta', 105_104, ('di_blend', 'fx_gate', 'gate_sidechain')),
+    # alone +109 840 B, after di_blend +4 736 B; gate_sidechain alone +105 720 B, after di_blend +620 B (2026-12-17); gr 2026-12-20.
+    # click moves the section back home and the others' strings grow it there: every feature +111 572 B, measured 2026-12-20
+    ('meta', 105_104, ('di_blend', 'fx_gate', 'gate_sidechain', 'gr'), ('click',)),
 ]
 
 PLANNED = {           # HX Stomp feature -> Block 3 words on the Stomp (Featureliste Floor, measured on the Stomp)
-    'auto_gain (Stomp way)': 144, 'gr': 780,
+    'auto_gain (Stomp way)': 144,
     'usb_monitor': 414,
 }
 
@@ -97,9 +103,11 @@ def free(l6ia_bytes, base):
 
 
 def shared(resource, names):
-    """What NEEDS counts more than once of resource for names: each SHARED copy but the first."""
-    return sum(amount * (len(set(names) & set(group)) - 1) for r, amount, group in SHARED
-               if r == resource and len(set(names) & set(group)) > 1)
+    """What NEEDS counts too much of resource for names: each SHARED copy but the first, and that one too with a feature that
+    spares it."""
+    names = set(names)
+    return sum(amount * max(0, len(names & set(group)) - (not names & set(without)))
+               for r, amount, group, without in SHARED if r == resource)
 
 
 def check(room, names, needs=None):

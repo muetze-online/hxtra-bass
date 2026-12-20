@@ -134,6 +134,13 @@ bl_coloured:
     cmp r1, r2
     it ls
     movls r6, #0                    @ too soon after boot: the line holds still, as at Off
+.ifdef GR_SHOWN                     @ the address of the GR Meter's shown word, when the image has it (the patch's text head)
+    ldr r1, =GR_SHOWN
+    ldr r1, [r1]
+    cmp r1, #0
+    it ne
+    movne r6, #0                    @ its lights cover the line: still as well
+.endif
     cmp r6, #0
     bne bl_animate
     ldr r5, [r9]

@@ -1,0 +1,1125 @@
+@ floor_gr.s - Helix Floor: the GR Meter on the Home screen (tools/patch_floor_gr.py; the HX Stomp's src/m4/gr.s): ten lights for
+@ each compressor whose Mtr Size is on (a 3-Band Comp: for each band), 1 2 3 4 6 8 10 14 19 25 dB, green to red, on the line
+@ between the signal flow and the block panel (y 350), which it covers while it shows. Further bars stack up from there.
+@   gr_tick    the beat task's 1 ms sleep, then frame: the bars from the events' last values, a repaint request on a change
+@   gr_panel   the block panel's paint, then sync and the lights
+@   gr_home    the Home view's paint, then the same (a preset load repaints both; whichever comes last draws over the stock)
+@ The frame, the bars, the knobs and the subscriptions are the Stomp's code: patch_floor_gr.py's BLOCKS line for line, but for its
+@ CHANGES. The patch puts gr.inc's macros and the Floor's addresses (GR_...) before this text.
+@ Of its own: the drawing, and gr_unlink: a block has one list for all its events' subscribers, the stock panel's meter among them,
+@ and the stock unsubscribe of the list's first node drops every node behind it.
+@ The screen is 800 x 480 RGB555, rows from the top. The render task paints into the buffer not shown, shows it and copies it to the
+@ other one, so what a paint draws stays until something draws over it. Under the lights at Middle there is only black and the line
+@ (two rect widgets, drawn when marked), so they need no saved pixels: a light going out leaves black, and once no bar is left the
+@ two rects are marked and the panel painted again.
+@ Mtr Position's edges are not drawn yet. Integer maths only, as in gr.s.
+.syntax unified
+.thumb
+.equ MAXC, 3                        @ compressors subscribed to at once
+.equ NSLOT, 8                       @ their events: a GainEvent each, a 3-Band Comp's three
+.equ SLOT, 0x78                     @ an event's room: key 16, record 0x40, subscription 0x20, its last value
+.equ S_REC, 0x10
+.equ S_SUB, 0x50
+.equ S_VAL, 0x70
+.equ S_AGE, 0x74                    @ frames since its last event
+.equ STALE, 1024                    @ a slot silent that long reads 0 dB and has sync subscribe afresh (about 1 s: [hypothesis] ~1 kHz frames)
+.equ ENT, 32                        @ a compressor's room in abo: ID, handle, model, first GR knob, first slot, events, knobs
+.equ A_NC, 0                        @ abo: compressors subscribed to
+.equ A_NS, 4                        @ slots subscribed
+.equ A_TAB, 8                       @ MAXC compressors of ENT bytes
+.equ EVS, A_TAB + MAXC * ENT        @ then NSLOT slots
+.equ NBAR, 6                        @ bars at once: one for each event, two 3-Band Comps' worth
+.equ BAR, 32                        @ a bar's record in btab: layout, its compressor's ID, its offset on Home and within the
+                                    @ compressor, the layout and offset drawn into the framebuffer, whether its readout fits
+.equ HOME_VIEW, 0x2818c21c          @ its word 0 is 1 while the home view is the active screen
+.equ TRACK, 0x281b8914              @ the line: a rect widget of 1 px (+0x18 its node), and its thumb of 2 px, the panel's page
+.equ THUMB, 0x281b8930
+.equ DIRTY, 0x2808ee29              @ (node): marks a widget's node for its next draw
+.equ WLOCK, 0x2808ee39              @ the widget lock, never taken with the DSP model's
+.equ WUNLOCK, 0x2808ee45
+.equ OBJ_LOCK, 0x100891e9           @ (*handle): the lock of a block's list of subscribers, and its unlock
+.equ OBJ_UNLOCK, 0x1008929d
+.equ W, 800                         @ the frame's width
+.equ PITCH, 80                      @ a light's place: 76 px wide, 2 px in
+.equ LIGHT_W, 76
+.equ LINE_Y, 350                    @ the line's two rows
+.equ BOTTOM, 354                    @ the lowest bar's last row: from 355 on is the stock meter's scale
+.equ BOTTOM_S, 352                  @ ... at Mtr Size S: centred on the line
+.equ TOP_MIN, 312                   @ a bar that would start above this row is left out: the blocks' icons and costs
+.equ B_DRAWN, 16                    @ a bar's record (BAR): the layout drawn, 0 for none, and its first row
+.equ B_ROW, 20
+
+.thumb_func
+.global gr_tick
+gr_tick:                            @ (1000)
+    push {r4, lr}
+    ldr r3, gr_else
+    blx r3
+    bl frame
+    pop {r4, pc}
+
+.thumb_func
+.global gr_panel
+gr_panel:                           @ (frame, frame)
+    push {r4, lr}
+    mov r4, r0
+    ldr r3, gr_else + 4
+    blx r3
+    mov r0, r4
+    bl gr_draw
+    pop {r4, pc}
+
+.thumb_func
+.global gr_home
+gr_home:                            @ (frame, view)
+    push {r4, lr}
+    mov r4, r0
+    ldr r3, gr_else + 8
+    blx r3
+    mov r0, r4
+    bl gr_draw
+    pop {r4, pc}
+
+.balign 4
+gr_else:                            @ what was at the three places (Thumb): the build writes them, here the stock ones
+    .word 0x28156af1, 0x280cc765, 0x280d6be9
+
+.thumb_func
+frame:                              @ each frame of the DSP stream (the clock): every bar's layout, bar 0's into data + 40
+    push {r0-r7, lr}
+    sub sp, #20
+    adr.w r4, data
+    ldr r0, [r4, #12]
+    cmp r0, #0
+    beq leave                       @ until a paint has run, the UI may not be up
+    ldr r0, [r4, #28]
+    adds r0, #1
+    str r0, [r4, #28]
+    bl bars                         @ -> r1 bar 0's layout, 0 for none, r2 its reduction; r0 nonzero when any bar changed
+    str r0, [sp, #0]
+    lsls r2, r2, #16
+    str r2, [r4, #0]                @ bar 0's reduction, Q16
+    mov r5, r1
+    cmp r5, #0
+    beq stock
+    ldr r0, [r4, #20]
+    cbnz r0, wasshown
+    ldr r0, [r4, #28]               @ just shown: the stock layout runs again 64 frames on, in the paint
+    adds r0, #64
+    str r0, [r4, #36]
+wasshown:
+    movs r0, #1
+    str r0, [r4, #20]               @ ours are shown
+    b post
+
+stock:
+    movs r0, #0
+    str r0, [r4, #20]               @ ours are hidden
+    movs r5, #0                     @ the layout: the stock divider
+post:
+    ldr r0, [sp, #0]
+    cbnz r0, postnew                @ another bar changed: the framebuffer's meters repaint too
+    ldr r0, [r4, #40]
+    cmp r0, r5
+    beq repaint
+postnew:
+    str r5, [r4, #40]
+    movs r0, #1
+    str r0, [r4, #16]
+    b repaint
+
+barword:                            @ r3 a compressor's knobs (0x6B, Position, Direction, Thickness), r2 its reduction in 1/256
+    push {r4-r7, lr}                @ octaves -> r0 its bar's layout: lights lit, Position, Direction, Thickness, bit 31; 0 for none
+    lsrs r0, r3, #24
+    cmp r0, #0x6b
+    bne bwnone
+    uxtb r5, r3                     @ Thickness
+    cmp r5, #4
+    it hi
+    movhi r5, #4
+    add.w r5, r5, r5, lsl #2        @ Mtr Size Off, S, M, L, XL: 0, 5, 10, 15, 20 px
+    cmp r5, #0
+    beq bwnone
+    ubfx r6, r3, #16, #8            @ Position
+    cmp r6, #4
+    it hi
+    movhi r6, #4
+.if GR_XL
+    ubfx r7, r3, #8, #8             @ Direction
+.else
+    ands r7, r3, #0xff00            @ Direction, one bit: the layout's bits 17..23 are the Edit view's Segments
+    it ne
+    movne r7, #1
+.endif
+    adr.w r1, lights
+    movs r0, #0                     @ the lights lit
+bwlight:
+    ldrh.w r12, [r1, r0, lsl #1]
+    cmp r2, r12
+    blo bwlit
+    adds r0, #1
+    cmp r0, #10
+    bne bwlight
+bwlit:                              @ the paint lays the lights out (layout): a setter on this thread could race it and lose its mark
+    orr.w r0, r0, r6, lsl #8
+    orr.w r0, r0, r7, lsl #16
+    orr.w r0, r0, r5, lsl #24
+    orr r0, r0, #0x80000000
+.if !GR_XL
+    adr.w r1, data
+    ldr r1, [r1, #52]               @ GR Meter's settings as a paint last read them: bit 0 Small, bit 1 Show dB
+    cbz r1, bwdone
+    tst r1, #1
+    it ne
+    orrne r0, r0, #0x20000
+    tst r1, #2
+    it ne
+    orrne r0, r0, #0x10
+    movw r1, #1541                  @ the reduction in whole dB, rounded, 6.0206 / 256 in Q16
+    mul r1, r2, r1
+    add.w r1, r1, #0x8000
+    lsrs r1, r1, #16
+    orr.w r0, r0, r1, lsl #18
+.endif
+    b bwdone
+bwnone:
+    movs r0, #0
+bwdone:
+    pop {r4-r7, pc}
+
+
+repaint:
+    ldr r0, [r4, #16]               @ the setters only mark the canvas: ask the UI to repaint, at most every 16 frames
+    cbz r0, leave
+.if !GR_XL
+    ldr r0, [r4, #64]               @ held while Footswitch View's screen shows (footswitch_view.py HOLDS): the repaint waits
+    cbnz r0, leave
+.endif
+    ldr r0, [r4, #28]
+    lsls r0, r0, #GR_REPAINT_SHIFT
+    bne leave
+.if GR_XL
+    movs r0, #1
+.else
+    movs r0, #0
+.endif
+    str r0, [r4, #16]
+    movs r1, #1
+    ldr r3, =GR_REDRAW              @ XL marks both independent paint lists
+    blx r3
+leave:
+    add sp, #20
+    pop {r0-r7, pc}
+
+gr_draw:                            @ r0 the frame, after a paint of the panel or the Home view
+    push {r4-r11, lr}
+    sub sp, #52                     @ [sp] each bar's layout to draw, 0 for none, [sp, #24] its first row, [sp, #48] the last row
+    mov r11, r0                     @ of the lowest
+    ldr r0, =HOME_VIEW
+    ldr r0, [r0]
+    cmp r0, #1
+    beq gr_up
+    movs r5, #0                     @ another screen has painted over the lights and the line
+gr_gone:
+    mov r0, r5
+    bl barat
+    movs r1, #0
+    str r1, [r0, #B_DRAWN]
+    adds r5, #1
+    cmp r5, #NBAR
+    bne gr_gone
+    adr.w r0, gr_covered
+    movs r1, #0
+    str r1, [r0]
+    b gr_drawn
+
+gr_up:
+    bl sync
+    movs r5, #0                     @ the bar
+    movs r6, #0                     @ bars at Middle so far
+    movs r7, #0                     @ nonzero once one is to draw
+gr_place:
+    mov r0, r5
+    bl barat
+    ldr r4, [r0, #0]                @ its layout
+    ldr r2, [r0, #8]                @ its offset, 2 px between two bars
+    movs r3, #0
+    cbz r4, gr_placed
+    ubfx r1, r4, #8, #8
+    cbnz r1, gr_none                @ an edge
+    ubfx r1, r4, #24, #7            @ its height
+    cbnz r6, gr_above
+    cmp r1, #5
+    ite eq
+    movweq r3, #BOTTOM_S
+    movwne r3, #BOTTOM
+    str r3, [sp, #48]
+gr_above:
+    ldr r3, [sp, #48]
+    subs r3, r3, r2
+    adds r3, r3, r6                 @ 1 px between two bars here: a 3-Band Comp and another at M fit
+    subs r3, r3, r1
+    adds r3, #1                     @ its first row
+    adds r6, #1
+    cmp.w r3, #TOP_MIN
+    blt gr_none
+    movs r7, #1
+    b gr_placed
+gr_none:
+    movs r4, #0
+gr_placed:
+    str.w r4, [sp, r5, lsl #2]
+    add r0, sp, #24
+    str.w r3, [r0, r5, lsl #2]
+    adds r5, #1
+    cmp r5, #NBAR
+    bne gr_place
+
+    movs r5, #0                     @ the lights that go: black, before any is drawn where an older one was
+gr_off:
+    mov r0, r5
+    bl barat
+    ldr r4, [r0, #B_DRAWN]
+    cbz r4, gr_off_next
+    ldr r1, [r0, #B_ROW]
+    ldr.w r2, [sp, r5, lsl #2]      @ its lights to draw stay, where the bar is the same height in the same row
+    add r3, sp, #24
+    ldr.w r3, [r3, r5, lsl #2]
+    cmp r1, r3
+    it ne
+    movne r2, #0
+    eor.w r3, r2, r4
+    tst r3, #0x7f000000
+    it ne
+    movne r2, #0
+    mov r0, r4
+    movs r3, #0
+    bl gr_lights
+gr_off_next:
+    adds r5, #1
+    cmp r5, #NBAR
+    bne gr_off
+
+    adr.w r8, gr_covered
+    ldr r0, [r8]
+    str r7, [r8]
+    cbz r7, gr_bare
+    movs r0, #0                     @ the line's rows black: this paint may have drawn it
+    movw r1, #LINE_Y
+    mov.w r2, #W
+    movs r3, #2
+    mov.w r12, #0
+    bl gr_fill
+    b gr_on
+gr_bare:
+    cbz r0, gr_on                   @ it did not cover the line
+    bl gr_line
+    adr.w r0, data                  @ one more paint draws it: the marked rects, or Breathing Line
+    movs r1, #1
+    str r1, [r0, #16]
+gr_on:
+    movs r5, #0
+gr_on_bar:
+    mov r0, r5
+    bl barat
+    ldr.w r4, [sp, r5, lsl #2]
+    add r1, sp, #24
+    ldr.w r1, [r1, r5, lsl #2]
+    str r4, [r0, #B_DRAWN]
+    str r1, [r0, #B_ROW]
+    cbz r4, gr_on_next
+    mov r0, r4
+    movs r2, #0
+    movs r3, #1
+    bl gr_lights
+gr_on_next:
+    adds r5, #1
+    cmp r5, #NBAR
+    bne gr_on_bar
+gr_drawn:
+    add sp, #52
+    pop {r4-r11, pc}
+
+gr_lights:                          @ r0 a bar's layout, r1 its first row, r2 a layout whose lit lights to leave out, 0 for none,
+    push {r4-r9, lr}                @ r3 1 to draw the lit lights, 0 to black them; r11 the frame
+    mov r4, r0
+    mov r5, r1
+    mov r6, r2
+    mov r8, r3
+    movs r7, #0                     @ the place, left to right
+gr_light_at:
+    mov r0, r6
+    mov r1, r7
+    bl gr_light
+    cbnz r0, gr_light_next
+    mov r0, r4
+    mov r1, r7
+    bl gr_light
+    cbz r0, gr_light_next           @ not lit: what is under it shows
+    cmp r8, #0
+    ite ne
+    movne r12, r0
+    moveq r12, #0
+    movs r0, #PITCH
+    mul r0, r7, r0
+    adds r0, #(PITCH - LIGHT_W) / 2
+    mov r1, r5
+    movs r2, #LIGHT_W
+    ubfx r3, r4, #24, #7
+    bl gr_fill
+gr_light_next:
+    adds r7, #1
+    cmp r7, #10
+    bne gr_light_at
+    pop {r4-r9, pc}
+
+gr_light:                           @ r0 a layout, r1 a place 0..9 -> r0 its light's colour (RGB555), 0 unlit; keeps r4..
+    tst r0, #0x10000
+    it ne
+    rsbne r1, r1, #9                @ Reverse
+    and r0, r0, #15
+    cmp r1, r0
+    bhs gr_unlit
+    adr.w r2, colours
+    ldr.w r2, [r2, r1, lsl #2]
+    ubfx r0, r2, #3, #5
+    ubfx r1, r2, #11, #5
+    orr.w r0, r0, r1, lsl #5
+    ubfx r1, r2, #19, #5
+    orr.w r0, r0, r1, lsl #10
+    bx lr
+gr_unlit:
+    movs r0, #0
+    bx lr
+
+gr_fill:                            @ r0 x, r1 y, r2 w, r3 h, r12 the colour; r11 the frame
+    push {r4, r5, lr}
+    mov.w r4, #W
+    mla r0, r1, r4, r0
+    add.w r0, r11, r0, lsl #1
+    subs r4, r4, r2
+    lsls r4, r4, #1                 @ from a row's end to the next one's start
+gr_fill_row:
+    mov r5, r2
+gr_fill_px:
+    strh r12, [r0], #2
+    subs r5, #1
+    bne gr_fill_px
+    add r0, r4
+    subs r3, #1
+    bne gr_fill_row
+    pop {r4, r5, pc}
+
+gr_line:                            @ the line's two rects marked for their next draw, as their setters mark them
+    push {r4, lr}
+    ldr r3, =WLOCK
+    blx r3
+    ldr r0, =TRACK
+    ldr r0, [r0, #0x18]
+    ldr r3, =DIRTY
+    blx r3
+    ldr r0, =THUMB
+    ldr r0, [r0, #0x18]
+    ldr r3, =DIRTY
+    blx r3
+    ldr r3, =WUNLOCK
+    blx r3
+    pop {r4, pc}
+
+gr_unlink:                          @ r1 a subscription: off its block's list, wherever it is in it, or not in it at all (the
+    push {r4-r6, lr}                @ stock meter's end empties the list). Its own next stays: the dispatcher walks the list without
+    mov r5, r1                      @ the lock and may be at it
+    ldr r0, [r5]                    @ its key (the slot), which starts with the block's handle: the object the list is in
+    cbz r0, gr_unlinked
+    ldr r4, [r0]
+    cbz r4, gr_unlinked
+    ldr r0, [r4]
+    ldr r3, =OBJ_LOCK
+    blx r3
+    add.w r1, r4, #0x18             @ where the pointer to a node is: the list's head, then each node + 0xc
+gr_unlink_at:
+    ldr r2, [r1]
+    cbz r2, gr_unlink_done
+    cmp r2, r5
+    beq gr_unlink_found
+    add.w r1, r2, #0xc
+    b gr_unlink_at
+gr_unlink_found:
+    ldr r2, [r5, #0xc]
+    str r2, [r1]
+gr_unlink_done:
+    ldr r0, [r4]
+    ldr r3, =OBJ_UNLOCK
+    blx r3
+gr_unlinked:
+    pop {r4-r6, pc}
+
+.ltorg
+.balign 4
+gr_covered:                         @ nonzero while the lights cover the line
+    .word 0
+lights:                             @ a compressor pedal's GR lights, 1 2 3 4 6 8 10 14 19 25 dB, in 1/256 octaves
+    .hword 43, 85, 128, 170, 255, 340, 425, 595, 808, 1063
+colours:                            @ lights 1..10
+    .word 0x00ff00, 0x66ff00, 0xb3ff00, 0xffff00, 0xffd000, 0xffa500, 0xff7f00, 0xff5500, 0xff2a00, 0xff0000
+comps:                              @ the compressor models' names, from gr.inc
+    COMP_NAMES
+knobat:                             @ the index of each one's first GR knob (Mtr Position), from gr.inc
+    COMP_KNOBS
+.balign 2
+events:                             @ the events' names, from gr.inc
+    EVENTS
+.balign 4
+data:                               @ 0 shown reduction (Q16), 4 a slot gone silent (bars -> sync), 12 a paint has run, 16 repaint,
+    .space 68                       @ 20 a meter shows, 28 frames, 36 unused here, 40 bar 0's layout, 52 GR Meter's settings (none yet:
+                                    @ lights, no readout), 64 a hold (never set here)
+farbase:
+abo_at:                             @ -> r0 abo
+    adr.w r0, abo
+    bx lr
+
+barat:                              @ r0 a bar -> r0 its record in btab; keeps r2, r3
+    ldr r1, =btab - farbase
+    add.w r0, r1, r0, lsl #5
+    adr.w r1, farbase
+    add r0, r1
+    bx lr
+
+bars:                               @ from the frame: a bar for each event of each compressor whose Mtr Size is on, NBAR at most,
+    push {r4-r11, lr}               @ into btab -> r1 bar 0's layout, 0 for none; r0 nonzero when a bar's layout or place changed
+    sub sp, #76                     @ [sp, #0..#16] the room taken at each Position so far, [sp, #20] changed, [sp, #24] bar 0's
+    movs r0, #0                     @ reduction, [sp, #28..#44] the bar with the last readout on Home at each Position, [sp, #48]
+    movs r1, #0                     @ the bar with the last readout within the compressor (0: none yet),
+                                    @ [sp, #52..#72] each bar's readout flags, written into btab once all are known (a paint
+                                    @ between would see a flag set that a later bar takes back)
+bclear:
+    str r0, [sp, r1]
+    adds r1, #4
+    cmp r1, #76
+    bne bclear
+    bl abo_at
+    mov r9, r0
+    movs r0, #0
+    bl barat
+    mov r10, r0
+    movs r11, #0                    @ bars laid
+    movs r7, #0                     @ the compressor
+bcomp:
+    ldr r0, [r9, #A_NC]
+    cmp r7, r0
+    bhs bflags
+    add.w r4, r9, #A_TAB
+    add.w r4, r4, r7, lsl #5
+    ldr r6, [r4, #16]               @ its first slot
+    ldr r8, [r4, #20]               @ its events
+    movs r5, #0                     @ the room its bars before took: the offset within it
+    movs r0, #0
+    str r0, [sp, #48]
+bev:
+    cmp r8, #0
+    beq bnextc
+    cmp r11, #NBAR
+    beq bflags
+    ldr r1, [r6, #S_AGE]
+    cmp r1, #STALE
+    bhs bquiet                      @ silent for a second: 0 dB, as sync's resubscribing will bring the events back
+    adds r1, #1
+    str r1, [r6, #S_AGE]
+    ldr r0, [r6, #S_VAL]
+    cmp r1, #STALE
+    bne bread
+    ldr r2, =data - farbase         @ the first silent frame: ask for a paint, whose sync subscribes afresh
+    adr.w r3, farbase
+    add r2, r3
+    movs r3, #1
+    str r3, [r2, #4]
+    str r3, [r2, #16]
+    b bread
+bquiet:
+    movs r0, #0
+bread:
+    bl fdb
+    mov r2, r0
+    cmp r11, #0
+    it eq
+    streq r0, [sp, #24]
+    ldr r3, [r4, #24]
+    bl barword
+    cmp r0, #0
+    beq bnextc                      @ Mtr Size Off, or its knobs not read yet
+    ubfx r1, r0, #8, #8             @ Position
+    ubfx r2, r0, #24, #7
+    adds r2, #2                     @ a bar's room: its thickness and a 2 px gap
+    mov r12, sp
+    add.w r12, r12, r1, lsl #2
+    ldr r3, [r12]                   @ the room taken at its Position: its offset on Home
+    adds r1, r3, r2
+    str r1, [r12]
+    ldr r1, [r10, #0]
+    cmp r1, r0
+    bne bchange
+    ldr r1, [r10, #4]
+    ldr r12, [r4]
+    cmp r1, r12
+    bne bchange
+    ldr r1, [r10, #8]
+    cmp r1, r3
+    bne bchange
+    ldr r1, [r10, #12]
+    cmp r1, r5
+    beq bsame
+bchange:
+    str r0, [sp, #20]
+bsame:
+    str r0, [r10, #0]
+    ldr r1, [r4]
+    str r1, [r10, #4]
+    str r3, [r10, #8]
+    str r5, [r10, #12]
+    ubfx r1, r0, #8, #8             @ Show dB: does its readout fit? It lies beyond the bar's room, 10 px across, at Left and Right
+    add.w r12, r2, #10              @ 40; when a later bar comes closer than that, its lights would cover the readout, so the
+    cmp r1, #2                      @ earlier bar gives it up: of the bars at one Position the last shows it, beyond the stack
+    it eq                           @ (+ 24: bit 0 on Home, bit 1 in Edit)
+    addeq.w r12, r2, #40
+    cmp r1, #4
+    it eq
+    addeq.w r12, r2, #40
+    movs r0, #3
+    add.w lr, sp, #52
+    str.w r0, [lr, r11, lsl #2]
+    add.w r1, sp, r1, lsl #2
+    ldr lr, [r1, #28]               @ the bar with the last readout on Home at its Position
+    cmp lr, #0
+    beq bhfit
+    ldr r0, [lr, #8]
+    subs r0, r3, r0
+    cmp r0, r12
+    bge bhfit
+    sub.w r0, lr, r10               @ its flags: (its index - this bar's) * BAR bytes back
+    add.w r0, sp, r0, asr #3
+    add.w r0, r0, r11, lsl #2
+    ldr lr, [r0, #52]
+    bic lr, lr, #1
+    str lr, [r0, #52]
+bhfit:
+    str r10, [r1, #28]
+    ldr lr, [sp, #48]               @ the bar with the last readout within the compressor
+    cmp lr, #0
+    beq befit
+    ldr r0, [lr, #12]
+    subs r0, r5, r0
+    cmp r0, r12
+    bge befit
+    sub.w r0, lr, r10               @ its flags: (its index - this bar's) * BAR bytes back
+    add.w r0, sp, r0, asr #3
+    add.w r0, r0, r11, lsl #2
+    ldr lr, [r0, #52]
+    bic lr, lr, #2
+    str lr, [r0, #52]
+befit:
+    str r10, [sp, #48]
+    add r5, r2
+    adds r10, #BAR
+    adds r11, #1
+    adds r6, #SLOT
+    subs r8, #1
+    b bev
+bnextc:
+    adds r7, #1
+    b bcomp
+bflags:                             @ the flags into btab, one write each
+    sub.w r0, r10, r11, lsl #5
+    add r1, sp, #52
+    movs r2, #0
+bflag:
+    cmp r2, r11
+    beq brest
+    ldr.w r3, [r1, r2, lsl #2]
+    str r3, [r0, #24]
+    adds r0, #BAR
+    adds r2, #1
+    b bflag
+brest:                              @ the bars left over: none
+    cmp r11, #NBAR
+    beq bsdone
+    ldr r0, [r10, #0]
+    cbz r0, bnone
+    str r0, [sp, #20]
+bnone:
+    movs r0, #0
+    str r0, [r10, #0]
+    adds r10, #BAR
+    adds r11, #1
+    b brest
+bsdone:
+    movs r0, #0
+    bl barat
+    ldr r1, [r0, #0]
+    ldr r2, [sp, #24]
+    cmp r1, #0
+    it eq
+    moveq r2, #0
+    ldr r0, [sp, #20]
+    add sp, #76
+    pop {r4-r11, pc}
+
+fdb:                                @ r0 a float, dB -> r0 its magnitude in 1/256 octaves (x 256 / 6.0206), 0..1500; keeps r2
+    ubfx r1, r0, #23, #8            @ the biased exponent E: |r0| = m 2^(E - 150), m the 24-bit mantissa
+    cmp r1, #100
+    blo fzero
+    cmp r1, #134
+    bhs fmax                        @ 128 dB and more
+    ubfx r0, r0, #0, #23
+    orr r0, r0, #0x800000
+    movw r3, #10885                 @ 256 / 6.0206 in Q8
+    umull r0, r3, r0, r3
+    rsb r1, r1, #158                @ m x 10885 >> (158 - E), a shift of 25 and more
+    cmp r1, #32
+    bhs fhigh
+    lsrs r0, r0, r1
+    rsb r1, r1, #32
+    lsl r3, r3, r1
+    orrs r0, r0, r3
+    b fclip
+fhigh:
+    subs r1, #32
+    lsr r0, r3, r1
+fclip:
+    movw r1, #1500
+    cmp r0, r1
+    it hi
+    movhi r0, r1
+    bx lr
+fmax:
+    movw r0, #1500
+    bx lr
+fzero:
+    movs r0, #0
+    bx lr
+
+fstep:                              @ r0 a float, 0..1, r1 a list's last step -> r0 the step, round(r0 x r1)
+    ubfx r3, r0, #23, #8
+    cmp r3, #100
+    blo fszero
+    cmp r3, #127
+    bhi fstop                       @ 2 and more (never: the getter's value is 0..1)
+    ubfx r0, r0, #0, #23
+    orr r0, r0, #0x800000
+    lsls r1, r1, #1
+    mul r0, r0, r1
+    rsb r3, r3, #150
+    lsrs r0, r0, r3                 @ twice the step, then rounded
+    adds r0, #1
+    lsrs r0, r0, #1
+    bx lr
+fstop:
+    mov r0, r1
+    bx lr
+fszero:
+    movs r0, #0
+    bx lr
+
+knob:                               @ r0 a block ID, r1 a parameter index -> r0 its value (a float, 0..1), or -1
+    push {r4-r6, lr}                @ the Edit view's knob drawer's getter: it takes the model's lock itself, so never under ours
+    sub sp, #0x50                   @ [sp, #8] the request (0x30), [sp, #0x38] its out, [sp, #0x40] its text
+    mov r4, r0
+    mov r5, r1
+    add r0, sp, #8
+    movs r1, #0
+    movs r2, #12
+kzero:
+    str r1, [r0], #4
+    subs r2, #1
+    bne kzero
+    mvn r0, #1
+    str r0, [sp, #8]                @ -2: the block's first model
+    str r5, [sp, #12]               @ the parameter's index in it; flag 0 at +8
+    ldr r3, =GR_CTX
+    blx r3
+    mov r1, r4
+    add r2, sp, #8
+    add r3, sp, #0x38
+    add r6, sp, #0x40
+    str r6, [sp]
+    movs r6, #9
+    str r6, [sp, #4]
+    ldr r6, =GR_KNOB_GET
+    blx r6
+    cmp r0, #0
+    ite ge
+    ldrge r0, [sp, #0x18]           @ the request + 0x10: the knob's position
+    mvnlt r0, #0
+    add sp, #0x50
+    pop {r4-r6, pc}
+
+live:                               @ r0 the DSP model, r1 a handle, under its lock -> r0 1 when a block of the preset has it
+    push {r4, lr}
+    movs r4, #0
+lnext:
+    movs r2, #0x54
+    mla r3, r4, r2, r0
+    ldr r3, [r3, #0x14]
+    cmp r3, #0x4b
+    bhi lskip
+    add.w r2, r0, #0x5000
+    ldr r2, [r2, #0x60]
+    add.w r2, r2, r3, lsl #2
+    ldr r2, [r2, #0x24]
+    cbz r2, lskip
+    ldrb r3, [r2, #5]
+    cmp r3, #1
+    bne lskip
+    ldr r3, [r2, #0x34]
+    cmp r3, r1
+    beq lyes
+lskip:
+    adds r4, #1
+    cmp r4, #32
+    bne lnext
+    movs r0, #0
+    pop {r4, pc}
+lyes:
+    movs r0, #1
+    pop {r4, pc}
+
+drop:                               @ r9 abo, r0 the DSP model (0 for none): every subscription off. The unsubscribe walks the
+    push {r4-r8, lr}                @ block's own subscriber list, so only a block still in the preset gets one; a block gone
+    mov r8, r0                      @ from it took its list with it
+    ldr r5, [r9, #A_NS]
+    movs r0, #0
+    str r0, [r9, #A_NC]
+    str r0, [r9, #A_NS]
+    add.w r6, r9, #EVS
+    cbz r5, ddone
+    cmp r8, #0
+    beq ddone
+    movs r0, #0
+    ldr r3, =GR_DSP_LOCK
+    blx r3
+dnext:
+    cbz r5, dunlock
+    mov r0, r8
+    ldr r1, [r6]                    @ the slot's key: its block's handle
+    bl live
+    cbz r0, dskip
+    movs r0, #0
+    add.w r1, r6, #S_SUB
+    bl gr_unlink
+dskip:
+    adds r6, #SLOT
+    subs r5, #1
+    b dnext
+dunlock:
+    movs r0, #0
+    ldr r3, =GR_DSP_UNLOCK
+    blx r3
+ddone:
+    pop {r4-r8, pc}
+
+.thumb_func
+event:                              @ r0 the message: +0xc the event's value, a float in dB; r1 its slot
+    ldr r2, [r0, #0xc]
+    str r2, [r1, #S_VAL]
+    movs r2, #0
+    str r2, [r1, #S_AGE]
+    bx lr
+
+sync:                               @ from a paint, under no lock of ours: the preset's compressors, their events and knobs
+    push {r4-r11, lr}
+    sub sp, #0x60                   @ [sp] the subscribe's fifth argument, [sp, #8] the scan: MAXC x {ID, handle, model, first knob};
+    ldr r10, =data - farbase        @ data, comps, knobat and events are past adr's reach from here
+    adr.w r0, farbase
+    add r10, r0
+    movs r0, #1
+    str r0, [r10, #12]              @ a paint has run: the frame may lay out
+    bl abo_at
+    mov r9, r0
+    movs r6, #0                     @ compressors found
+    ldr r5, =GR_DSP_PTR
+    ldr r5, [r5]
+    cmp r5, #0
+    beq scanned
+    movs r0, #0
+    ldr r3, =GR_DSP_LOCK
+    blx r3
+    movs r4, #0                     @ the block record
+scan:
+    movs r2, #0x54
+    mla r0, r4, r2, r5
+    ldr r0, [r0, #0x14]             @ the block's handle among the preset's nodes, as selected reads it
+    cmp r0, #0x4b
+    bhi snext
+    add.w r1, r5, #0x5000
+    ldr r1, [r1, #0x60]
+    add.w r1, r1, r0, lsl #2
+    ldr r1, [r1, #0x24]
+    cbz r1, snext
+    ldrb r2, [r1, #5]
+    cmp r2, #1
+    bne snext                       @ kind 1: a block object
+    ldr r2, [r1, #0x54]             @ its model
+    ldr r3, =comps - farbase
+    adr.w r0, farbase
+    add r3, r0
+    movs r7, #0
+scomp:
+    ldrh r0, [r3, r7, lsl #1]
+    cmp r0, r2
+    beq sfound
+    adds r7, #1
+    cmp r7, #COMP_COUNT
+    bne scomp
+    b snext
+sfound:
+    add.w r3, sp, #8
+    add.w r3, r3, r6, lsl #4
+    and r0, r4, #15                 @ record 16 p + k is ID 20 p + k + 1 on path p's first row, + 3 on its second
+    cmp r0, #8
+    ite lo
+    addlo r0, #1
+    addhs r0, #3
+    lsr.w r12, r4, #4
+    add.w r12, r12, r12, lsl #2
+    add.w r0, r0, r12, lsl #2
+    str r0, [r3]
+    ldr r0, [r1, #0x34]             @ the block's handle among the events' owners
+    str r0, [r3, #4]
+    str r2, [r3, #8]
+    ldr r0, =knobat - farbase
+    adr.w r12, farbase
+    add r0, r12
+    ldrb r0, [r0, r7]
+    str r0, [r3, #12]
+    adds r6, #1
+    cmp r6, #MAXC
+    beq sunlock
+snext:
+    adds r4, #1
+    cmp r4, #32
+    bne scan
+sunlock:
+    movs r0, #0
+    ldr r3, =GR_DSP_UNLOCK
+    blx r3
+scanned:
+    ldr r0, [r10, #4]               @ a slot silent for a second (bars): subscribe afresh
+    cbz r0, quiet
+    movs r0, #0
+    str r0, [r10, #4]
+    b resub
+quiet:
+    ldr r0, [r9, #A_NC]             @ the same compressors as subscribed to: keep their subscriptions
+    cmp r0, r6
+    bne resub
+    movs r7, #0
+same:
+    cmp r7, r6
+    beq keyck
+    add.w r0, sp, #8
+    add.w r0, r0, r7, lsl #4
+    add.w r1, r9, #A_TAB
+    add.w r1, r1, r7, lsl #5
+    ldr r2, [r0]
+    ldr r3, [r1]
+    cmp r2, r3
+    bne resub
+    ldr r2, [r0, #4]
+    ldr r3, [r1, #4]
+    cmp r2, r3
+    bne resub
+    ldr r2, [r0, #8]
+    ldr r3, [r1, #8]
+    cmp r2, r3
+    bne resub
+    adds r7, #1
+    b same
+keyck:                              @ the same ID, handle and model are no proof that its events are: a preset or an edit buffer
+    cmp r6, #0
+    beq knobs                       @ loaded over USB rebuilds the block, whose events are new records. Each slot's key (handle,
+    movs r0, #0                     @ record + 0x10, record + 0xc's byte) against the record the block gives now
+    ldr r3, =GR_DSP_LOCK
+    blx r3
+    add.w r0, r5, #0x5000
+    ldr r8, [r0, #0x68]
+    movs r7, #0
+kkcomp:
+    add.w r4, r9, #A_TAB
+    add.w r4, r4, r7, lsl #5
+    ldr r11, [r4, #16]              @ its first slot
+    movs r0, #0
+    str r0, [sp, #0x40]             @ the events found again
+    ldr r10, =events - farbase
+    adr.w r0, farbase
+    add r10, r0
+    movs r0, #EV_COUNT
+    str r0, [sp, #0x44]
+kkev:
+    ldr r1, [sp, #0x40]
+    ldr r0, [r4, #20]
+    cmp r1, r0
+    bhs kkdone                      @ every subscribed event checked
+    movs r2, #SLOT
+    mla r3, r1, r2, r11
+    add.w r3, r3, #S_REC
+    ldrh r2, [r10], #2
+    mov r0, r8
+    ldr r1, [r4, #4]
+    ldr r12, =GR_EVENT
+    blx r12
+    cmp r0, #0
+    blt kkskip
+    ldr r1, [sp, #0x40]
+    movs r2, #SLOT
+    mla r2, r1, r2, r11
+    ldr r0, [r2, #0x20]
+    ldr r3, [r2, #4]
+    cmp r0, r3
+    bne kkbad
+    ldrb r0, [r2, #0x1c]
+    ldrb r3, [r2, #8]
+    cmp r0, r3
+    bne kkbad
+    adds r1, #1
+    str r1, [sp, #0x40]
+kkskip:
+    ldr r0, [sp, #0x44]
+    subs r0, #1
+    str r0, [sp, #0x44]
+    bne kkev
+kkdone:
+    ldr r1, [sp, #0x40]
+    ldr r0, [r4, #20]
+    cmp r1, r0
+    blo kkbad                       @ an event the block no longer has
+    adds r7, #1
+    cmp r7, r6
+    bne kkcomp
+    movs r0, #0
+    ldr r3, =GR_DSP_UNLOCK
+    blx r3
+    b knobs
+kkbad:
+    movs r0, #0
+    ldr r3, =GR_DSP_UNLOCK
+    blx r3
+resub:
+    mov r0, r5
+    bl drop
+    cmp r6, #0
+    beq knobs
+    movs r0, #0
+    ldr r3, =GR_DSP_LOCK
+    blx r3
+    add.w r0, r5, #0x5000
+    ldr r8, [r0, #0x68]             @ the events' owner table
+    add.w r11, r9, #EVS
+    movs r7, #0                     @ the compressor
+subcomp:
+    add.w r0, sp, #8
+    add.w r0, r0, r7, lsl #4
+    add.w r4, r9, #A_TAB
+    add.w r4, r4, r7, lsl #5
+    ldr r1, [r0]
+    str r1, [r4]
+    ldr r1, [r0, #4]
+    str r1, [r4, #4]
+    ldr r1, [r0, #8]
+    str r1, [r4, #8]
+    ldr r1, [r0, #12]
+    str r1, [r4, #12]
+    str r11, [r4, #16]
+    movs r0, #0
+    str r0, [r4, #20]
+    str r0, [r4, #24]
+    ldr r10, =events - farbase
+    adr.w r0, farbase
+    add r10, r0
+    movs r5, #EV_COUNT
+subev:
+    ldr r0, [r9, #A_NS]
+    cmp r0, #NSLOT
+    beq subdone
+    ldrh r2, [r10], #2              @ the event's name
+    mov r0, r8
+    ldr r1, [r4, #4]
+    add.w r3, r11, #S_REC
+    ldr r12, =GR_EVENT
+    blx r12
+    cmp r0, #0
+    blt subskip                     @ the block has no such event
+    ldr r0, [r4, #4]                @ the key: handle, record + 0x10, record + 0xc's byte (Floor 0x2814e2f0)
+    str r0, [r11]
+    ldr r0, [r11, #0x20]
+    str r0, [r11, #4]
+    ldrb r0, [r11, #0x1c]
+    strb r0, [r11, #8]
+    movs r0, #0
+    str r0, [r11, #S_VAL]
+    str r0, [r11, #S_AGE]
+    str r11, [sp]                   @ the callback's context, fifth argument: its slot
+    add.w r1, r11, #S_SUB
+    mov r2, r11
+    adr.w r3, event
+    orr r3, r3, #1
+    ldr r12, =GR_SUBSCRIBE
+    blx r12
+    ldr r0, [r4, #20]
+    adds r0, #1
+    str r0, [r4, #20]
+    ldr r0, [r9, #A_NS]
+    adds r0, #1
+    str r0, [r9, #A_NS]
+    add.w r11, r11, #SLOT
+subskip:
+    subs r5, #1
+    bne subev
+subdone:
+    adds r7, #1
+    str r7, [r9, #A_NC]
+    cmp r7, r6
+    bne subcomp
+    movs r0, #0
+    ldr r3, =GR_DSP_UNLOCK
+    blx r3
+knobs:                              @ each compressor's knobs, through the getter: 0x6B, Position, Direction, Thickness
+    movs r7, #0
+kcomp:
+    ldr r0, [r9, #A_NC]
+    cmp r7, r0
+    bhs sdone
+    add.w r4, r9, #A_TAB
+    add.w r4, r4, r7, lsl #5
+    movs r5, #0x6b
+    movs r8, #0
+kone:
+    ldr r0, [r4]
+    ldr r1, [r4, #12]
+    add r1, r8
+    bl knob
+    cmn r0, #1
+    beq kbad
+    cmp r8, #1
+    ite eq
+    moveq r1, #1                    @ Direction: Normal, Reverse
+    movne r1, #4                    @ Position, Thickness: five steps
+    bl fstep
+    orr.w r5, r0, r5, lsl #8
+    adds r8, #1
+    cmp r8, #3
+    bne kone
+    b kset
+kbad:
+    movs r5, #0
+kset:
+    str r5, [r4, #24]
+    adds r7, #1
+    b kcomp
+sdone:
+    add sp, #0x60
+    pop {r4-r11, pc}
+.ltorg
+.balign 4
+abo:                                @ the compressors subscribed to (sync), then their events' subscriptions at EVS
+    .space EVS + NSLOT * SLOT
+btab:                               @ the bars (bars), BAR bytes each
+    .space NBAR * BAR

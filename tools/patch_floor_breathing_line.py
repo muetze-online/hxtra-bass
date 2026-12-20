@@ -40,7 +40,7 @@ import m4asm
 import patch_floor_bpm as bpm
 import patch_floor_tap_color as tc
 import patch_floor_tuner as tu
-from patch_floor_mirror import jump, offset
+from patch_floor_mirror import assemble, jump, offset
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_breathing_line.s')
@@ -84,6 +84,7 @@ STOCK = (                                       # what the module reads or calls
 TEXT_FN, TEXT_STOCK = tc.TEXT_FN, tc.TEXT_STOCK
 CODE_TOP = tu.CODE_TOP - tu.ROOM                # under the tuner's window
 ROOM = 0x700                                    # the module's window below CODE_TOP
+GR_PANEL = CODE_TOP - ROOM - 0x18               # patch_floor_gr's paint entry, then the address of its shown word: under this window
 ROOM_MD5 = '4b578016be5064d7beb81157bbd78a35'   # its stock bytes (Entry 2's, as the copy has them)
 SHARED = ('bl_shade', 'bl_mix', 'bl_hue', 'bl_level', 'bl_spark', 'bl_beat', 'bl_fall', 'bl_fall2', 'bl_sine')  # the Stomp's
 
@@ -108,6 +109,11 @@ def blocks(path):
                    len(lines))
         out[label] = lines[k:end]
     return out
+
+
+def module(shown=0):
+    """(code, symbols); with shown, the address of the GR Meter's shown word, the line holds still while that is nonzero."""
+    return assemble(SRC, f'.equ GR_SHOWN, {shown:#x}\n') if shown else m4asm.assemble_module(SRC)
 
 
 def patch(l6ia_bytes, log=print):
@@ -161,7 +167,8 @@ def patch(l6ia_bytes, log=print):
     if blocks(SRC) != blocks(STOMP_SRC):
         raise SystemExit('patch_floor_breathing_line.py: the shared blocks differ from the Stomp\'s src/m4/breathing_line.s')
 
-    code, sym = m4asm.assemble_module(SRC)
+    shown = struct.unpack('<I', rd(GR_PANEL + 8, 4))[0] if before_paint == GR_PANEL else 0
+    code, sym = module(shown)
     code = bytearray(code)
     assert len(code) <= ROOM
     struct.pack_into('<3I', code, sym['bl_else_tick'], before_tick | 1, before_paint | 1, before_text)
@@ -178,5 +185,5 @@ def patch(l6ia_bytes, log=print):
     log(f'[+] Helix Floor: Breathing Line (Global Setting {ID}, Preferences page 2, place {k + 1}, '
         f'{"/".join(n.decode() for n in NAMES)}), {len(code)} B of M4 code at {va:#x}; tick after '
         f'{"the sleep" if before_tick == bpm.SLEEP else hex(before_tick)}, value text '
-        f'{"before " + hex(before_text) if before_text else "jump"}')
+        f'{"before " + hex(before_text) if before_text else "jump"}' + (', still while the GR Meter shows' if shown else ''))
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0)})[0]

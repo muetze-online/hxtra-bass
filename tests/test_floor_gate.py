@@ -132,7 +132,8 @@ def test_needs(images):
     room = bud.free(images[0].data, fo.BASES['stock'])
     both = bud.NEEDS['di_blend']['meta'] + need['meta'] - bud.shared('meta', ['di_blend', 'fx_gate'])
     assert both == bud.NEEDS['di_blend']['meta'] + 4_736 and not bud.check(room, list(fo.FEATURES))
-    assert bud.shared('meta', ['fx_gate']) == bud.shared('meta', ['click', 'fx_gate']) == 0
+    assert bud.shared('meta', ['fx_gate']) == 0
+    assert bud.shared('meta', ['click', 'fx_gate']) == 105_104, 'click moved the string section home: no copy'
 
 
 @pytest.mark.parametrize('model', fg.MODELS)
