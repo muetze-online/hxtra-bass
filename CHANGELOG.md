@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-20
+
+- **GR meter for several compressors, in every build** ([web/features.html](web/features.html#gr-meter)): the meter now reads the gain reduction each compressor already reports (its stock `GainEvent` events) instead of measuring it with code of its own on the DSP. Each compressor with Mtr Size on gets its own bar, at its own position, direction and size; the 3-Band Comp is new and has a bar for each band. Six bars at most, from the first three compressors in the preset. No switch any more (`HX_GR` does nothing), no DSP code: 732 words of Block 3 and 3,300 bytes of Entry 2 are free again, so NAM A2 Lite keeps all its blocks beside it. Off by default, as before. On the HX Stomp XL only the first bar shows, not verified on a unit. Also open upstream as [#352](https://github.com/wisemandenny/hxtra/pull/352).
+
 ## 2026-12-18
 
 - **Dry Align for Distortion Mix** ([web/features.html](web/features.html#distortion-crossover)): the clean path of the Mix knob is delayed by the wet path's own latency, fixed per block (a few samples, 1 sample on Zero Amp and Bronze Master), so clean and drive add in step and Mix has no comb filter. Measured: Mix 0 % matches the stock delay of all 24 blocks checked (deviation 0 samples). Mix 50 % is 0.5 dB quieter at every block measured, the ends are unchanged. Mix knob stays as before; no new knob.

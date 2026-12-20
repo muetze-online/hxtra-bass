@@ -7,7 +7,7 @@ import pytest
 
 import image_store as ims
 import patch_menu as pm
-from firmware import branch_target, reader, stock_entry
+from firmware import branch_target, reader, stock_entry, without_gr
 
 CAVE, VIEW = 0x28e60000, 0x28e91000
 WIDGETS, WIDGET, Y = VIEW + 0x110, 0x24, 0xa6
@@ -129,7 +129,7 @@ def test_strip_uses_xl_image_functions(m4emu):
 def test_built_strip_scrolls_with_new_lit_and_dim_icons(m4emu):
     """BPM and breathing line: the four stock loops call one strip_update, a carousel over 8 categories; each section icon gets a
     new lit picture (its border trimmed, white at its brightest, at strip size) and a dim one."""
-    out, _ = pm.menu_entries(stock_entry, None, {'HX_BPM': '1', 'HX_BREATHING_LINE': '1'})
+    out, _ = pm.menu_entries(stock_entry, without_gr(), {'HX_BPM': '1', 'HX_BREATHING_LINE': '1'})
     read = reader(out[0])
     targets = set()
     for at, (_, after) in pm.STRIP_LOOPS.items():
@@ -163,7 +163,7 @@ def test_built_strip_scrolls_with_new_lit_and_dim_icons(m4emu):
 @pytest.mark.firmware
 def test_a_build_with_one_feature_category_goes_round_seven(m4emu):
     """The carousel's size is the build's number of categories: BPM alone makes 7, so turning right from BPM Display shows 3..7, 1."""
-    out, _ = pm.menu_entries(stock_entry, None, {'HX_BPM': '1'})
+    out, _ = pm.menu_entries(stock_entry, without_gr(), {'HX_BPM': '1'})     # GR's category left out
     read = reader(out[0])
     update = branch_target(next(iter(pm.STRIP_LOOPS)) + 2, read(next(iter(pm.STRIP_LOOPS)) + 2, 4))
     n = struct.unpack_from('<I', stock_entry(7), 0x18)[0]

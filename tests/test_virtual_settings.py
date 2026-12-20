@@ -18,6 +18,7 @@ from features import Setting, splash
 from firmware import branch_target, menu_entry0, reader, stock_e0, stock_entry
 
 MODS = features.load()
+NO_GR = [m for m in MODS if features.name(m) != 'gr']     # the GR meter is in every build; its settings are not in PACKING
 SETTINGS = {f'{features.name(m)}.{s.key}': s for m in MODS for s in getattr(m, 'SETTINGS', ())}
 XL_SETTINGS = {f'{features.name(m)}.{s.key}': s for m in MODS for s in getattr(m, 'XL_SETTINGS', ())}
 CLANG = pytest.mark.skipif(not os.path.exists(m4asm.CLANG), reason='no clang')
@@ -843,7 +844,7 @@ def demo_build():
     demo = types.ModuleType('features.demo')
     demo.SETTINGS = (POS, DIR, WIDE)
     ids = dict(setting_ids.by_name(), **{'demo.pos': 0xcc, 'demo.dir': 0xcd, 'demo.wide': 0xce})
-    out, on = pm.menu_entries(stock_entry, MODS + [demo], {}, ids, virtual=PACKING)
+    out, on = pm.menu_entries(stock_entry, NO_GR + [demo], {}, ids, virtual=PACKING)
     return out[0]
 
 
@@ -1017,8 +1018,8 @@ def test_built_globals_upload_runs_the_handler_through_the_guard(m4emu, unit):
 
 
 @pytest.mark.firmware
-def test_default_build_has_no_virtual_engine():
-    new, _ = menu_entry0(stock_e0())
+def test_a_build_without_features_has_no_virtual_engine():
+    new, _ = menu_entry0(stock_e0(), mods=[])
     read = reader(new)
     for fn, stock in pm.VIRTUAL_HOOKS.values():
         assert read(fn, len(stock)) == stock
