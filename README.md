@@ -164,7 +164,7 @@ HXtra bass's settings and block knobs have teal labels, so you can tell them fro
 
 ### <img src="docs/assets/icons/gr-meter.svg" width="28" height="28" align="top" alt=""> Compressor Gain Reduction Meter
 
-*New settings on the Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester and Red Squeeze compressors; Global Settings › GR Meter*
+*In every build. New settings on the Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester, Red Squeeze and 3-Band compressors; Global Settings › GR Meter*
 
 - **Mtr Size** (Off, S, M, L, XL): the meter's thickness. Each size is an additional 5px; off disables the meter.
 - **Mtr Pos** (Middle, Top, Left, Bottom, Right): Location of the meter on the Home screen and on the compressor's edit screen. Middle takes the place of the line across the middle, and disables breathing line.
@@ -172,7 +172,7 @@ HXtra bass's settings and block knobs have teal labels, so you can tell them fro
 - **Segment Size** (Large, Small), in Global Settings › GR Meter: Large draws the ten lights; Small draws 24 segments of 1 dB. On the Home screen and in the compressor's Edit view.
 - **Show dB** (Off, On), in Global Settings › GR Meter: adds the reduction as a readout (e.g. -08db) at the end the meter fills toward.
 
-The meter also shows while you edit the compressor, so you can dial in Threshold, Ratio, Attack and Release while you play.
+Each compressor with Mtr Size on gets its own bar (the 3-Band Comp one per band), six at most on the Home screen. The meter also shows while you edit the compressor, so you can dial in Threshold, Ratio, Attack and Release while you play.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 

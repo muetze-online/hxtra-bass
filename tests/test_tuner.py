@@ -12,7 +12,7 @@ import setting_ids
 from features import tuner
 import image_store
 import patch_amp as pa
-from firmware import assert_virtual, branch_target, built, built_e0, reader, stock_entry
+from firmware import assert_virtual, branch_target, built, built_e0, reader, stock_entry, without_gr
 
 TUNER_STOCK_LABEL_COLOUR = '26851abab3dfe9fee66569f08d649c09'     # tuner.s with the note names and SHARP, the stock label colour written in
 MODS = features.load()
@@ -352,7 +352,7 @@ def test_a_build_with_label_color_sends_the_page_labels_to_it(monkeypatch):
 
 @pytest.mark.firmware
 def test_firmware_has_five_tuner_pages_and_no_hxtra_section_of_its_own():
-    e0 = built_e0({'HX_TUNER': '1'})
+    e0 = built_e0({'HX_TUNER': '1'}, without_gr())     # GR, in every build, has a category of its own
     read = reader(e0)
     assert read(pm.NAV_CMP, 2) == pm.NAV_CMP_STOCK and read(pm.TEXT_FN, 4) == pm.TEXT_FN_STOCK, 'no HXtra section'
     for s in tuner.SETTINGS:
@@ -369,7 +369,7 @@ def test_firmware_has_five_tuner_pages_and_no_hxtra_section_of_its_own():
 
 @pytest.mark.firmware
 def test_without_its_flag_the_tuner_is_stock():
-    read, on = built({})
+    read, on = built({}, without_gr())     # GR, in every build, chains the same paints
     assert on == ['save_fix', 'splash']
     assert read(pm.NAV_CMP, 2) == pm.NAV_CMP_STOCK and read(pm.TEXT_FN, 4) == pm.TEXT_FN_STOCK, 'no HXtra section'
     assert read(tuner.NEXT_PAGE, 2) == tuner.NEXT_PAGE_STOCK and read(tuner.PAGE_DOTS, 2) == tuner.PAGE_DOTS_STOCK
@@ -379,7 +379,7 @@ def test_without_its_flag_the_tuner_is_stock():
 
 @pytest.mark.firmware
 def test_hxtra_holds_only_the_other_features_settings():
-    read, on = built({'HX_TUNER': '1', 'HX_BPM': '1'})
+    read, on = built({'HX_TUNER': '1', 'HX_BPM': '1'}, without_gr())
     assert on == ['tuner', 'bpm', 'save_fix', 'splash']
     assert read(pm.NAV_CMP, 2) == b'\x06\x2b'
     pages = struct.unpack('<I', read(pm.ARRAYS['pages'][1][0], 4))[0]

@@ -61,7 +61,7 @@ body:
       label: Optional features on in your build
       description: Tick every one you left checked on the setup page (or switched on with build.py). Leave them all empty if you turned them all off.
       options:
-        - label: Gain reduction meter (HX_GR)
+        - label: Gain reduction meter (every build)
         - label: "Distortion Mix auto-gain switch: Global Settings > Distortion (HX_AUTO_GAIN)"
         - label: "DI Blend: knob on path A's Output block (HX_DI_BLEND)"
         - label: Metronome block (HX_CLICK)

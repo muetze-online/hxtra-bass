@@ -11,7 +11,7 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import dsp_meter
-from firmware import branch_target, built, built_e0, reader
+from firmware import branch_target, built, built_e0, reader, without_gr
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -597,7 +597,7 @@ def test_browser_takes_the_widget_lock_after_the_level_and_count(browser):
 
 @pytest.mark.firmware
 def test_build_chains_the_module_after_the_edit_paint():
-    read, on = built({'HX_DSP_METER': '1'})
+    read, on = built({'HX_DSP_METER': '1'}, without_gr())     # GR, in every build, chains the same paints
     assert on == ['dsp_meter', 'save_fix', 'splash']
     stub = struct.unpack('<I', read(dsp_meter.EDIT_PAINT_LIT, 4))[0]
     assert stub & 1 and stub != dsp_meter.EDIT_PAINT
@@ -671,7 +671,7 @@ def test_build_has_the_dsp_settings():
 
 @pytest.mark.firmware
 def test_without_the_flag_the_edit_paint_and_dsp_disp_id_stay_stock():
-    read, on = built({})
+    read, on = built({}, without_gr())     # GR, in every build, chains the same paints
     assert on == ['save_fix', 'splash']
     assert struct.unpack('<I', read(dsp_meter.EDIT_PAINT_LIT, 4))[0] == dsp_meter.EDIT_PAINT
     assert struct.unpack('<I', read(dsp_meter.BROWSER_PAINT_LIT, 4))[0] == dsp_meter.BROWSER_PAINT
@@ -684,7 +684,7 @@ def test_without_the_flag_the_edit_paint_and_dsp_disp_id_stay_stock():
 def test_builds_alongside_bpm():
     """Both features on: no overlapping writes, and the Edit paint is still the meter's alone (BPM chains the Home paint)."""
     read, on = built({'HX_DSP_METER': '1', 'HX_BPM': '1'})
-    assert on == ['bpm', 'dsp_meter', 'save_fix', 'splash']
+    assert on == ['bpm', 'gr', 'dsp_meter', 'save_fix', 'splash']
     stub = struct.unpack('<I', read(dsp_meter.EDIT_PAINT_LIT, 4))[0] & ~1
     head = pm.chain_cave(stub, dsp_meter.EDIT_PAINT & ~1, [], [stub])
     assert read(stub, len(head) - 12) == head[:-12]

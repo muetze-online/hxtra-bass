@@ -57,3 +57,48 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if "nam" in item.keywords:
             item.add_marker(skip)
+
+
+def _remove_old_runs(config):
+    """Remove earlier pytest-N base dirs, so only this run's failed tests stay in $TMPDIR/pytest-of-<user>.
+
+    A finished run has no .lock any more; a killed run (timeout, Ctrl-C) keeps a .lock naming a process that is
+    gone, which pytest would honour for three days (1-8 GB per run piled up). Runs whose process is alive
+    (another worktree, another session) are left alone."""
+    import os
+    import shutil
+    import uuid
+
+    current = config._tmp_path_factory.getbasetemp()
+    root = current.parent
+    for d in root.glob("pytest-*"):
+        if d == current or d.is_symlink() or not d.name[7:].isdigit():
+            continue
+        try:
+            pid = int((d / ".lock").read_text().strip())
+        except FileNotFoundError:
+            pid = None
+        except (OSError, ValueError):
+            continue
+        if pid is not None:
+            try:
+                os.kill(pid, 0)
+                continue
+            except ProcessLookupError:
+                pass
+            except OSError:
+                continue
+        garbage = root / f"garbage-{uuid.uuid4()}"
+        try:
+            d.rename(garbage)
+        except OSError:
+            continue
+        shutil.rmtree(garbage, ignore_errors=True)
+
+
+def pytest_sessionstart(session):
+    """Controller only (not xdist workers) and only under pytest's own base dir (no --basetemp)."""
+    config = session.config
+    if hasattr(config, "workerinput") or config.option.basetemp:
+        return
+    _remove_old_runs(config)

@@ -744,9 +744,9 @@ def test_patch_menu_writes_entries_7_and_8_and_both_owned_sites(stock, tmp_path,
     demo = fake('demo', FLAG=('HX_DEMO', 'HX_DEMO_TEXT'), INPUTS=(Input('HX_DEMO', path=True),), apply=apply)
     load = lambda n: pa.get_entry_swapped(stock, n)
     plain, _ = pm.menu_entries(load, env={})
-    assert sorted(plain) == [0, 8] and plain[0] == pm.menu_entry0(load(0), env={}, others=load)[0]    # 8: the boot picture
+    assert sorted(plain) == [0, 7, 8] and plain[0] == pm.menu_entry0(load(0), env={}, others=load)[0]    # 8: the boot picture
 
-    real = without_splash()
+    real = [m for m in without_splash() if features.name(m) != 'gr']     # GR, in every build, adds strip icons of its own
     monkeypatch.setattr(features, 'load', lambda: real + [demo])
     monkeypatch.setenv('HX_DEMO', 'pic.bin')
     monkeypatch.setenv('HX_DEMO_TEXT', 'HXS OS \U0001f3b8')
@@ -801,7 +801,7 @@ def test_bpm_builds_beside_an_owned_text_renderer(stock):
     load = lambda n: pa.get_entry_swapped(stock, n)
     alone, _ = pm.menu_entries(load, env={'HX_BPM': '1'})
     both, on = pm.menu_entries(load, without_splash() + [renderer_owner()], {'HX_BPM': '1'})
-    assert [features.name(m) for m in on] == ['bpm', 'save_fix', 'demo'] and sorted(both) == [0, 7, 8]     # 7 and 8: its strip icons
+    assert [features.name(m) for m in on] == ['bpm', 'gr', 'save_fix', 'demo'] and sorted(both) == [0, 7, 8]     # 7 and 8: its strip icons
     segs = [pa._parse_e0_segments(e[0]) for e in (alone, both)]
     read = lambda e, sg, va, n: e[0][pa._e0_vaddr_to_foff(sg, va, n):pa._e0_vaddr_to_foff(sg, va, n) + n]
     assert read(both, segs[1], LED_SEND, 4) == read(alone, segs[0], LED_SEND, 4) != LED_STOCK
