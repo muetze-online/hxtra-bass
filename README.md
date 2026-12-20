@@ -329,7 +329,8 @@ Up to 16 blocks a preset, on the two rows of eight the Edit view already has: th
 - **Serial**: the bottom row plays after the top row, one chain of up to 16 blocks, drawn as a Z. Select the Output block and turn the Lower Knob right; turn it left for parallel again. A serial preset's Output reads Serial Main L/R, and the Upper Knob steps through every cell of both rows, empty ones too.
 - **Move mode** moves the selected block within its own row. The Path knob moves it to the other row when that row's cell is empty.
 - A preset with no Split looks and works as stock.
-- **HX Edit** shows the top row's 8 blocks only. While a preset has two blocks in a column, or is serial with a block on the bottom row, the HX Stomp refuses HX Edit's drags that would rewrite the whole preset ("Failed to move item(s)"), so nothing on the bottom row is lost. Edit those presets on the HX Stomp.
+- **HX Edit**, as installed, shows the top row's 8 blocks only. While a preset has two blocks in a column, or is serial with a block on the bottom row, the HX Stomp refuses HX Edit's drags that would rewrite the whole preset ("Failed to move item(s)"), so nothing on the bottom row is lost. Edit those presets on the HX Stomp or in HXtra bass Edit.
+- **[HXtra bass Edit](docs/hx-edit.md#more-blocks-both-rows)** shows and edits both rows when it is made with `tools/hxedit_patch.py` on a Mac with Apple silicon, for a build whose More Blocks takes both rows from HX Edit (development builds so far). A serial preset shows as two rows with a Split and a Merge and stays serial. The setup page's copy, Intel Macs and Windows show the top row only.
 
 ### <img src="docs/assets/icons/real-names.svg" width="28" height="28" align="top" alt=""> Real Block Names
 
