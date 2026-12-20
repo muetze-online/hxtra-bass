@@ -2,15 +2,14 @@
 Floor base (HELIX_FLOOR_HXF), alone, after Home Screen BPM and with every other feature, built through floor_overlay's main.
 
 The image: the beat task's sleep call on bl_tick (which runs the sleep or BPM's tick first), the panel paint's call on bl_paint
-(which runs the panel paint first), the setting's limits entry, its place on Preferences page 2, its labels, the value-text jump,
-and the Stomp's level, shade, mix, hue and sine code line for line.
+(which runs the panel paint first), the settings' labels, and the Stomp's shared blocks line for line (test_floor_drift.py).
 The M4, the built image's own Entry 0 in the emulator: the tick asks for the panel's repaint (0, 1) START_MS after the first
 paint on the home view, then every FRAME_MS while the line runs and the home view is up, once on the way back to it, and no more
 after HOME_GONE_MS without a paint; the paint fills the track's and the thumb's rows strip by strip in the colours of the Stomp's
-models (tests/test_breathing_line.py) at the phase the clock gives, in the thumb's colour or the hues, skips a hidden rect, and
-at Off marks both rects for the stock draw and stops a paint later. The firmware's limits function gives 0..6, default 0 (stock
-0..9, default 9); the page function, the long label and the value text show the setting, and the other texts still come.
-Not covered: the render task, the frame copy and the LCD on the unit, the beat task's timing, saving the setting (muetze's test)."""
+models (tests/test_breathing_line.py) at the phase the clock and Speed or the tempo give, in Color's colour (Block: the thumb's),
+skips a hidden rect, and at Off marks both rects for the stock draw and stops a paint later. Size's rows go on black pixels only,
+marked by bit 15, and the next paint takes them off again. The settings on their page: test_floor_menu.py.
+Not covered: the render task, the frame copy and the LCD on the unit, the beat task's timing, saving the settings (muetze's test)."""
 import os
 import struct
 import sys
@@ -27,10 +26,9 @@ import m4asm  # noqa: E402
 import patch_floor_bpm as bp  # noqa: E402
 import patch_floor_breathing_line as bl  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
-import patch_floor_tap_color as tc  # noqa: E402
-import patch_floor_tuner as tu  # noqa: E402
-from test_breathing_line import dim, hue, level, lift, mix, rgb  # noqa: E402
+from test_breathing_line import RATES, TEMPO, colour, dim, f32, level, lift, mix, tempo_rate  # noqa: E402
 from test_floor_label_color import bl_target  # noqa: E402
+from test_floor_menu import hx_pages, limits, value_text  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -38,13 +36,13 @@ ALL = 'click,dist_mix,auto_gain,di_blend,dsp_meter,tap_color,bpm,tuner,breathing
 CASES = ('breathing_line', 'bpm,breathing_line', ALL)
 REDRAW, HOME_VIEW, CLOCK = 0x2808a060, 0x2818c21c, 0x28156d10
 WLOCK, WUNLOCK = 0x2808ee38, 0x2808ee44
-STORE, LIMITS, PAGE_ID, LONG_LABEL = 0x284e80ac, 0x2814ea2c, 0x280c2cd8, 0x28094020
-OBJ, VALUE, OUT = 0x29f00000, 0x29f01000, 0x29f02000
+STORE, GET_VALUE = 0x284e80ac, 0x28150828
 NODES = 0x29f04000                              # the two rects' nodes (0x28 B each)
 FB, W = 0x285a3f50, 800
 BACK = 0x1234
 START_MS, FRAME_MS, HOME_GONE_MS, RATE = 2000, 40, 1000, 1074
-MOTIONS = (0, 2, 3, 4, 5, 6, 1)                 # the Stomp's Type for each value
+TYPE, COLOR, SPEED, SIZE = (sid for sid, *_ in bl.SETTINGS)
+RAINBOW, MARK = 11, 0x8000
 M32 = 0xffffffff
 
 
@@ -82,16 +80,14 @@ def module(e0):
 
 def elses(e0):
     va, sym = module(e0)
-    return struct.unpack('<3I', rd(e0, va + sym['bl_else_tick'], 12))
+    return struct.unpack('<2I', rd(e0, va + sym['bl_else_tick'], 8))
 
 
 def test_image(images):
     stock = images['']
     code, sym = m4asm.assemble_module(bl.SRC)
     assert bl_target(stock, bl.PAINT_SITE) == bl.PANEL_PAINT and bl_target(stock, bl.SLEEP_SITE) == bp.SLEEP
-    # the blockwise comparison with the Stomp's source: test_floor_drift.py
     bp_code, bp_sym = m4asm.assemble_module(bp.SRC)
-    tu_code, tu_sym = m4asm.assemble_module(tu.SRC)
     for names in CASES:
         e0 = images[names]
         va, _ = module(e0)
@@ -100,25 +96,16 @@ def test_image(images):
         assert rd(e0, va + sym['bl_data'], len(code) - sym['bl_data']) == bytes(code[sym['bl_data']:])
         assert bl_target(e0, bl.SLEEP_SITE) == va + sym['bl_tick'] and rd(e0, bl.SLEEP_SITE - 4, 4) == bl.SLEEP_ARG
         assert rd(e0, bl.PAINT_SITE - 4, 4) == bl.PAINT_BEFORE
-        tick, paint, text = elses(e0)
+        tick, paint = elses(e0)
         assert paint == bl.PANEL_PAINT | 1
         if names == 'breathing_line':
-            assert (tick, text) == (bp.SLEEP | 1, 0)
-        else:                                   # BPM's tick, then the value texts: BPM's, or the tuner's
+            assert tick == bp.SLEEP | 1
+        else:                                   # BPM's tick
             bpm_va = (struct.unpack('<I', rd(e0, bp.PAINT_LIT, 4))[0] & ~1) - bp_sym['bpm_paint']
             assert tick == (bpm_va + bp_sym['bpm_tick']) | 1
-            if names == ALL:
-                tu_va = bl_target(e0, tu.TAP_SITE) - tu_sym['tu_tap']
-                assert text == (tu_va + tu_sym['tu_text']) | 1
-            else:
-                assert text == (bpm_va + bp_sym['bpm_text']) | 1
-        assert struct.unpack('<H', rd(e0, bl.TBH, 2))[0] == (bl.LIMIT_CASE - tc.LIMITS_TBH) // 2
-        assert rd(e0, bl.LIMIT_OWN, 6) == bl.LIMIT_OWN_STOCK and rd(e0, bl.LIMIT_CASE, 8) == bl.LIMIT_CASE_STOCK
-        page = (127, 136) + ((118, 74, 122, bl.ID) if names == ALL else (bl.ID, bl.EMPTY, bl.EMPTY, bl.EMPTY))
-        assert struct.unpack('<6H', rd(e0, bl.PAGE2, 12)) == page
-        for table in bl.LABELS:
-            assert rd(e0, table + bl.LABEL_LEN * bl.ID, bl.LABEL_LEN).rstrip(b'\0') == bl.LABEL
-        assert rd(e0, bl.TEXT_FN, 8) == fm.jump(va + sym['bl_text'])
+        for sid, label, *_ in bl.SETTINGS:
+            for table in bl.LABELS:
+                assert rd(e0, table + bl.LABEL_LEN * sid, bl.LABEL_LEN).rstrip(b'\0') == label
 
 
 def rect(m, at, colour, x, y, w, h, shown=1, anchor=0, node=None):
@@ -127,17 +114,22 @@ def rect(m, at, colour, x, y, w, h, shown=1, anchor=0, node=None):
         m.write(node, bytes(0x28))
 
 
-def unit(m4emu, e0, value=1, home=1, thumb=(0xff0000, 200, 200)):
-    """The emulated M4: the setting's record (type 2, value; None: not filled yet), the home view up or not, the divider as
+def setting(m, sid, value):
+    m.write(STORE + 40 * sid + 8, struct.pack('<2I', 0 if value is None else 2, value or 0))
+
+
+def unit(m4emu, e0, value=1, home=1, thumb=(0xff0000, 200, 200), color=0, speed=3, size=0):
+    """The emulated M4: the settings' records (type 2, value; None: not filled yet), the home view up or not, the divider as
     the stock leaves it (the track dimmed, the thumb in the block colour at x, w), a frame of BACK; stubs for the tick before,
     the panel paint, the redraw request, the clock, the widget lock."""
     m = machine(m4emu, e0)
-    m.write(STORE + 40 * bl.ID + 8, struct.pack('<2I', 0 if value is None else 2, value or 0))
+    for sid, v in ((TYPE, value), (COLOR, color), (SPEED, speed), (SIZE, size)):
+        setting(m, sid, v)
     m.u32(HOME_VIEW, home)
     rect(m, bl.TRACK, 0x630000, 0, 350, 800, 1, node=NODES)
     rect(m, bl.THUMB, thumb[0], thumb[1], 350, thumb[2], 2, node=NODES + 0x28)
     m.write(FB + 2 * W * 340, struct.pack('<H', BACK) * (W * 20))
-    tick, paint, _ = elses(e0)
+    tick, paint = elses(e0)
     for fn in (tick, paint, REDRAW, WLOCK, WUNLOCK):
         m.stub(fn)
     m.now = 0
@@ -183,12 +175,12 @@ def rgb555(c):
     return (c >> 19 & 31) << 10 | (c >> 11 & 31) << 5 | (c >> 3 & 31)
 
 
-def strips(value, t16, base, cycles=0):
-    """The strips' RGB555 colours by the Stomp's models: Type value's level in base's colour, or in the hues."""
+def strips(value, t16, base, cycles=0, color=0):
+    """The strips' RGB555 colours by the Stomp's models: Type value's level in base's colour, or in Color's scheme."""
     out = []
     for s in range(80):
-        c = rgb(*hue((s * 16 // 5 + (t16 >> 8)) & 255)) if value == 6 else base
-        out.append(rgb555(mix(dim(c), c, lift(level(MOTIONS[value], s, t16, cycles)))))
+        lvl = level(value, s, t16, cycles)
+        out.append(rgb555(colour(color - 1, s, t16, lvl) if color else mix(dim(base), base, lift(lvl))))
     return out
 
 
@@ -278,8 +270,8 @@ def test_paint_colour_and_place(m4emu, images):
 def test_paint_hidden(m4emu, images):
     """A hidden rect, one not anchored at the top left, one out of the frame: skipped; one partly out: clipped."""
     e0 = images['breathing_line']
-    m = unit(m4emu, e0, 6)
-    cols = strips(6, 0, 0)
+    m = unit(m4emu, e0, 1, color=RAINBOW)
+    cols = strips(1, 0, 0, color=RAINBOW)
     for track, thumb, rows in (
             ({}, {'shown': 0}, {350: (0, 800, cols)}),
             ({'shown': 0}, {'shown': 0}, {}),
@@ -318,7 +310,7 @@ def test_off_restores(m4emu, images):
     assert data(m, e0, 0) == 1
     for node in (NODES, NODES + 0x28):
         m.write(node + 0x20, struct.pack('<I', 7))
-    m.write(STORE + 40 * bl.ID + 12, struct.pack('<I', 0))
+    setting(m, TYPE, 0)
     locks = len(m.calls(WLOCK))
     m.write(FB + 2 * W * 340, struct.pack('<H', BACK) * (W * 20))
     check(paint(m, e0), {})
@@ -330,62 +322,112 @@ def test_off_restores(m4emu, images):
     assert data(m, e0, 0) == 0 and tick(m, e0, 3 * FRAME_MS) == []
 
 
-def test_colour_function(m4emu, images):
-    """bl_colour against the model, plain colours and the hues, at every level."""
+@pytest.mark.parametrize('color', range(1, 12))
+def test_paint_colors(m4emu, images, color):
+    """Color's plain colours, its schemes and Rainbow, as the Stomp's."""
     e0 = images['breathing_line']
-    va, sym = module(e0)
+    m = unit(m4emu, e0, 3, color=color)
+    started(m, e0, 0x56780000)
+    cols = strips(3, 0x5678, 0, color=color)
+    check(paint(m, e0), {350: (0, 800, cols), 351: (200, 400, cols)})
+
+
+def phase_after(m, e0, us):
+    started(m, e0)
+    m.now = us
+    paint(m, e0)
+    return data(m, e0, 16)
+
+
+def test_speed(m4emu, images):
+    """Speed 1..10: the Stomp's rates; before the store is filled and past the limits the default."""
+    e0 = images['breathing_line']
     m = unit(m4emu, e0)
-    for base in (0xff0000, 0x00b0ff, 0x808080, M32):
-        for s, t16, lvl in ((0, 0, 0), (13, 0x1234, 77), (79, 0xff00, 255), (40, 0x8000, 128)):
-            c = rgb(*hue((s * 16 // 5 + (t16 >> 8)) & 255)) if base == M32 else base
-            assert m.call((va + sym['bl_colour']) | 1, base, s, t16, lvl) == mix(dim(c), c, lift(lvl))
+    for speed, rate in [*enumerate(RATES), (None, RATE), (11, RATE), (99, RATE)]:
+        setting(m, SPEED, speed)
+        assert phase_after(m, e0, 100_000) == 100_000 * rate, speed
+    assert RATES[bl.SETTINGS[2][3]] == RATE
 
 
-def find_page(m):
-    """Preferences page 2 by the firmware's page function: (category, page 1) whose first two are 127, 136."""
-    for cat in range(8):
-        m.write(OUT, bytes(10) + bytes([cat, 1]))
-        page = [m.call(PAGE_ID, OUT, k) for k in range(6)]
-        if page[:2] == [127, 136]:
-            return page
-    raise AssertionError('no Preferences page 2')
+def test_speed_tempo(m4emu, images):
+    """Tempo: the Type's beats a cycle at the Global BPM when Tempo Select is Global, else at the preset's; without one the default."""
+    e0 = images['breathing_line']
+    for select, bpm, want in ((2, 120.0, 120.0), (0, 120.0, 90.0), (1, 133.0, 90.0), (2, 133.0, 133.0), (2, 0.0, None), (2, 1024.0, None)):
+        stock = {14: select, 15: f32(bpm), 16: f32(90.0)}
+        for motion in range(1, 7):
+            m = unit(m4emu, e0, motion, speed=TEMPO)
+
+            def get(m):
+                m.u32(m.reg('r1') + 4, stock[m.reg('r0')])
+                m.reg('r0', 0)
+            m.stub(GET_VALUE, get)
+            rate = tempo_rate(want, motion) if want else RATE
+            assert phase_after(m, e0, 50_000) == 50_000 * rate, (select, bpm, motion)
 
 
-@pytest.mark.parametrize('names', ('',) + CASES)
-def test_settings_page(m4emu, images, names):
-    """The setting as the unit shows it, by the firmware's own functions: its limits, place, label and value text."""
-    e0 = images[names]
-    m = machine(m4emu, e0)
-    for sid, want in ((bl.ID, (9, 0, 9, 9) if names == '' else (0, 0, 6, 0)), (101, (0, 0, 6, 0))):
-        m.write(OBJ, bytes(0x28))
-        m.u32(OBJ + 4, sid)
-        assert m.call(LIMITS, OBJ) == 0
-        rec = struct.unpack('<10I', m.read(OBJ, 40))[2:]
-        assert [x & 0xff for x in rec[0::2]] == [2, 2, 2, 2] and rec[1::2] == want      # value, min, max, default
-    want = {'': [bl.EMPTY] * 4, ALL: [118, 74, 122, bl.ID]}.get(names, [bl.ID] + [bl.EMPTY] * 3)
-    assert find_page(m) == [127, 136] + want
-    m.call(LONG_LABEL, bl.ID, OUT, 27)
-    assert m.read(OUT, 27).rstrip(b'\0') == (b'' if names == '' else bl.LABEL)
-
-    stock = {(sid, v): text(machine(m4emu, images['']), sid, v) for sid in (25, 26, 27, 14) for v in (0, 1, 2)}
-    assert {k: text(m, *k) for k in stock} == stock                     # the stock texts still come
-    if names == '':
-        return
-    assert [text(m, bl.ID, v) for v in range(7)] == list(bl.NAMES)
-    assert text(m, bl.ID, 9) == b'Off' and text(m, bl.ID, 1, 4) == b'Bre'
-    if names == ALL:                                                    # and the tuner's, BPM's, Tap LED Color's, the meter's
-        assert (text(m, tu.ACTIVATE, 1), text(m, bp.ID, 2), text(m, tc.ID, 6), text(m, 122, 2)) == \
-            (b'Press', b'Large', b'Blue', b'Numbers')
-    elif names == 'bpm,breathing_line':
-        assert text(m, bp.ID, 1) == b'Small'
+def rows(m, y0, y1):
+    return [struct.unpack(f'<{W}H', m.read(FB + 2 * W * y, 2 * W)) for y in range(y0, y1)]
 
 
-def text(m, sid, value, size=0x20):
-    """The value text of value, typed as the firmware's limits type sid."""
-    m.write(OBJ, bytes(0x28))
-    m.u32(OBJ + 4, sid)
-    assert m.call(LIMITS, OBJ) == 0
-    m.write(VALUE, struct.pack('<2I', m.read(OBJ + 8, 1)[0], value))
-    m.write(OUT, b'\xee' * 64)
-    assert m.call(tc.TEXT_FN, sid, VALUE, OUT, size) == 0
-    return m.read(OUT, 64).split(b'\0')[0]
+@pytest.mark.parametrize('size', range(1, 5))
+def test_size(m4emu, images, size):
+    """Size's 2, 4, 6, 8 rows above the track, on black pixels only and marked; the pixels of the signal flow stay; the next paint
+    takes them off before it draws, whatever it draws."""
+    e0 = images['breathing_line']
+    m = unit(m4emu, e0, 1, color=2, size=size)
+    flow = [[0 if (x // 7 + y) % 3 else BACK for x in range(W)] for y in range(340, 350)]
+    m.write(FB + 2 * W * 340, b''.join(struct.pack(f'<{W}H', *r) for r in flow))
+    started(m, e0)
+    cols = strips(1, 0, 0, color=2)
+    for _ in range(2):                                                  # the second paint: the same picture, not a thicker one
+        paint(m, e0)
+        for y, got in zip(range(340, 350), rows(m, 340, 350)):
+            want = [cols[x // 10] | MARK if y >= 350 - 2 * size and not p else p for x, p in enumerate(flow[y - 340])]
+            assert list(got) == want, y
+        assert [x & MARK for x in rows(m, 350, 351)[0]] == [0] * W      # the line itself is not marked
+    if size > 1:
+        setting(m, SIZE, 1)
+        paint(m, e0)
+        assert [list(r) for r in rows(m, 340, 348)] == flow[:8]
+    m.write(FB + 2 * (W * 349 + 30), struct.pack('<H', 0x7fff))          # the signal flow drew over one of ours: it stays
+    setting(m, TYPE, 0)                                                  # Off: the rows go with the line
+    paint(m, e0)
+    flow[9][30] = 0x7fff
+    assert [list(r) for r in rows(m, 340, 350)] == flow
+
+
+def test_size_cleared_on_another_screen(m4emu, images):
+    e0 = images['breathing_line']
+    m = unit(m4emu, e0, 1, size=4)
+    m.write(FB + 2 * W * 340, bytes(2 * W * 10))
+    started(m, e0)
+    paint(m, e0)
+    assert any(rows(m, 342, 343)[0])
+    m.u32(HOME_VIEW, 0)
+    paint(m, e0)
+    assert not any(any(r) for r in rows(m, 340, 350))
+
+
+def test_size_needs_the_track(m4emu, images):
+    """The track hidden, anchored elsewhere or too near the top: no rows."""
+    e0 = images['breathing_line']
+    for track in (dict(shown=0), dict(anchor=1), dict(y=5)):
+        m = unit(m4emu, e0, 1, size=4)
+        m.write(FB, bytes(2 * W * 350))
+        rect(m, bl.TRACK, 0x630000, 0, track.pop('y', 350), 800, 1, node=NODES, **track)
+        started(m, e0)
+        paint(m, e0)
+        assert not any(v & MARK for r in rows(m, 0, 10) + rows(m, 340, 350) for v in r)
+
+
+def test_settings_page(m4emu, images):
+    """The four settings on HXtra's page, their limits and texts; stock: none of it."""
+    stock = machine(m4emu, images[''])
+    assert hx_pages(stock) == []
+    for names in CASES:
+        m = machine(m4emu, images[names])
+        assert hx_pages(m)[0] == [TYPE, COLOR, SPEED, SIZE]
+        for sid, _, choices, default in bl.SETTINGS:
+            assert limits(m, sid)[2] == (default, 0, len(choices) - 1, default)
+    assert [value_text(m, TYPE, v) for v in range(7)] == [b'Off', b'Steady', b'Breathe', b'Cylon', b'Comet', b'Heart', b'Sparkle']
+    assert (value_text(m, COLOR, 0), value_text(m, COLOR, RAINBOW), value_text(m, SPEED, TEMPO)) == (b'Block', b'Rainbow', b'Tempo')

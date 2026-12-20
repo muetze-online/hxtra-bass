@@ -3,7 +3,7 @@ Firmware/Floor/Konzept Floor als drittes Gerät.md). The Stomp files change only
 merge changes a shared block or a line the Floor patches by pattern, a test here goes red and says which one.
 
 Covered (offline, no image):
-- Breathing Line: the nine arithmetic blocks of floor_breathing_line.s equal the Stomp's breathing_line.s line by line.
+- Breathing Line: the arithmetic, colour and tempo blocks and their tables in floor_breathing_line.s equal the Stomp's breathing_line.s line by line.
 - fx_gate: the Floor's DSP source (patch_floor_gate.dsp_asm) differs from the Stomp's (patch_gate.dsp_asm) in exactly the
   three lines it rewrites (ORIG, ORIG_CTRL_2618, the reader's RTS), and each pattern matches once in the Stomp's source.
 - click: the Floor assembles the Stomp's metronome.asm itself (same file), by its one placeholder.

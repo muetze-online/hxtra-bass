@@ -1,9 +1,9 @@
-"""floor_overlay feature label_color (tools/patch_floor_label_color.py, src/m4/floor/floor_label_color.s) on the stock Floor
-base (HELIX_FLOOR_HXF), behind dsp_meter alone and behind auto_gain and dsp_meter, built through floor_overlay's main.
-The image: the settings label colour call's bl on the module, the module under the Metronome's in the Entry 2 copy, its IDs
-those of Preferences page 2 and Displays that are not stock. The M4: the bl's target in the emulator, the stock colour stubbed: Teal for
-HXtra's IDs, white for the others. Without a feature that fills page 2 the build refuses.
-Not covered: the paint on the unit."""
+"""floor_overlay feature label_color (tools/patch_floor_label_color.py, src/m4/floor/floor_label_color.s and floor_label_param.s)
+on the stock Floor base (HELIX_FLOOR_HXF), behind each feature with settings and behind those with block parameters, built
+through floor_overlay's main. The image: both calls' bl on their modules, the modules in their windows of the Entry 2 copy, the IDs
+those with a label the stock image has empty, the parameters those the stock image's models have not. The M4, in the emulator
+with the stock functions stubbed: Teal for HXtra's settings and parameters, white for the others, a Teal left over taken back.
+Without a feature that has either the build refuses. Not covered: the paints on the unit."""
 import os
 import struct
 import sys
@@ -17,16 +17,19 @@ for d in ('tools', 'tools/sharc'):
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
+import patch_dist  # noqa: E402
 import patch_floor_label_color as lc  # noqa: E402
+import patch_floor_menu as menu  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 LABEL_COLOUR, WHITE, TEAL = 0x280cd88c, 0xffffff, 0x3cceb5
-CASES = {'dsp_meter,label_color': (74, 122), 'dist_mix,auto_gain,dsp_meter,label_color': (118, 74, 122),
+PARAMS = 'click,dist_mix,di_blend,fx_gate,gate_sidechain,gr,label_color'
+CASES = {'dsp_meter,label_color': (74, 122), 'dist_mix,auto_gain,dsp_meter,label_color': (74, 118, 122),
          'tap_color,label_color': (121,), 'bpm,label_color': (130,), 'tuner,label_color': (125, 129),
-         'breathing_line,label_color': (131,),
-         'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,breathing_line,label_color': (118, 74, 122, 131, 121, 130, 125, 129)}
+         'breathing_line,label_color': (58, 59, 60, 131), PARAMS: (119, 132),
+         'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,breathing_line,label_color': (58, 59, 60, 74, 118, 121, 122, 125, 129, 130, 131)}
 
 
 def build(stock, path, names):
@@ -35,7 +38,16 @@ def build(stock, path, names):
         fo.main()
     finally:
         sys.argv = argv
-    return kp.get_entry_swapped(kp.load_l6ia_from_any(path)[0], 0)
+    return entries(path)
+
+
+def entries(path):
+    l6 = kp.load_l6ia_from_any(path)[0]
+    META[(e0 := bytes(kp.get_entry_swapped(l6, 0)))] = kp.get_entry_swapped(l6, 4)
+    return e0
+
+
+META = {}               # Entry 0 -> the same image's Entry 4
 
 
 @pytest.fixture(scope='module')
@@ -44,7 +56,7 @@ def images(tmp_path_factory):
     stock = os.environ.get('HELIX_FLOOR_HXF')
     if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
         pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out = {'': kp.get_entry_swapped(kp.load_l6ia_from_any(stock)[0], 0)}
+    out = {'': entries(stock)}
     for names in CASES:
         out[names] = build(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names)
     return out
@@ -81,13 +93,85 @@ def test_colours(m4emu, images, names):
     m = machine(m4emu, images[names])
     m.stub(LABEL_COLOUR)
     fn = bl_target(images[names], lc.SITE)
-    for sid in (*CASES[names], 127, 136, lc.EMPTY, 103, 0, 7, 25, 26, 102, 126):
+    for sid in (*CASES[names], 127, 136, 0x17e, 103, 0, 7, 25, 26, 102, 126):
         m.call(fn | 1, 3, WHITE, regs={'r5': sid})
         want = TEAL if sid in CASES[names] else WHITE
         assert m.calls(LABEL_COLOUR)[-1][:2] == (3, want), sid
 
 
-def test_needs_a_page2_feature(tmp_path):
+def ours(images, names):
+    """{preset ID: (parameters, index of the first the stock model has not)}"""
+    stock = {m['name']: [p['name'] for p in m['params']] for m in kp.parse_entry3_full(META[images['']])['models']}
+    e0 = images[names]
+    fo_, t1, n, _, _ = patch_dist.e0_tables(e0)
+    pid = dict(struct.unpack_from('<IH', e0, fo_(t1 + 12 * i)) for i in range(n))
+    out = {}
+    for m in kp.parse_entry3_full(META[e0])['models']:
+        have, was = [p['name'] for p in m['params']], stock.get(m['name'], [])
+        if have != was:
+            out[pid[m['words'][2]]] = len(have), next(i for i, name in enumerate(have) if was[i:i + 1] != [name])
+    return out
+
+
+def test_param_table(images):
+    assert lc.hxtra_params(images[''], META[images['']]) == []
+    sizes = {}
+    for names in CASES:
+        want = sorted((pid, first) for pid, (_, first) in ours(images, names).items())
+        assert lc.hxtra_params(images[names], META[images[names]]) == want
+        e0, sizes[names] = images[names], len(want)
+        if want:
+            code, sym = m4asm.assemble_module(lc.PARAM_SRC)
+            va = bl_target(e0, lc.PARAM_SITE) - sym['label_param']
+            end = va + len(code) + 4 * len(want) + 4
+            assert end == menu.CODE_TOP - menu.ROOM and va >= end - lc.PARAM_ROOM
+            assert rd(e0, va + sym['label_table'], 4 * len(want) + 4) == b''.join(struct.pack('<HBB', *w, 0) for w in want) + bytes(4)
+        else:
+            assert rd(e0, lc.PARAM_SITE, 4) == rd(images[''], lc.PARAM_SITE, 4) and rd(e0, lc.TEXT_FN, 8) == rd(images[''], lc.TEXT_FN, 8)
+    assert sizes[PARAMS] == 88 and sizes['dsp_meter,label_color'] == 0
+
+
+def test_param_labels(m4emu, images):
+    """The knob drawer's label call, with its frame: every model of HXtra's at each index, a stock model, a block's second model;
+    then a label text of another painter. The label function's stock code past the jump runs, its widget calls stubbed."""
+    e0, text, info = images[PARAMS], 0x28fe0000, 0x28fe1000
+    m = machine(m4emu, e0)
+    objects = m.u32(0x280cd8a4) + 3 * 0x30                              # 0x280cd88c's own literal
+    m.stub(LABEL_COLOUR, lambda m: m.u32(objects + 0x30 * m.reg('r0') + 0x1c, m.reg('r1')))
+    for fn in (0x2808e008, 0x2808e0b0, 0x2808df40, 0x281563d8):         # place, lines, text; strchr
+        m.stub(fn)
+    param = bl_target(e0, lc.PARAM_SITE)
+
+    def label(slot, pid, index, second=0):
+        m.log.clear()
+        m.write(info, struct.pack('<BII', 0, *((0x1234, pid) if second else (pid, 0x1234))))
+        m.write(m4emu.STACK_TOP, bytes(0xd4))
+        m.u8(m4emu.STACK_TOP + 0x1b, second)
+        m.u8(m4emu.STACK_TOP + 0xa4, index)
+        m.call(param | 1, slot, text, regs={'r5': info})
+        assert [c[:2] for c in m.calls(0x2808df40)] == [(objects + 0x30 * slot, text)]
+        return m.u32(objects + 0x30 * slot + 0x1c)
+    for slot in range(6):
+        m.u32(objects + 0x30 * slot + 0x1c, WHITE)
+    models = ours(images, PARAMS)
+    for k, (pid, (n, first)) in enumerate(models.items()):
+        for second in (0, 1):
+            for index in (*range(first, n), *range(first)):             # a stock label right after one of HXtra's, on the same slot
+                assert label(k % 6, pid, index, second) == (TEAL - 1 if index >= first else WHITE), (pid, index)
+    stock = next(pid for pid in range(1, 800) if pid not in models)
+    for before, after in ((TEAL - 1, WHITE), (TEAL, TEAL), (0x808080, 0x808080)):      # the settings' Teal and the stock's gray stay
+        m.u32(objects + 0x30 * 2 + 0x1c, before)
+        assert label(2, stock, 9) == after
+    label(4, *next((pid, first) for pid, (_, first) in models.items()))
+    m.log.clear()
+    m.call(lc.TEXT_FN | 1, 4, text)
+    assert m.u32(objects + 0x30 * 4 + 0x1c) == WHITE and len(m.calls(0x2808df40)) == 1
+    m.log.clear()
+    m.call(lc.TEXT_FN | 1, 6, text)                                     # no such slot: nothing, as the stock
+    assert m.log == []
+
+
+def test_needs_a_feature_with_settings(tmp_path):
     stock = os.environ.get('HELIX_FLOOR_HXF')
     if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
         pytest.skip('HELIX_FLOOR_HXF not set or no clang')

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """patch_floor_bpm.py - BPM on the Helix Floor's Home screen (floor_overlay feature bpm): the tempo as a whole BPM under the
 preset number, and left of it a dot lit while the TAP footswitch's ring is, both in the ring's colour, as the HX Stomp's
-tools/features/bpm.py shows them on its Home view. Global Settings > Displays > "Home Screen / BPM": Off, Small, Large; default
+tools/features/bpm.py shows them on its Home view. Global Settings > HXtra > "Home Screen / BPM": Off, Small, Large; default
 Small.
 
 What the Floor has of its own: the TAP scribble strip shows the BPM (Displays > Tempo BPM Display, 126: Temporary or Persistent;
 0x280b3e58 draws it), and the tempo panel; the Home screen shows no tempo (its paint 0x280d6be8 and the view's code read no tempo
-setting and call no tempo getter). The Stomp's three settings (Font Size, Color, Dot Position) become one, as the Displays page
-has one place left after Tap LED Color: the colour is the ring's (Tap LED Color's, the stock red, the external clock's blue,
+setting and call no tempo getter). The Stomp's three settings (Font Size, Color, Dot Position) are one here: the colour is the ring's (Tap LED Color's, the stock red, the external clock's blue,
 Rainbow's steps), the dot is always on, the place is fixed (left under the preset number: the title bar is full with the name and
 the DSP meter's path totals, the paths start below y 66 at x 75).
 
@@ -23,8 +22,7 @@ tools/features/tap_color.py (LEDS and TEXTS, rainbow()), the build writes them.
 
 The setting is the spare main-store ID 130 (HX Unbound Floor FINDINGS: no stock reader, empty labels; stock limits int 0..9,
 default 8). Its own case in the limits function's switch (LIMIT_CASE, no other ID goes there) loads default and maximum with two
-movs: 8, 9 become 1, 2. Its row takes the first empty place of the Displays page (6 after Tap LED Color, else 5); its value text
-goes before the others: TEXT_FN's jump goes to bpm_text, which goes on to what was there (Tap LED Color's, Auto-Gain's, the
+movs: 8, 9 become 1, 2. Its value text goes before the others: TEXT_FN's jump goes to bpm_text, which goes on to what was there (Tap LED Color's, Auto-Gain's, the
 meter's texts, else the stock function) through its word bpm_else_text. So the feature goes after dsp_meter and tap_color and
 before label_color, which colours its label Teal. The module sits in the unused Entry 2 copy right under Tap LED Color's window
 (a bl's reach from the beat task).
@@ -49,7 +47,6 @@ ID, LABEL = 130, b'Home Screen\nBPM'           # as the neighbour 102 'Pedal Pos
 NAMES = (b'Off', b'Small', b'Large')
 DEFAULT = 1
 LABELS, LABEL_LEN = tc.LABELS, tc.LABEL_LEN     # long and short labels, IDs 0..0x88
-DISPLAYS, EMPTY, DISPLAYS_STOCK = tc.DISPLAYS, tc.EMPTY, tc.DISPLAYS_STOCK
 LIMIT_CASE = 0x2814f0c0                         # ID 130's case: movs r3, #2 (int); movs r2, #8 (default); movs r4, #9 (max)
 LIMIT_STOCK = bytes.fromhex('0223 0822 0924')
 LIMIT_NEW = bytes.fromhex('0223') + bytes([DEFAULT, 0x22, len(NAMES) - 1, 0x24])
@@ -114,10 +111,6 @@ def patch(l6ia_bytes, log=print):
         raise SystemExit(f"patch_floor_bpm.py: {SLEEP_SITE:#x} is not the beat task's sleep: {rd(SLEEP_SITE - 4, 8).hex()}")
     if rd(LIMIT_CASE, 6) != LIMIT_STOCK or limit_ids(rd) != [ID]:
         raise SystemExit(f"patch_floor_bpm.py: {LIMIT_CASE:#x} is not setting {ID}'s own limits case")
-    page = list(struct.unpack('<6H', rd(DISPLAYS, 12)))
-    if tuple(page[:4]) != DISPLAYS_STOCK or EMPTY not in page or ID in page:
-        raise SystemExit(f'patch_floor_bpm.py: the Displays page is {page}')
-    tc.check_redraw(rd, 'patch_floor_bpm.py')
     for table in LABELS:
         if rd(table + LABEL_LEN * ID, LABEL_LEN) != bytes(LABEL_LEN) or len(LABEL) >= LABEL_LEN:
             raise SystemExit(f'patch_floor_bpm.py: setting {ID} has a label')
@@ -151,11 +144,8 @@ def patch(l6ia_bytes, log=print):
     put(LIMIT_CASE, LIMIT_NEW)
     for table in LABELS:
         put(table + LABEL_LEN * ID, LABEL.ljust(LABEL_LEN, b'\0'))
-    k = page.index(EMPTY)
-    put(DISPLAYS + 2 * k, struct.pack('<H', ID))
-    put(tc.REDRAW, tc.redraw(struct.unpack('<6H', rd(DISPLAYS, 12))[4:]))
     put(TEXT_FN, jump(va + sym['bpm_text']))
-    log(f'[+] Helix Floor: Home Screen BPM (Global Setting {ID}, Displays, place {k + 1}, {"/".join(n.decode() for n in NAMES)}),'
+    log(f'[+] Helix Floor: Home Screen BPM (Global Setting {ID}, {"/".join(n.decode() for n in NAMES)}),'
         f' {len(code)} B of M4 code at {va:#x}; paint after {"the stock" if before_paint == PAINT else "the DSP meter"}\'s, '
         f'value text {"before " + hex(before_text) if before_text else "jump"}')
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0)})[0]

@@ -4,7 +4,7 @@ DSP meter (github.com/Suddl3/hx-unbound-floor, helix-floor/floor/dsp_meter.py an
 GPL-3.0; itself ported from HXtra's dsp_meter, wisemandenny/hxtra), so both Floor firmwares show the same thing.
 
 The home view shows each block's DSP cost (whole per cent, grey) under its icon and each path's sum against what blocks may
-use on its DSP, as "P1 used/75" or as bars, in the title bar. Global Settings > Preferences page 2 gets "DSP Meter / Blocks"
+use on its DSP, as "P1 used/75" or as bars, in the title bar. Global Settings > HXtra gets "DSP Meter / Blocks"
 (Off/On, ID 74, default On: HXtra's change, BLOCKS_HXTRA) and "DSP Meter / Paths" (Off/Meters/Numbers, ID 122, default Meters), the IDs Unbound uses.
 The costs are the firmware's own declared ones, not measured load.
 
@@ -14,8 +14,7 @@ literal PAINT_LIT, which points at dm_paint: that runs the stock paint, then dra
 post hook) is left out.
 
 The value-text function (TEXT_FN) gets a jump to dm_text, which gives the two settings' texts and goes on to the stock one.
-With auto_gain the jump there is already Auto-Gain's: its ag_text then goes on to dm_text through its word ag_else. The two
-settings take the first two empty places of Preferences page 2, after Auto-Gain's.
+With auto_gain the jump there is already Auto-Gain's: its ag_text then goes on to dm_text through its word ag_else.
 Checked live on a unit 2026-12-17 (Image D, the module poked into RAM, the home view's paint node redirected): bars, block
 costs and numbers as Unbound's (tests/test_floor_dsp_meter.py: the built image in the emulator)."""
 import os
@@ -37,8 +36,6 @@ TEXT_FN = 0x280941c0                            # a setting's value text (id, va
 TEXT_STOCK = '2de9f0432ded028b'                 # push.w {r4-r9, lr}; vpush {d8}
 SETTINGS = ((74, b'DSP Meter\nBlocks'), (122, b'DSP Meter\nPaths'))
 LABELS, LABEL_LEN = (0x28097c58, 0x28098acc), 27
-PAGE2, EMPTY = 0x280c3e98, 0x17e                # Preferences page 2's six IDs (u16)
-PAGE2_STOCK = (127, 136)                        # Auto Impedance, Link Dual Cabs
 STOCK = (                                       # what the module calls or reads, by its first bytes (Unbound's list)
     (0x28093590, '6648', "the registration's ldr r0 of the home view's paint (literal 0x2809372c)"),
     (0x280d6be8, '2de9f04f01f5c858', "the home view's paint"),
@@ -96,9 +93,6 @@ def patch(l6ia_bytes, log=print):
             raise SystemExit(f'patch_floor_dsp_meter.py: {va:#x} ({what}) is not stock: {rd(va, len(want) // 2).hex()}')
     if struct.unpack('<I', rd(PAINT_LIT, 4))[0] != PAINT:
         raise SystemExit(f"patch_floor_dsp_meter.py: the home view's paint literal is not stock (the Unbound base has a meter)")
-    page = list(struct.unpack('<6H', rd(PAGE2, 12)))
-    if tuple(page[:2]) != PAGE2_STOCK or page.count(EMPTY) < 2:
-        raise SystemExit(f'patch_floor_dsp_meter.py: Preferences page 2 is {page}')
     for sid, label in SETTINGS:
         for table in LABELS:
             assert rd(table + LABEL_LEN * sid, LABEL_LEN) == bytes(LABEL_LEN) and len(label) < LABEL_LEN, f'setting {sid}'
@@ -125,14 +119,9 @@ def patch(l6ia_bytes, log=print):
         put(TEXT_FN, jump(va + sym['dm_text']))
     else:
         put(ag, struct.pack('<I', (va + sym['dm_text']) | 1))
-    places = []
     for sid, label in SETTINGS:
         for table in LABELS:
             put(table + LABEL_LEN * sid, label.ljust(LABEL_LEN, b'\0'))
-        k = page.index(EMPTY)
-        page[k] = sid
-        places.append(k + 1)
-        put(PAGE2 + 2 * k, struct.pack('<H', sid))
-    log(f'[+] Helix Floor: DSP meter (Unbound\'s), {len(code)} B at {va:#x}; Preferences page 2, places {places}: '
+    log(f'[+] Helix Floor: DSP meter (Unbound\'s), {len(code)} B at {va:#x}; settings '
         f'{", ".join(str(s) for s, _ in SETTINGS)}; value text {"after Auto-Gain" if ag else "jump"} to dm_text')
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0)})[0]

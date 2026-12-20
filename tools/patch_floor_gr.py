@@ -10,11 +10,13 @@ tools/features/gr.py. The stock meter in a compressor's panel stays as it is.
                  gr_panel  the block panel's paint call (PAINT_SITE), after what was there
                  gr_home   the Home view's paint pointer (PAINT_LIT), after what was there
 The two calls are out of a bl's reach of segment 0, so they go over ENTRIES, two jumps in the unused Entry 2 copy under Breathing
-Line's window. After the second one comes the address of the module's shown word (nonzero while a meter shows), by which
-patch_floor_breathing_line.py finds it: the line holds still then, as on the Stomp. So the feature goes after every other one that
+Line's window. After the second one comes the address of the module's gr_covered (nonzero while lights are at Middle, over
+the line), by which patch_floor_breathing_line.py finds it: the line holds still then, as on the Stomp. So the feature goes after every other one that
 takes these places (dsp_meter, bpm) and before breathing_line.
 
-Mtr Position: Middle (on the line), Top, Left, Bottom, Right. No Global Settings yet: the Stomp's defaults (lights, no readout).
+Mtr Position: Middle (on the line), Top, Left, Bottom, Right. Global Settings > HXtra > Meters, as the Stomp's GR Meter section:
+"Segment Size" Large (the default, the ten lights) or Small (24 segments of 1 dB), "Show dB" Off (the default) or On (a -NNdb readout
+beside the bar). SETTINGS gives them to patch_floor_menu.py, which makes their limits, value texts and page.
 
 The module holds the Stomp's code for the subscriptions, the knobs and the bars line for line, but for the Floor's offsets in the
 DSP model, its 32 blocks with their IDs, its own unsubscribe and a slot gone silent (CHANGES): selecting another block takes the
@@ -64,11 +66,16 @@ STOCK = (            # what else the module relies on: (address, bytes, what)
     (0x2808ee44, '0148c7f0d7bd', 'WUNLOCK'),
     (0x2808a060, '70b50e4e05463046', 'the redraw request'),
 )
+SEG_SIZE, SHOW_DB = gr.SETTINGS
+SETTINGS = (         # spare main-store IDs (HX Unbound Floor FINDINGS), as patch_floor_breathing_line.SETTINGS; their records: floor_gr.s
+    (132, b'Segment\nSize', SEG_SIZE.values, SEG_SIZE.default),
+    (119, b'Show dB', SHOW_DB.values, SHOW_DB.default),
+)
 SLEEP_SITE, SLEEP_ARG, SLEEP = bpm.SLEEP_SITE, bpm.SLEEP_ARG, bpm.SLEEP
 PAINT_SITE, PAINT_BEFORE, PANEL_PAINT = bl.PAINT_SITE, bl.PAINT_BEFORE, bl.PANEL_PAINT
 PAINT_LIT = bpm.PAINT_LIT
-ENTRIES, ENTRIES_LEN = bl.GR_PANEL - 8, 0x20   # gr_tick's jump, gr_panel's jump, the shown word's address
-ENTRIES_MD5 = 'a7ef409558d3bd6ec62a0d4ab87faa5e'            # its stock bytes (Entry 2's, as the copy has them)
+ENTRIES, ENTRIES_LEN = bl.GR_PANEL - 8, 0x20   # gr_tick's jump, gr_panel's jump, gr_covered's address
+ENTRIES_MD5 = '162f8df5978330fb0bb9f6b28133e7bf'            # its stock bytes (Entry 2's, as the copy has them)
 
 # src/m4/gr.s's blocks in floor_gr.s: name -> (first line's start, the start of the line after the last)
 BLOCKS = {
@@ -76,6 +83,7 @@ BLOCKS = {
     'frame': ('frame:', 'stockdiv:'),                       # with barword
     'repaint': ('repaint:', 'layout:'),
     'lights': ('lights:', '.if !GR_XL'),                    # with colours
+    'segcolours': ('segcolours:', '.endif'),                # with glyphs
     'names': ('comps:', 'data:'),
     'abo_at': ('abo_at:', 'barbufs:'),                      # with barat
     'bars': ('bars:', 'live:'),                             # with fdb, fstep and knob
@@ -113,6 +121,9 @@ CHANGES = {          # what differs on the Floor, in these blocks: name -> [(the
          '    movs r0, #0\n'
          '    str r0, [r6, #S_VAL]\n'
          '    str r0, [r6, #S_AGE]\n', 1),
+        ("It lies beyond the bar's room, 10 px across, at Left and Right\n", "It lies beyond the bar's room, 18 px across, at Left and Right\n", 1),
+        ('    add.w r12, r2, #10              @ 40; when', '    add.w r12, r2, #18              @ 61; when', 1),      # READ_H, READ_W
+        ('    addeq.w r12, r2, #40\n', '    addeq.w r12, r2, #61\n', 2),
     ],
     'live': [
         ('    add.w r2, r0, #0x4400\n    ldr r2, [r2]\n', '    add.w r2, r0, #0x5000\n    ldr r2, [r2, #0x60]\n', 1),
@@ -259,17 +270,21 @@ def patch_code(e0, meta, log=print):
     if hashlib.md5(rd(ENTRIES, ENTRIES_LEN)).hexdigest() != ENTRIES_MD5:
         raise SystemExit(f'patch_floor_gr.py: {ENTRIES:#x}..{ENTRIES + ENTRIES_LEN:#x} in the Entry 2 copy is in use')
 
+    def put(va, new):
+        at = offset(e0, va, len(new))
+        e0[at:at + len(new)] = new
+    e0 = bytearray(e0)
+    bl.put_labels(rd, put, SETTINGS, 'patch_floor_gr.py')
     code, sym = module(meta)
     code = bytearray(code)
     struct.pack_into('<3I', code, sym['gr_else'], *before)
-    e0, va = add_code(e0, bytes(code))
+    e0, va = add_code(bytes(e0), bytes(code))
     e0 = bytearray(e0)
     for at, new in ((ENTRIES, jump(va + sym['gr_tick'])), (ENTRIES + 8, jump(va + sym['gr_panel'])),
-                    (ENTRIES + 16, struct.pack('<I', va + sym['data'] + gr.SHOWN)),
+                    (ENTRIES + 16, struct.pack('<I', va + sym['gr_covered'])),
                     (SLEEP_SITE, tc.bl(SLEEP_SITE, ENTRIES)), (PAINT_SITE, tc.bl(PAINT_SITE, ENTRIES + 8)),
                     (PAINT_LIT, struct.pack('<I', (va + sym['gr_home']) | 1))):
-        p = offset(e0, at, len(new))
-        e0[p:p + len(new)] = new
+        put(at, new)
     log(f'[+] Helix Floor: GR Meter, {len(code)} B of M4 code at {va:#x}; after the tick {before[0]:#x}, the panel paint '
         f'{before[1]:#x} and the Home paint {before[2]:#x}')
     return bytes(e0)

@@ -2,7 +2,7 @@
 (HELIX_FLOOR_HXF), alone and with every other feature, built through floor_overlay's main.
 
 The image: the three stock calls that light the TAP ring red on the module, the module in its window of the Entry 2 copy, the
-setting's limits case, its place on the Displays page, its labels and the value-text jump. The M4, the built image's own
+setting's limits case, its labels and the value-text jump. The M4, the built image's own
 Entry 0 in the emulator: the stock refresh (0x280dd6dc) and the beat's call light the ring in each colour; Rainbow steps through
 tools/features/tap_color.py's rainbow at each beat and the refresh keeps its colour; Random lights palette colours, never the
 same twice in a row; the external clock's blue stays stock. The firmware's limits function gives 0..11, default 0 (stock 0..14);
@@ -26,6 +26,7 @@ import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_tap_color as tc  # noqa: E402
 from features import tap_color as stomp  # noqa: E402
 from test_floor_label_color import bl_target  # noqa: E402
+from test_floor_menu import hx_pages, text_next  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -85,10 +86,9 @@ def test_image(images):
             assert bl_target(e0, site) == va + sym[entry]
             assert rd(e0, site - 6, 6) == rd(stock, site - 6, 6) and rd(e0, lit, 4) == rd(stock, lit, 4)
         assert rd(e0, tc.LIMIT_CASE, 6) == bytes.fromhex('0223 0022 0b21')            # movs r1, #11
-        assert struct.unpack('<6H', rd(e0, tc.DISPLAYS, 12)) == (25, 26, 102, 126, tc.ID, tc.EMPTY)
         for table in tc.LABELS:
             assert rd(e0, table + tc.LABEL_LEN * tc.ID, tc.LABEL_LEN).rstrip(b'\0') == tc.LABEL
-        assert rd(e0, tc.TEXT_FN, 8) == fm.jump(va + sym['tc_text'])
+        assert text_next(e0) == (va + sym['tc_text']) | 1
         assert struct.unpack('<10I', rd(e0, va + sym['tc_leds'], 40)) == stomp.LEDS
         before = struct.unpack('<I', rd(e0, va + sym['tc_else'], 4))[0]
         if names == 'tap_color':
@@ -189,9 +189,7 @@ def test_settings_page(m4emu, images, names):
     rec = struct.unpack('<10I', m.read(OBJ, 40))[2:]
     want_max = 14 if names == '' else 11
     assert [x & 0xff for x in rec[0::2]] == [2, 2, 2, 2] and rec[1::2] == (0, 0, want_max, 0)   # int, value, min, max, default
-    m.write(OUT, bytes(10) + bytes([5, 0]))     # category 5 (Displays), page 0
-    page = [m.call(PAGE_ID, OUT, k) for k in range(6)]
-    assert page == [25, 26, 102, 126] + ([tc.EMPTY] if names == '' else [tc.ID]) + [tc.EMPTY]
+    assert hx_pages(m)[-1:] == ([] if names == '' else [[fa.ID, tc.ID]] if names == ALL else [[tc.ID]])
     m.call(LONG_LABEL, tc.ID, OUT, 27)
     assert m.read(OUT, 27).rstrip(b'\0') == (b'' if names == '' else tc.LABEL)
 

@@ -2,7 +2,7 @@
 alone and with every other feature, built through floor_overlay's main.
 
 The image: the TAP press's tap call, the tuner settings' knob handler and the tuner view's press handler on the module, the module
-in its window of the Entry 2 copy, the two settings on Ins/Outs page 4 with their labels, the value-text jump. The M4, the built
+in its window of the Entry 2 copy, the two settings' labels, their value text after the menu's. The M4, the built
 image's own Entry 0 in the emulator, the stock functions around stubbed: the footswitch press handler 0x280b7a04 with TAP taps in
 Hold (and before the boot has filled the store), and in Press asks for the tuner as the stock hold does, nothing while the tuner is
 the active view; the tuner's knob turn changes a setting and a knob press resets it unless Lock is On, the page buttons page
@@ -27,6 +27,7 @@ import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_tap_color as tc  # noqa: E402
 import patch_floor_tuner as tu  # noqa: E402
 from test_floor_label_color import bl_target  # noqa: E402
+from test_floor_menu import hx_pages, text_next  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -96,11 +97,10 @@ def test_image(images):
         assert rd(e0, tu.TAP_SITE - 10, 10) == rd(stock, tu.TAP_SITE - 10, 10)
         assert bw_target(e0, tu.TURN_FN) == va + sym['tu_turn'] and bw_target(e0, tu.PRESS_FN) == va + sym['tu_press']
         assert rd(e0, tu.TURN_FN + 4, 2) == rd(stock, tu.TURN_FN + 4, 2) and rd(e0, tu.PRESS_FN + 4, 2) == rd(stock, tu.PRESS_FN + 4, 2)
-        assert struct.unpack('<6H', rd(e0, tu.INS_OUTS4, 12)) == (7, tu.ACTIVATE, tu.LOCK, tu.EMPTY, tu.EMPTY, tu.EMPTY)
         for sid, label, _ in tu.SETTINGS:
             for table in tu.LABELS:
                 assert rd(e0, table + tu.LABEL_LEN * sid, tu.LABEL_LEN).rstrip(b'\0') == label
-        assert rd(e0, tu.TEXT_FN, 8) == fm.jump(va + sym['tu_text'])
+        assert text_next(e0) == (va + sym['tu_text']) | 1
         assert rd(e0, tu.LIMIT_CASE, len(tu.LIMIT_STOCK)) == tu.LIMIT_STOCK
         before = struct.unpack('<I', rd(e0, va + sym['tu_else'], 4))[0]
         if names == 'tuner':
@@ -235,9 +235,8 @@ def test_settings_page(m4emu, images, names):
         assert m.call(LIMITS, OBJ) == 0
         rec = struct.unpack('<10I', m.read(OBJ, 40))[2:]
         assert [x & 0xff for x in rec[0::2]] == [1, 1, 1, 1] and rec[1::2] == (0, 0, 1, 0)   # bool, value, min, max, default
-    m.write(OUT, bytes(10) + bytes([0, 3]))     # category 0 (Ins/Outs), page 4
-    page = [m.call(PAGE_ID, OUT, k) for k in range(6)]
-    assert page == [7] + ([tu.EMPTY] * 2 if names == '' else [tu.ACTIVATE, tu.LOCK]) + [tu.EMPTY] * 3
+    assert hx_pages(m)[-1:] == ([] if names == '' else [[118, tc.ID, bpm.ID, tu.ACTIVATE, tu.LOCK]] if names == ALL
+                                else [[tu.ACTIVATE, tu.LOCK]])
     for sid, label, _ in tu.SETTINGS:
         m.call(LONG_LABEL, sid, OUT, 27)
         assert m.read(OUT, 27).rstrip(b'\0') == (b'' if names == '' else label)

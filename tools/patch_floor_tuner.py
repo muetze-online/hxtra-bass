@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """patch_floor_tuner.py - Tuner Activation and Lock Tuner Settings on the Helix Floor (floor_overlay feature tuner), as the HX
-Stomp's tools/features/tuner.py: Global Settings > Ins/Outs, page 4, "Tuner / Activation" Hold (the default, stock) or Press, and
+Stomp's tools/features/tuner.py: Global Settings > HXtra, "Tuner / Activation" Hold (the default, stock) or Press, and
 "Lock Tuner / Settings" Off (the default) or On.
 
 Activation Press: a press of TAP opens the tuner at once instead of tapping the tempo; the hold opens it as before. The stock
@@ -14,8 +14,7 @@ handler 0x280de930 (knob presses, events 0xc..0x11, reset to default) end as the
 
 What the Floor has of its own: the TAP switch (hold for the tuner, "HOLD FOR TUNER" on its scribble strip), the tuner's Output
 (Mute, Multi, the outputs) and Input, Reference, Type, Trails, Offsets on two pages of six knobs. Those pages are full (layout
-0x280dee8c: twelve items, no empty knob), so the two settings go to Global Settings, unlike the Stomp's fifth tuner page: the
-first two empty places of Ins/Outs page 4 (after Sample Rate), the spare main-store IDs 125 and 129 (no stock reader, empty
+0x280dee8c: twelve items, no empty knob), so the two settings go to Global Settings, unlike the Stomp's fifth tuner page: the spare main-store IDs 125 and 129 (no stock reader, empty
 labels; stock limits bool 0..1, default 0, a case shared with eleven other IDs, so no limits patch). Their value texts go before
 the others: TEXT_FN's jump goes to tu_text, which goes on to what was there (BPM's, Tap LED Color's, Auto-Gain's, the meter's,
 else the stock function) through its word tu_else. So the feature goes after those and before label_color, which colours its
@@ -43,8 +42,6 @@ SETTINGS = ((ACTIVATE, b'Tuner\nActivation', (b'Hold', b'Press')), (LOCK, b'Lock
 LIMIT_CASE = 0x2814edfa                         # their case: movs r3, #1 (bool); movs r2, #0; ... str r2, [r0, #0x24] (default)
 LIMIT_STOCK = bytes.fromhex('0123 0022 0372 c260 80f8 2030 4262')
 LABELS, LABEL_LEN = tc.LABELS, tc.LABEL_LEN     # long and short labels, IDs 0..0x88
-INS_OUTS4, EMPTY = 0x280c3e50, 0x17e            # Ins/Outs page 4's six IDs (u16)
-INS_OUTS4_STOCK = (7, EMPTY, EMPTY, EMPTY, EMPTY, EMPTY)    # Sample Rate
 TAP_SITE, TAP_CORE = 0x280b7c38, 0x280dd7c8     # the press handler's TAP case: bl TAP_CORE, after its pressed test
 TAP_BEFORE = bytes.fromhex('2b19 93f8 6b30 002b ced0')      # adds r3, r5, r4; ldrb.w r3, [r3, #0x6b]; cmp r3, #0; beq
 TURN_FN, TURN_STOCK = 0x280de9d0, bytes.fromhex('91f8 3c30 53b1')   # ldrb.w r3, [r1, #0x3c]; cbz r3, +0x14
@@ -91,9 +88,6 @@ def patch(l6ia_bytes, log=print):
             raise SystemExit(f'patch_floor_tuner.py: {va:#x} ({what}) is not stock: {rd(va, len(want)).hex()}')
     if rd(LIMIT_CASE, len(LIMIT_STOCK)) != LIMIT_STOCK or not {ACTIVATE, LOCK} <= set(bpm.limit_ids(rd, LIMIT_CASE)):
         raise SystemExit(f'patch_floor_tuner.py: {LIMIT_CASE:#x} is not the bool limits case of {ACTIVATE} and {LOCK}')
-    page = struct.unpack('<6H', rd(INS_OUTS4, 12))
-    if page != INS_OUTS4_STOCK:
-        raise SystemExit(f'patch_floor_tuner.py: Ins/Outs page 4 is {page}')
     for sid, label, _ in SETTINGS:
         for table in LABELS:
             if rd(table + LABEL_LEN * sid, LABEL_LEN) != bytes(LABEL_LEN) or len(label) >= LABEL_LEN:
@@ -117,11 +111,10 @@ def patch(l6ia_bytes, log=print):
     put(TAP_SITE, tc.bl(TAP_SITE, va + sym['tu_tap']))
     put(TURN_FN, pa.thumb_bw(TURN_FN, va + sym['tu_turn']))
     put(PRESS_FN, pa.thumb_bw(PRESS_FN, va + sym['tu_press']))
-    for k, (sid, label, _) in enumerate(SETTINGS):
+    for sid, label, _ in SETTINGS:
         for table in LABELS:
             put(table + LABEL_LEN * sid, label.ljust(LABEL_LEN, b'\0'))
-        put(INS_OUTS4 + 2 * (1 + k), struct.pack('<H', sid))
     put(TEXT_FN, jump(va + sym['tu_text']))
-    log(f'[+] Helix Floor: Tuner Activation and Lock Tuner Settings (Global Settings {ACTIVATE}, {LOCK}, Ins/Outs page 4, places '
-        f'2, 3), {len(code)} B of M4 code at {va:#x}; value text {"before " + hex(before) if before else "jump"}')
+    log(f'[+] Helix Floor: Tuner Activation and Lock Tuner Settings (Global Settings {ACTIVATE}, {LOCK}), '
+        f'{len(code)} B of M4 code at {va:#x}; value text {"before " + hex(before) if before else "jump"}')
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0)})[0]

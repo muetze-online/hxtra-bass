@@ -26,6 +26,7 @@ import patch_dist as pd  # noqa: E402
 import patch_floor_auto_gain as fa  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import pmap  # noqa: E402
+from test_floor_menu import hx_pages  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -232,14 +233,9 @@ def inst(handle):
 def test_settings_page(m4emu, images):
     """The setting as the unit shows it: its place, limits, default, label and text, by the firmware's own functions."""
     stock, _, new = images
-    want = [127, 136, fa.ID, 0x17e, 0x17e, 0x17e]
-    for image, ids in ((stock, want[:2] + [0x17e] * 4), (new, want)):
+    for image, want in ((stock, []), (new, [[fa.ID]])):
         u = Unit(m4emu, image)
-        pages = []
-        for cat in range(6):
-            u.m.write(OUT, bytes(10) + bytes([cat, 1]))
-            pages.append([u.m.call(0x280c2cd8, OUT, k) for k in range(6)])
-        assert pages.count(ids) == 1
+        assert hx_pages(u.m) == want
 
         def text(sid, value, size=0x20):
             u.m.write(VALUE, struct.pack('<2I', u.m.u32(STORE + 40 * sid + 8), value))

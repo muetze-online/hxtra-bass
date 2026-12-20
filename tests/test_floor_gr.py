@@ -3,13 +3,14 @@ before Breathing Line and with every feature, built through floor_overlay's main
 
 The source: every block the Floor shares with the Stomp's src/m4/gr.s is in floor_gr.s once, as the Stomp has it now but for
 patch_floor_gr.CHANGES.
-The image: Entry 0, 4 and 5 change; the module behind segment 0, the two jumps and the shown word's address in the Entry 2 copy,
+The image: Entry 0, 4 and 5 change; the module behind segment 0, the two jumps and gr_covered's address in the Entry 2 copy,
 the sleep's and the panel paint's calls and the Home view's paint on them, what was there called first; each compressor's three
 knobs with the Floor's state word.
 The M4, the built image's own Entry 0 in the emulator: the scan of the DSP model's 32 blocks with their IDs on both paths, the
 subscriptions with the firmware's own subscribe and dispatcher on a block's list in RAM, gr_unlink on every place in a list, the
 lights in the frame pixel by pixel at every Mtr Position, what was under a light coming back when it goes out, the lower blocks' costs
-showing through Middle's, what the last bar leaves, a slot gone silent, Breathing Line still under them.
+showing through Middle's, what the last bar leaves, a slot gone silent, Breathing Line still under
+them at Middle only; Segment Size Small's 24 segments and Show dB's readout, as the settings' records in the store say.
 Stubbed, so not covered: the event getter, the subscribe's look at the block's own events, the knob getter, the locks, the stock paints, the redraw request. Not covered: the real
 events and their rate, the render task and the LCD on the unit, saving the knobs (muetze's test)."""
 import os
@@ -129,7 +130,7 @@ def images(tmp_path_factory):
 @pytest.mark.firmware
 def test_only_its_entries_change(images):
     a, b = images[''].entries, images['gr'].entries
-    assert [k for k, (x, y) in enumerate(zip(a, b)) if x != y] == [0, 4, 5]
+    assert [k for k, (x, y) in enumerate(zip(a, b)) if x != y] == [0, 4, 5, 9]      # 9: the HXtra category's picture (menu)
 
 
 @pytest.mark.firmware
@@ -155,7 +156,7 @@ def test_image(images, names):
     assert va % 4 == 0 and 0x10011870 <= va and va + len(code) <= 0x10020000
     at = sym['gr_else']
     assert img.rd(va, at) == code[:at] and img.rd(va + at + 12, len(code) - at - 12) == code[at + 12:]
-    assert img.rd(g.ENTRIES, 20) == fm.jump(va + sym['gr_tick']) + fm.jump(va + sym['gr_panel']) + struct.pack('<I', va + sym['data'] + 20)
+    assert img.rd(g.ENTRIES, 20) == fm.jump(va + sym['gr_tick']) + fm.jump(va + sym['gr_panel']) + struct.pack('<I', va + sym['gr_covered'])
     assert img.words(g.PAINT_LIT) == ((va + sym['gr_home']) | 1,)
     tick, panel, home = img.words(va + at, 3)
     assert all(x & 1 for x in (tick, panel, home))
@@ -165,8 +166,8 @@ def test_image(images, names):
         assert home - bp_sym['bpm_paint'] == tick - bp_sym['bpm_tick'] and home != stock_home
     else:
         assert (tick, panel, home) == (g.SLEEP | 1, g.PANEL_PAINT | 1, stock_home) == struct.unpack_from('<3I', code, at)
-    if 'breathing_line' in names:       # Breathing Line around it, reading its shown word
-        bl_code, bl_sym = bl.module(va + sym['data'] + 20)
+    if 'breathing_line' in names:       # Breathing Line around it, reading its gr_covered
+        bl_code, bl_sym = bl.module(va + sym['gr_covered'])
         bl_va = bl_target(img.e0, g.PAINT_SITE) - bl_sym['bl_paint']
         assert bl_target(img.e0, g.SLEEP_SITE) == bl_va + bl_sym['bl_tick']
         assert img.words(bl_va + bl_sym['bl_else_tick'], 2) == (g.ENTRIES | 1, (g.ENTRIES + 8) | 1)
@@ -237,6 +238,9 @@ class Unit:
         m.stub(g.CALLED['ctx'][0], lambda m: m.reg('r0', 0x29f30000))
         m.stub(g.CALLED['event'][0], self._event)
         m.stub(g.CALLED['knob_get'][0], self._knob)
+
+    def setting(self, sid, value):
+        self.m.write(0x284e80ac + 40 * sid + 8, struct.pack('<2I', 2, value))
 
     def fill(self, **shown):
         """A stock paint of the whole screen: BACK, black where Middle's lights go but for the line; shown: {(x, y): colour} on it."""
@@ -370,6 +374,126 @@ def edge(pos, n, offset, thick, reverse=False):
     if pos in (1, 3):
         return lights(n, offset if pos == 1 else H - offset - thick, thick, reverse)
     return side(n, offset if pos == 2 else W - offset - thick, thick, reverse)
+
+
+# ---- Segment Size Small and Show dB
+SEG, SHOW = (sid for sid, *_ in g.SETTINGS)
+TYPE, SIZE = bl.SETTINGS[0][0], bl.SETTINGS[3][0]
+FONT = {'0': '111101101101111', '1': '010110010010111', '2': '111001111100111', '3': '111001111001111', '4': '101101111001001',
+        '5': '111100111001111', '6': '111100111101111', '7': '111001010010010', '8': '111101111101111', '9': '111101111001111',
+        '-': '000000111000000', ' ': '000000000000000', 'd': '001001111101111', 'b': '100100111101111'}   # rows top down
+DARK, LIT = 0x8841, 0xffff
+
+
+def segments(img, pos, n, at, thick, reverse=False):
+    """n of Small's 24 segments, 1 dB first, wider gaps after 3, 6, 12 and 18 dB; at: the bar's first row (Left, Right: column)."""
+    _, code, sym = img.module()
+    out = {}
+    for j, c in enumerate(struct.unpack_from('<24H', code, sym['segcolours'])[:n]):
+        gaps = sum(j >= k for k in (3, 6, 12, 18))
+        colour = (c & 31) << 10 | (c >> 6 & 31) << 5 | c >> 11                  # the Stomp's table has blue on top
+        if pos in (2, 4):
+            a = 68 + 9 * j + 6 * gaps
+            a = 68 + 238 - 7 - (a - 68) if reverse else a
+            out.update({(at + x, a + y): colour for x in range(thick) for y in range(7)})
+        else:
+            a = 2 + 32 * j + 8 * gaps
+            a = 800 - 28 - a if reverse else a
+            out.update({(a + x, at + y): colour for x in range(28) for y in range(thick)})
+    return out
+
+
+def first(pos, thick):
+    """The first row or column of a lone bar."""
+    return {0: 348 if thick == 5 else 355 - thick, 1: 0, 2: 0, 3: H - thick, 4: W - thick}[pos]
+
+
+def readout(pos, db, at, thick, reverse=False):
+    """-NNdb, 3 px a dot on a dark cell of 59 x 17, beside the bar at the end it fills toward."""
+    x, y = {1: (0, at + thick + 1), 2: (at + thick + 2, 0), 4: (at - 61, 0)}.get(pos, (0, at - 18))
+    if pos in (2, 4):
+        y = 68 if reverse else 289
+    else:
+        x = 2 if reverse else 739
+    out = {(x + dx, y + dy): DARK for dx in range(59) for dy in range(17)}
+    for k, ch in enumerate((' ' if db == 0 else '-') + f'{db:02d}db'):
+        for p, bit in enumerate(FONT[ch]):
+            if bit == '1':
+                out.update({(x + 1 + 12 * k + 3 * (p % 3) + dx, y + 1 + 3 * (p // 3) + dy): LIT for dx in range(3) for dy in range(3)})
+    return out
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('names', ('gr', ALL))
+@pytest.mark.parametrize('pos', range(5))
+def test_small(m4emu, images, names, pos):
+    """Segment Size Small at every Position and Direction: a segment a dB, rounded, up to 24, up and down."""
+    line = LINE if pos == 0 else {}
+    for reverse in (0, 1):
+        u = Unit(m4emu, images[names])
+        u.setting(SEG, 1)
+        u.block(3, 0, 4, knobs=(pos, reverse, 2 + reverse))
+        thick = 10 + 5 * reverse
+        for db, n in ((7.0, 7), (0.4, 0), (0.6, 1), (30.0, 24), (12.6, 13), (0.0, 0)):
+            assert u.show(db) == {**line, **segments(u.img, pos, n, first(pos, thick), thick, reverse)}, (reverse, db)
+    assert len(segments(u.img, pos, 24, first(pos, 15), 15)) == 24 * 15 * (7 if pos in (2, 4) else 28), 'none on another'
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('small', (0, 1))
+@pytest.mark.parametrize('pos', range(5))
+def test_show_db(m4emu, images, pos, small):
+    """Show dB at every Position, Direction and Mtr Size: the reduction beside the bar; what was under the readout comes back when it
+    changes, moves and goes."""
+    u = Unit(m4emu, images['gr'])
+    under = {at: 0x0421 * (1 + (at[0] * 7 + at[1]) % 30) for p in range(1, 5) for rev in (0, 1) for thick in (5, 10, 15, 20)
+             for at in readout(p, 0, first(p, thick), thick, rev)}
+    u.fill(shown=under)
+    u.setting(SEG, small)
+    u.setting(SHOW, 1)
+    line = LINE if pos == 0 else {}
+    u.block(3, 0, 4)
+    for reverse in (0, 1):
+        for size in (1, 2, 3, 4):
+            u.knobs[4] = (pos, reverse, size)
+            thick = 5 * size
+            at = first(pos, thick)
+            for db, n in ((12.0, 7), (0.0, 0), (8.0, 6)) if size == 2 else ((8.0, 6),):
+                bar = segments(u.img, pos, int(db), at, thick, reverse) if small else \
+                    lights(n, at, thick, reverse) if pos == 0 else edge(pos, n, 0, thick, reverse)
+                cell = readout(pos, int(db), at, thick, reverse)
+                assert not set(bar) & set(cell) and all(0 <= x < W and 0 <= y < H for x, y in cell)
+                assert u.show(db) == {**line, **bar, **cell}, (reverse, size, db)
+    u.setting(SHOW, 0)
+    assert u.show(8.0) == {**line, **bar}
+    u.setting(SHOW, 1)
+    u.show(8.0)
+    u.knobs[4] = (pos, 0, 0)
+    got = u.show(8.0)
+    assert {at: c for at, c in got.items() if at not in LINE} == {}
+
+
+@pytest.mark.firmware
+def test_show_db_of_a_stack(m4emu, images):
+    """Two bars at one Position: the last one's readout alone, beyond both; none where it would reach above Middle's first row."""
+    u = Unit(m4emu, images['gr'])
+    u.setting(SHOW, 1)
+    u.block(3, 0, 4, knobs=(0, 0, 1))
+    u.block(17, 2, 22, knobs=(0, 1, 2))
+    assert u.show(5.0, 26.0) == {**LINE, **lights(4, 348, 5), **lights(10, 337, 10, True), **readout(0, 26, 337, 10, True)}
+    u.knobs.update({4: (0, 0, 4), 22: (0, 1, 1)})                       # rows 335..354 and 329..333: no 18 rows left above
+    assert u.show(5.0, 26.0) == {**LINE, **lights(4, 335, 20), **lights(10, 329, 5, True)}
+
+
+@pytest.mark.firmware
+def test_settings_change_takes_the_old_drawing_off(m4emu, images):
+    u = Unit(m4emu, images['gr'])
+    u.block(3, 0, 4, knobs=(3, 0, 4))
+    for small, show in ((1, 1), (0, 1), (1, 0), (0, 0), (7, 9)):          # past the limits: the defaults
+        u.setting(SEG, small)
+        u.setting(SHOW, show)
+        want = segments(u.img, 3, 9, 460, 20) if small == 1 else edge(3, 6, 0, 20)
+        assert u.show(9.0) == {**want, **(readout(3, 9, 460, 20) if show == 1 else {})}, (small, show)
 
 
 @pytest.mark.firmware
@@ -752,12 +876,41 @@ def test_home_paint_draws_too(m4emu, images):
 
 @pytest.mark.firmware
 @pytest.mark.parametrize('names', ('gr,breathing_line', ALL))
+def test_breathing_line_runs_beside_the_edges(m4emu, images, names):
+    """A meter at Bottom leaves the line running, its Size's marked rows too; moved to Middle they go, and no mark stays."""
+    u = Unit(m4emu, images[names])
+    _, bl_sym = bl.module(u.va + u.sym['gr_covered'])
+    data = bl_target(u.img.e0, g.PAINT_SITE) - bl_sym['bl_paint'] + bl_sym['bl_data']
+    u.setting(TYPE, 1)
+    u.setting(SIZE, 4)
+    u.setting(SHOW, 1)
+    u.m.u32(data + 24, 2001)
+    u.m.u32(data + 28, 1)
+    u.block(3, 0, 4, knobs=(3, 0, 4))
+
+    def paint():
+        u.panel()
+        u.reduction(5.0)
+        u.tick()
+    for _ in range(3):
+        paint()
+    got = u.pixels()
+    assert u.m.u32(data) == 1 and {y for _, y in got if y < 400} == set(range(342, 352))
+    assert {at: c for at, c in got.items() if at[1] > 400} == {**edge(3, 4, 0, 20), **readout(3, 5, 460, 20)}
+    u.knobs[4] = (0, 0, 1)
+    for _ in range(4):
+        paint()
+    assert u.m.u32(data) == 0 and u.pixels() == {**LINE, **lights(4, 348, 5), **readout(0, 5, 348, 5)}
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('names', ('gr,breathing_line', ALL))
 def test_breathing_line_holds_still(m4emu, images, names):
     """Breathing Line runs, a meter comes: no strip drawn over the lights; the meter goes: the line runs again."""
     u = Unit(m4emu, images[names])
-    _, bl_sym = bl.module(u.va + u.sym['data'] + 20)
+    _, bl_sym = bl.module(u.va + u.sym['gr_covered'])
     data = bl_target(u.img.e0, g.PAINT_SITE) - bl_sym['bl_paint'] + bl_sym['bl_data']
-    u.m.write(0x284e80ac + 40 * bl.ID + 8, struct.pack('<2I', 2, 1))
+    u.setting(TYPE, 1)
     u.m.u32(data + 24, 2001)                                            # past its start after the boot
     u.m.u32(data + 28, 1)
     u.panel()

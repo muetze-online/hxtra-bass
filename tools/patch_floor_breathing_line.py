@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """patch_floor_breathing_line.py - Breathing Line on the Helix Floor (floor_overlay feature breathing_line): the Home screen's
-divider animated, as the HX Stomp's tools/features/breathing_line.py animates its own. Global Settings > Preferences page 2 >
-"Breathing / Line": Off (the default), Breathe, Cylon, Comet, Heart, Sparkle, Rainbow.
+divider animated, as the HX Stomp's tools/features/breathing_line.py animates its own. Global Settings > HXtra > Breathing Line:
+"Type" (Off, the default, Steady, Breathe, Cylon, Comet, Heart, Sparkle), "Color" (Block, the default: the selected block's; then
+the Stomp's White .. Rainbow), "Speed" (1..10, Tempo) and "Size" (Normal, S, M, L, XL: 2, 4, 6, 8 px more above the line).
 
 The divider: the line between the signal flow (paths A and B) and the block parameter panel, at y 350, is the panel's page
 indicator, two rect widgets: a 1 px track 800 px wide (TRACK) and a 2 px thumb over it (THUMB), 800 / pages wide at the page's
@@ -17,17 +18,14 @@ goes to bl_tick, which runs what was there (bl_else_tick) and asks for a repaint
 40 ms while the line runs on the home view. Off again: the two rects marked for their next draw and one more paint (as the
 Stomp's restore). Levels, shading and hues are the Stomp's code line for line.
 
-The Stomp's three settings (Color, Type, Speed) become one, as Preferences page 2 has one place left after Auto-Gain and the
-DSP meter (Displays is full after Tap LED Color and Home Screen BPM): the colour is the thumb's, the selected block's, as
-muetze wants the line in it; Rainbow is the Stomp's Steady in its Rainbow colours (Steady in the block's colour would be the
-stock line); the speed is the Stomp's default (4 s a cycle; Tempo is left out: the TAP ring shows the tempo).
+Not as on the Stomp: the colour Block and the default Off (muetze), no Views setting (the line is on the Home screen only).
+Size's rows lie in the lowest pixels of the signal flow's area: they are drawn on black pixels only and marked by bit 15, which the
+screen's RGB555 does not use; the next paint clears the marked ones first, so nothing there is lost (floor_gr.s takes a marked pixel
+for black when it keeps what is under its lights).
 
-The setting is the spare main-store ID 131 (HX Unbound Floor FINDINGS: no stock reader, empty labels; stock limits int 0..9,
-default 9, a case of its own). Its limits: the switch entry goes to the case of ID 101 (int 0..6, default 0; LIMIT_CASE), no
-code changes. Its row takes the first empty place of Preferences page 2; its value text goes before the others: TEXT_FN's jump
-goes to bl_text, which goes on to what was there through bl_else_text. So the feature goes after auto_gain, dsp_meter,
-tap_color, bpm and tuner and before label_color, which colours its label Teal. The module sits in the unused Entry 2 copy right
-under the tuner's window.
+The settings are spare main-store IDs (HX Unbound Floor FINDINGS: no stock reader, empty labels); their limits, value texts and
+page are patch_floor_menu.py's, which takes SETTINGS. Their values are read from the settings' records (bl_setting), Tempo's through
+GET_VALUE, as the stock code picks it. The module sits in the unused Entry 2 copy right under the tuner's window.
 Sites found 2026-12-17 (fdis, Ghidra on the stock image, screenshots of the unit). Checked 2026-12-17:
 tests/test_floor_breathing_line.py (emulator, on the built image). Not yet run on a unit."""
 import hashlib
@@ -40,23 +38,22 @@ import m4asm
 import patch_floor_bpm as bpm
 import patch_floor_tap_color as tc
 import patch_floor_tuner as tu
-from patch_floor_mirror import assemble, jump, offset
+from features import breathing_line as stomp
+from patch_floor_mirror import assemble, offset
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_breathing_line.s')
 STOMP_SRC = os.path.join(ROOT, 'src', 'm4', 'breathing_line.s')
 
 # Device block: Helix Floor 3.80.0, Entry 0
-ID, LABEL = 131, b'Breathing\nLine'
-NAMES = (b'Off', b'Breathe', b'Cylon', b'Comet', b'Heart', b'Sparkle', b'Rainbow')
+COLOR, SPEED, TYPE, SIZE = (next(s for s in stomp.SETTINGS if s.key == k) for k in ('color', 'speed', 'motion', 'thickness'))
+SETTINGS = (                                    # (ID, label, values, default)
+    (131, b'Breathing\nType', TYPE.values, 0),
+    (58, b'Breathing\nColor', (b'Block',) + COLOR.values, 0),
+    (59, b'Breathing\nSpeed', SPEED.values, SPEED.default),
+    (60, b'Breathing\nSize', SIZE.values, 0),
+)
 LABELS, LABEL_LEN = tc.LABELS, tc.LABEL_LEN     # long and short labels, IDs 0..0x88
-PAGE2, EMPTY = 0x280c3e98, 0x17e                # Preferences page 2's six IDs (u16)
-PAGE2_STOCK = (127, 136)
-TBH = tc.LIMITS_TBH + 2 * (ID - tc.LIMITS_FIRST)    # the limits switch's entry for ID
-LIMIT_OWN = 0x2814f0ba                          # its stock case: movs r3, #2 (int); movs r2, #9; b (value, default and max 9)
-LIMIT_OWN_STOCK = bytes.fromhex('0223 0922 0ce7')
-LIMIT_CASE = 0x2814f07e                         # ID 101's: movs r3, #2 (int); movs r2, #0 (value, default); movs r1, #6 (max); b
-LIMIT_CASE_STOCK = bytes.fromhex('0223 0022 0621 25e6')
 PAINT_SITE, PANEL_PAINT = 0x280900c4, 0x280cc764    # the panel list's paint 0x28090090: bl to the panel paint (fb, fb)
 PAINT_BEFORE = bytes.fromhex('2146 2046')       # mov r1, r4; mov r0, r4
 SLEEP_SITE, SLEEP_ARG = bpm.SLEEP_SITE, bpm.SLEEP_ARG   # the beat task's bl to its 1 ms sleep (or BPM's tick), after r0 1000
@@ -79,14 +76,13 @@ STOCK = (                                       # what the module reads or calls
     (0x28089fe8, struct.pack('<I', 0x281739e0), '... panel list'),
     (0x28156d10, bytes.fromhex('5ff800f0') + struct.pack('<I', 0x10009bcd), 'CLOCK: ldr.w pc, [pc, #-0], the µs clock'),
     (0x280dd5b6, tc.bl(0x280dd5b6, 0x28156d10), "the beat task's clock read after its sleep"),
-    (0x280941c8, bytes.fromhex('97b0'), "the value-text function after its first 8 bytes (TEXT_REST: sub sp, #0x5c)"),
+    (0x28150828, bytes.fromhex('b0f5bf7f'), 'GET_VALUE'),
 )
-TEXT_FN, TEXT_STOCK = tc.TEXT_FN, tc.TEXT_STOCK
 CODE_TOP = tu.CODE_TOP - tu.ROOM                # under the tuner's window
-ROOM = 0x700                                    # the module's window below CODE_TOP
-GR_PANEL = CODE_TOP - ROOM - 0x18               # patch_floor_gr's paint entry, then the address of its shown word: under this window
-ROOM_MD5 = '4b578016be5064d7beb81157bbd78a35'   # its stock bytes (Entry 2's, as the copy has them)
-SHARED = ('bl_shade', 'bl_mix', 'bl_hue', 'bl_level', 'bl_spark', 'bl_beat', 'bl_fall', 'bl_fall2', 'bl_sine')  # the Stomp's
+ROOM = 0xa00                                    # the module's window below CODE_TOP
+GR_PANEL = CODE_TOP - ROOM - 0x18               # patch_floor_gr's paint entry, then the address of its gr_covered: under this window
+ROOM_MD5 = '127fc6a9cb09adad53852fa2afa9bad6'   # its stock bytes (Entry 2's, as the copy has them)
+SHARED = ('bl_colour', 'bl_tempo_rate', 'bl_get', 'bl_rates', 'bl_schemes', 'bl_shade', 'bl_mix', 'bl_hue', 'bl_level', 'bl_spark', 'bl_beat', 'bl_fall', 'bl_fall2', 'bl_sine')  # the Stomp's
 
 
 def bl_target(at, word):
@@ -111,9 +107,19 @@ def blocks(path):
     return out
 
 
-def module(shown=0):
-    """(code, symbols); with shown, the address of the GR Meter's shown word, the line holds still while that is nonzero."""
-    return assemble(SRC, f'.equ GR_SHOWN, {shown:#x}\n') if shown else m4asm.assemble_module(SRC)
+def put_labels(rd, put, settings, who):
+    """Write the labels of settings (SETTINGS), which the stock image has empty."""
+    for sid, label, *_ in settings:
+        assert len(label) < LABEL_LEN, sid
+        for table in LABELS:
+            if rd(table + LABEL_LEN * sid, LABEL_LEN) != bytes(LABEL_LEN):
+                raise SystemExit(f'{who}: setting {sid} has a label')
+            put(table + LABEL_LEN * sid, label.ljust(LABEL_LEN, b'\0'))
+
+
+def module(covered=0):
+    """(code, symbols); with covered, the address of the GR Meter's gr_covered, the line holds still while that is nonzero."""
+    return assemble(SRC, f'.equ GR_COVERED, {covered:#x}\n') if covered else m4asm.assemble_module(SRC)
 
 
 def patch(l6ia_bytes, log=print):
@@ -145,45 +151,21 @@ def patch(l6ia_bytes, log=print):
         raise SystemExit(f"patch_floor_breathing_line.py: {SLEEP_SITE:#x} is not the beat task's sleep: "
                          f"{rd(SLEEP_SITE - 4, 8).hex()}")
     before_tick = bl_target(SLEEP_SITE, tick)
-    tbh = struct.unpack('<H', rd(TBH, 2))[0]
-    if (tc.LIMITS_TBH + 2 * tbh != LIMIT_OWN or rd(LIMIT_OWN, 6) != LIMIT_OWN_STOCK or bpm.limit_ids(rd, LIMIT_OWN) != [ID]
-            or rd(LIMIT_CASE, 8) != LIMIT_CASE_STOCK or bpm.limit_ids(rd, LIMIT_CASE) != [101]):
-        raise SystemExit(f'patch_floor_breathing_line.py: the limits switch is not stock for {ID} and 101')
-    page = list(struct.unpack('<6H', rd(PAGE2, 12)))
-    if tuple(page[:2]) != PAGE2_STOCK or EMPTY not in page or ID in page:
-        raise SystemExit(f'patch_floor_breathing_line.py: Preferences page 2 is {page}')
-    for table in LABELS:
-        if rd(table + LABEL_LEN * ID, LABEL_LEN) != bytes(LABEL_LEN) or len(LABEL) >= LABEL_LEN:
-            raise SystemExit(f'patch_floor_breathing_line.py: setting {ID} has a label')
-    text = rd(TEXT_FN, 8)
-    if text == TEXT_STOCK:
-        before_text = 0
-    elif text[:4] == jump(0)[:4]:               # another feature's value texts (tu_text, bpm_text, tc_text, ag_text, dm_text)
-        before_text = struct.unpack('<I', text[4:])[0]
-    else:
-        raise SystemExit(f'patch_floor_breathing_line.py: the value-text function is neither stock nor a jump: {text.hex()}')
+    put_labels(rd, put, SETTINGS, 'patch_floor_breathing_line.py')
     if hashlib.md5(rd(CODE_TOP - ROOM, ROOM)).hexdigest() != ROOM_MD5:
         raise SystemExit(f'patch_floor_breathing_line.py: {CODE_TOP - ROOM:#x}..{CODE_TOP:#x} in the Entry 2 copy is in use')
     if blocks(SRC) != blocks(STOMP_SRC):
         raise SystemExit('patch_floor_breathing_line.py: the shared blocks differ from the Stomp\'s src/m4/breathing_line.s')
 
-    shown = struct.unpack('<I', rd(GR_PANEL + 8, 4))[0] if before_paint == GR_PANEL else 0
-    code, sym = module(shown)
+    covered = struct.unpack('<I', rd(GR_PANEL + 8, 4))[0] if before_paint == GR_PANEL else 0
+    code, sym = module(covered)
     code = bytearray(code)
     assert len(code) <= ROOM
-    struct.pack_into('<3I', code, sym['bl_else_tick'], before_tick | 1, before_paint | 1, before_text)
+    struct.pack_into('<2I', code, sym['bl_else_tick'], before_tick | 1, before_paint | 1)
     va = (CODE_TOP - len(code)) & ~3
     put(va, bytes(code))
     put(SLEEP_SITE, tc.bl(SLEEP_SITE, va + sym['bl_tick']))
     put(PAINT_SITE, tc.bl(PAINT_SITE, va + sym['bl_paint']))
-    put(TBH, struct.pack('<H', (LIMIT_CASE - tc.LIMITS_TBH) // 2))
-    for table in LABELS:
-        put(table + LABEL_LEN * ID, LABEL.ljust(LABEL_LEN, b'\0'))
-    k = page.index(EMPTY)
-    put(PAGE2 + 2 * k, struct.pack('<H', ID))
-    put(TEXT_FN, jump(va + sym['bl_text']))
-    log(f'[+] Helix Floor: Breathing Line (Global Setting {ID}, Preferences page 2, place {k + 1}, '
-        f'{"/".join(n.decode() for n in NAMES)}), {len(code)} B of M4 code at {va:#x}; tick after '
-        f'{"the sleep" if before_tick == bpm.SLEEP else hex(before_tick)}, value text '
-        f'{"before " + hex(before_text) if before_text else "jump"}' + (', still while the GR Meter shows' if shown else ''))
+    log(f'[+] Helix Floor: Breathing Line (Global Settings {", ".join(str(s[0]) for s in SETTINGS)}), {len(code)} B of M4 code at '
+        f'{va:#x}; tick after {"the sleep" if before_tick == bpm.SLEEP else hex(before_tick)}' + (', still while the GR Meter covers it' if covered else ''))
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0)})[0]

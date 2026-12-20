@@ -2,7 +2,7 @@
 alone, after the DSP meter and with every other feature, built through floor_overlay's main.
 
 The image: the beat task's sleep call on bpm_tick, the home view's paint literal on bpm_paint (which runs the stock paint or the
-meter's first), the setting's limits case, its place on the Displays page, its labels, the value-text jump and the colour pairs.
+meter's first), the setting's limits case, its labels, the value-text jump and the colour pairs.
 The M4, the built image's own Entry 0 in the emulator: the tick sleeps as before and asks for the home view's repaint (1, 0) only
 when the size, the ring's light, its colour or the period changed, and only while the home view is up; the paint draws the
 tempo (Global BPM or Preset BPM as Tempo Select says, by the firmware's own GET_VALUE) and the dot in the ring's screen colour,
@@ -28,6 +28,7 @@ import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_tap_color as tc  # noqa: E402
 from features import tap_color as stomp  # noqa: E402
 from test_floor_label_color import bl_target  # noqa: E402
+from test_floor_menu import hx_pages, text_next  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -93,11 +94,9 @@ def test_image(images):
         else:                                   # the DSP meter's dm_paint, which runs the stock paint
             assert before & 1 and rd(e0, (before & ~1) - dm_sym['dm_paint'], len(dm_code)) == dm_code
         assert rd(e0, bp.LIMIT_CASE, 6) == bytes.fromhex('0223 0122 0224')            # default 1, max 2
-        page = (25, 26, 102, 126) + ((tc.ID, bp.ID) if 'tap_color' in names else (bp.ID, bp.EMPTY))
-        assert struct.unpack('<6H', rd(e0, bp.DISPLAYS, 12)) == page
         for table in bp.LABELS:
             assert rd(e0, table + bp.LABEL_LEN * bp.ID, bp.LABEL_LEN).rstrip(b'\0') == bp.LABEL
-        assert rd(e0, bp.TEXT_FN, 8) == fm.jump(va + sym['bpm_text'])
+        assert text_next(e0) == (va + sym['bpm_text']) | 1
         got = struct.unpack(f'<{2 * bp.PAIRS}I', rd(e0, va + sym['bpm_pairs'], 8 * bp.PAIRS))
         assert list(zip(got[0::2], got[1::2])) == bp.pairs()
 
@@ -277,10 +276,7 @@ def test_settings_page(m4emu, images, names):
     rec = struct.unpack('<10I', m.read(OBJ, 40))[2:]
     assert [x & 0xff for x in rec[0::2]] == [2, 2, 2, 2]
     assert rec[1::2] == ((8, 0, 9, 8) if names == '' else (1, 0, 2, 1))                # value (the default), min, max, default
-    m.write(OUT, bytes(10) + bytes([5, 0]))     # category 5 (Displays), page 0
-    page = [m.call(PAGE_ID, OUT, k) for k in range(6)]
-    want = {'': [bp.EMPTY, bp.EMPTY], ALL: [tc.ID, bp.ID]}.get(names, [bp.ID, bp.EMPTY])
-    assert page == [25, 26, 102, 126] + want
+    assert hx_pages(m)[-1:] == ([] if names == '' else [[118, tc.ID, bp.ID]] if names == ALL else [[bp.ID]])
     m.call(LONG_LABEL, bp.ID, OUT, 27)
     assert m.read(OUT, 27).rstrip(b'\0') == (b'' if names == '' else bp.LABEL)
 
@@ -303,27 +299,3 @@ def text(m, sid, value, size=0x20):
     m.write(OUT, b'\xee' * 64)
     assert m.call(tc.TEXT_FN, sid, VALUE, OUT, size) == 0
     return m.read(OUT, 64).split(b'\0')[0]
-
-
-CHANGED, KNOB_REDRAW, LOCK, UNLOCK = 0x280c31f8, 0x280c2da4, 0x2808ee38, 0x2808ee44
-
-
-@pytest.mark.parametrize('names', ('',) + CASES)
-def test_displays_redraw(m4emu, images, names):
-    """The panel's change handler redraws the knob of a Displays setting that changes, own settings included (place 5 and 6
-    compared with fixed IDs in the stock code; device 2026-12-18: Tap LED Color and Home Screen BPM kept the old value)."""
-    e0 = images[names]
-    if names:
-        assert rd(e0, tc.REDRAW_TO[0], 4) + rd(e0, tc.REDRAW_TO[1], 4) == b''.join(tc.REDRAW_TO_STOCK)
-    else:
-        assert rd(e0, tc.REDRAW, 8) == tc.REDRAW_STOCK
-    m = machine(m4emu, e0)
-    for va in (KNOB_REDRAW, LOCK, UNLOCK, REDRAW):
-        m.stub(va)
-    m.write(OUT, bytes(10) + bytes([5, 0]))     # category 5 (Displays), page 0
-    page = [m.call(PAGE_ID, OUT, k) for k in range(6)]
-    for sid in sorted({*page, tc.ID, bp.ID, 27, 200} - {bp.EMPTY}):
-        n = len(m.calls(KNOB_REDRAW))
-        m.call(CHANGED, OUT, sid)
-        got = [c[1] for c in m.calls(KNOB_REDRAW)[n:]]
-        assert got == ([page.index(sid)] if sid in page else []), (names, sid, got)

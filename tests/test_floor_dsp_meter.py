@@ -1,7 +1,7 @@
 """floor_overlay feature dsp_meter (tools/patch_floor_dsp_meter.py, src/m4/floor/floor_dsp_meter.s: HX Unbound Floor's DSP
 meter) on the stock Floor base (HELIX_FLOOR_HXF), alone and behind auto_gain, built through floor_overlay's main.
 The image: Unbound's module bytes behind segment 0, the home view's paint literal on dm_paint, the two settings' labels and
-Preferences places, and the value-text chain (stock jump, or Auto-Gain's ag_else). The M4: the built Entry 0's value-text
+the value-text chain (the menu's jump, then dm_text, or Auto-Gain's ag_else before it). The M4: the built Entry 0's value-text
 function in the emulator, the stock rest stubbed.
 Not covered: the paint itself (checked live on the unit 2026-12-17, Image D with the module poked into RAM: block costs,
 P1/P2 bars and numbers), saving the settings. HXtra's Blocks order Off, On: the replaced test alone in the emulator."""
@@ -22,6 +22,7 @@ import m4asm  # noqa: E402
 import patch_floor_auto_gain as fa  # noqa: E402
 import patch_floor_dsp_meter as dm  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
+from test_floor_menu import text_next  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -65,10 +66,8 @@ def module_at(e0):
 def test_page_labels_and_paint(images):
     code, sym = m4asm.assemble_module(dm.SRC)
     code = dm.blocks_off_on(code, sym)
-    for names, page in (('dsp_meter', [127, 136, 74, 122, 0x17e, 0x17e]),
-                        ('dist_mix,auto_gain,dsp_meter', [127, 136, fa.ID, 74, 122, 0x17e])):
+    for names in ('dsp_meter', 'dist_mix,auto_gain,dsp_meter'):
         e0 = images[names]
-        assert list(struct.unpack('<6H', rd(e0, dm.PAGE2, 12))) == page
         for sid, label in dm.SETTINGS:
             for table in dm.LABELS:
                 assert rd(e0, table + dm.LABEL_LEN * sid, dm.LABEL_LEN).rstrip(b'\0') == label
@@ -80,8 +79,8 @@ def test_page_labels_and_paint(images):
 def test_value_text_chain(images):
     _, sym = m4asm.assemble_module(dm.SRC)
     alone, both = images['dsp_meter'], images['dist_mix,auto_gain,dsp_meter']
-    assert rd(alone, dm.TEXT_FN, 8) == fm.jump(module_at(alone) + sym['dm_text'])
-    assert rd(both, dm.TEXT_FN, 8) == rd(images['dist_mix,auto_gain'], dm.TEXT_FN, 8)    # Auto-Gain's jump stays
+    assert text_next(alone) == (module_at(alone) + sym['dm_text']) | 1
+    assert text_next(both) == text_next(images['dist_mix,auto_gain'])                    # Auto-Gain's jump stays
 
 
 @pytest.mark.parametrize('names', ['dsp_meter', 'dist_mix,auto_gain,dsp_meter', 'dist_mix,auto_gain'])

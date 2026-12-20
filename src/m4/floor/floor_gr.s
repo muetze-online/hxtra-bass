@@ -1,7 +1,8 @@
 @ floor_gr.s - Helix Floor: the GR Meter on the Home screen (tools/patch_floor_gr.py; the HX Stomp's src/m4/gr.s): ten lights for
 @ each compressor whose Mtr Size is on (a 3-Band Comp: for each band), 1 2 3 4 6 8 10 14 19 25 dB, green to red, on the line
 @ between the signal flow and the block panel (y 350), which it covers while it shows, or at the edge Mtr Position names. Further
-@ bars at the same Position stack up from the line or away from the edge.
+@ bars at the same Position stack up from the line or away from the edge. Global Settings > HXtra: Segment Size Small draws 24
+@ segments of 1 dB instead of the lights, Show dB the reduction as -NNdb beside the bar, at the end it fills toward.
 @   gr_tick    the beat task's 1 ms sleep, then frame: the bars from the events' last values, a repaint request on a change
 @   gr_panel   the block panel's paint, then sync and the lights
 @   gr_home    the Home view's paint, then the same (a preset load repaints both; whichever comes last draws over the stock)
@@ -13,7 +14,9 @@
 @ other one, so what a paint draws stays until something draws over it. So the pixels under each lit light are kept (SAVE), as the
 @ Stomp keeps its bars', and come back when it goes out. At Middle the line's rows are black under the lights; once no bar is left
 @ there the line's two rect widgets are marked and the panel painted again. Above the line the signal flow comes first: its lower
-@ blocks' icons and costs stay visible, with a gap in the light around them.
+@ blocks' icons and costs stay visible, with a gap in the light around them. A readout's pixels are kept the same way; they have bit
+@ 15 set, which no stock colour (RGB555) has, so they are found again. Breathing Line's rows above the line have it too: they count
+@ as black here, as its next paint clears them.
 @ Integer maths only, as in gr.s.
 .syntax unified
 .thumb
@@ -56,6 +59,18 @@
 .equ SIDE_H, 22
 .equ SAVE, 0x29d00000               @ the pixels under the lights: SDRAM no stock code uses (its memory test's pattern is still there
 .equ SAVE_LIGHT, LIGHT_W * 20 * 2   @ on a running unit); a light's room at XL, ten lights a bar, NBAR bars
+.equ SAVE_SEG, 28 * 20 * 2          @ ... and a segment's, 24 a bar
+.equ READ_W, 59                     @ a readout: a dark cell with five characters of 3 x 5 dots, 3 px each, 12 px apart
+.equ READ_H, 17
+.equ READ_ROOM, READ_W * READ_H * 2
+.equ READ_SAVE, SAVE + NBAR * 10 * SAVE_LIGHT       @ the pixels under the readouts, behind the lights'
+.equ READ_DARK, 0x8841              @ its two colours, marked
+.equ READ_LIT, 0xffff
+.equ STORE, 0x284e80ac              @ the settings' records, 40 B each: the value's type at +8 (0 until the boot fills the store),
+.equ SEG_SIZE, STORE + 40 * 132     @ the value at +12: Segment Size Large, Small
+.equ SHOW_DB, STORE + 40 * 119      @ Show dB Off, On
+.equ B_FITS, 24                     @ a bar's record: bit 0 its readout fits on Home
+.equ B_READ, 28                     @ ... where its readout is drawn (y * W + x), 0 for none
 .equ B_DRAWN, 16                    @ a bar's record (BAR): the layout drawn, 0 for none, and its first row (Left, Right: column)
 .equ B_ROW, 20
 
@@ -235,6 +250,7 @@ gr_gone:
     bl barat
     movs r1, #0
     str r1, [r0, #B_DRAWN]
+    str r1, [r0, #B_READ]
     adds r5, #1
     cmp r5, #NBAR
     bne gr_gone
@@ -245,6 +261,7 @@ gr_gone:
 
 gr_up:
     bl sync
+    bl gr_settings
     movs r5, #0                     @ the bar
     movs r6, #0                     @ bars at Middle so far
     movs r7, #0                     @ nonzero once one is to draw there
@@ -301,6 +318,20 @@ gr_placed:
     cmp r5, #NBAR
     bne gr_place
 
+    movs r5, #0                     @ every readout off: what was under it back, where it is still there
+gr_read_off:
+    mov r0, r5
+    bl gr_bar
+    ldr r0, [r8, #B_READ]
+    cbz r0, gr_read_none
+    movs r1, #0
+    str r1, [r8, #B_READ]
+    bl gr_unread
+gr_read_none:
+    adds r5, #1
+    cmp r5, #NBAR
+    bne gr_read_off
+
     movs r5, #0                     @ the lights that go: what was under them back, before any is drawn where an older one was
 gr_off:
     mov r0, r5
@@ -315,7 +346,7 @@ gr_off:
     it ne
     movne r2, #0
     eor.w r3, r2, r4
-    ldr r0, =0x7f01ff00             @ thickness, Reverse, Position
+    ldr r0, =0x7f03ff00             @ thickness, Small, Reverse, Position
     tst r3, r0
     it ne
     movne r2, #0
@@ -361,6 +392,9 @@ gr_on_bar:
     cbz r0, gr_on_next
     movs r3, #1
     bl gr_lights
+    ldr r0, [r8, #B_DRAWN]
+    ldr r1, [r8, #B_ROW]
+    bl gr_read
 gr_on_next:
     adds r5, #1
     cmp r5, #NBAR
@@ -381,58 +415,99 @@ gr_bar:                             @ r0 a bar -> r8 its record in btab, r10 its
 
 gr_lights:                          @ r0 a bar's layout, r1 its first row or column, r2 the same bar with other lights lit, 0 for none,
     push {r4-r9, lr}                @ r3 0: what was under its lit lights back, but for those lit in r2 too; r3 1: its lit lights drawn,
-    sub sp, #4                      @ r2 what is drawn of it now. r10 its room in SAVE, r11 the frame
+    sub sp, #12                     @ r2 what is drawn of it now. r10 its room in SAVE, r11 the frame
     mov r4, r0
     mov r5, r1
-    mov r6, r2
     mov r8, r3
-    movs r7, #0                     @ the place, left to right or top to bottom
+    str r2, [sp, #4]
+    movs r7, #0                     @ the light, or the segment, from the lowest reduction up
 gr_light_at:
-    mov r0, r6
+    ldr r0, [sp, #4]
     mov r1, r7
     bl gr_light
     mov r9, r0
     mov r0, r4
     mov r1, r7
     bl gr_light
-    cbz r0, gr_light_next           @ not lit: what is under it shows
+    cmp r0, #0
+    beq gr_light_next               @ not lit: what is under it shows
     str r0, [sp]
     cmp.w r8, #0
     bne gr_light_do
     cmp.w r9, #0
     bne gr_light_next
 gr_light_do:
-    ubfx r3, r4, #24, #7
-    ubfx r0, r4, #8, #8
-    cbz r0, gr_across
+    ubfx r0, r4, #8, #8             @ r2 the row of gr_shape: across or down, lights or segments
+    movs r2, #0
+    cbz r0, gr_light_size
     tst r0, #1
-    bne gr_across
-    movs r2, #SIDE_PITCH            @ Left, Right
-    mul r1, r7, r2
-    adds r1, #SIDE_Y
-    mov r0, r5
-    mov r2, r3
-    movs r3, #SIDE_H
-    b gr_light_rect
-gr_across:
-    movs r0, #PITCH
-    mul r0, r7, r0
-    adds r0, #(PITCH - LIGHT_W) / 2
+    it eq
+    moveq r2, #24
+gr_light_size:
+    movs r1, #0                     @ Small: how many of the wider gaps, after 3, 6, 12 and 18 dB, come before it
+    tst r4, #0x20000
+    beq gr_light_shape
+    adds r2, #12
+    cmp r7, #3
+    it hs
+    movhs r1, #1
+    cmp r7, #6
+    it hs
+    movhs r1, #2
+    cmp r7, #12
+    it hs
+    movhs r1, #3
+    cmp r7, #18
+    it hs
+    movhs r1, #4
+gr_light_shape:
+    adr.w r3, gr_shape
+    add r3, r2
+    ldrh r0, [r3]
+    muls r0, r7, r0
+    ldrh r6, [r3, #4]
+    mla r0, r1, r6, r0
+    ldrh r6, [r3, #6]
+    add r0, r6
+    ldrh.w lr, [r3, #2]             @ its length along the bar
+    tst r4, #0x10000
+    beq gr_light_along
+    ldrh r6, [r3, #8]               @ Reverse: from the other end
+    sub.w r6, r6, lr
+    subs r0, r6, r0
+gr_light_along:
+    ubfx r12, r4, #24, #7           @ its thickness
+    cmp r2, #24
+    bhs gr_light_down
     mov r1, r5
-    movs r2, #LIGHT_W
+    mov r2, lr
+    mov r3, r12
+    b gr_light_rect
+gr_light_down:
+    mov r1, r0
+    mov r0, r5
+    mov r2, r12
+    mov r3, lr
 gr_light_rect:                      @ x r0, y r1, w r2, h r3
     mov.w r12, #W
     mla r0, r1, r12, r0
     add.w r0, r11, r0, lsl #1
-    movw r12, #SAVE_LIGHT
+    tst r4, #0x20000
+    ite eq
+    movweq r12, #SAVE_LIGHT
+    movwne r12, #SAVE_SEG
     mla r1, r7, r12, r10
     ldr.w r12, [sp]
     bl gr_pixels
 gr_light_next:
     adds r7, #1
-    cmp r7, #10
+    tst r4, #0x20000
+    ite eq
+    moveq r0, #10
+    movne r0, #24
+    cmp r7, r0
     bne gr_light_at
-    add sp, #4
+    add sp, #12
     pop {r4-r9, pc}
 
 gr_pixels:                          @ r0 a light's first pixel in the frame, r1 in SAVE, r2 w, r3 h, r12 its colour, r4 its layout;
@@ -444,6 +519,9 @@ gr_px_row:
     mov r5, r2
 gr_px:
     ldrh r4, [r0]
+    tst r4, #0x8000
+    it ne
+    movne r4, #0                    @ Breathing Line's, above the line
     cmp.w r8, #0
     bne gr_px_keep
     cmp r4, r12                     @ back only what is still ours: a stock paint may have drawn here since
@@ -482,7 +560,8 @@ gr_col:
     mov r7, r3
     mov.w r9, #0
 gr_col_look:
-    ldrh lr, [r6], #LIGHT_W * 2
+    ldrh lr, [r6]
+    add.w r6, r6, r2, lsl #1
     orr.w r9, r9, lr
     subs r7, #1
     bne gr_col_look
@@ -496,7 +575,8 @@ gr_col_seen:
     add.w r9, r0, r7, lsl #1
     mov r7, r3
 gr_col_draw:
-    ldrh lr, [r6], #LIGHT_W * 2
+    ldrh lr, [r6]
+    add.w r6, r6, r2, lsl #1
     cmp r5, #0
     it eq
     moveq lr, r12
@@ -515,10 +595,9 @@ gr_col_on:
 gr_px_done:
     pop {r0-r7, r9, pc}
 
-gr_light:                           @ r0 a layout, r1 a place 0..9 -> r0 its light's colour (RGB555), 0 unlit; keeps r4..
-    tst r0, #0x10000
-    it ne
-    rsbne r1, r1, #9                @ Reverse
+gr_light:                           @ r0 a layout, 0 for none, r1 a light 0..9 or a segment 0..23 -> r0 its colour (RGB555), 0 unlit;
+    tst r0, #0x20000                @ keeps r4..
+    bne gr_seg
     and r0, r0, #15
     cmp r1, r0
     bhs gr_unlit
@@ -530,9 +609,186 @@ gr_light:                           @ r0 a layout, r1 a place 0..9 -> r0 its lig
     ubfx r1, r2, #19, #5
     orr.w r0, r0, r1, lsl #10
     bx lr
+gr_seg:
+    ubfx r0, r0, #18, #6            @ the reduction in dB
+    cmp r1, r0
+    bhs gr_unlit
+    adr.w r2, segcolours            @ the Stomp's screen has blue on top: BGR565
+    ldrh.w r2, [r2, r1, lsl #1]
+    lsrs r0, r2, #11
+    ubfx r1, r2, #6, #5
+    orr.w r0, r0, r1, lsl #5
+    and r1, r2, #31
+    orr.w r0, r0, r1, lsl #10
+    bx lr
 gr_unlit:
     movs r0, #0
     bx lr
+
+gr_settings:                        @ GR Meter's settings into data + 52 for the frame: bit 0 Segment Size Small, bit 1 Show dB On
+    push {r4, lr}
+    ldr r0, =SEG_SIZE
+    bl gr_setting
+    mov r4, r0
+    ldr r0, =SHOW_DB
+    bl gr_setting
+    orr.w r0, r4, r0, lsl #1
+    adr.w r1, data
+    str r0, [r1, #52]
+    pop {r4, pc}
+gr_setting:                         @ r0 a record -> r0 1 when its value is 1, else 0, its default (also until the boot fills it)
+    ldrb r1, [r0, #8]
+    ldr r0, [r0, #12]
+    cmp r1, #0
+    it eq
+    moveq r0, #0
+    cmp r0, #1
+    it ne
+    movne r0, #0
+    bx lr
+
+gr_readroom:                        @ r5 a bar -> r1 its readout's room in READ_SAVE
+    ldr r1, =READ_SAVE
+    movw r2, #READ_ROOM
+    mla r1, r5, r2, r1
+    bx lr
+
+gr_unread:                          @ r0 where a readout was drawn, r5 its bar, r11 the frame: what was under it back where its pixels are
+    push {r4, lr}
+    bl gr_readroom
+    add.w r0, r11, r0, lsl #1
+    movs r3, #READ_H
+gr_unread_row:
+    movs r4, #READ_W
+gr_unread_px:
+    ldrh r2, [r1], #2
+    ldrsh r12, [r0]
+    cmp.w r12, #0
+    it lt
+    strhlt r2, [r0]
+    adds r0, #2
+    subs r4, #1
+    bne gr_unread_px
+    addw r0, r0, #(W - READ_W) * 2
+    subs r3, #1
+    bne gr_unread_row
+    pop {r4, pc}
+
+gr_read:                            @ r0 a bar's layout, r1 its first row or column, r5 the bar, r8 its record, r11 the frame: its readout,
+    push {r4-r10, lr}               @ where Show dB is on and there is room
+    sub sp, #8
+    tst r0, #0x10
+    beq gr_read_end
+    ldr r2, [r8, #B_FITS]
+    tst r2, #1
+    beq gr_read_end
+    mov r4, r0
+    ubfx r2, r4, #8, #8             @ Position
+    ubfx r3, r4, #24, #7            @ thickness
+    cbz r2, gr_read_middle
+    tst r2, #1
+    beq gr_read_side
+    cmp r2, #1
+    bne gr_read_bottom
+    adds r1, r1, r3                 @ Top: under the bar
+    adds r1, #1
+    cmp r1, #EDGE_END - READ_H
+    bgt gr_read_end
+    b gr_read_across
+gr_read_bottom:
+    subs r1, #READ_H + 1            @ Bottom, Middle: above it
+    cmp.w r1, #H - EDGE_END
+    blt gr_read_end
+    b gr_read_across
+gr_read_middle:
+    subs r1, #READ_H + 1
+    cmp.w r1, #TOP_MIN
+    blt gr_read_end
+gr_read_across:
+    tst r4, #0x10000
+    ite eq
+    movweq r0, #W - 2 - READ_W
+    movwne r0, #2
+    b gr_read_at
+gr_read_side:
+    cmp r2, #2
+    itte eq
+    addeq r0, r1, r3                @ Left: right of the bar
+    addeq r0, #2
+    subne.w r0, r1, #READ_W + 2
+    tst r4, #0x10000
+    ite eq
+    movweq r1, #SIDE_Y + 10 * SIDE_PITCH - 2 - READ_H
+    movwne r1, #SIDE_Y
+gr_read_at:
+    mov.w r2, #W
+    mla r0, r1, r2, r0
+    str r0, [r8, #B_READ]
+    add.w r6, r11, r0, lsl #1
+    bl gr_readroom
+    mov r7, r1
+    ubfx r0, r4, #18, #6            @ the reduction in dB
+    adr.w r3, glyphs                @ the five characters' dots on the stack: the sign, blank at 0 dB, tens, units, d, b
+    ldrh r1, [r3, #11 * 2]
+    cbz r0, gr_read_sign
+    ldrh r1, [r3, #10 * 2]
+gr_read_sign:
+    movs r2, #10
+    udiv r12, r0, r2
+    mls r0, r12, r2, r0
+    ldrh.w r12, [r3, r12, lsl #1]
+    ldrh.w r0, [r3, r0, lsl #1]
+    orr.w r1, r1, r12, lsl #16      @ r1 the sign and the tens, r2 the units and d, r3 b
+    ldrh r2, [r3, #12 * 2]
+    ldrh r3, [r3, #13 * 2]
+    orr.w r2, r0, r2, lsl #16
+    mov r8, r3
+    strd r1, r2, [sp]
+    movs r4, #0                     @ the row
+gr_read_row:
+    movs r5, #0                     @ the column
+gr_read_px:
+    ldrh r0, [r6]
+    tst r0, #0x8000
+    it ne
+    movne r0, #0
+    strh r0, [r7], #2
+    movw r0, #READ_DARK
+    subs r1, r5, #1                 @ a cell's edge of 1 px, then dots of 3 px, the fourth column of each character blank
+    blt gr_read_put
+    subs r2, r4, #1
+    blt gr_read_put
+    movs r3, #3
+    udiv r2, r2, r3                 @ the dot's row
+    cmp r2, #5
+    bhs gr_read_put
+    udiv r1, r1, r3
+    and r12, r1, #3                 @ its column
+    cmp.w r12, #3
+    beq gr_read_put
+    lsrs r1, r1, #2                 @ its character
+    mla r12, r2, r3, r12
+    mov r2, r8
+    cmp r1, #4
+    itt lo
+    addlo.w r2, sp, r1, lsl #1
+    ldrhlo r2, [r2]
+    lsr.w r2, r2, r12
+    tst r2, #1
+    it ne
+    movwne r0, #READ_LIT
+gr_read_put:
+    strh r0, [r6], #2
+    adds r5, #1
+    cmp r5, #READ_W
+    bne gr_read_px
+    addw r6, r6, #(W - READ_W) * 2
+    adds r4, #1
+    cmp r4, #READ_H
+    bne gr_read_row
+gr_read_end:
+    add sp, #8
+    pop {r4-r10, pc}
 
 gr_fill:                            @ r0 x, r1 y, r2 w, r3 h, r12 the colour; r11 the frame
     push {r4, r5, lr}
@@ -604,6 +860,16 @@ lights:                             @ a compressor pedal's GR lights, 1 2 3 4 6 
     .hword 43, 85, 128, 170, 255, 340, 425, 595, 808, 1063
 colours:                            @ lights 1..10
     .word 0x00ff00, 0x66ff00, 0xb3ff00, 0xffff00, 0xffd000, 0xffa500, 0xff7f00, 0xff5500, 0xff2a00, 0xff0000
+segcolours:                         @ Segments 1..24 dB, green to red, in the screen's 5-6-5
+    .hword 0x26e3, 0x26e5, 0x26e7, 0x26e9, 0x26ec, 0x26ee, 0xef2, 0xef4, 0xef6, 0xef8, 0xefb, 0xefd, 0x67f, 0x5bf, 0x4ff, 0x45f
+    .hword 0x39f, 0x2df, 0x21f, 0x1bf, 0x15f, 0x11f, 0xbf, 0x5f
+glyphs:                             @ the readout's 3 x 5 font, bit 0 the top left pixel, rows of 3 bits: 0..9, minus, blank, d, b (a capital B reads as 8)
+    .hword 0x7b6f, 0x749a, 0x73e7, 0x79e7, 0x49ed, 0x79cf, 0x7bcf, 0x24a7, 0x7bef, 0x79ef, 0x1c0, 0x0, 0x7be4, 0x7bc9
+gr_shape:                           @ along a bar: from one light to the next, its length, a wider gap's more, the first one, both ends' sum
+    .hword PITCH, LIGHT_W, 0, (PITCH - LIGHT_W) / 2, W, 0                       @ across, lights
+    .hword 32, 28, 8, 2, W, 0                                                   @ ... segments
+    .hword SIDE_PITCH, SIDE_H, 0, SIDE_Y, 2 * SIDE_Y + 10 * SIDE_PITCH - 2, 0   @ down, lights
+    .hword 9, 7, 6, SIDE_Y, 2 * SIDE_Y + 10 * SIDE_PITCH - 2, 0                 @ ... segments
 comps:                              @ the compressor models' names, from gr.inc
     COMP_NAMES
 knobat:                             @ the index of each one's first GR knob (Mtr Position), from gr.inc
@@ -613,8 +879,8 @@ events:                             @ the events' names, from gr.inc
     EVENTS
 .balign 4
 data:                               @ 0 shown reduction (Q16), 4 a slot gone silent (bars -> sync), 12 a paint has run, 16 repaint,
-    .space 68                       @ 20 a meter shows, 28 frames, 36 unused here, 40 bar 0's layout, 52 GR Meter's settings (none yet:
-                                    @ lights, no readout), 64 a hold (never set here)
+    .space 68                       @ 20 a meter shows, 28 frames, 36 unused here, 40 bar 0's layout, 52 GR Meter's settings
+                                    @ (gr_settings), 64 a hold (never set here)
 farbase:
 abo_at:                             @ -> r0 abo
     adr.w r0, abo
@@ -720,14 +986,14 @@ bsame:
     str r1, [r10, #4]
     str r3, [r10, #8]
     str r5, [r10, #12]
-    ubfx r1, r0, #8, #8             @ Show dB: does its readout fit? It lies beyond the bar's room, 10 px across, at Left and Right
-    add.w r12, r2, #10              @ 40; when a later bar comes closer than that, its lights would cover the readout, so the
+    ubfx r1, r0, #8, #8             @ Show dB: does its readout fit? It lies beyond the bar's room, 18 px across, at Left and Right
+    add.w r12, r2, #18              @ 61; when a later bar comes closer than that, its lights would cover the readout, so the
     cmp r1, #2                      @ earlier bar gives it up: of the bars at one Position the last shows it, beyond the stack
     it eq                           @ (+ 24: bit 0 on Home, bit 1 in Edit)
-    addeq.w r12, r2, #40
+    addeq.w r12, r2, #61
     cmp r1, #4
     it eq
-    addeq.w r12, r2, #40
+    addeq.w r12, r2, #61
     movs r0, #3
     add.w lr, sp, #52
     str.w r0, [lr, r11, lsl #2]

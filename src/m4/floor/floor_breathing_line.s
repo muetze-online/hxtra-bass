@@ -1,21 +1,32 @@
 @ floor_breathing_line.s - Helix Floor: the Home screen's divider animated (tools/patch_floor_breathing_line.py; the HX Stomp's
 @ src/m4/breathing_line.s). The divider is the block parameter panel's page indicator at y 350: a 1 px track and a 2 px thumb
-@ in the selected block's colour (rect widgets TRACK and THUMB, drawn by the panel paint 0x280cc764). Global Settings >
-@ Preferences > Breathing Line: Off (the default), Breathe, Cylon, Comet, Heart, Sparkle in the thumb's colour, Rainbow (the
-@ Stomp's Steady in its Rainbow colours); the Stomp's default Speed (4 s a cycle). After each panel paint on the home view the
-@ line is filled straight into the frame in 80 strips of 10 px over the track and the thumb, each as tall as the stock one and
-@ skipped where it is hidden; the beat task's 1 ms tick asks for a repaint of the panel every FRAME_MS while it runs.
+@ in the selected block's colour (rect widgets TRACK and THUMB, drawn by the panel paint 0x280cc764). Global Settings > HXtra >
+@ Breathing Line: Type (Off, the default, then the Stomp's), Color (Block, the thumb's colour, the default, then the Stomp's),
+@ Speed (the Stomp's) and Size (Normal, then 2 px more above the line for each step). After each panel paint on the home view
+@ the line is filled straight into the frame in 80 strips of 10 px over the track and the thumb, each as tall as the stock one
+@ and skipped where it is hidden; the beat task's 1 ms tick asks for a repaint of the panel every FRAME_MS while it runs.
+@ Size's rows above the line are drawn on black pixels only, with bit 15 set, which no stock colour (RGB555) has: so the next
+@ paint finds them and clears them before anything else is drawn, and what the signal flow has there stays.
 @   bl_tick    the tick before (bl_else_tick: Home Screen BPM's, else the stock sleep), then the repaint requests
-@   bl_paint   at the panel paint's call of 0x280cc764 (bl_else_paint): that paint, then the strips
-@   bl_text    the setting's value text, before the other value texts (bl_else_text) and the stock one
-@ bl_level, bl_shade, bl_mix, bl_hue and bl_sine are the Stomp's, line for line (tests/test_floor_breathing_line.py checks).
+@   bl_paint   at the panel paint's call of 0x280cc764 (bl_else_paint): the last paint's rows above the line off, that paint,
+@              then the strips
+@ bl_level, bl_colour, bl_shade, bl_mix, bl_hue, bl_tempo_rate, bl_get and the tables are the Stomp's, line for line
+@ (tests/test_floor_drift.py checks). The settings' limits and value texts: src/m4/floor/floor_menu.s.
 .syntax unified
 .thumb
 
-.equ ID, 131                        @ the setting: a spare ID of the main store (the patch: limits int 0..6, default 0)
-.equ ID_VALUE, 0x284e80ac + 40 * ID @ its record: the value's type at +8 (0 until the boot fills the store), the value at +12
-.equ COUNT, 7                       @ Off, Breathe, Cylon, Comet, Heart, Sparkle, Rainbow
-.equ RAINBOW, 6
+.equ STORE, 0x284e80ac              @ the settings' records, 40 B each: the value's type at +8 (0 until the boot fills the store),
+.equ TYPE, STORE + 40 * 131         @ the value at +12
+.equ COLOR, STORE + 40 * 58
+.equ SPEED, STORE + 40 * 59
+.equ SIZE, STORE + 40 * 60
+.equ TYPES, 7                       @ Off, Steady, Breathe, Cylon, Comet, Heart, Sparkle
+.equ COLORS, 12                     @ Block, then the Stomp's eleven: a value less 1 is the Stomp's Color, -1 Block (bl_block)
+.equ SPEEDS, 11                     @ 1..10, Tempo
+.equ SIZES, 5                       @ Normal, S, M, L, XL
+.equ RAINBOW, 10                    @ the Stomp's Color without a row in bl_schemes
+.equ TEMPO, 10                      @ the Speed without a row in bl_rates
+.equ SPEED_DEFAULT, 3
 .equ TRACK, 0x281b8914              @ the divider's track: a rect widget (+0 colour 0xRRGGBB, +4 x, +8 y, +12 w, +16 h,
 .equ THUMB, 0x281b8930              @ +20 anchor, +21 shown, +24 its node), and its thumb, the selected block's colour
 .equ DIRTY, 0x2808ee29              @ (node): marks a widget's node for its next draw
@@ -24,12 +35,12 @@
 .equ HOME_VIEW, 0x2818c21c          @ its word 0 is 1 while the home view is the active screen
 .equ REDRAW, 0x2808a061             @ (a, b): the render task's request; b: the panel list, whose paint draws the divider
 .equ CLOCK, 0x28156d11              @ the µs clock (the thunk to 0x10009bcc), as the beat task reads it
-.equ TEXT_REST, 0x280941c9          @ (ID, {type, value}, out, size): a setting's value text, after its first 8 bytes
+.equ LINE_GET, 0x28150829           @ GET_VALUE(id, out): a Global Setting, its type at out, its value at out + 4
 .equ W, 800                         @ the frame: 800 x 480 RGB555, rows from the top
 .equ H, 480
 .equ STRIP, 10                      @ px
 .equ STRIPS, 80
-.equ RATE, 1074                     @ 2^32 / the cycle in µs: 4 s, the Stomp's default Speed (4)
+.equ MARK, 0x8000                   @ bit 15 of a pixel above the line that is ours
 .equ FRAME_MS, 40                   @ 25 paints a second (the Stomp's 25 ms: a third less load on the Floor's larger panel)
 .equ HOME_GONE_MS, 1000             @ no panel paint on the home view for this long: no more repaint requests
 .equ START_MS, 2000                 @ after the first panel paint on the home view
@@ -105,6 +116,9 @@ bl_paint:                           @ (frame, frame): the panel's paint, then on
     push {r4-r11, lr}
     sub sp, #4
     mov r4, r0
+    bl bl_clear
+    mov r0, r4
+    mov r1, r4
     ldr r3, else_paint
     blx r3
     ldr r3, =HOME_VIEW
@@ -119,23 +133,18 @@ bl_paint:                           @ (frame, frame): the panel's paint, then on
     movs r0, #1
     str r0, [r9, #24]
 bl_booting:
-    bl bl_type
-    adr.w r1, bl_motions
-    ldrb r6, [r1, r0]               @ the Stomp's Type for the level
-    mov.w r7, #-1                   @ Rainbow: the hues
-    cmp r0, #RAINBOW
-    beq bl_coloured
-    ldr r7, =THUMB
-    ldr r7, [r7]                    @ else the thumb's colour: the selected block's
-    bic r7, r7, #0xff000000
-bl_coloured:
+    ldr r0, =TYPE
+    movs r1, #TYPES
+    movs r2, #0
+    bl bl_setting
+    mov r6, r0
     ldr r1, [r9, #24]
     movw r2, #START_MS
     cmp r1, r2
     it ls
     movls r6, #0                    @ too soon after boot: the line holds still, as at Off
-.ifdef GR_SHOWN                     @ the address of the GR Meter's shown word, when the image has it (the patch's text head)
-    ldr r1, =GR_SHOWN
+.ifdef GR_COVERED                   @ the address of the GR Meter's gr_covered, when the image has it (the patch's text head)
+    ldr r1, =GR_COVERED
     ldr r1, [r1]
     cmp r1, #0
     it ne
@@ -156,13 +165,40 @@ bl_stopped:
 bl_animate:
     movs r0, #1
     str r0, [r9]
+    ldr r0, =COLOR
+    movs r1, #COLORS
+    movs r2, #0
+    bl bl_setting
+    subs r7, r0, #1                 @ the Stomp's Color, or -1
+    ldr r0, =THUMB
+    ldr r0, [r0]                    @ Block: the thumb's colour, the selected block's, as a scheme of its own
+    bic r0, r0, #0xff000000
+    adr.w r1, bl_block
+    str r0, [r1]
+    str r0, [r1, #4]
+    str r0, [r1, #8]
+    ldr r0, =SPEED
+    movs r1, #SPEEDS
+    movs r2, #SPEED_DEFAULT
+    bl bl_setting
+    cmp r0, #TEMPO
+    bne bl_speed
+    mov r0, r6
+    bl bl_tempo_rate
+    cmp r0, #0
+    bne bl_rated
+    movs r0, #SPEED_DEFAULT         @ no tempo to follow
+bl_speed:
+    adr.w r1, bl_rates
+    ldr.w r0, [r1, r0, lsl #2]
+bl_rated:
+    mov r10, r0
     ldr r3, =CLOCK
     blx r3
     ldr r1, [r9, #12]
     str r0, [r9, #12]
     subs r0, r0, r1
     ldr r1, [r9, #16]
-    movw r10, #RATE
     mla r2, r0, r10, r1             @ wraps a whole cycle at 2^32, so the clock's own wrap is harmless
     str r2, [r9, #16]
     cmp r2, r1
@@ -199,6 +235,7 @@ bl_strip:                           @ each strip's colour, as RGB555
     bl bl_rect
     ldr r0, =THUMB
     bl bl_rect
+    bl bl_above
     ldr r3, =WUNLOCK
     blx r3
 bl_painted:
@@ -263,67 +300,159 @@ bl_restore:                         @ Off again: the stock rects marked for thei
     blx r3
     pop {r4, pc}
 
-bl_type:                            @ -> r0 the setting 0..6: Off before the boot fills the store and past the limits
-    ldr r3, =ID_VALUE
-    ldrb r0, [r3, #8]
-    cbz r0, 1f
-    ldr r0, [r3, #12]
-    cmp r0, #COUNT
-    it hs
-    movhs r0, #0
-1:  bx lr
-
-.thumb_func
-.global bl_text
-bl_text:                            @ (ID, {type, value}, out, size) -> 0: the value text
-    cmp r0, #ID
-    beq bl_text_ours
-    ldr r12, else_text              @ another feature's value texts, which go on to the stock one
-    cmp r12, #0
-    it ne
-    bxne r12
-    push.w {r4-r9, lr}
-    vpush {d8}
-    ldr r12, =TEXT_REST
-    bx r12
-bl_text_ours:
-    ldr r1, [r1, #4]
-    cmp r1, #COUNT
-    it hs
-    movhs r1, #0
-    adr.w r0, bl_names
-bl_text_find:                       @ past r1 names
-    cmp r1, #0
-    beq bl_text_next
-1:  ldrb r12, [r0], #1
-    cmp r12, #0
-    bne 1b
-    subs r1, #1
-    b bl_text_find
-bl_text_next:                       @ r0 the text: at most size - 1 characters and a NUL
+bl_above:                           @ r4 the frame, r11 the colours: Size's rows above the track, on black pixels, marked
+    push {r5-r8, lr}
+    ldr r0, =SIZE
+    movs r1, #SIZES
+    movs r2, #0
+    bl bl_setting
+    lsls r5, r0, #1                 @ rows
+    beq bl_above_done
+    ldr r0, =TRACK
+    ldrb r1, [r0, #0x15]
+    cbz r1, bl_above_done
+    ldrb r1, [r0, #0x14]
+    cbnz r1, bl_above_done
+    ldr r6, [r0, #8]
+    subs r6, r6, r5                 @ the first row
+    blt bl_above_done
+    adds r0, r6, r5
+    cmp r0, #H
+    bgt bl_above_done
+    adr.w r0, bl_rows
+    str r5, [r0]
+    str r6, [r0, #4]
+    movw r0, #W * 2
+    mla r0, r0, r6, r4
+bl_above_row:
+    movs r1, #0                     @ the strip
+bl_above_strip:
+    ldrh.w r2, [r11, r1, lsl #1]
+    orr r2, r2, #MARK
+    movs r3, #STRIP
+bl_above_px:
+    ldrh r7, [r0]
+    cbnz r7, bl_above_next
+    strh r2, [r0]
+bl_above_next:
+    adds r0, #2
     subs r3, #1
-    blt bl_text_out
-    ite eq
-    moveq r1, #0
-    ldrbne r1, [r0], #1
-    strb r1, [r2], #1
-    cmp r1, #0
-    bne bl_text_next
-bl_text_out:
-    movs r0, #0
+    bne bl_above_px
+    adds r1, #1
+    cmp r1, #STRIPS
+    bne bl_above_strip
+    subs r5, #1
+    bne bl_above_row
+bl_above_done:
+    pop {r5-r8, pc}
+
+bl_clear:                           @ r4 the frame: the rows above the line the last paint drew off again, where they are still ours
+    adr.w r0, bl_rows
+    ldr r1, [r0]
+    cbz r1, bl_cleared
+    ldr r2, [r0, #4]
+    movs r3, #0
+    str r3, [r0]
+    movw r0, #W * 2
+    mla r0, r0, r2, r4
+    mov.w r2, #W
+    muls r1, r2, r1
+bl_clear_px:
+    ldrsh r2, [r0], #2
+    cmp r2, #0
+    it lt
+    strhlt r3, [r0, #-2]
+    subs r1, #1
+    bne bl_clear_px
+bl_cleared:
     bx lr
 
-bl_colour:                          @ r0 a colour 0xRRGGBB or -1 for the hues, r1 a strip, r2 the phase, r3 a level -> r0 0xRRGGBB
+bl_setting:                         @ r0 a record, r1 how many values, r2 the default -> r0 the value: the default before the boot fills
+    ldrb r3, [r0, #8]               @ the store and past the limits
+    cbz r3, 1f
+    ldr r0, [r0, #12]
+    cmp r0, r1
+    blo 2f
+1:  mov r0, r2
+2:  bx lr
+
+bl_tempo_rate:                      @ r0 Type -> r0 the rate for bl_beats of its beats a cycle at the tempo, 0 if there is none
+    push {r4, lr}
+    adr.w r1, bl_beats
+    ldrb r4, [r1, r0]
+    movs r0, #14                    @ Tempo Select: Global BPM when Global, else Preset BPM, as bpm.s picks
+    bl bl_get
+    cmp r0, #2
+    ite eq
+    moveq r0, #15
+    movne r0, #16
+    bl bl_get
+    ubfx r2, r0, #23, #8
+    subs r2, #127
+    cmp r2, #9
+    bhi bl_untimed                  @ not 1..1023 BPM
+    vmov s15, r0
+    ldr r1, =0x476a6000             @ 60000.0f: the beat in whole ms, as the stock beat and bpm.s work it out
+    vmov s14, r1
+    vdiv.f32 s15, s14, s15
+    vcvt.u32.f32 s15, s15
+    vmov r0, s15
+    cbz r0, bl_untimed
+    movw r1, #1000
+    muls r0, r1, r0
+    muls r0, r4, r0                 @ the cycle in µs
+    mov.w r1, #-1
+    udiv r2, r1, r0
+    mls r1, r2, r0, r1
+    cmp.w r1, r0, lsr #1
+    it hs
+    addhs r2, #1                    @ 2^32 / the cycle, rounded
+    mov r0, r2
+    pop {r4, pc}
+bl_untimed:
+    movs r0, #0
+    pop {r4, pc}
+
+bl_get:                             @ r0 a stock setting ID -> r0 its value as stored (a float for the BPM), -1 if it has none
+    push {r4, lr}
+    sub sp, #8
+    mov r1, sp
+    ldr r3, =LINE_GET               @ GET_VALUE(id, out): the value at out + 4
+    blx r3
+    cmp r0, #0
+    ldr r0, [sp, #4]
+    it lt
+    movlt r0, #-1
+    add sp, #8
+    pop {r4, pc}
+
+bl_colour:                          @ r0 Color, r1 a strip, r2 the phase, r3 a level -> r0 0xRRGGBB
     push {r4-r6, lr}
     mov r6, r3
-    adds r3, r0, #1
-    bne bl_shade
     lsls r1, #4
     movs r3, #5
     udiv r1, r1, r3
     add.w r1, r1, r2, lsr #8
-    uxtb r0, r1                     @ the hues run once across the line, moving left a cycle, as the Stomp's Rainbow
+    uxtb r4, r1                     @ the colours run once across the line, moving left a cycle
+    cmp r0, #RAINBOW
+    bne bl_palette
+    mov r0, r4
     bl bl_hue
+    b bl_shade
+bl_palette:                         @ around three stops: back from the third to the first, so the line has no seam
+    adr.w r5, bl_schemes
+    add.w r0, r0, r0, lsl #1
+    add.w r5, r5, r0, lsl #2
+    add.w r4, r4, r4, lsl #1
+    lsrs r3, r4, #8
+    uxtb r2, r4
+    ldr.w r0, [r5, r3, lsl #2]
+    adds r3, #1
+    cmp r3, #3
+    it eq
+    moveq r3, #0
+    ldr.w r1, [r5, r3, lsl #2]
+    bl bl_mix
 bl_shade:                           @ the level eased out, from a quarter of the colour: 3/16 and a straight level were too dim on the unit
     mov r1, r0
     ldr r3, =0x3f3f3f
@@ -583,20 +712,32 @@ else_tick:
 bl_else_paint:                      @ the call that was at the panel paint's site (Thumb): the build writes it, the stock 0x280cc764
 else_paint:
     .word 0x280cc765
-.global bl_else_text
-bl_else_text:                       @ 0, or the build writes the value-text function that was there before (Thumb)
-else_text:
-    .word 0
 bl_data:                            @ 0 running (0 no, 1 yes, 2 one more paint for the stock line), 4 ms since the last home panel
     .word 0, 0, 0, 0, 0, 0, 0, 0    @ paint, 8 ms into the frame, 12 the clock at the last paint (µs), 16 the phase (2^32 a cycle),
                                     @ 20 cycles, 24 1 + ms since the first home panel paint, up to START_MS + 1 (0 before it),
                                     @ 28 the home view's word at the last tick
+bl_rows:                            @ the rows above the line the last paint drew, and the first of them
+    .word 0, 0
 bl_colours:                         @ the strips' colours (RGB555) of the paint
     .space 2 * STRIPS
-bl_names:
-    .asciz "Off", "Breathe", "Cylon", "Comet", "Heart", "Sparkle", "Rainbow"
-bl_motions:                         @ the Stomp's Type for each value: Off, Breathe, Cylon, Comet, Heart, Sparkle, Rainbow (Steady)
-    .byte 0, 2, 3, 4, 5, 6, 1
+bl_rates:                           @ Speed 1..10: 2^32 / the cycle in µs, for cycles of 8, 6, 4.8, 4, 3.2, 2.5, 2, 1.5, 1.1 and 0.8 s
+    .word 537, 716, 895, 1074, 1342, 1718, 2147, 2863, 3905, 5369
+bl_beats:                           @ Speed Tempo: beats a cycle for each Type (Off, Steady, Breathe, Cylon, Comet, Heart, Sparkle)
+    .byte 1, 4, 2, 2, 2, 1, 8
+.balign 4
+bl_block:                           @ Color Block: the paint writes the thumb's colour, a scheme at -1 of the Stomp's
+    .word 0, 0, 0
+bl_schemes:                         @ Color's three stops but Rainbow's; a plain colour repeats its one
+    .word 0xffffff, 0xffffff, 0xffffff  @ White
+    .word 0xff0000, 0xff0000, 0xff0000  @ Red
+    .word 0x00ff00, 0x00ff00, 0x00ff00  @ Green
+    .word 0x0060ff, 0x0060ff, 0x0060ff  @ Blue
+    .word 0xff1800, 0xff7000, 0xffc800  @ Fire: red, orange, yellow
+    .word 0x0050ff, 0x00d0ff, 0xd0f8ff  @ Ice: blue, cyan, white
+    .word 0x9000ff, 0xff2a7a, 0xff8a00  @ Sunset: purple, pink, orange
+    .word 0x0018ff, 0x0090ff, 0x00ffd0  @ Ocean: deep blue, blue, aqua
+    .word 0x00ff70, 0x00b0ff, 0x9a00ff  @ Aurora: green, sky blue, violet
+    .word 0xff00d0, 0x5000ff, 0x00f0ff  @ Neon: magenta, indigo, cyan
 .balign 4
 bl_sine:                            @ 128 + 127.5 sin(2 pi i / 256), rounded
     .byte 128, 131, 134, 137, 140, 143, 146, 149, 152, 155, 158, 162, 165, 167, 170, 173

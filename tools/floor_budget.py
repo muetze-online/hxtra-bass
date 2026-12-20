@@ -69,7 +69,7 @@ NEEDS = {
     # string section's copy, SHARED) and their blobs rewritten in Entry 5; measured 2026-12-20 on the stock base (Entry 4 alone
     # +115 876 B, after dist_mix +116 196 B, after di_blend, fx_gate or gate_sidechain +10 776 B). No DSP code;
     # 182 400 B of free SDRAM for the pixels under the lights (floor_gr.s, SAVE), not counted here
-    'gr': dict(m4=4_200, meta=116_196, db=119_832),
+    'gr': dict(m4=4_932, meta=116_196, db=119_832),
 }
 
 SHARED = [            # (resource, amount, features, without): a copy each of the features makes when it is the first, so counted once,
