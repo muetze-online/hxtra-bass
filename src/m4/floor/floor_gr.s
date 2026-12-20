@@ -1,6 +1,7 @@
 @ floor_gr.s - Helix Floor: the GR Meter on the Home screen (tools/patch_floor_gr.py; the HX Stomp's src/m4/gr.s): ten lights for
 @ each compressor whose Mtr Size is on (a 3-Band Comp: for each band), 1 2 3 4 6 8 10 14 19 25 dB, green to red, on the line
-@ between the signal flow and the block panel (y 350), which it covers while it shows. Further bars stack up from there.
+@ between the signal flow and the block panel (y 350), which it covers while it shows, or at the edge Mtr Position names. Further
+@ bars at the same Position stack up from the line or away from the edge.
 @   gr_tick    the beat task's 1 ms sleep, then frame: the bars from the events' last values, a repaint request on a change
 @   gr_panel   the block panel's paint, then sync and the lights
 @   gr_home    the Home view's paint, then the same (a preset load repaints both; whichever comes last draws over the stock)
@@ -9,10 +10,11 @@
 @ Of its own: the drawing, and gr_unlink: a block has one list for all its events' subscribers, the stock panel's meter among them,
 @ and the stock unsubscribe of the list's first node drops every node behind it.
 @ The screen is 800 x 480 RGB555, rows from the top. The render task paints into the buffer not shown, shows it and copies it to the
-@ other one, so what a paint draws stays until something draws over it. Under the lights at Middle there is only black and the line
-@ (two rect widgets, drawn when marked), so they need no saved pixels: a light going out leaves black, and once no bar is left the
-@ two rects are marked and the panel painted again.
-@ Mtr Position's edges are not drawn yet. Integer maths only, as in gr.s.
+@ other one, so what a paint draws stays until something draws over it. So the pixels under each lit light are kept (SAVE), as the
+@ Stomp keeps its bars', and come back when it goes out. At Middle the line's rows are black under the lights; once no bar is left
+@ there the line's two rect widgets are marked and the panel painted again. Above the line the signal flow comes first: its lower
+@ blocks' icons and costs stay visible, with a gap in the light around them.
+@ Integer maths only, as in gr.s.
 .syntax unified
 .thumb
 .equ MAXC, 3                        @ compressors subscribed to at once
@@ -22,7 +24,8 @@
 .equ S_SUB, 0x50
 .equ S_VAL, 0x70
 .equ S_AGE, 0x74                    @ frames since its last event
-.equ STALE, 1024                    @ a slot silent that long reads 0 dB and has sync subscribe afresh (about 1 s: [hypothesis] ~1 kHz frames)
+.equ STALE, 384                     @ a slot silent that long has sync subscribe afresh, silent twice as long it reads 0 dB (0.5 to 0.7 s:
+                                    @ 570 to 760 frames/s; its events come every 100 ms, 306 ms apart at most [verified on unit, 2026-12-20])
 .equ ENT, 32                        @ a compressor's room in abo: ID, handle, model, first GR knob, first slot, events, knobs
 .equ A_NC, 0                        @ abo: compressors subscribed to
 .equ A_NS, 4                        @ slots subscribed
@@ -39,14 +42,21 @@
 .equ WUNLOCK, 0x2808ee45
 .equ OBJ_LOCK, 0x100891e9           @ (*handle): the lock of a block's list of subscribers, and its unlock
 .equ OBJ_UNLOCK, 0x1008929d
-.equ W, 800                         @ the frame's width
+.equ W, 800                         @ the frame
+.equ H, 480
 .equ PITCH, 80                      @ a light's place: 76 px wide, 2 px in
 .equ LIGHT_W, 76
 .equ LINE_Y, 350                    @ the line's two rows
 .equ BOTTOM, 354                    @ the lowest bar's last row: from 355 on is the stock meter's scale
 .equ BOTTOM_S, 352                  @ ... at Mtr Size S: centred on the line
 .equ TOP_MIN, 312                   @ a bar that would start above this row is left out: the blocks' icons and costs
-.equ B_DRAWN, 16                    @ a bar's record (BAR): the layout drawn, 0 for none, and its first row
+.equ EDGE_END, 64                   @ Top's and Bottom's bars stay within as many rows of their edge, one beyond is left out ...
+.equ SIDE_Y, 68                     @ ... and Left's and Right's lights between Top's bars and Middle's: no two Positions share a pixel
+.equ SIDE_PITCH, 24
+.equ SIDE_H, 22
+.equ SAVE, 0x29d00000               @ the pixels under the lights: SDRAM no stock code uses (its memory test's pattern is still there
+.equ SAVE_LIGHT, LIGHT_W * 20 * 2   @ on a running unit); a light's room at XL, ten lights a bar, NBAR bars
+.equ B_DRAWN, 16                    @ a bar's record (BAR): the layout drawn, 0 for none, and its first row (Left, Right: column)
 .equ B_ROW, 20
 
 .thumb_func
@@ -213,8 +223,8 @@ leave:
 
 gr_draw:                            @ r0 the frame, after a paint of the panel or the Home view
     push {r4-r11, lr}
-    sub sp, #52                     @ [sp] each bar's layout to draw, 0 for none, [sp, #24] its first row, [sp, #48] the last row
-    mov r11, r0                     @ of the lowest
+    sub sp, #52                     @ [sp] each bar's layout to draw, 0 for none, [sp, #24] its first row (Left, Right: column),
+    mov r11, r0                     @ [sp, #48] the last row of Middle's lowest
     ldr r0, =HOME_VIEW
     ldr r0, [r0]
     cmp r0, #1
@@ -237,7 +247,7 @@ gr_up:
     bl sync
     movs r5, #0                     @ the bar
     movs r6, #0                     @ bars at Middle so far
-    movs r7, #0                     @ nonzero once one is to draw
+    movs r7, #0                     @ nonzero once one is to draw there
 gr_place:
     mov r0, r5
     bl barat
@@ -245,9 +255,25 @@ gr_place:
     ldr r2, [r0, #8]                @ its offset, 2 px between two bars
     movs r3, #0
     cbz r4, gr_placed
-    ubfx r1, r4, #8, #8
-    cbnz r1, gr_none                @ an edge
-    ubfx r1, r4, #24, #7            @ its height
+    ubfx r1, r4, #24, #7            @ its thickness
+    ubfx r0, r4, #8, #8
+    cbz r0, gr_middle
+    adds r3, r2, r1                 @ Top, Left, Bottom, Right: away from the edge
+    tst r0, #1
+    beq gr_side
+    cmp r3, #EDGE_END
+    bhi gr_none
+gr_side:
+    cmp r0, #3
+    blo gr_near
+    ite eq
+    rsbeq.w r3, r3, #H
+    rsbne.w r3, r3, #W
+    b gr_placed
+gr_near:
+    mov r3, r2
+    b gr_placed
+gr_middle:
     cbnz r6, gr_above
     cmp r1, #5
     ite eq
@@ -275,23 +301,27 @@ gr_placed:
     cmp r5, #NBAR
     bne gr_place
 
-    movs r5, #0                     @ the lights that go: black, before any is drawn where an older one was
+    movs r5, #0                     @ the lights that go: what was under them back, before any is drawn where an older one was
 gr_off:
     mov r0, r5
-    bl barat
-    ldr r4, [r0, #B_DRAWN]
+    bl gr_bar
+    ldr r4, [r8, #B_DRAWN]
     cbz r4, gr_off_next
-    ldr r1, [r0, #B_ROW]
-    ldr.w r2, [sp, r5, lsl #2]      @ its lights to draw stay, where the bar is the same height in the same row
+    ldr r1, [r8, #B_ROW]
+    ldr.w r2, [sp, r5, lsl #2]      @ its lights to draw stay, where the bar is the same in the same place
     add r3, sp, #24
     ldr.w r3, [r3, r5, lsl #2]
     cmp r1, r3
     it ne
     movne r2, #0
     eor.w r3, r2, r4
-    tst r3, #0x7f000000
+    ldr r0, =0x7f01ff00             @ thickness, Reverse, Position
+    tst r3, r0
     it ne
     movne r2, #0
+    cbnz r2, gr_off_stays
+    str r2, [r8, #B_DRAWN]          @ none stays: all of it is drawn anew below
+gr_off_stays:
     mov r0, r4
     movs r3, #0
     bl gr_lights
@@ -321,15 +351,14 @@ gr_on:
     movs r5, #0
 gr_on_bar:
     mov r0, r5
-    bl barat
-    ldr.w r4, [sp, r5, lsl #2]
+    bl gr_bar
+    ldr.w r0, [sp, r5, lsl #2]
     add r1, sp, #24
     ldr.w r1, [r1, r5, lsl #2]
-    str r4, [r0, #B_DRAWN]
-    str r1, [r0, #B_ROW]
-    cbz r4, gr_on_next
-    mov r0, r4
-    movs r2, #0
+    ldr r2, [r8, #B_DRAWN]
+    str r0, [r8, #B_DRAWN]
+    str r1, [r8, #B_ROW]
+    cbz r0, gr_on_next
     movs r3, #1
     bl gr_lights
 gr_on_next:
@@ -340,38 +369,151 @@ gr_drawn:
     add sp, #52
     pop {r4-r11, pc}
 
-gr_lights:                          @ r0 a bar's layout, r1 its first row, r2 a layout whose lit lights to leave out, 0 for none,
-    push {r4-r9, lr}                @ r3 1 to draw the lit lights, 0 to black them; r11 the frame
+gr_bar:                             @ r0 a bar -> r8 its record in btab, r10 its room in SAVE
+    movw r10, #10 * SAVE_LIGHT
+    mul r10, r0, r10
+    ldr r8, =SAVE
+    add r10, r8
+    push {lr}
+    bl barat
+    mov r8, r0
+    pop {pc}
+
+gr_lights:                          @ r0 a bar's layout, r1 its first row or column, r2 the same bar with other lights lit, 0 for none,
+    push {r4-r9, lr}                @ r3 0: what was under its lit lights back, but for those lit in r2 too; r3 1: its lit lights drawn,
+    sub sp, #4                      @ r2 what is drawn of it now. r10 its room in SAVE, r11 the frame
     mov r4, r0
     mov r5, r1
     mov r6, r2
     mov r8, r3
-    movs r7, #0                     @ the place, left to right
+    movs r7, #0                     @ the place, left to right or top to bottom
 gr_light_at:
     mov r0, r6
     mov r1, r7
     bl gr_light
-    cbnz r0, gr_light_next
+    mov r9, r0
     mov r0, r4
     mov r1, r7
     bl gr_light
     cbz r0, gr_light_next           @ not lit: what is under it shows
-    cmp r8, #0
-    ite ne
-    movne r12, r0
-    moveq r12, #0
+    str r0, [sp]
+    cmp.w r8, #0
+    bne gr_light_do
+    cmp.w r9, #0
+    bne gr_light_next
+gr_light_do:
+    ubfx r3, r4, #24, #7
+    ubfx r0, r4, #8, #8
+    cbz r0, gr_across
+    tst r0, #1
+    bne gr_across
+    movs r2, #SIDE_PITCH            @ Left, Right
+    mul r1, r7, r2
+    adds r1, #SIDE_Y
+    mov r0, r5
+    mov r2, r3
+    movs r3, #SIDE_H
+    b gr_light_rect
+gr_across:
     movs r0, #PITCH
     mul r0, r7, r0
     adds r0, #(PITCH - LIGHT_W) / 2
     mov r1, r5
     movs r2, #LIGHT_W
-    ubfx r3, r4, #24, #7
-    bl gr_fill
+gr_light_rect:                      @ x r0, y r1, w r2, h r3
+    mov.w r12, #W
+    mla r0, r1, r12, r0
+    add.w r0, r11, r0, lsl #1
+    movw r12, #SAVE_LIGHT
+    mla r1, r7, r12, r10
+    ldr.w r12, [sp]
+    bl gr_pixels
 gr_light_next:
     adds r7, #1
     cmp r7, #10
     bne gr_light_at
+    add sp, #4
     pop {r4-r9, pc}
+
+gr_pixels:                          @ r0 a light's first pixel in the frame, r1 in SAVE, r2 w, r3 h, r12 its colour, r4 its layout;
+    push {r0-r7, r9, lr}            @ r8 0 to put back what was under it, 1 to draw it; r9 nonzero when it is drawn already
+    ubfx r7, r4, #8, #8
+    rsb.w r6, r2, #W
+    lsls r6, r6, #1                 @ from a row's end to the next one's start
+gr_px_row:
+    mov r5, r2
+gr_px:
+    ldrh r4, [r0]
+    cmp.w r8, #0
+    bne gr_px_keep
+    cmp r4, r12                     @ back only what is still ours: a stock paint may have drawn here since
+    bne gr_px_next
+    ldrh r4, [r1]
+    b gr_px_put
+gr_px_keep:
+    cmp.w r9, #0
+    beq gr_px_save                  @ newly lit: save every pixel it covers
+    cmp r4, r12
+    beq gr_px_next                  @ else only those a stock paint drew since
+gr_px_save:
+    strh r4, [r1]
+    cbz r7, gr_px_next              @ Middle: drawn below
+    mov r4, r12
+gr_px_put:
+    strh r4, [r0]
+gr_px_next:
+    adds r0, #2
+    adds r1, #2
+    subs r5, #1
+    bne gr_px
+    add r0, r6
+    subs r3, #1
+    bne gr_px_row
+    cmp.w r8, #0
+    beq gr_px_done
+    cbnz r7, gr_px_done
+    ldm sp, {r0-r3}                 @ Middle's lights go behind what the signal flow has there, the costs under its lower blocks and
+    movs r4, #0                     @ their icons: a column with a pixel that is not black under it, and two on either side, stay as
+    movs r5, #0                     @ they are. r4 the column looked at, r5 how many more to leave; drawn two columns behind
+gr_col:
+    cmp r4, r2
+    bhs gr_col_seen
+    add.w r6, r1, r4, lsl #1
+    mov r7, r3
+    mov.w r9, #0
+gr_col_look:
+    ldrh lr, [r6], #LIGHT_W * 2
+    orr.w r9, r9, lr
+    subs r7, #1
+    bne gr_col_look
+    cmp.w r9, #0
+    it ne
+    movne r5, #5
+gr_col_seen:
+    subs r7, r4, #2
+    bmi gr_col_next
+    add.w r6, r1, r7, lsl #1
+    add.w r9, r0, r7, lsl #1
+    mov r7, r3
+gr_col_draw:
+    ldrh lr, [r6], #LIGHT_W * 2
+    cmp r5, #0
+    it eq
+    moveq lr, r12
+    strh lr, [r9]
+    add.w r9, r9, #W * 2
+    subs r7, #1
+    bne gr_col_draw
+gr_col_next:
+    cbz r5, gr_col_on
+    subs r5, #1
+gr_col_on:
+    adds r4, #1
+    subs r7, r4, r2
+    cmp r7, #2
+    bne gr_col
+gr_px_done:
+    pop {r0-r7, r9, pc}
 
 gr_light:                           @ r0 a layout, r1 a place 0..9 -> r0 its light's colour (RGB555), 0 unlit; keeps r4..
     tst r0, #0x10000
@@ -521,13 +663,13 @@ bev:
     cmp r11, #NBAR
     beq bflags
     ldr r1, [r6, #S_AGE]
-    cmp r1, #STALE
-    bhs bquiet                      @ silent for a second: 0 dB, as sync's resubscribing will bring the events back
     adds r1, #1
     str r1, [r6, #S_AGE]
     ldr r0, [r6, #S_VAL]
-    cmp r1, #STALE
-    bne bread
+    cmp.w r1, #2 * STALE
+    bhs bquiet                      @ silent after the new subscription too: 0 dB, and from the start again
+    cmp.w r1, #STALE
+    bne bread                       @ the last value stays until the new subscription's first event
     ldr r2, =data - farbase         @ the first silent frame: ask for a paint, whose sync subscribes afresh
     adr.w r3, farbase
     add r2, r3
@@ -537,6 +679,8 @@ bev:
     b bread
 bquiet:
     movs r0, #0
+    str r0, [r6, #S_VAL]
+    str r0, [r6, #S_AGE]
 bread:
     bl fdb
     mov r2, r0
@@ -1048,14 +1192,24 @@ subev:
     cmp r0, #0
     blt subskip                     @ the block has no such event
     ldr r0, [r4, #4]                @ the key: handle, record + 0x10, record + 0xc's byte (Floor 0x2814e2f0)
+    ldr r1, [r11]
     str r0, [r11]
+    subs r1, r1, r0                 @ 0: the event this slot had before, whose last value stays until the next one comes
     ldr r0, [r11, #0x20]
+    ldr r2, [r11, #4]
     str r0, [r11, #4]
+    subs r2, r2, r0
+    orrs r1, r2
     ldrb r0, [r11, #0x1c]
+    ldrb r2, [r11, #8]
     strb r0, [r11, #8]
+    subs r2, r2, r0
+    orrs r1, r2
+    beq subkept
     movs r0, #0
     str r0, [r11, #S_VAL]
     str r0, [r11, #S_AGE]
+subkept:
     str r11, [sp]                   @ the callback's context, fifth argument: its slot
     add.w r1, r11, #S_SUB
     mov r2, r11

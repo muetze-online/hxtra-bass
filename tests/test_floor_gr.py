@@ -8,7 +8,8 @@ the sleep's and the panel paint's calls and the Home view's paint on them, what 
 knobs with the Floor's state word.
 The M4, the built image's own Entry 0 in the emulator: the scan of the DSP model's 32 blocks with their IDs on both paths, the
 subscriptions with the firmware's own subscribe and dispatcher on a block's list in RAM, gr_unlink on every place in a list, the
-lights in the frame pixel by pixel, what a light going out and the last bar leave, Breathing Line still under them.
+lights in the frame pixel by pixel at every Mtr Position, what was under a light coming back when it goes out, the lower blocks' costs
+showing through Middle's, what the last bar leaves, a slot gone silent, Breathing Line still under them.
 Stubbed, so not covered: the event getter, the subscribe's look at the block's own events, the knob getter, the locks, the stock paints, the redraw request. Not covered: the real
 events and their rate, the render task and the LCD on the unit, saving the knobs (muetze's test)."""
 import os
@@ -237,8 +238,18 @@ class Unit:
         m.stub(g.CALLED['event'][0], self._event)
         m.stub(g.CALLED['knob_get'][0], self._knob)
 
-    def fill(self):
-        self.m.write(FB, struct.pack('<H', BACK) * (W * H))
+    def fill(self, **shown):
+        """A stock paint of the whole screen: BACK, black where Middle's lights go but for the line; shown: {(x, y): colour} on it."""
+        self.screen = [0 if 312 <= y < 355 and y not in (350, 351) else BACK for y in range(H) for _ in range(W)]
+        for (x, y), c in shown.get('shown', {}).items():
+            self.screen[W * y + x] = c
+        self.m.write(FB, struct.pack(f'<{W * H}H', *self.screen))
+
+    def stock(self, shown):
+        """A stock paint of these pixels."""
+        for (x, y), c in shown.items():
+            self.screen[W * y + x] = c
+            self.m.write(FB + 2 * (W * y + x), struct.pack('<H', c))
 
     def _event(self, m):
         assert m.reg('r0') == EVENT_TABLE
@@ -336,9 +347,9 @@ class Unit:
         raise AssertionError('repaints without an end')
 
     def pixels(self):
-        """{(x, y): colour} of the frame's pixels that are not BACK."""
-        raw = struct.unpack(f'<{W * 100}H', self.m.read(FB + 2 * W * 290, 2 * W * 100))
-        return {(k % W, 290 + k // W): c for k, c in enumerate(raw) if c != BACK}
+        """{(x, y): colour} of the frame's pixels that are not the stock's."""
+        raw = struct.unpack(f'<{W * H}H', self.m.read(FB, 2 * W * H))
+        return {(k % W, k // W): c for k, (c, was) in enumerate(zip(raw, self.screen)) if c != was}
 
 
 LINE = {(x, y): 0 for y in (350, 351) for x in range(W)}
@@ -347,6 +358,18 @@ LINE = {(x, y): 0 for y in (350, 351) for x in range(W)}
 def lights(n, top, height, reverse=False):
     return {(2 + 80 * (9 - j if reverse else j) + x, top + y): rgb555(COLOURS[j])
             for j in range(n) for x in range(76) for y in range(height)}
+
+
+def side(n, left, thick, reverse=False):
+    return {(left + x, 68 + 24 * (9 - j if reverse else j) + y): rgb555(COLOURS[j])
+            for j in range(n) for x in range(thick) for y in range(22)}
+
+
+def edge(pos, n, offset, thick, reverse=False):
+    """The lights at Mtr Position pos (1 Top, 2 Left, 3 Bottom, 4 Right), offset px from its edge."""
+    if pos in (1, 3):
+        return lights(n, offset if pos == 1 else H - offset - thick, thick, reverse)
+    return side(n, offset if pos == 2 else W - offset - thick, thick, reverse)
 
 
 @pytest.mark.firmware
@@ -510,13 +533,8 @@ def test_lights_by_the_reduction(m4emu, images):
     """1 2 3 4 6 8 10 14 19 25 dB, up and down: each repaint leaves the lit ones and black where one went out."""
     u = Unit(m4emu, images['gr'])
     u.block(3, 0, 4, knobs=(0, 0, 4))
-    before = {}
     for db, n in ((0.5, 0), (1.2, 1), (7.0, 5), (26.0, 10), (14.5, 8), (3.5, 3), (0.0, 0)):
-        got = u.show(db)
-        lit = lights(n, 335, 20)
-        black = {at: 0 for at in before}
-        assert got == {**black, **LINE, **lit}, db
-        before = {**before, **lit}
+        assert u.show(db) == {**LINE, **lights(n, 335, 20)}, db
 
 
 @pytest.mark.firmware
@@ -545,13 +563,139 @@ def test_three_bands_and_the_top(m4emu, images):
 
 
 @pytest.mark.firmware
-def test_edges_do_not_draw_yet(m4emu, images):
+@pytest.mark.parametrize('names', ('gr', ALL))
+@pytest.mark.parametrize('pos', (1, 2, 3, 4))
+def test_edges(m4emu, images, names, pos):
+    """Top, Left, Bottom, Right at every Mtr Size, Normal and Reverse: the lights at the edge, the line untouched."""
+    for size, thick in ((1, 5), (2, 10), (3, 15), (4, 20)):
+        for reverse in (0, 1):
+            u = Unit(m4emu, images[names])
+            u.block(3, 0, 4, knobs=(pos, reverse, size))
+            assert u.show(5.0) == edge(pos, 4, 0, thick, reverse), (size, reverse)
+            assert u.at('data', 20) == 1 and u.at('gr_covered') == 0
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('pos', (0, 1, 2, 3, 4))
+def test_what_is_under_the_lights_comes_back(m4emu, images, pos):
+    """Every pixel under an edge's lights another colour: lights on and off, a stock paint into lit and unlit ones, the knobs turned
+    and Mtr Size Off leave the stock's pixels, the newest ones. At Middle too, where the stock has black there."""
+    under = {at: 0x0421 * (1 + (at[0] * 7 + at[1]) % 30) for p in (1, 2, 3, 4) for at in edge(p, 10, 0, 20)}
     u = Unit(m4emu, images['gr'])
-    for pos in (1, 2, 3, 4):
-        u.block(3, 0, 4, knobs=(pos, 0, 4))
-        assert u.show(26.0) == {}
-    u.block(17, 0, 22, knobs=(0, 0, 4))                                 # one at an edge takes no room at Middle
-    assert u.show(26.0, 5.0) == {**LINE, **lights(4, 335, 20)}
+    u.fill(shown=under)
+    u.block(3, 0, 4, knobs=(pos, 0, 4))
+    want = (lambda n, thick=20, rev=False: {**LINE, **lights(n, 355 - thick, thick, rev)}) if pos == 0 else \
+        (lambda n, thick=20, rev=False: edge(pos, n, 0, thick, rev))
+    for db, n in ((26.0, 10), (3.5, 3), (0.0, 0), (14.5, 8)):
+        assert u.show(db) == want(n), db
+    if pos:
+        u.stock({at: 0x2d6b for at in list(want(10))[::7]})              # a name drawn over the lights, lit and unlit
+        assert u.show(14.5) == want(8)
+        assert u.show(1.2) == want(1)
+    u.knobs[4] = (pos, 1, 4)
+    assert u.show(5.0) == want(4, rev=True)
+    u.knobs[4] = (pos, 1, 2)
+    assert u.show(5.0) == want(4, 10, True)
+    other = 3 if pos != 3 else 1
+    u.knobs[4] = (other, 0, 4)
+    got = u.show(5.0)
+    assert {at: c for at, c in got.items() if at not in LINE} == edge(other, 4, 0, 20)
+    u.knobs[4] = (other, 0, 0)
+    got = u.show(5.0)
+    assert {at: c for at, c in got.items() if at not in LINE} == {}
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('pos', (1, 2, 3, 4))
+def test_edge_stacks(m4emu, images, pos):
+    """Two 3-Band Comps at one edge: six bars 2 px apart away from it; Top's and Bottom's stay within 64 rows."""
+    k = next(k for k, name in enumerate(pc.COMP_MODELS) if '3' in name or 'Multi' in name)
+    for size, thick in ((1, 5), (2, 10), (4, 20)):
+        u = Unit(m4emu, images['gr'])
+        u.block(3, k, 4, knobs=(pos, 0, size), events=(1, 2, 3))
+        u.block(17, k, 22, knobs=(pos, 1, size), events=(1, 2, 3))
+        want = {}
+        for b in range(6):
+            off = b * (thick + 2)
+            if pos in (2, 4) or off + thick <= 64:
+                want.update(edge(pos, b + 1, off, thick, b >= 3))
+        assert u.show(1.5, 2.5, 3.5, 5.0, 7.0, 9.0) == want, size
+
+
+@pytest.mark.firmware
+def test_every_position_at_once(m4emu, images):
+    """Three compressors at Middle, Left and Top, XL: no two lights on one pixel, the middle one's knobs do not move the others."""
+    u = Unit(m4emu, images['gr'])
+    for (record, at), pos in zip(((3, 4), (9, 12), (17, 22)), (0, 2, 1)):
+        u.block(record, 0, at, knobs=(pos, 0, 4))
+    a, b, c = {**LINE, **lights(10, 335, 20)}, edge(2, 10, 0, 20), edge(1, 10, 0, 20)
+    assert len(a.keys() | b.keys() | c.keys()) == len(a) + len(b) + len(c)
+    assert u.show(26.0, 26.0, 26.0) == {**a, **b, **c}
+    u.knobs[12] = (2, 0, 0)
+    assert u.show(26.0, 26.0, 26.0) == {**a, **c}
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('names', ('gr', ALL))
+def test_costs_stay_visible(m4emu, images, names):
+    """The lower blocks' costs (dsp_meter: y 337..346) and icons (to y 330) under Middle's bars: they stay, two columns around them
+    too, while lit and after; a cost the stock side wipes gives its place to the light again."""
+    glyph = {(x + 8 * d, y): 0x6318 for d in (0, 1) for x in (115, 116, 119, 120) for y in range(337, 347)}
+    icon = {(x, y): 0x7fff for x in range(250, 298) for y in range(312, 331)}
+    u = Unit(m4emu, images[names])
+    u.fill(shown={**glyph, **icon})
+    u.block(3, 0, 4, knobs=(0, 0, 2))
+    u.block(17, 2, 22, knobs=(0, 0, 4))                                 # rows 345..354 and 324..343
+    first, second = lights(10, 345, 10), lights(10, 324, 20)
+    free = {x + dx for x, _ in glyph for dx in range(-2, 3)}
+    at_icon = {x + dx for x, _ in icon for dx in range(-2, 3)}
+
+    def want(n1, n2, hidden=True):
+        out = dict(LINE)
+        for bar, n in ((first, n1), (second, n2)):
+            lit = set(lights(n, 345 if bar is first else 324, 10 if bar is first else 20))
+            out.update({at: c for at, c in bar.items() if at in lit and not (hidden and at[0] in free)
+                        and not (bar is second and at[0] in at_icon)})
+        return out
+    for dbs, ns in (((26.0, 26.0), (10, 10)), ((1.2, 26.0), (1, 10)), ((0.0, 0.0), (0, 0)), ((26.0, 3.5), (10, 3))):
+        assert u.show(*dbs) == want(*ns), dbs
+    u.stock({at: 0 for at in glyph})
+    assert u.show(26.0, 26.0) == want(10, 10, hidden=False)
+    u.stock(glyph)
+    assert u.show(26.0, 26.0) == want(10, 10)
+
+
+@pytest.mark.firmware
+def test_silent_slot_keeps_its_value(m4emu, images):
+    """The stock meter's end empties the block's list: the bar stays on its last value, after STALE frames the next paint subscribes
+    again with the value kept; without an event it reads 0 dB after as many more. Another block in the slot starts at 0 dB."""
+    u = Unit(m4emu, images['gr'])
+    u.block(3, 0, 4, knobs=(0, 0, 4))
+    lit = u.show(7.0)
+    assert lit == {**LINE, **lights(5, 335, 20)}
+    handle = u.handle(3)
+    u.m.u32(handle + 0x18, 0)
+    u.reduction(7.0)
+    stale = 0
+    while not u.at('data', 4):
+        u.tick()
+        stale += 1
+        assert stale < 500
+    assert 380 <= stale <= 384
+    u.tick(FRAMES)
+    u.panel()
+    assert len(u.subs(handle)) == 1 and u.m.u32(u.slot(0) + S_VAL) == f2u(-7.0)
+    assert u.pixels() == lit
+    u.tick(300)
+    u.panel()
+    assert u.pixels() == lit                                            # 306 ms at most between two events
+    u.tick(100)
+    u.panel()
+    assert u.pixels() == LINE and u.m.u32(u.slot(0) + S_VAL) == 0
+    assert u.show(7.0) == lit
+    u.block(3, 0, 4, knobs=(0, 0, 4))                                   # rebuilt: other events
+    u.panel()
+    assert u.m.u32(u.slot(0) + S_VAL) == 0
 
 
 @pytest.mark.firmware
@@ -572,6 +716,7 @@ def test_going_away(m4emu, images):
         assert u.m.read(RECTS + 0x28 * k + 0x24, 1) == b'\1'
     assert u.tick(FRAMES) == [(0, 1)]                                       # the paint that draws them
     u.fill()
+    u.reduction(5.0)                                                    # still heard
     u.panel()
     assert u.pixels() == {} and u.tick(3 * FRAMES) == [] and u.at('data', 20) == 0
     assert len(u.m.calls(WLOCK)) == 1

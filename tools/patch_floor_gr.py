@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """patch_floor_gr.py - the GR Meter on the Helix Floor's Home screen (floor_overlay feature gr; stock base only): ten lights on
-the line between the signal flow and the block panel for each compressor whose Mtr Size is on, as the HX Stomp's
+the line between the signal flow and the block panel, or at a screen edge, for each compressor whose Mtr Size is on, as the HX Stomp's
 tools/features/gr.py. The stock meter in a compressor's panel stays as it is.
 
   Entry 4, 5, 0  the knobs Mtr Position, Mtr Direction and Mtr Size (Off by default) after the own ones of the fourteen compressors
@@ -14,14 +14,15 @@ Line's window. After the second one comes the address of the module's shown word
 patch_floor_breathing_line.py finds it: the line holds still then, as on the Stomp. So the feature goes after every other one that
 takes these places (dsp_meter, bpm) and before breathing_line.
 
-Only Mtr Position Middle draws yet; a meter set to an edge shows nothing. No Global Settings yet: the Stomp's defaults (lights, no
-readout).
+Mtr Position: Middle (on the line), Top, Left, Bottom, Right. No Global Settings yet: the Stomp's defaults (lights, no readout).
 
 The module holds the Stomp's code for the subscriptions, the knobs and the bars line for line, but for the Floor's offsets in the
-DSP model, its 32 blocks with their IDs and its own unsubscribe (CHANGES). shared() makes those blocks from src/m4/gr.s; patch()
+DSP model, its 32 blocks with their IDs, its own unsubscribe and a slot gone silent (CHANGES): selecting another block takes the
+subscriptions with the stock meter's, so the meter subscribes again after about half a second and holds its last value until then. shared() makes those blocks from src/m4/gr.s; patch()
 refuses a module they are not in.
 Floor functions (CALLED) and what the module relies on were read in the stock image (Ghidra, disassembly) and on a unit
-2026-12-20. Checked: tests/test_floor_gr.py (emulator, on the built image). Not yet run on a unit."""
+2026-12-20. Checked: tests/test_floor_gr.py (emulator, on the built image); on a unit 2026-12-20: Middle, two and three compressors
+(before the edges, the kept pixels and the shorter hold, which have not run on one yet)."""
 import hashlib
 import os
 import struct
@@ -84,6 +85,35 @@ BLOCKS = {
     'sync': ('sync:', '.ltorg'),
 }
 CHANGES = {          # what differs on the Floor, in these blocks: name -> [(the Stomp's text, the Floor's, how often)]
+    'equates': [
+        ('.equ STALE, 1024                    @ a slot silent that long reads 0 dB and has sync subscribe afresh (about 1 s: [hypothesis] ~1 kHz frames)\n',
+         '.equ STALE, 384                     @ a slot silent that long has sync subscribe afresh, silent twice as long it reads 0 dB (0.5 to 0.7 s:\n'
+         '                                    @ 570 to 760 frames/s; its events come every 100 ms, 306 ms apart at most [verified on unit, 2026-12-20])\n', 1),
+    ],
+    'bars': [             # the meter after the stock meter's end took our subscriptions: shorter, and the last value instead of dark
+        ('    ldr r1, [r6, #S_AGE]\n'
+         '    cmp r1, #STALE\n'
+         "    bhs bquiet                      @ silent for a second: 0 dB, as sync's resubscribing will bring the events back\n"
+         '    adds r1, #1\n'
+         '    str r1, [r6, #S_AGE]\n'
+         '    ldr r0, [r6, #S_VAL]\n'
+         '    cmp r1, #STALE\n'
+         '    bne bread\n',
+         '    ldr r1, [r6, #S_AGE]\n'
+         '    adds r1, #1\n'
+         '    str r1, [r6, #S_AGE]\n'
+         '    ldr r0, [r6, #S_VAL]\n'
+         '    cmp.w r1, #2 * STALE\n'
+         '    bhs bquiet                      @ silent after the new subscription too: 0 dB, and from the start again\n'
+         '    cmp.w r1, #STALE\n'
+         "    bne bread                       @ the last value stays until the new subscription's first event\n", 1),
+        ('bquiet:\n'
+         '    movs r0, #0\n',
+         'bquiet:\n'
+         '    movs r0, #0\n'
+         '    str r0, [r6, #S_VAL]\n'
+         '    str r0, [r6, #S_AGE]\n', 1),
+    ],
     'live': [
         ('    add.w r2, r0, #0x4400\n    ldr r2, [r2]\n', '    add.w r2, r0, #0x5000\n    ldr r2, [r2, #0x60]\n', 1),
         ('    cmp r4, #16\n', '    cmp r4, #32\n', 1),
@@ -102,6 +132,32 @@ CHANGES = {          # what differs on the Floor, in these blocks: name -> [(the
         ('    add.w r0, r5, #0x4400\n    ldr r8, [r0, #8]\n', '    add.w r0, r5, #0x5000\n    ldr r8, [r0, #0x68]\n', 1),
         ("    add.w r0, r5, #0x4400\n    ldr r8, [r0, #8]                @ the events' owner table, the app's word 0x1102\n",
          "    add.w r0, r5, #0x5000\n    ldr r8, [r0, #0x68]             @ the events' owner table\n", 1),
+        ('    str r0, [r11]\n'
+         '    ldr r0, [r11, #0x20]\n'
+         '    str r0, [r11, #4]\n'
+         '    ldrb r0, [r11, #0x1c]\n'
+         '    strb r0, [r11, #8]\n'
+         '    movs r0, #0\n'
+         '    str r0, [r11, #S_VAL]\n'
+         '    str r0, [r11, #S_AGE]\n',
+         '    ldr r1, [r11]\n'
+         '    str r0, [r11]\n'
+         '    subs r1, r1, r0                 @ 0: the event this slot had before, whose last value stays until the next one comes\n'
+         '    ldr r0, [r11, #0x20]\n'
+         '    ldr r2, [r11, #4]\n'
+         '    str r0, [r11, #4]\n'
+         '    subs r2, r2, r0\n'
+         '    orrs r1, r2\n'
+         '    ldrb r0, [r11, #0x1c]\n'
+         '    ldrb r2, [r11, #8]\n'
+         '    strb r0, [r11, #8]\n'
+         '    subs r2, r2, r0\n'
+         '    orrs r1, r2\n'
+         '    beq subkept\n'
+         '    movs r0, #0\n'
+         '    str r0, [r11, #S_VAL]\n'
+         '    str r0, [r11, #S_AGE]\n'
+         'subkept:\n', 1),
     ],
 }
 

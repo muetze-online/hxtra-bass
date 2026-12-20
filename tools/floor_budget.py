@@ -67,8 +67,9 @@ NEEDS = {
     'gate_sidechain': dict(entry2=1_224, meta=105_720, db=4_576, block3=366),
     # the GR Meter (patch_floor_gr): its code behind segment 0 of Entry 0, three knobs on fourteen models in Entry 4 (alone with the
     # string section's copy, SHARED) and their blobs rewritten in Entry 5; measured 2026-12-20 on the stock base (Entry 4 alone
-    # +115 876 B, after dist_mix +116 196 B, after di_blend, fx_gate or gate_sidechain +10 776 B). No DSP code
-    'gr': dict(m4=3_868, meta=116_196, db=119_832),
+    # +115 876 B, after dist_mix +116 196 B, after di_blend, fx_gate or gate_sidechain +10 776 B). No DSP code;
+    # 182 400 B of free SDRAM for the pixels under the lights (floor_gr.s, SAVE), not counted here
+    'gr': dict(m4=4_200, meta=116_196, db=119_832),
 }
 
 SHARED = [            # (resource, amount, features, without): a copy each of the features makes when it is the first, so counted once,
