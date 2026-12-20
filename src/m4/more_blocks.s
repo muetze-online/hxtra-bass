@@ -1591,13 +1591,16 @@ move_empty:                         @ (-, from, to) with r6 the engine: HX Edit'
 .thumb_func
 mb_hx_load:                         @ the bl at 0x28e1c1c2, 0x15's load of a whole preset (blob, length): refused while it would
     push {r0, r1, r4, lr}           @ drop row B. Stock HX Edit shows one block a column and no serial flag, and some of its drags
-    bl drops_row_b                  @ write back its own copy, without the other block of a column and without the flag. A parallel
-    cbz r0, 7f                      @ preset loads when the blob itself holds two blocks in a column: a copy that kept row B, as
-    adr r3, bound                   @ HXtra bass Edit writes it; a serial one stays refused, no blob carries the flag
+    bl drops_row_b                  @ write back its own copy, without the other block of a column and without the flag. A preset
+    cbz r0, 7f                      @ loads when the blob itself holds two blocks in a column: a copy that kept row B, as HXtra
+    ldm sp, {r0, r1}                @ bass Edit writes it. Over a serial preset the blob then gets the flag back, which HX Edit
+    bl blob_two_in_column           @ does not write
+    cbz r0, 8f
+    adr r3, bound
     ldrb r3, [r3]
-    cbnz r3, 8f
+    cbz r3, 7f
     ldm sp, {r0, r1}
-    bl blob_two_in_column
+    bl blob_keep_serial
     cbz r0, 8f
 7:  pop {r0, r1, r4, lr}
     ldr r12, =LOAD_EDIT_BUFFER
@@ -1704,17 +1707,8 @@ drops_row_b:                        @ -> r0 1 when row B holds a block and eithe
 
 blob_two_in_column:                 @ (blob, length) -> r0 1 when the preset in the blob holds a block in row A's and row B's cell of
     push {r4-r7, lr}                @ one column: preset[0][22]'s entries 1 + k and 11 + k with a type ([19]) other than empty (8).
-    sub sp, #4                      @ 0 when it does not parse. MessagePack: the magic, the offset table, then the sections' map
-    mov r4, r0
-    adds r5, r0, r1
-    bl mp_skip                      @ the magic
-    cmp r4, #0
-    beq 8f
-    bl mp_skip                      @ the offset table
-    cmp r4, #0
-    beq 8f
-    movs r0, #0
-    bl map_find                     @ section 0
+    sub sp, #4                      @ 0 when it does not parse
+    bl blob_section_0
     cmp r4, #0
     beq 8f
     movs r0, #22
@@ -1765,6 +1759,38 @@ blob_two_in_column:                 @ (blob, length) -> r0 1 when the preset in 
 8:  movs r0, #0
 9:  add sp, #4
     pop {r4-r7, pc}
+
+blob_keep_serial:                   @ (blob, length) -> r0 1 with the serial flag in the blob's routing, preset[0][21]: set in
+    push {r4, r5, lr}               @ place when it is 1 (a split and a Merge, as HX Edit shows a serial preset), kept when it is
+    bl blob_section_0               @ there. 0, the blob as it was, for any other routing: none of them can be serial
+    cbz r4, 8f
+    movs r0, #21
+    bl map_find
+    cbz r4, 8f
+    bl mp_uint
+    cbz r4, 8f
+    cmp r0, #(1 | SERIAL_FLAG)
+    beq 1f
+    cmp r0, #1
+    bne 8f
+    movs r0, #(1 | SERIAL_FLAG)
+    strb r0, [r4, #-1]              @ the value's low byte in each of its widths
+1:  movs r0, #1
+    pop {r4, r5, pc}
+8:  movs r0, #0
+    pop {r4, r5, pc}
+
+blob_section_0:                     @ (blob, length) -> r4 at section 0, 0 when it does not parse; r5 the end; r0-r3 not kept.
+    push {lr}                       @ MessagePack: the magic, the offset table, then the sections' map
+    mov r4, r0
+    adds r5, r0, r1
+    bl mp_skip
+    cbz r4, 9f
+    bl mp_skip
+    cbz r4, 9f
+    movs r0, #0
+    bl map_find
+9:  pop {pc}
 
 map_find:                           @ r4 at a map: r4 at the value of key r0 (an unsigned int), 0 when absent or on an error;
     push {r6, r7, lr}               @ r5 the end; r0-r3 not kept

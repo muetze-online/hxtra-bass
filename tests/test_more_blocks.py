@@ -1461,11 +1461,12 @@ TWO = (1, 2, 11)                                        # A1 + A2 + B1: column 1
     ([0, 8, 1, 9], 0, A_ONLY, True), ([0, 1, 8], 0, A_ONLY, True), ([0, 1, 2, 3, 12, 13, 14, 15], 0, A_ONLY, False),
     ([0, 1, 2, 3, 12, 13, 14, 15], 1, A_ONLY, True), ([0], 1, A_ONLY, False), ((), 1, A_ONLY, False), ((), 0, A_ONLY, False),
     (range(16), 0, range(1, 19), False), ([0, 1, 8], 0, TWO, False), ([0, 1, 8], 0, (1, 12), True),
-    (range(16), 1, range(1, 19), True), (range(16), 0, (), True)])
+    (range(16), 1, range(1, 19), False), ([0, 1, 8], 1, TWO, False), (range(16), 1, (1, 12), True), (range(16), 0, (), True)])
 def test_hx_edits_whole_preset_write_is_refused_when_it_would_drop_row_b(patched, taken, bound, cells, refused):
     """Refused while row B holds a block and a column holds two (A1 + A2 + B1 would lose B1) or the preset is serial (bound):
     stock HX Edit shows one block a column and no serial flag. A single-row or a parallel preset with one block a column loads,
-    and so does a parallel one when the blob itself holds two blocks in a column (HXtra bass Edit's copy kept row B)."""
+    and so does any when the blob itself holds two blocks in a column (HXtra bass Edit's copy kept row B). Over a serial preset
+    its routing then carries the serial flag, which HX Edit does not write; nothing else in the blob changes."""
     emu, m, calls = hx_guard(patched, set(taken), bound)
     blob = preset_blob(set(cells))
     emu.uc.mem_write(BLOB, blob)
@@ -1478,7 +1479,41 @@ def test_hx_edits_whole_preset_write_is_refused_when_it_would_drop_row_b(patched
         assert loaded == [] and emu.reg('r0') == 0xfffffed0
     else:
         assert loaded == [(BLOB, len(blob))] and emu.reg('r0') == 0
+    kept = preset_blob(set(cells), routing=0x11) if bound and not refused and 11 in cells else blob
+    assert bytes(emu.uc.mem_read(BLOB, len(blob))) == kept
     assert calls.count('lock') == calls.count('unlock')
+
+
+@pytest.mark.parametrize('routing, want', [(1, 0x11), (0x11, 0x11), (0, None), (2, None), (3, None), (4, None), (0x10, None)])
+@pytest.mark.parametrize('packed', [b'%c', b'\xcc%c', b'\xd0%c', b'\xcd\0%c', b'\xd1\0%c'])
+def test_a_write_over_a_serial_preset_keeps_it_serial(patched, routing, want, packed):
+    """HX Edit writes a serial preset back as a parallel one (routing 1). Its blob gets the flag, in whatever width the routing
+    is packed, and mb_load then reads the preset as serial. Refused, the blob untouched, with a routing that cannot be serial."""
+    emu, m, _ = hx_guard(patched, set(range(16)), 1)
+    cells = preset_blob(set(range(1, 19)), routing=routing)
+    assert cells.count(b'\x15%c\x16\xdc' % routing) == 1
+    blob, kept = (cells.replace(b'\x15%c\x16\xdc' % routing, b'\x15' + packed % r + b'\x16\xdc') for r in (routing, want or 0))
+    emu.uc.mem_write(BLOB, blob)
+    loaded = []
+    emu.stub(0x28df03a8, lambda e: (loaded.append(bytes(e.uc.mem_read(BLOB, len(blob)))), e.setreg('r0', 0)))
+    result = emu.call(m['mb_hx_load'], BLOB, len(blob))
+    if want is None:
+        assert loaded == [] and result == 0xfffffed0 and bytes(emu.uc.mem_read(BLOB, len(blob))) == blob
+        return
+    assert loaded == [kept] and result == 0
+    emu.w8(0x28f30000, want)
+    emu.w8(m['serial'], 0)
+    emu.call(m['mb_load'], 0, 0, 0x28f30000)
+    assert emu.r8(m['serial']) == 1
+
+
+def test_blob_keep_serial_refuses_what_is_no_preset(patched):
+    e0, m = patched
+    emu = fresh(e0, m)
+    for data, n in ((b'\xc1' + bytes(range(200)), 201), (b'\xdb\xff\xff\xff\xf0abc', 7), (preset_blob(set(TWO))[:70], 70)):
+        emu.uc.mem_write(BLOB, data)
+        assert emu.call(m['blob_keep_serial'], BLOB, n) == 0
+        assert bytes(emu.uc.mem_read(BLOB, len(data))) == data
 
 
 @pytest.mark.parametrize('cells, wide, cut, want', [
