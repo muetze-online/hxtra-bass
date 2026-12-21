@@ -155,9 +155,19 @@ def pages(ids):
 
 
 def table(ids):
-    """What goes at mn_tab: the INTS among ids, with their texts, and the RANGES, with offset 0 (texts the feature's)."""
+    """What goes at mn_tab: the INTS among ids, with their texts, and the RANGES, with offset 0 (texts the feature's). A setting
+    whose texts run on inside another's (This Preset's None, Red .. White holds Preset LED Color's) shares them: longest first."""
     ids = [sid for sid in ids if sid in INTS or sid in RANGES]
-    entries, texts, at = b'', b'', 4 + 12 * len(ids)
+    at, texts, where = 4 + 12 * len(ids), b'', {}
+    for sid in sorted((sid for sid in ids if sid in INTS), key=lambda sid: -len(INTS[sid][0])):
+        choices, default = INTS[sid]
+        assert 0 <= default < len(choices) and all(0 < len(c) < CHOICE for c in choices), sid
+        mine = b''.join(c.ljust(CHOICE, b'\0') for c in choices)
+        found = next((i for i in range(0, len(texts) - len(mine) + 1, CHOICE) if texts[i:i + len(mine)] == mine), None)
+        if found is None:
+            found, texts = len(texts), texts + mine
+        where[sid] = found
+    entries = b''
     for sid in ids:
         if sid in RANGES:
             top, default = RANGES[sid]
@@ -165,9 +175,7 @@ def table(ids):
             entries += struct.pack('<4HI', sid, top, default, 0, 0)
             continue
         choices, default = INTS[sid]
-        assert 0 <= default < len(choices) and all(0 < len(c) < CHOICE for c in choices), sid
-        entries += struct.pack('<4HI', sid, len(choices) - 1, default, 0, at + len(texts))
-        texts += b''.join(c.ljust(CHOICE, b'\0') for c in choices)
+        entries += struct.pack('<4HI', sid, len(choices) - 1, default, 0, at + where[sid])
     return struct.pack('<I', len(ids)) + entries + texts
 
 
