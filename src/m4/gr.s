@@ -22,7 +22,8 @@
 @ whole dB (-24dB), Segment Size Number draws it alone in tenths (-18.1dB), at the place its bars' end would be. Each compressor has
 @ its own number (numbox.s, a box each), a 3-Band Comp the largest of its bands, at its bars' end: Middle, Top and Bottom right of
 @ the end (left in Reverse), on the bars' middle row and kept on the screen (flush with the edge at Top and Bottom); Left and Right
-@ beside the bar at its end, bottom (top in Reverse). Two numbers that would touch move apart, just clear of each other: across
+@ beside the bar at its end, bottom (top in Reverse). The Edit view's top row holds the page count, so there a number at Top goes
+@ to the middle line's end, as a single bar's at Middle, and takes the line off as one there. Two numbers that would touch move apart, just clear of each other: across
 @ the bars, the upper one up and the lower one down, half each and both kept on the screen; beside two bars at the same side,
 @ in the bars' order, the outer bar's number next to the bars and the other's beyond it.
 @ On Home the widgets draw only Large at Middle; every other meter goes into the framebuffer, which gives back what it covered. A bar
@@ -1315,6 +1316,16 @@ cnext:
     it ne
     bfine r6, r7, #0, #4
 cnumber:
+    tst r6, #0x10
+    beq cdrawn
+    ubfx r0, r6, #8, #8
+    cmp r0, #1
+    bne cdrawn
+    ldr r0, [r10, #56]
+    cmp r0, #1
+    it eq
+    biceq r6, r6, #0xff00           @ Edit, a number at Top: it sits at the middle line (numbers), so the screen's layout is Middle's
+cdrawn:
     str r6, [r10, #48]
     movs r5, #1                     @ the numbers off the screen first, the last drawn first: the bars' saved pixels are never theirs
 cgive:
@@ -1554,6 +1565,13 @@ nmid:
     add r3, r6
     b nacross
 ntop:
+    ldr r1, [r10, #56]
+    cmp r1, #1
+    bne ntopedge
+    movs r6, #0                     @ Edit: the page count holds the top row, so at the middle line's end, as a single bar's at Middle
+    mov r12, r6
+    b nmid
+ntopedge:
     rsb.w r3, r0, #240              @ Top: down from the edge
     sub.w r3, r3, r12
     rsb.w r7, r6, #240

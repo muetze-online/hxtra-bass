@@ -132,8 +132,8 @@ def test_comp_patch_refuses_a_second_run(comp_patched):
 # ---- the whole GR build, pinned as tests/test_firmware.py pins the default one
 
 GR_BUILT_MD5 = {
-    'HX_GR': 'd2c61e5cd4ac824fb8ab4000afcf234f',
-    'HX_GR HX_CLICK': 'e84063093c659b2e4a77804ed43851e4',    # patch_click.py adds a model, which would drop knobs written before it
+    'HX_GR': 'e12a61bf7a12187502bf77bd233f55d5',
+    'HX_GR HX_CLICK': '69144685c7de5f81e2e79b6dbc8b2434',    # patch_click.py adds a model, which would drop knobs written before it
 }
 
 
@@ -1140,6 +1140,12 @@ def text_at(pos, dir_, t=15, w=86, at=None):
     return (x + w if anchor == 8 else x + 1), row + 21, anchor
 
 
+def edit_at(pos, dir_=0, t=15, w=86):
+    """The Edit view's number box, as place's (x, row): at Top the page count holds the top row, so the number sits at the middle
+    line's end, as a single bar's at Middle (muetze 2026-12-21); elsewhere None, place's own."""
+    return place(0, dir_, t, w) if pos == 1 else None
+
+
 def box_rect(pos, dir_, w=86, t=15, at=None):
     """The box the text draws into: 86 x 22, the widest text (-88.8dB, 83 px) and either reading of the font's 21 px cell; 65 wide
     for Show dB's whole dB."""
@@ -1296,8 +1302,8 @@ def test_edit_small_with_readout_follows_mtr_pos_and_dir(m4emu, pos, dir_):
     e.frame(12, pos=pos, dir_=dir_, thk=3)
     e.paint()
     segments(e, pos, 15, 12, dir_)
-    shows_db(e, pos, dir_, 12)
-    untouched(e, segment_rects(pos, 15, dir_), db_box(pos, dir_))
+    shows_db(e, pos, dir_, 12, at=edit_at(pos, dir_, w=65))
+    untouched(e, segment_rects(pos, 15, dir_), db_box(pos, dir_, at=edit_at(pos, dir_, w=65)))
 
 
 @pytest.mark.parametrize('pos', range(5))
@@ -1307,8 +1313,8 @@ def test_edit_large_number_sits_beside_the_lights(m4emu, pos, dir_):
     e.frame(12, pos=pos, dir_=dir_, thk=3)
     e.paint()
     lights(e, pos, 15, 7, dir_)
-    shows_db(e, pos, dir_, 12)
-    untouched(e, rects(pos, 15, dir_), db_box(pos, dir_))
+    shows_db(e, pos, dir_, 12, at=edit_at(pos, dir_, w=65))
+    untouched(e, rects(pos, 15, dir_), db_box(pos, dir_, at=edit_at(pos, dir_, w=65)))
 
 
 @pytest.mark.parametrize('small', [0, 1])
@@ -1340,7 +1346,7 @@ def test_small_lights_one_segment_a_db_to_24(m4emu, db, lit):
     shown = (e.word('data', 10) >> 18) & 63
     assert shown == round(db)
     segments(e, 1, 10, shown)
-    shows_db(e, 1, 0, shown)
+    shows_db(e, 1, 0, shown, at=edit_at(1, 0, 10, 65))
     assert sum(e.px(x, y) != e.stock(x, y) for x, y, _, _ in segment_rects(1, 10, 0)) == lit
 
 
@@ -1647,8 +1653,8 @@ def test_edit_number_draws_the_text_alone_in_its_box(m4emu, pos, dir_):
         e.frame(12, pos=pos, dir_=dir_, thk=3)
         e.paint()
     assert 115 <= tenths(e) <= 125
-    shows_text(e, pos, dir_, number(tenths(e)))
-    untouched(e, box_rect(pos, dir_), step=1)
+    shows_text(e, pos, dir_, number(tenths(e)), at=edit_at(pos, dir_))
+    untouched(e, box_rect(pos, dir_, at=edit_at(pos, dir_)), step=1)
     assert e.calls.count('init') == 1 and 'erase' not in e.calls and e.calls.count('draw') == 2
 
 
@@ -1689,11 +1695,11 @@ def test_number_box_gives_back_the_screen(m4emu):
 
 
 def test_number_box_keeps_what_a_stock_paint_drew_under_it(m4emu):
-    """A stock paint that redraws under the box (the preset number at Top) is what the box gives back, not the older pixels."""
+    """A stock paint that redraws under the box (a knob's name at Bottom) is what the box gives back, not the older pixels."""
     e = numbered(m4emu)
-    e.frame(12, pos=1, thk=3)
+    e.frame(12, pos=3, thk=3)
     e.paint()
-    (x, y, w, h), = box_rect(1, 0)
+    (x, y, w, h), = box_rect(3, 0)
     stock = bytearray(e.pattern)
     for dx in range(4):
         at = 2 * (240 * (x + dx) + y)
@@ -1701,8 +1707,8 @@ def test_number_box_keeps_what_a_stock_paint_drew_under_it(m4emu):
         stock[at:at + 2] = b'\x34\x12'
     e.pattern = bytes(stock)
     e.paint()
-    shows_text(e, 1, 0, number(tenths(e)))
-    e.frame(12, pos=1, thk=0)
+    shows_text(e, 3, 0, number(tenths(e)))
+    e.frame(12, pos=3, thk=0)
     e.paint()
     assert e.screen() == e.pattern
 
@@ -1714,21 +1720,21 @@ def test_number_box_forgets_what_covered_it_for_a_while(m4emu, under):
     change."""
     assert rgb565(TEXT_COLOR) == INK and INK != 0xffff
     e = numbered(m4emu)
-    (x, y, w, h), = box_rect(1, 0)
+    (x, y, w, h), = box_rect(3, 0)
     plain = bytearray(e.pattern)
     for dx in range(w):
         at = 2 * (240 * (x + dx) + y)
         plain[at:at + 2 * h] = struct.pack('<H', under) * h
     e.pattern = bytes(plain)
     e.m.write(FB, e.pattern)
-    e.frame(12, pos=1, thk=3)
+    e.frame(12, pos=3, thk=3)
     e.paint()
     for fill in (0x2925, under):
         for dx in range(w):
             e.m.write(FB + 2 * (240 * (x + dx) + y), struct.pack('<H', fill) * h)
         e.paint()
-    shows_text(e, 1, 0, number(tenths(e)))
-    e.frame(12, pos=3, dir_=1, thk=3)
+    shows_text(e, 3, 0, number(tenths(e)))
+    e.frame(12, pos=2, dir_=1, thk=3)
     e.paint()
     assert all(e.px(x + dx, y + dy) == under for dx in range(w) for dy in range(h)), 'no ghost of the cover'
 
@@ -1840,6 +1846,30 @@ def test_edit_small_and_number_at_middle_take_the_middle_line_off(m4emu, seg, sh
     assert e.screen() == stock
 
 
+@pytest.mark.parametrize('seg, show', [(0, 1), (1, 1), (2, 0)])
+@pytest.mark.parametrize('dir_', [0, 1])
+def test_edit_number_at_top_sits_at_the_middle_line_and_takes_it_off(m4emu, seg, show, dir_):
+    """The Edit view's top row holds the page count: a number at Top goes to the middle line's end, as a single bar's at Middle, and
+    the line goes while it is there, the screen's layout Middle's (the breathing line and the I/O numbers give way to it); the bars
+    stay at Top. Back on Home the number is at Top again."""
+    e = meter(m4emu, small=seg, show=show)
+    px = middle_line(e)
+    stock = e.pattern
+    e.frame(12, pos=1, dir_=dir_, thk=3)
+    e.paint()
+    w = 86 if seg == 2 else 65
+    at = place(0, dir_, 15, w)
+    assert (e.word('data', 12) >> 8) & 0xff == 0, 'the screen layout drawn: Middle'
+    e.pattern = paint_px(stock, dict.fromkeys(px, 0))
+    shows_text(e, 1, dir_, number(tenths(e)) if seg == 2 else whole(12), w, at=at)
+    bars = [] if seg == 2 else segment_rects(1, 15, dir_) if seg == 1 else rects(1, 15, dir_)
+    untouched(e, bars, box_rect(1, dir_, w, at=at), step=1)
+    e.pattern = stock
+    e.frame(12, pos=3, thk=3)
+    e.paint()
+    assert on_screen(e, px) == px, 'at Bottom the number is at the edge: the line comes back'
+
+
 def test_edit_middle_line_comes_back_when_the_meter_hides(m4emu):
     e = numbered(m4emu)
     middle_line(e)
@@ -1916,8 +1946,8 @@ def test_number_is_the_largest_of_the_three_bands(m4emu):
     e = three_band(m4emu, 1, 2, small=2)
     frames(e, (3.5, 18.1, 5.0))
     e.paint()
-    shows_text(e, 1, 0, '-18.1dB')
-    untouched(e, box_rect(1, 0), step=1)
+    shows_text(e, 1, 0, '-18.1dB', at=edit_at(1))
+    untouched(e, box_rect(1, 0, at=edit_at(1)), step=1)
 
 
 # ---- two compressors, each its own number at its own bars' end
@@ -2087,8 +2117,8 @@ def test_edit_shows_the_selected_compressors_number_alone(m4emu):
     e.m.write(FB, e.pattern)                            # the change of view repaints the whole screen
     e.paint()
     segments(e, 1, 10, 12)
-    shows_db(e, 1, 0, 12, 10)
-    untouched(e, segment_rects(1, 10, 0), db_box(1, 0, 10), step=1)
+    shows_db(e, 1, 0, 12, 10, at=edit_at(1, 0, 10, 65))
+    untouched(e, segment_rects(1, 10, 0), db_box(1, 0, 10, at=edit_at(1, 0, 10, 65)), step=1)
 
 
 def test_a_hidden_middle_line_is_left_alone(m4emu):
