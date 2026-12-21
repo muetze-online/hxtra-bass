@@ -51,9 +51,9 @@ everything is read from the user's own files at patch time):
   Info.plist, Base.lproj/MainMenu.nib, HXtraBassEdit.icns   the copy's name "HXtra bass Edit" (--name) and its own icon
                         (HX Edit's with a band "bass"), so it is never taken for HX Edit (brand_app)
   Contents/MacOS/HX Edit  for an image whose More Blocks takes HX Edit's writes of the bottom row: 68 instructions of
-                        the arm64 code, in place, so the copy shows and edits both rows (hxedit_rows.py). On an Intel Mac
-                        and on Windows the copy shows the top row only, as HX Edit does; a program hxedit_rows does not
-                        know stays as it is, with a note
+                        the arm64 code and 63 of the x86_64 code, in place, so the copy shows and edits both rows on
+                        Apple silicon and on Intel Macs (hxedit_rows.py). On Windows the copy shows the top row only, as
+                        HX Edit does; a code hxedit_rows does not know stays as it is, with a note
 The *.models files are left alone: HX Edit does not load them (no such file name in the program).
 Display types come from HX Edit's own catalog: each new knob takes the type that stock knobs with the same firmware
 display data have (dB, Hz with Off, seconds, on/off), and a list knob the stock type with the same labels.
@@ -1271,13 +1271,17 @@ def patch_rows(app, image, write=True):
     with open(path, 'rb') as f:
         data = f.read()
     try:
-        new, _ = hxedit_rows.patch(data)
+        new, _, why = hxedit_rows.patch(data)
     except hxedit_rows.RowsError as e:
         return f'not a program this knows ({e})'
     if write:
         with open(path, 'wb') as f:
             f.write(new)
-    return 'both'
+    left = {a: w for a, w in why.items() if w}
+    if not left:
+        return 'both'
+    return ('both on ' + ', '.join(f'{a} ({hxedit_rows.WHERE[a]})' for a, w in why.items() if not w) + '; the top row '
+            'only on ' + '; '.join(f'{a} ({hxedit_rows.WHERE[a]}): not a code this knows ({w})' for a, w in left.items()))
 
 
 def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME, shared='model', icon='make'):
@@ -1504,7 +1508,9 @@ def report(plan, log=print):
         log(f'! DSP load of {name} not changed: {why}')
     rows = plan.get('rows')
     if rows == 'both':
-        log('+ both block rows shown and edited (More Blocks; on an Intel Mac the top row only)')
+        log('+ both block rows shown and edited (More Blocks; Apple silicon and Intel Macs, not Windows)')
+    elif rows and rows.startswith('both on '):
+        log(f'+ More Blocks: {rows}')
     elif rows:
         log(f'! More Blocks: the copy shows the top row only: {rows}')
 
@@ -1514,21 +1520,46 @@ def check_rows(app, image):
     path = os.path.join(app, PROGRAM)
     if not os.path.isfile(path):
         return []
+    state = rows_state(path)
+    if True in state.values() and not takes_rows(image):
+        return ['HX Edit writes both block rows, the image does not take them']
+    mk = os.path.join(resources(app), MARKER)
+    if os.path.exists(mk):
+        with open(mk) as f:
+            if json.load(f).get('rows') == 'both':      # a copy made before the x86_64 code had it: make a new one
+                return [f'{MARKER} says both block rows, but {_rows_why(a, v)}' for a, v in state.items() if v is not True]
+    return []
+
+
+def rows_state(path):
+    """{arch: True (both rows), False (the top row only) or why neither} for each code of the program at PATH
+    (hxedit_rows.has_both); {'program': why} for one with neither."""
     import hxedit_rows
     with open(path, 'rb') as f:
         data = f.read()
     try:
-        both, why = hxedit_rows.has_both(data), 'the program shows the top row only'
+        return hxedit_rows.has_both(data)
     except hxedit_rows.RowsError as e:
-        both, why = False, f'the program is neither HX Edit\'s nor fully patched ({e})'
-    if both:
-        return [] if takes_rows(image) else ['HX Edit writes both block rows, the image does not take them']
-    mk = os.path.join(resources(app), MARKER)
-    if os.path.exists(mk):
-        with open(mk) as f:
-            if json.load(f).get('rows') == 'both':
-                return [f'{MARKER} says both block rows, but {why}']
-    return []
+        return {'program': str(e)}
+
+
+def _rows_why(arch, v):
+    import hxedit_rows
+    where = f'{arch} ({hxedit_rows.WHERE[arch]})' if arch in hxedit_rows.WHERE else 'the program'
+    return f'{where} shows the top row only' if v is False else f'{where} is neither HX Edit\'s nor fully patched ({v})'
+
+
+def rows_said(app):
+    """check's line on the block rows of the copy's program, per code (Apple silicon, Intel), or None without one."""
+    path = os.path.join(app, PROGRAM)
+    if not os.path.isfile(path):
+        return None
+    state = rows_state(path)
+    if True not in state.values():
+        return 'block rows: the top row only'
+    import hxedit_rows
+    return 'block rows: both on ' + ', '.join(f'{a} ({hxedit_rows.WHERE[a]})' for a, v in state.items() if v is True) + ''.join(
+        f'; {_rows_why(a, v)}' for a, v in state.items() if v is not True)
 
 
 def check(app, image, stock):
@@ -1953,6 +1984,9 @@ def main(argv=None):
                 print(f'patched{" and signed" if signed else ""}: {args.app}')
         elif args.cmd == 'check':
             bad = check(args.app, args.image, args.stock)
+            said = rows_said(args.app)
+            if said:
+                print(said)
             for b in bad:
                 print('! ' + b)
             print(f'{args.app}: ' + ('fits the image' if not bad else f'{len(bad)} problems'))

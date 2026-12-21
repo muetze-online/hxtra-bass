@@ -103,10 +103,10 @@ Stock HX Edit shows the 8 blocks of the top row. If your build's More Blocks tak
 - **Copy and paste** a block into an empty place works with up to 16 blocks: the pasted block gets a free number from all 16. Copies made before 2026-12-21 refuse the paste once 15 blocks are in the preset; `check` says so, make a new copy. Tested on an HX Stomp: with 15 blocks, a block pasted into the empty place on either row arrives as HX Edit shows it.
 - **A model set at the unit** in an empty place shows in HX Edit with up to 16 blocks, as with a paste. Copies made before (also those with the paste fix) left the place empty in HX Edit once 8 blocks were in the preset; `check` says so, make a new copy. Tested on an HX Stomp: with 15 blocks, a model set in the empty place of the bottom row showed at once.
 - A preset with blocks on both rows of a column, sent to the unit while a serial preset is selected, becomes serial. Select another preset first.
-- Needs a Mac with Apple silicon and the `patch` command. On an Intel Mac, on Windows and in the setup page's copy HX Edit shows the top row only, as before. So does a copy of an HX Edit version the patcher doesn't know; `patch` then says why.
+- Needs a Mac and the `patch` command: the copy shows both rows on Apple silicon and on an Intel Mac (also under Rosetta). On Windows and in the setup page's copy HX Edit shows the top row only, as before. `check` says which of the program's codes (arm64, x86_64) show both rows; a copy made before 2026-12-21 shows them on Apple silicon only, make it anew for an Intel Mac. So does a copy of an HX Edit version the patcher doesn't know; `patch` then says why.
 - Use the copy only with the build it was made for: older More Blocks builds and firmware without More Blocks can't take both rows.
 
-`tools/hxedit_rows.py` finds the places by function names and the instructions around them, and changes all of them or none. No code of Line 6 is in this repository.
+`tools/hxedit_rows.py` finds the places by function names and the instructions around them, in the arm64 and the x86_64 code, and in each code changes all of them or none. No code of Line 6 is in this repository.
 
 ## Limits
 

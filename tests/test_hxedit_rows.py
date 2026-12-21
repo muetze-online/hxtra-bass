@@ -1,4 +1,4 @@
-"""Tests of hxedit_rows on a small made-up program with the shapes it looks for (no Line 6 data).
+"""Tests of hxedit_rows on a small made-up program with the shapes it looks for, arm64 and x86_64 (no Line 6 data).
 
 With HX_EDIT_APP set (an unpatched HX Edit 3.82, only read) also on the real one."""
 import json
@@ -51,8 +51,66 @@ def functions():
     return f
 
 
-def program(funcs, universal=True, shift=0):
-    """A Mach-O program of FUNCS {symbol prefix: words}, each its own function, the routing's kept in one page."""
+# ---- x86_64: the Stomp's value after cmp $0x210006, jne to the other units' value
+
+SETA = [b'\x0f\x97\xc0\x8d\x44\x00\x06',                 # seta al; lea 6(rax,rax), eax
+        b'\x0f\x97\xc1\x44\x8d\x74\x09\x06']             # seta cl; lea 6(rcx,rcx), r14d
+HELIX86 = b'\x31\xc9\x3d\x0b\x00\x21\x00\x0f\x95\xc1\x8d\x04\xcd\x08\x00\x00\x00'   # 0x21000b ? 8 : 16
+ROW86 = b'\xb8\x08\x00\x00\x00'                                                  # a row's places: 8, stays
+ORD86 = b'\x31\xc9\x3d\xff\xff\x98\x02\x0f\x97\xc1\x8d\x44\x09\x06\x89\x85\x78\xff\xff\xff\x8d\x04\xd5\x08\x00\x00\x00'
+ROUTE86 = (b'\x8b\x00\xff\xc8\x83\xf8\x03\x77\x0f\x48\x98\x48\x8d\x0d\x11\x22\x33\x00\x4c\x8b\x34\xc1\xeb\x07'
+           b'\x4c\x8d\x35\x44\x55\x66\x00')
+ROUTE86_NEW = ROUTE86[:4] + b'\x83\xe0\x0f\xa8\x0c\x75\x0d' + ROUTE86[11:]
+MOV43 = [b'\xb9\x43\x00\x00\x00', b'\x41\xb9\x43\x00\x00\x00']                   # mov $0x43, ecx / r9d
+
+
+def switch86(other, k=0, long=False):
+    stomp = b'\x31\xc0\x81\x79\x04\xff\xff\x98\x02' + SETA[k % 2] + b'\xeb' + bytes([len(other)])
+    jne = b'\x0f\x85' + struct.pack('<i', len(stomp)) if long else b'\x75' + bytes([len(stomp)])
+    return b'\x3d\x06\x00\x21\x00' + jne + stomp + other + b'\x39\xc6'
+
+
+def functions86():
+    f = {}
+    for k, p in enumerate(hr.EIGHT):
+        f[p] = switch86(ROW86, k) * (k % 3) + switch86(HELIX86, k, long=k % 4 == 0) + switch86(ROW86)
+    for k, (p, _, count) in enumerate(hr.ONE_A_COLUMN):
+        f[p] = f.get(p, b'') + b'\x90'.join(MOV43[(k + j) % 2] for j in range(count))
+    for p in hr.FREE_ID:
+        f[p] = f.get(p, b'') + switch86(HELIX86, 1)
+    f[hr.ORDINALS] = ORD86
+    f[hr.ROUTING] = ROUTE86
+    return f
+
+
+X86_COUNT = len(hr.EIGHT) + len(hr.FREE_ID) + 1 + 18 + 3
+
+
+def thin(cpu, code, syms):
+    names, table = b'\0', b''
+    for n, a in syms:
+        table += struct.pack('<IBBHQ', len(names), 0x0e, 1, 0, a)
+        names += n.encode() + b'\0'
+    head = 32 + 72 + 80 + 24
+    at = head + len(code)
+    seg = struct.pack('<II16s4Q4I', 0x19, 152, b'__TEXT', VA, len(code), head, len(code), 7, 5, 1, 0)
+    sect = struct.pack('<16s16sQQ8I', b'__text', b'__TEXT', VA, len(code), head, 2, 0, 0, 0, 0, 0, 0)
+    sym = struct.pack('<6I', 2, 24, at, len(syms), at + len(table), len(names))
+    return struct.pack('<8I', 0xfeedfacf, cpu, 0, 2, 2, 176, 0, 0) + seg + sect + sym + code + table + names
+
+
+def program86(funcs):
+    code, syms = b'', []
+    for p, b in funcs.items():
+        syms.append((p + 'v', VA + len(code)))
+        code += b + b'\xc3'
+    syms.append(('__Zother', VA + len(code)))
+    return thin(hr.X86_64, code + switch86(HELIX86) + MOV43[0] + b'\xc3', syms + [('__Zend', VA + len(code) + 60)])
+
+
+def program(funcs, universal=True, shift=0, funcs86=None):
+    """A Mach-O program of FUNCS {symbol prefix: words}, each its own function, the routing's kept in one page; a
+    universal one with x86_64 code of FUNCS86 {symbol prefix: bytes} (functions86() for None) first."""
     words, syms = [NOP] * shift, []
     for p, w in funcs.items():
         while p == hr.ROUTING and not shift and (len(words) * 4 & 0xfff) + 40 > 0x1000:
@@ -61,23 +119,14 @@ def program(funcs, universal=True, shift=0):
         words += w + [RET]
     syms.append(('__Zother', VA + 4 * len(words)))
     words += PLACES + [mov(10, 0x43), RET]
-    names, table = b'\0', b''
-    for n, a in syms:
-        table += struct.pack('<IBBHQ', len(names), 0x0e, 1, 0, a)
-        names += n.encode() + b'\0'
-    code = struct.pack(f'<{len(words)}I', *words)
-    head = 32 + 72 + 80 + 24
-    at = head + len(code)
-    seg = struct.pack('<II16s4Q4I', 0x19, 152, b'__TEXT', VA, len(code), head, len(code), 7, 5, 1, 0)
-    sect = struct.pack('<16s16sQQ8I', b'__text', b'__TEXT', VA, len(code), head, 2, 0, 0, 0, 0, 0, 0)
-    sym = struct.pack('<6I', 2, 24, at, len(syms), at + len(table), len(names))
-    thin = struct.pack('<8I', 0xfeedfacf, hr.ARM64, 0, 2, 2, 176, 0, 0) + seg + sect + sym + code + table + names
+    arm = thin(hr.ARM64, struct.pack(f'<{len(words)}I', *words), syms)
     if not universal:
-        return thin
-    other = b'\xcf\xfa\xed\xfe' + b'x86' * 100
-    fat = struct.pack('>II', 0xcafebabe, 2) + struct.pack('>5I', 0x01000007, 3, 64, len(other), 0)
-    fat += struct.pack('>5I', hr.ARM64, 0, 512, len(thin), 0)
-    return fat.ljust(64, b'\0') + other.ljust(512 - 64, b'\0') + thin
+        return arm
+    other = program86(functions86() if funcs86 is None else funcs86)
+    at = (64 + len(other) + 15) & ~15
+    fat = struct.pack('>II', 0xcafebabe, 2) + struct.pack('>5I', hr.X86_64, 3, 64, len(other), 0)
+    fat += struct.pack('>5I', hr.ARM64, 0, at, len(arm), 0)
+    return fat.ljust(64, b'\0') + other.ljust(at - 64, b'\0') + arm
 
 
 def words_of(data, prefix):
@@ -89,12 +138,13 @@ def words_of(data, prefix):
 @pytest.mark.parametrize('universal', [True, False])
 def test_patch(universal):
     data = program(functions(), universal)
-    assert hr.has_both(data) is False
-    new, n = hr.patch(data)
-    assert len(new) == len(data) and n == len(hr.EIGHT) + 18 + len(hr.FREE_ID) + 1 + 8
-    assert hr.has_both(new) is True
+    arches = ['x86_64', 'arm64'] if universal else ['arm64']
+    assert hr.has_both(data) == dict.fromkeys(arches, False)
+    new, n, why = hr.patch(data)
+    assert len(new) == len(data) and n == len(hr.EIGHT) + 18 + len(hr.FREE_ID) + 1 + 8 + X86_COUNT * universal
+    assert why == dict.fromkeys(arches) and hr.has_both(new) == dict.fromkeys(arches, True)
     c = hr.Code(data)
-    assert new[:c.off] == data[:c.off] and new[c.off + 4 * len(c.words):] == data[c.off + 4 * len(c.words):]
+    assert new[c.base:c.off] == data[c.base:c.off] and new[c.off + 4 * len(c.words):] == data[c.off + 4 * len(c.words):]
     for p, w in functions().items():
         got = words_of(new, p)[:len(w)]
         if p == hr.ROUTING:
@@ -142,25 +192,31 @@ def test_moves_after_the_drop_stay():
     (hr.ROUTING, None),
 ])
 def test_unknown_program_refused(prefix, change):
+    """An arm64 code not known stays; the x86_64 code next to it is changed all the same."""
     f = functions()
     f[prefix] = change(f[prefix]) if change else None
     if change is None:
         del f[prefix]
-    for call in (hr.patch, hr.has_both):
-        with pytest.raises(hr.RowsError):
-            call(program(f))
+    with pytest.raises(hr.RowsError):
+        hr.patch(program(f, universal=False))
+    assert isinstance(hr.has_both(program(f, universal=False))['arm64'], str)
+    data = program(f)
+    new, n, why = hr.patch(data)
+    c = hr.Code(data)
+    assert why['arm64'] and why['x86_64'] is None and n == X86_COUNT and new[c.off:] == data[c.off:]
+    assert hr.has_both(new)['x86_64'] is True and isinstance(hr.has_both(new)['arm64'], str)
 
 
 def test_half_patched_refused():
-    data = program(functions())
-    new, _ = hr.patch(data)
+    data = program(functions(), universal=False)
+    new, _, _ = hr.patch(data)
     c = hr.Code(data)
     i = next(i for i, (a, b) in enumerate(zip(c.words, hr.Code(new).words)) if a != b)
     half = bytearray(new)
     half[c.off + 4 * i:c.off + 4 * i + 4] = data[c.off + 4 * i:c.off + 4 * i + 4]
-    for call in (hr.patch, hr.has_both):
-        with pytest.raises(hr.RowsError):
-            call(bytes(half))
+    with pytest.raises(hr.RowsError):
+        hr.patch(bytes(half))
+    assert isinstance(hr.has_both(bytes(half))['arm64'], str)
 
 
 @pytest.mark.parametrize('keep', [(), (0,)], ids=['before-paste', 'paste-only'])
@@ -168,23 +224,22 @@ def test_copy_from_before_the_free_id_named(keep):
     """A copy patched before the free block numbers (none, or the paste's only) is neither stock nor done, and check
     says to make a new one."""
     data = program(functions())
-    new, _ = hr.patch(data)
+    new, _, _ = hr.patch(data)
     c = hr.Code(data)
     old = bytearray(new)
-    free = [i for i, _ in hr.sites(c) if c.words[i] == csel(8, 19, 22, 'hi')]
+    free = [i for i, _ in hr._sites_arm64(c) if c.words[i] == csel(8, 19, 22, 'hi')]
     assert len(free) == len(hr.FREE_ID) == 2
     for k, i in enumerate(free):
         if k not in keep:
             old[c.off + 4 * i:c.off + 4 * i + 4] = data[c.off + 4 * i:c.off + 4 * i + 4]
-    with pytest.raises(hr.RowsError, match='make a new copy'):
-        hr.has_both(bytes(old))
+    assert 'make a new copy' in hr.has_both(bytes(old))['arm64'] and hr.has_both(bytes(old))['x86_64'] is True
 
 
 def test_routing_over_two_pages_refused():
     """Its adrp reach from their own page, so the ten instructions only move within one."""
     f = functions()
     route = f.pop(hr.ROUTING)
-    data = program({hr.ROUTING: route} | f, shift=0x400 - 5)
+    data = program({hr.ROUTING: route} | f, universal=False, shift=0x400 - 5)
     with pytest.raises(hr.RowsError, match='two pages'):
         hr.patch(data)
 
@@ -194,6 +249,84 @@ def test_routing_over_two_pages_refused():
 def test_no_program_refused(data):
     with pytest.raises(hr.RowsError):
         hr.patch(data)
+
+
+def text86(data):
+    c = hr.Code(data, hr.X86_64)
+    return c, c.text
+
+
+def test_x86_64_patch():
+    data = program(functions())
+    new, _, _ = hr.patch(data)
+    c, old = text86(data)
+    _, got = text86(new)
+    assert new[:c.off] == data[:c.off]
+    for p, b in functions86().items():
+        a = c.function(p)[0]
+        diff = [(old[i], got[i]) for i in range(a, a + len(b)) if old[i] != got[i]]
+        if p == hr.ROUTING:
+            assert got[a:a + len(b)] == ROUTE86_NEW
+            continue
+        which = next((x for q, x, _ in hr.ONE_A_COLUMN if q == p), ())
+        want = [(6, 14)] * ((p in hr.EIGHT) + (p in hr.FREE_ID) + (p == hr.ORDINALS)) + [(0x43, 0x41)] * len(which)
+        assert sorted(diff) == sorted(want), p
+    a = c.function('__Zother')[0]
+    assert got[a:] == old[a:]
+
+
+def test_x86_64_places_of_a_row_stay():
+    """The Stomp's 6/8 whose other branch is a row's mov $8 stays; a short and a long jne both lead to the units'."""
+    C = switch86(ROW86) + switch86(HELIX86, 1) + switch86(HELIX86, 0, long=True) + switch86(ROW86, 1)
+    found = hr._blocks86(C, 0, len(C), 6)
+    assert len(found) == 2 and all(C[i] == 6 for i in found)
+    assert hr._blocks86(switch86(ROW86), 0, 40, 6) == []
+
+
+def test_x86_64_seta_lea_of_another_register_stays():
+    other = b'\x0f\x97\xc0\x8d\x44\x09\x06'                       # seta al; lea 6(rcx,rcx): not the seta's register
+    C = switch86(HELIX86).replace(SETA[0], other)
+    assert hr._blocks86(C, 0, len(C), 6) == []
+
+
+def test_x86_64_moves_after_the_drop_stay():
+    new, _, _ = hr.patch(program(functions()))
+    c, got = text86(new)
+    a, b = c.function(hr._m(hr.EDIT, 'moveBlock'))
+    assert [m[1][0] for m in hr._MOV_43.finditer(got, a, b)] == [0x41, 0x41, 0x41, 0x43, 0x43]
+
+
+@pytest.mark.parametrize('prefix, change', [
+    (hr.EIGHT[0], lambda b: b.replace(HELIX86, ROW86 + bytes(len(HELIX86) - 5))),
+    (hr.EIGHT[3], lambda b: b + switch86(HELIX86)),
+    (hr.ONE_A_COLUMN[1][0], lambda b: b + MOV43[0]),
+    (hr.FREE_ID[1], lambda b: b[:-len(switch86(HELIX86, 1))]),
+    (hr.ORDINALS, lambda b: b.replace(b'\x8d\x04\xd5', b'\x8d\x04\xd4')),
+    (hr.ROUTING, lambda b: b.replace(b'\x83\xf8\x03', b'\x83\xf8\x04')),
+    (hr.ROUTING, None),
+])
+def test_x86_64_unknown_code_stays(prefix, change):
+    f = functions86()
+    if change:
+        f[prefix] = change(f[prefix])
+    else:
+        del f[prefix]
+    data = program(functions(), funcs86=f)
+    new, n, why = hr.patch(data)
+    c, old = text86(data)
+    assert why['x86_64'] and why['arm64'] is None and text86(new)[1] == old
+    assert isinstance(hr.has_both(new)['x86_64'], str) and hr.has_both(new)['arm64'] is True
+
+
+def test_x86_64_half_patched():
+    data = program(functions())
+    new, _, _ = hr.patch(data)
+    c, old = text86(data)
+    _, got = text86(new)
+    i = next(i for i in range(len(old)) if old[i] != got[i])
+    half = bytearray(new)
+    half[c.off + i] = data[c.off + i]
+    assert isinstance(hr.has_both(bytes(half))['x86_64'], str)
 
 
 # ---- in hxedit_patch: which image gets it, what is said and checked
@@ -221,12 +354,38 @@ def test_patch_rows(app):
     assert hp.patch_rows(str(app), 'rows', write=False) == 'both' and path.read_bytes() == stock
     assert hp.check_rows(str(app), 'rows') == []
     assert hp.patch_rows(str(app), 'rows') == 'both' and path.read_bytes() == hr.patch(stock)[0]
+    assert 'both on x86_64 (Intel Mac, Rosetta), arm64 (Apple silicon)' in hp.rows_said(str(app))
     assert os.access(path, os.X_OK)
     note(app, 'both')
     assert hp.check_rows(str(app), 'rows') == []
     assert len(hp.check_rows(str(app), 'plain')) == 1
     path.write_bytes(stock)
-    assert 'top row only' in hp.check_rows(str(app), 'rows')[0]
+    assert all('top row only' in b for b in hp.check_rows(str(app), 'rows'))
+    assert hp.rows_said(str(app)) == 'block rows: the top row only'
+
+
+def test_copy_from_before_intel(app):
+    """A copy made before the x86_64 code had both rows: check names it (made anew, it has them)."""
+    path = app / hp.PROGRAM
+    data = program(functions())
+    old = bytearray(hr.patch(data)[0])
+    c86 = hr.Code(data, hr.X86_64)
+    old[c86.off:c86.off + len(c86.text)] = c86.text
+    path.write_bytes(bytes(old))
+    note(app, 'both')
+    bad = hp.check_rows(str(app), 'rows')
+    assert len(bad) == 1 and 'x86_64 (Intel Mac, Rosetta) shows the top row only' in bad[0]
+    assert 'both on arm64 (Apple silicon); x86_64' in hp.rows_said(str(app))
+
+
+def test_partial_said(app):
+    path = app / hp.PROGRAM
+    path.write_bytes(program(functions(), funcs86=functions86() | {hr.ROUTING: b'\x90'}))
+    rows = hp.patch_rows(str(app), 'rows')
+    assert rows.startswith('both on arm64 (Apple silicon); the top row only on x86_64 (Intel Mac, Rosetta)')
+    out = []
+    hp.report({k: {} for k in ('models', 'defs', 'types', 'skipped', 'add', 'new_models')} | {'rows': rows}, out.append)
+    assert [l for l in out if 'row' in l][0].startswith('+ More Blocks: both on arm64')
 
 
 def test_unknown_program_left_alone(app):
@@ -275,6 +434,7 @@ def test_real_program():
         pytest.skip('HX_EDIT_APP is not set')
     with open(os.path.join(path, hp.PROGRAM), 'rb') as f:
         data = f.read()
-    assert hr.has_both(data) is False
-    new, n = hr.patch(data)
-    assert n == 68 and hr.has_both(new) is True
+    assert hr.has_both(data) == {'x86_64': False, 'arm64': False}
+    new, n, why = hr.patch(data)
+    assert n == 68 + 63 and why == {'x86_64': None, 'arm64': None}
+    assert hr.has_both(new) == {'x86_64': True, 'arm64': True}
