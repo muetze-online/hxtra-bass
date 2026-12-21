@@ -8,10 +8,13 @@ in from around them (as tools/splash_hxtra.py does on the Stomp), and "H" and "X
 5 px strokes, the word centred. Made from the firmware's own pixels at build time, so the repo holds no Line 6 artwork.
 
 The text: the same code copies "Version  .  .   " (24 bytes, TEMPLATE) to the stack, writes the version's digits into it with four
-stores (DIGITS) and gives it to the label under the picture. Our text (HX_FLOOR_SPLASH_TEXT, at most 23 characters, default TEXT)
-goes into the template and the four stores become nops. The bootloader's own copy of the picture (shown from power-on until the
-app starts) is not changed.
-Checked 2026-12-21: tests/test_floor_splash.py (the bytes and the picture, offline). Not yet run on a unit."""
+stores (DIGITS) and gives it to the label under the picture. Our text (HX_FLOOR_SPLASH_TEXT, at most 23 characters) goes into
+the template and the four stores become nops. Its default TEXT is the HX Stomp's splash line: its HX_SPLASH_TEXT or
+tools/features/splash.py's TEXT (the HXtra version), then the firmware's version as the Stomp's boot view appends it, so a release
+changes both units' lines in one place. The bootloader's own copy of the picture (shown from power-on until the app starts) is not
+changed.
+Checked 2026-12-21: tests/test_floor_splash.py (the bytes and the picture, offline); on a unit in Image J (then with the text
+"Version 3.80.0 HXtra")."""
 import hashlib
 import os
 import struct
@@ -23,7 +26,9 @@ import kit_patch_amp as kp
 import l6ia
 from patch_floor_mirror import offset
 
-TEXT = 'Version 3.80.0 HXtra'
+from features.splash import TEXT as STOMP_TEXT
+
+TEXT = f"{os.environ.get('HX_SPLASH_TEXT') or STOMP_TEXT} 3.80.0"
 
 # Device block: Helix Floor 3.80.0, Entry 0 (the boot code) and Entries 8 / 9 (the pictures' index and pixels)
 TEMPLATE, TEMPLATE_LIT = 0x28115244, 0x281155c0     # the text's template, and the boot code's literal of it
