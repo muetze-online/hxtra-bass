@@ -1859,6 +1859,13 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
             raise PatchError(f'get-preset failed: {g.stderr.strip()[-300:]}')
         base = json.load(open(cur))
         magic, sec0 = base.get('magic', 'l6-helix\0'), H.from_json(base['preset'])
+        busy = [p for p in H.summarize(sec0) if p['path'] == 1]
+        if busy or sec0[0].get(21, 0):
+            # each case clears path B; in a preset with two rows the unit then drops the whole write, and every
+            # case reads as dropped (a 16-block preset under More Blocks, 2026-12-21: 1 of 11, the same build in
+            # an empty preset 11 of 11)
+            raise PatchError(f'the edit buffer has {len(busy)} blocks in path B (routing {sec0[0].get(21, 0)}): '
+                             'select an empty preset first, the probe clears path B and the unit drops such writes')
         path, pos = H._parse_slot(slot, sec0)
 
         def write(sec):
