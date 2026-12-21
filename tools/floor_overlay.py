@@ -72,6 +72,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   transient_shaper   the stock firmware's hidden Transient Shaper (preset IDs 586 mono, 587 stereo) in the browser,
              Dynamics > Mono and Stereo after Autoswell, as the HX Stomp's HX_TRANSIENT_SHAPER (tools/patch_transient_shaper.py
              on kit_patch_amp's Floor branch: the two lists go into the tables' home, A.TABLE_HOME). Entry 0 data only; both bases.
+  splash     the boot screen (tools/patch_floor_splash.py; the Stomp's tools/features/splash.py): the stock picture relabelled
+             "HXtra" and our line of text under it in place of "Version 3.80.0" (HX_FLOOR_SPLASH_TEXT, default "Version 3.80.0
+             HXtra"). Both bases.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON).
@@ -105,6 +108,7 @@ import patch_floor_menu  # noqa: E402
 import patch_floor_mirror  # noqa: E402
 import patch_floor_preset_color  # noqa: E402
 import patch_floor_sidechain  # noqa: E402
+import patch_floor_splash  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
 import patch_floor_tuner  # noqa: E402
 import patch_transient_shaper  # noqa: E402
@@ -158,6 +162,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'label_color': patch_floor_label_color.patch,     # after every feature with settings or parameters
     # after every feature that adds a model (click, dist_mix): it moves the two Dynamics lists into the tables' home
     'transient_shaper': lambda d: patch_transient_shaper.patch(d, amp=kp),
+    'splash': patch_floor_splash.patch,               # Entries 0 (the boot text) and 9 (the picture), no other feature's bytes
     'screen_mirror': screen_mirror,
 }
 
