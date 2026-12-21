@@ -9,7 +9,8 @@
 @   int setting - {type 2, u32} pairs at +8 value, +0x10 min, +0x18 max, +0x20 default, value = default - and returns 0. Other
 @   IDs go on to the stock code (its first two instructions replayed), where the older features have their own limits cases.
 @ - mn_text over the value-text function 0x280941c0 (r0 ID, r1 -> {type, -, -, -, u32 value}, r2 out, r3 size): for the IDs in
-@   mn_tab the choice's string, the value clamped to the range, at most size - 1 characters and a NUL; returns 0. Other IDs go to
+@   mn_tab with texts the choice's string, the value clamped to the range, at most size - 1 characters and a NUL; returns 0. An ID
+@   with text offset 0 (a range only) and other IDs go to
 @   mn_next (the other features' value texts) or to the stock code.
 @ - The stock grid code is patched in place for a 4 x 2 grid (the patch); these hooks handle category 6:
 @   mn_hilite replaces the grid's highlight block: dim / lit image and grey / white label for the old and new category, with
@@ -21,7 +22,7 @@
 @ The 7-entry arrays the stock code reads through re-pointed literals (page counts, titles, icons) are here too.
 @
 @ Position independent. The patch appends the table at mn_tab: u32 count, then per ID 12 bytes {u16 id, u16 max, u16 default,
-@ u16 0, u32 offset of its first string from mn_tab}, then the strings (16 bytes per choice), the page table and the titles.
+@ u16 0, u32 offset of its first string from mn_tab, or 0: its texts are its feature's}, then the strings (16 bytes per choice), the page table and the titles.
 .syntax unified
 .thumb
 .fpu fpv4-sp-d16                    @ (the replayed vpush {d8})
@@ -125,7 +126,11 @@ mn_text:                            @ r0 ID, r1 -> value, r2 out, r3 size
     push {r1, r2, r3, lr}
     mov r3, r0
     bl find
-    cbnz r1, text_ours
+    cbz r1, text_else
+    ldr r12, [r1, #8]               @ offset 0: a range only, the feature has the texts
+    cmp.w r12, #0
+    bne text_ours
+text_else:
     pop {r1, r2, r3, lr}
     ldr r12, next
     cmp r12, #0

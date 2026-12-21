@@ -10,7 +10,8 @@ presses, the redraw after a change. The icon is our own drawing (icon()), writte
 stock screen shows, at their sizes. The store, the knobs' steps, saving and Restore Global Settings stay the firmware's.
 
 Settings with values of their own (INTS: Breathing Line's and the GR Meter's) get their range, default and value texts from the
-module's table (jumps at the limits function and at the value-text function); the others keep the limits cases and value texts
+module's table (jumps at the limits function and at the value-text function); RANGES (Long Press's) only their range and default,
+their value texts are their feature's (text offset 0 in the table); the others keep the limits cases and value texts
 of their features, whose jump at the value-text function the module goes on to. So the feature goes after all of those and
 before label_color. An image tells which settings it has by their labels: the stock ones of the spare IDs are empty. A setting
 that already has a place on a stock page (the Unbound base's DSP meter) stays there.
@@ -32,6 +33,7 @@ import patch_floor_bpm as bpm
 import patch_floor_breathing_line as bl
 import patch_floor_dsp_meter as dm
 import patch_floor_gr as gr
+import patch_floor_long_press as lp
 import patch_floor_tap_color as tc
 import patch_floor_tuner as tu
 from patch_floor_mirror import jump, offset
@@ -40,10 +42,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_menu.s')
 
 INTS = {sid: (choices, default) for sid, _, choices, default in bl.SETTINGS + gr.SETTINGS}     # range, default and texts from here
+RANGES = {sid: (top, default) for sid, _, top, default in lp.SETTINGS}     # range and default from here, the texts the feature's
 PAGES = (                                       # title, IDs (at most six)
     (b'HXtra: Breathing Line', tuple(s[0] for s in bl.SETTINGS)),
     (b'HXtra: Meters', tuple(s[0] for s in gr.SETTINGS) + tuple(s[0] for s in dm.SETTINGS)),
     (b'HXtra: General', (ag.ID, tc.ID, bpm.ID, tu.ACTIVATE, tu.LOCK)),
+    (b'HXtra: Long Press', (lp.SLOT1, lp.SLOT2)),
 )
 PER_PAGE, TITLE_MAX, CHOICE = 6, 63, 16         # knobs a page; the title's buffer less its NUL; a value text's field with its NUL
 
@@ -149,10 +153,15 @@ def pages(ids):
 
 
 def table(ids):
-    """What goes at mn_tab: the INTS among ids, with their texts."""
-    ids = [sid for sid in ids if sid in INTS]
+    """What goes at mn_tab: the INTS among ids, with their texts, and the RANGES, with offset 0 (texts the feature's)."""
+    ids = [sid for sid in ids if sid in INTS or sid in RANGES]
     entries, texts, at = b'', b'', 4 + 12 * len(ids)
     for sid in ids:
+        if sid in RANGES:
+            top, default = RANGES[sid]
+            assert 0 <= default <= top, sid
+            entries += struct.pack('<4HI', sid, top, default, 0, 0)
+            continue
         choices, default = INTS[sid]
         assert 0 <= default < len(choices) and all(0 < len(c) < CHOICE for c in choices), sid
         entries += struct.pack('<4HI', sid, len(choices) - 1, default, 0, at + len(texts))
