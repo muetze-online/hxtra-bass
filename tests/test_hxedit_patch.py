@@ -1092,6 +1092,23 @@ def test_probe_output_on_stock_firmware_is_refused(monkeypatch, tmp_path):
     assert sent[1][9]['20']['7'] == {'2': 2, '3': 2, '4': [0.5, 0.0]}
 
 
+def test_probe_refuses_a_preset_with_path_b(monkeypatch, tmp_path):
+    stock, image = _output_models()
+    monkeypatch.setattr(hp, 'e3_models', lambda p: [image if p == 'image' else stock])
+    monkeypatch.setattr(hp, 'preset_ids', lambda p: {1: 517})
+    monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})
+    bl = [{'19': 8, '20': None} for _ in range(20)]
+    bl[11] = {'19': 6, '20': {'24': {'23': False, '25': 260, '26': -1}, '9': 1, '10': True,
+                              '11': {'2': 1, '3': 1, '4': [0.0]}, '12': {'2': 0, '3': 0, '4': []}}}
+    (tmp_path / 'unit.json').write_text(json.dumps({'magic': 'l6-helix\0', 'preset': {'0': {'21': 1, '22': bl}}}))
+    (tmp_path / 'ctl.py').write_text(FAKE_CTL)
+    monkeypatch.setenv('FAKE_UNIT', str(tmp_path / 'unit.json'))
+    monkeypatch.setenv('FAKE_LOG', str(tmp_path / 'log'))
+    with pytest.raises(hp.PatchError, match='select an empty preset'):
+        hp.probe('image', 'stock', log=print, hx_ctl=str(tmp_path / 'ctl.py'))
+    assert not (tmp_path / 'log').exists()          # nothing written
+
+
 def test_probe_output_defaults_do_not_pass_for_an_ignored_entry(monkeypatch, tmp_path):
     res, _, _, _ = _probe_output(monkeypatch, tmp_path, [0.5, 0.0, 0, -120.0, 0.0], IGNORE='1')
     assert res[0][3] is False
