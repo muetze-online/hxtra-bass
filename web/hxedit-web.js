@@ -16,7 +16,8 @@
 //     install.ps1                       the installer: copy to %LOCALAPPDATA%\Programs\HXtra bass Edit, files, icon, shortcuts
 //     icon.ps1                          draws the icon with Windows' own System.Drawing (tools/hxedit_icon.ps1)
 //     files\res\…                       the patched files
-// HX Edit.exe itself is never changed (Line 6 signed it): the copy is told apart by its icon and Start-menu entry.
+// The copy is told apart by its icon and Start-menu entry; its HX Edit.exe changes only for a build whose More Blocks
+// takes both block rows (hxedit_rows.py, then among the patched files).
 // No Line 6 file is in here or on the site: everything comes from the user's HX Edit, in the browser.
 "use strict";
 
@@ -311,7 +312,7 @@ var HXEditWeb = (function () {
     "# Install HXtra bass Edit - made by the HXtra bass setup page for @@IMAGE@@ and HX Edit @@VERSION@@.",
     "# Copies HX Edit to %LOCALAPPDATA%\\Programs\\HXtra bass Edit (or $env:HXE_DST), lays in the patched files, draws the icon",
     "# and makes a Start-menu shortcut (as tools/hxedit_patch.py patch does on Windows), then starts the copy.",
-    "# HX Edit itself stays as it is, HX Edit.exe too. Keep the copy to yourself: it is Line 6's program.",
+    "# HX Edit itself stays as it is. Keep the copy to yourself: it is Line 6's program.",
     "$ErrorActionPreference = 'Stop'",
     "$here = Split-Path -Parent $MyInvocation.MyCommand.Path",
     "$name = 'HXtra bass Edit'",

@@ -18,15 +18,22 @@ found, as often as expected, or that code is not changed:
            unit's More Blocks puts the flag back when HX Edit writes the preset
 
 On x86_64 eight's lea becomes lea 14(r,r): 16 for the firmware More Blocks needs, 14 for one before 2.9 (arm64 keeps 6
-there); a copy is made only for an image with More Blocks. HX Edit for Windows is not changed.
+there); a copy is made only for an image with More Blocks.
+
+HX Edit for Windows (HX Edit.exe, 32-bit, no symbols): the same places in HX Edit 3.82's, known by its SHA-256 and kept
+by address (found once by what each function does). Its places of a chain of tests take 0x21ff06, no unit, for the
+Stomp's 0x210006; calls of a shared test the Mac keeps elsewhere go to a copy of it without the Stomp, and the routing
+goes through a few instructions of our own, both in padding between functions. Line 6's signature is taken off (the
+change breaks it). Any other HX Edit.exe is not changed.
 """
 import bisect
+import hashlib
 import re
 import struct
 
 ARM64, X86_64 = 0x0100000c, 0x01000007
 ARCH = {ARM64: 'arm64', X86_64: 'x86_64'}
-WHERE = {'arm64': 'Apple silicon', 'x86_64': 'Intel Mac, Rosetta'}
+WHERE = {'arm64': 'Apple silicon', 'x86_64': 'Intel Mac, Rosetta', 'win32': 'Windows'}
 EDIT, FLOW, VIEW, PRESET = ('22HelixEditBufferContext', '16HXSignalFlowData', '16HXSignalFlowView', '13L6HelixPreset')
 
 
@@ -360,6 +367,134 @@ def sites(code, done=False, free=True):
     return _sites_x86_64(code, done, free)
 
 
+# ---- Windows: HX Edit 3.82's HX Edit.exe (PE32, i386, MSVC, no symbols). The same places as on the Mac, found once by
+# what each function does (strings, callers, callees, the shapes above) and kept here by address for this one file,
+# known by its SHA-256. The function names are those of the Mac's program; Windows has some of them inlined.
+
+WIN = 'win32'
+WIN_STOCK = 'f7faac4996164f9039c9ae3ca8d85cd135c5bceae8a511c8921a1244046cab66'   # HX Edit.exe 3.82 as Line 6 ships it
+WIN_DONE = '349b1b7bf757b3ea0a9b61ecff2cb25532c58a8ce84403124dfa54a570503972'    # the same after patch()
+# eight and free id: cmp fw, 0x2990000; sbb r, r; and r, -2; add r, 8 is the Stomp's 6 or 8 (the other units' branch:
+# 0x21000b ? 8 : 16); the add's 8 becomes 16 (14 before firmware 2.9, as the Mac's lea 14). Address of the add.
+_WIN_EIGHT = [
+    (0x6f092b, 'WriteHelixCoreSignalFlow_P33'), (0x6e0451, 'HCGridPosFromDspAndGroup'),
+    (0x6e129b, 'HCGridPosToDspAndGroup'), (0x6a8f24, 'ReadBypassAndControllerAssignsFromDevice'),
+    (0x6df428, 'WriteDeviceZones'), (0x6d4712, 'WriteDeviceSnapshotBlocks_HelixCore'),
+    (0x6a437d, 'GetFsCtrlLocationAssign(_HelixCore)'), (0x6a57ec, 'GetFsCtrlLocationAssign(_HelixCore)'),
+    (0x898d2d, 'handleDeviceBlockClear'), (0x8f51e8, 'updateFavoriteReferencesForAdd'),
+    (0x8f5cb7, 'updateFavoriteReferencesForReplace'), (0x8f74c5, 'updateReturnPathFlags'),
+    (0x8f86c6, 'updateSendPathFlags'), (0x88eeb6, 'clearAllParamGroups'), (0x8b3eb0, 'initBlockIDMapForDevicePreset'),
+    (0x8c3e8c, 'moveBlock'), (0x8c140d, 'moveAndShiftBlocks_StompTypeFlow'), (0x8bf04b, 'moveAndShiftBlocks'),
+    (0x882925, 'addBlock'), (0x8d3d7f, 'removeBlock'), (0x8ca4c3, 'pasteAmpFXBlockInto'),
+    (0x8d021f, 'pasteOverAmpFXBlock'), (0x8ebd15, 'shiftBlocksForPasteInsert(_StompTypeFlow)'),
+    (0x8ee0c5, 'shiftBlocksForPasteInsert(_StompTypeFlow)'), (0x8d7469, 'restoreBlockStateForUndoRedo'),
+    (0x8b781e, 'isTopologyChangeForBlockMove/Remove'), (0x8b7f5e, 'isTopologyChangeForBlockMove/Remove'),
+    (0x889196, 'blockAtMoveTargetLocation'), (0x8f6323, 'updateFavoriteReferencesForClear'),
+    (0x8f687a, 'updateFavoriteReferencesForMove'), (0x97f806, 'SyncCurrentSnapshotBlocks'), (0x95e3d0, 'ClearParamGroup'),
+    (0x99fdb6, 'validateCursorForTopology'), (0x992a05, 'CalculateDSPLoad(int, HELIX_DSP_LOAD&)'),
+    (0x995c69, 'pasteHostClipboardParameters'), (0x97e3a6, 'SetDspState'), (0x9807f9, 'SyncIrUuids'),
+    (0x668938, 'syncAllObjsToEdLib'),                                   # DebugIrs, never called, is not on Windows
+    (0x8cae62, 'pasteAmpFXBlockInto (free id)'), (0x8a9f16, 'handleDeviceModelLoad (free id)'),
+    (0x8b703f, 'initBlockOrdinalTableForPreset (ordinal)'),
+]
+# flow: the tests for 0x210005, 0x210006, 0x21000b (one block a column). In a chain of cmp the Stomp's 0x210006 becomes
+# 0x21ff06, no unit (address of the cmp); the helper at 0x665e70 is called by the Mac's patched places only (11 calls:
+# OnDrop, diffWith with generateMoveForAmpFxObject, moveObjTo and isEmptySlotForMove inlined, moveObjTo,
+# syncAllObjsToEdLib, generateDropZonesForAmpFx, generateDropZonesForRemoteObj), the one at 0x87b7d0 by others too:
+# the patched calls go to a function of our own in padding (_WIN_CAVE, the same without 0x210006).
+_WIN_CHAIN = [(0x665e79, 'the helper of 11 places'), (0x66456f, 'diffWith (isEmptySlotForMove)'),
+              (0x665e00, 'insertRemoteObjAt'), (0x8c455a, 'moveBlock'), (0x893524, 'findEmptyLocationOnPath'),
+              (0x889691, 'blockAtMoveTargetLocation')]
+_WIN_HELPER = 0x87b7d0
+_WIN_CALL = [(0x8c75b1, 'moveBlock'), (0x8c7658, 'moveBlock'), (0x88168f, 'addBlock')]   # stay: moveBlock's Split and
+#                                                                     Merge after the move (0x8c4dc6, 0x8c6687) and the rest
+_WIN_CAVE = 0x450fd0                       # 58 bytes of int3 after a ret, up to 0x451000; no relocation, no jump there
+# routing (ReadHelixCoreSignalFlow_P33): mov eax, [eax]; cmp eax, 4; ja one row; jmp [table + 4 * eax] becomes a jmp to
+# _WIN_ROUTE: (routing - 1) & 0xf over 3 is one row, else the table's entry routing - 1 + 1, so 0x11 goes as 1
+_WIN_ROUTING, _WIN_ONE_ROW, _WIN_TABLE_JMP, _WIN_ROUTE = 0x6e47b6, 0x6e47de, 0x6e47bb, 0x450fe8
+
+
+def _rel(at, size, to):
+    return struct.pack('<i', to - (at + size))
+
+
+def _win_sites():
+    """[(address, old bytes, new bytes, what)] of the change in HX Edit.exe 3.82."""
+    out = [(a + 2, b'\x08', b'\x10', 'eight ' + f) for a, f in _WIN_EIGHT]
+    out += [(a + 2, b'\x00', b'\xff', 'flow ' + f) for a, f in _WIN_CHAIN]
+    out += [(a + 1, _rel(a, 5, _WIN_HELPER), _rel(a, 5, _WIN_CAVE), 'flow call ' + f) for a, f in _WIN_CALL]
+    # cdecl as the helper: mov eax, [esp + 4]; cmp eax, 0x210005; je; cmp eax, 0x21000b; sete al; ret
+    cave = b'\x8b\x44\x24\x04\x3d\x05\x00\x21\x00\x74\x05\x3d\x0b\x00\x21\x00\x0f\x94\xc0\xc3'
+    # dec eax; and eax, 0xf; cmp eax, 3; ja one row; inc eax; jmp table
+    r = _WIN_ROUTE
+    route = (b'\x48\x83\xe0\x0f\x83\xf8\x03\x0f\x87' + _rel(r + 7, 6, _WIN_ONE_ROW) + b'\x40\xe9'
+             + _rel(r + 14, 5, _WIN_TABLE_JMP))
+    out += [(_WIN_CAVE, b'\xcc' * len(cave), cave, 'flow: the helper without 0x210006'),
+            (_WIN_ROUTE, b'\xcc' * len(route), route, 'routing: 0x11 as 1'),
+            (_WIN_ROUTING, b'\x83\xf8\x04\x77\x23', b'\xe9' + _rel(_WIN_ROUTING, 5, _WIN_ROUTE), 'routing')]
+    return out
+
+
+def _pe(data):
+    """(image base, [(va, size, file offset)] of the sections, offset of the PE header) of a PE32 program, else None."""
+    try:
+        if data[:2] != b'MZ':
+            return None
+        pe = struct.unpack_from('<I', data, 0x3c)[0]
+        if data[pe:pe + 4] != b'PE\0\0' or struct.unpack_from('<H', data, pe + 24)[0] != 0x10b:
+            return None
+        n, size = struct.unpack_from('<H', data, pe + 6)[0], struct.unpack_from('<H', data, pe + 20)[0]
+        base = struct.unpack_from('<I', data, pe + 52)[0]
+        secs = [struct.unpack_from('<III', data, pe + 24 + size + 40 * i + 12)[:1] + struct.unpack_from(
+            '<II', data, pe + 24 + size + 40 * i + 16)[::-1] for i in range(n)]
+        return base, [(base + va, raw, off) for va, off, raw in secs], pe
+    except struct.error:
+        return None
+
+
+def _pe_checksum(data, at):
+    """The PE checksum of DATA, whose own field is at AT."""
+    b = bytes(data[:at]) + b'\0\0\0\0' + bytes(data[at + 4:])
+    s = sum(memoryview(b + b'\0' * (len(b) & 1)).cast('H'))
+    while s >> 16:
+        s = (s & 0xffff) + (s >> 16)
+    return s + len(data)
+
+
+def _win_patch(data):
+    """HX Edit.exe 3.82 DATA with both rows: the places changed, Line 6's signature (broken by the change) taken off, the
+    checksum set. RowsError for any other file."""
+    h = hashlib.sha256(data).hexdigest()
+    if h != WIN_STOCK:
+        raise RowsError('has the change already' if h == WIN_DONE else
+                        'not HX Edit.exe 3.82 as Line 6 ships it (its SHA-256 differs)')
+    base, secs, pe = _pe(data)
+    out = bytearray(data)
+    for va, old, new, what in _win_sites():
+        at = next(off + va - s for s, size, off in secs if s <= va < s + size)
+        if out[at:at + len(old)] != old:
+            raise RowsError(f'{what}: not the bytes expected at 0x{va:x}')
+        out[at:at + len(new)] = new
+    sec = pe + 24 + 96 + 8 * 4                                       # the certificate table (offset, size)
+    cert, size = struct.unpack_from('<II', out, sec)
+    if cert + size != len(out):
+        raise RowsError('the signature is not at the end of the file')
+    del out[cert:]
+    struct.pack_into('<II', out, sec, 0, 0)
+    struct.pack_into('<I', out, pe + 24 + 64, _pe_checksum(out, pe + 24 + 64))
+    return bytes(out)
+
+
+def _win_state(data):
+    """True (has the change), False (HX Edit.exe 3.82 as shipped) or why neither."""
+    h = hashlib.sha256(data).hexdigest()
+    if h == WIN_STOCK:
+        return False
+    if h == WIN_DONE:
+        return True
+    return 'not HX Edit.exe 3.82, as Line 6 ships it or with this change (its SHA-256 differs)'
+
+
 def _codes(data):
     """{name: Code or why there is none} for each arm64 and x86_64 code of the program DATA."""
     out = {}
@@ -371,13 +506,16 @@ def _codes(data):
                 out[ARCH[cpu]] = str(e)
     if not out:
         raise RowsError('the program has no arm64 or x86_64 code' if data[:4] in (b'\xca\xfe\xba\xbe', b'\xcf\xfa\xed\xfe')
-                        else 'the program does not read as a Mach-O file')
+                        else 'the program does not read as a Mach-O or PE32 file')
     return out
 
 
 def patch(data):
     """The program DATA with both rows in every code it has whose places are all found, how many instructions that
-    changed, and {arch: None (changed) or why that code stays as it is}. RowsError when no code is changed."""
+    changed, and {arch: None (changed) or why that code stays as it is}. RowsError when no code is changed.
+    HX Edit.exe (Windows): its one code, 'win32', changed or refused as a whole."""
+    if _pe(data):
+        return _win_patch(data), sum(old != b'\xcc' * len(old) for _, old, _, _ in _win_sites()), {WIN: None}
     out, n, why = bytearray(data), 0, {}
     for name, code in _codes(data).items():
         try:
@@ -419,5 +557,7 @@ def _state(code):
 
 def has_both(data):
     """{arch: True (has the change), False (HX Edit as it is) or why neither} for each arm64 and x86_64 code of the
-    program DATA. RowsError for a program without either."""
+    program DATA ({'win32': ...} for HX Edit.exe). RowsError for a program without either."""
+    if _pe(data):
+        return {WIN: _win_state(data)}
     return {name: code if isinstance(code, str) else _state(code) for name, code in _codes(data).items()}

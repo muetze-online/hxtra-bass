@@ -1,6 +1,8 @@
-"""Tests of hxedit_rows on a small made-up program with the shapes it looks for, arm64 and x86_64 (no Line 6 data).
+"""Tests of hxedit_rows on a small made-up program with the shapes it looks for, arm64 and x86_64, and on a made-up
+PE32 with the bytes expected at the Windows places (no Line 6 data).
 
-With HX_EDIT_APP set (an unpatched HX Edit 3.82, only read) also on the real one."""
+With HX_EDIT_APP set (an unpatched HX Edit 3.82, only read) also on the real one; HX_EDIT_EXE likewise for Windows."""
+import hashlib
 import json
 import os
 import struct
@@ -406,11 +408,11 @@ def test_without_program(app):
 def test_report(app):
     empty = {k: {} for k in ('models', 'defs', 'types', 'skipped', 'add', 'new_models')}
     said = {}
-    for rows in (None, 'both', 'not on Windows yet'):
+    for rows in (None, 'both', 'not a program this knows (x)'):
         out = []
         hp.report(empty | {'rows': rows}, out.append)
         said[rows] = [l for l in out if 'row' in l]
-    assert said[None] == [] and 'both block rows' in said['both'][0] and 'Windows' in said['not on Windows yet'][0]
+    assert said[None] == [] and 'both block rows' in said['both'][0] and 'top row only' in said['not a program this knows (x)'][0]
 
 
 @pytest.mark.firmware
@@ -438,3 +440,136 @@ def test_real_program():
     new, n, why = hr.patch(data)
     assert n == 68 + 63 and why == {'x86_64': None, 'arm64': None}
     assert hr.has_both(new) == {'x86_64': True, 'arm64': True}
+
+
+# ---- Windows: HX Edit.exe 3.82, known by its SHA-256; here a made-up PE32 with the expected bytes at the places
+
+TEXT_VA, TEXT_OFF = 0x450000, 0x400
+
+
+def pe32(sites=None, cert=b'CERT' * 16):
+    """A PE32 program with one section of code holding the old bytes of SITES (hr._win_sites()) and a signature."""
+    sites = hr._win_sites() if sites is None else sites
+    end = max(a + len(o) for a, o, _, _ in sites)
+    size = (end - TEXT_VA + 0x1ff) & ~0x1ff
+    text = bytearray(size)
+    for a, old, _, _ in sites:
+        text[a - TEXT_VA:a - TEXT_VA + len(old)] = old
+    pe, opt = 0x80, 0xe0
+    head = bytearray(TEXT_OFF)
+    head[:2], head[0x3c:0x40] = b'MZ', struct.pack('<I', pe)
+    head[pe:pe + 4] = b'PE\0\0'
+    struct.pack_into('<HHIIIHH', head, pe + 4, 0x14c, 1, 0, 0, 0, opt, 0x102)
+    struct.pack_into('<H', head, pe + 24, 0x10b)
+    struct.pack_into('<I', head, pe + 24 + 28, 0x400000)
+    struct.pack_into('<I', head, pe + 24 + 92, 16)
+    struct.pack_into('<8sIIII', head, pe + 24 + opt, b'.text', size, TEXT_VA - 0x400000, size, TEXT_OFF)
+    data = bytearray(head + text)
+    struct.pack_into('<II', data, pe + 24 + 96 + 8 * 4, len(data), len(cert))
+    data += cert
+    struct.pack_into('<I', data, pe + 24 + 64, hr._pe_checksum(data, pe + 24 + 64))
+    return bytes(data)
+
+
+@pytest.fixture
+def exe(monkeypatch):
+    """The made-up HX Edit.exe, taken as 3.82's; (stock, patched)."""
+    data = pe32()
+    monkeypatch.setattr(hr, 'WIN_STOCK', hashlib.sha256(data).hexdigest())
+    monkeypatch.setattr(hr, 'WIN_DONE', None)
+    new = hr.patch(data)[0]
+    monkeypatch.setattr(hr, 'WIN_DONE', hashlib.sha256(new).hexdigest())
+    return data, new
+
+
+def at(data, va):
+    return va - TEXT_VA + TEXT_OFF
+
+
+def rel_to(data, va, size):
+    """Where the rel32 that ends an instruction of SIZE at VA goes."""
+    return va + size + struct.unpack_from('<i', data, at(data, va) + size - 4)[0]
+
+
+def test_win_sites():
+    """41 places eight (39 with DebugIrs left out on Windows, free id twice, the ordinals), 6 chains, 3 calls, the
+    routing, two functions of our own; no place twice."""
+    s = hr._win_sites()
+    kinds = [w.split()[0] for _, _, _, w in s]
+    assert (kinds.count('eight'), sum(w.startswith('flow ') and 'call' not in w and ':' not in w for *_, w in s),
+            sum(' call ' in w for *_, w in s), kinds.count('routing'), sum(o == b'\xcc' * len(o) for _, o, _, _ in s)) \
+        == (41, 6, 3, 1, 2)
+    spans = sorted((a, a + len(n)) for a, _, n, _ in s)
+    assert all(b <= c for (_, b), (c, _) in zip(spans, spans[1:]))
+    assert all(len(o) == len(n) for _, o, n, _ in s)
+    cave = [(a, a + len(n)) for a, o, n, _ in s if o == b'\xcc' * len(o)]
+    assert all(0x450fc6 <= a and b <= 0x451000 for a, b in cave)          # inside the padding
+
+
+def test_win_patch(exe):
+    data, new = exe
+    assert hr.has_both(data) == {'win32': False} and hr.has_both(new) == {'win32': True}
+    out, n, why = hr.patch(data)
+    assert out == new and n == 51 and why == {'win32': None}
+    for va, old, nb, _ in hr._win_sites():
+        assert new[at(new, va):at(new, va) + len(nb)] == nb
+    for va in (0x8c75b1, 0x8c7658, 0x88168f):                             # the patched calls: our own test
+        assert rel_to(new, va, 5) == hr._WIN_CAVE
+    assert rel_to(new, hr._WIN_ROUTING, 5) == hr._WIN_ROUTE
+    assert rel_to(new, hr._WIN_ROUTE + 7, 6) == hr._WIN_ONE_ROW and rel_to(new, hr._WIN_ROUTE + 14, 5) == hr._WIN_TABLE_JMP
+    pe = struct.unpack_from('<I', new, 0x3c)[0]
+    assert struct.unpack_from('<II', new, pe + 24 + 96 + 32) == (0, 0) and len(new) == len(data) - 64   # no signature
+    assert struct.unpack_from('<I', new, pe + 24 + 64)[0] == hr._pe_checksum(new, pe + 24 + 64)
+
+
+def test_win_cave_does_the_test():
+    """Our function is the shared test without the Stomp: run it on its bytes (mov, cmp, je, cmp, sete, ret)."""
+    cave = next(n for a, _, n, _ in hr._win_sites() if a == hr._WIN_CAVE)
+    assert cave[:4] == b'\x8b\x44\x24\x04' and cave[-4:] == b'\x0f\x94\xc0\xc3'
+    ids = [struct.unpack_from('<I', cave, 5)[0], struct.unpack_from('<I', cave, 12)[0]]
+    assert ids == [0x210005, 0x21000b] and cave[9:11] == b'\x74\x05' and cave[16:19] == b'\x0f\x94\xc0'   # je to sete
+
+
+def test_win_unknown_or_done(exe):
+    data, new = exe
+    other = bytearray(data)
+    other[at(data, 0x500000)] ^= 1
+    with pytest.raises(hr.RowsError, match='SHA-256 differs'):
+        hr.patch(bytes(other))
+    assert 'SHA-256 differs' in hr.has_both(bytes(other))['win32']
+    with pytest.raises(hr.RowsError, match='has the change already'):
+        hr.patch(new)
+    with pytest.raises(hr.RowsError, match='Mach-O or PE32'):
+        hr.patch(b'MZ exe')
+
+
+def test_win_rows(tmp_path, exe, monkeypatch):
+    """hxedit_patch: a Windows copy's HX Edit.exe gets both rows, check and the line on the rows say so."""
+    data, new = exe
+    w = tmp_path / 'HX Edit'
+    (w / 'res').mkdir(parents=True)
+    (w / 'res' / 'HelixModelDefs.bin').write_bytes(b'')
+    (w / hp.WIN_EXE).write_bytes(data)
+    monkeypatch.setattr(hp, 'takes_rows', lambda image: image == 'rows')
+    assert hp.program(str(w)) == str(w / hp.WIN_EXE)
+    assert hp.patch_rows(str(w), 'plain') is None and (w / hp.WIN_EXE).read_bytes() == data
+    assert hp.rows_said(str(w)) == 'block rows: the top row only'
+    assert hp.patch_rows(str(w), 'rows') == 'both' and (w / hp.WIN_EXE).read_bytes() == new
+    assert hp.rows_said(str(w)) == 'block rows: both on win32 (Windows)' and hp.check_rows(str(w), 'rows') == []
+    assert len(hp.check_rows(str(w), 'plain')) == 1
+    (w / hp.WIN_EXE).write_bytes(b'MZ exe')
+    assert 'not a program this knows' in hp.patch_rows(str(w), 'rows') and (w / hp.WIN_EXE).read_bytes() == b'MZ exe'
+
+
+def test_real_exe():
+    """With HX_EDIT_EXE set (HX Edit.exe 3.82 as Line 6 ships it, only read)."""
+    path = os.environ.get('HX_EDIT_EXE')
+    if not path:
+        pytest.skip('HX_EDIT_EXE is not set')
+    with open(path, 'rb') as f:
+        data = f.read()
+    assert hr.has_both(data) == {'win32': False}
+    new, n, why = hr.patch(data)
+    assert n == 51 and why == {'win32': None} and hr.has_both(new) == {'win32': True}
+    pe = struct.unpack_from('<I', data, 0x3c)[0]
+    assert struct.unpack_from('<I', data, pe + 24 + 64)[0] == hr._pe_checksum(data, pe + 24 + 64)   # Line 6's checksum

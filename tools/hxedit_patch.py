@@ -52,15 +52,18 @@ everything is read from the user's own files at patch time):
                         (HX Edit's with a band "bass"), so it is never taken for HX Edit (brand_app)
   Contents/MacOS/HX Edit  for an image whose More Blocks takes HX Edit's writes of the bottom row: 68 instructions of
                         the arm64 code and 63 of the x86_64 code, in place, so the copy shows and edits both rows on
-                        Apple silicon and on Intel Macs (hxedit_rows.py). On Windows the copy shows the top row only, as
-                        HX Edit does; a code hxedit_rows does not know stays as it is, with a note
+                        Apple silicon and on Intel Macs (hxedit_rows.py); a code hxedit_rows does not know stays as it
+                        is, with a note
+  HX Edit.exe (Windows) the same for HX Edit 3.82's HX Edit.exe (51 instructions and two small functions of our own in
+                        padding, hxedit_rows.py), Line 6's signature taken off (the change breaks it). Any other
+                        HX Edit.exe stays as it is: the copy shows the top row only, with a note
 The *.models files are left alone: HX Edit does not load them (no such file name in the program).
 Display types come from HX Edit's own catalog: each new knob takes the type that stock knobs with the same firmware
 display data have (dB, Hz with Off, seconds, on/off), and a list knob the stock type with the same labels.
 --labels own (default) makes a type for list knobs whose labels no stock type has (Full/Xover, meter positions);
 --labels stock takes a stock type with as many labels instead (wrong labels, e.g. Off/On for Full/Xover).
-On Windows HX Edit.exe stays as it is (Line 6 signed it) and keeps its window title; the copy gets HXtraBassEdit.ico and
-a shortcut "HXtra bass Edit" in the copy and in the Start menu instead (brand_win).
+On Windows HX Edit.exe keeps its name and window title (it changes for More Blocks only, above); the copy gets
+HXtraBassEdit.ico and a shortcut "HXtra bass Edit" in the copy and in the Start menu instead (brand_win).
 Then a Mac copy is signed ad hoc (codesign --force --deep -s -) after removing the quarantine flag.
 
 Never give the patched app to others; patch your own copy. How to use it: docs/hx-edit.md.
@@ -93,7 +96,7 @@ APP_NAME = 'HXtra bass Edit'                          # what the patched copy is
 ICON_LABEL = 'bass'                                   # the band on the copy's icon
 ICON_FILE = 'HXtraBassEdit'                           # Contents/Resources/<ICON_FILE>.icns, on Windows <copy>/<ICON_FILE>.ico
 STOCK_NAME = 'HX Edit'
-WIN_EXE = STOCK_NAME + '.exe'                         # Windows: the program, next to res/ (left as it is: Line 6 signs it)
+WIN_EXE = STOCK_NAME + '.exe'                         # Windows: the program, next to res/ (changed for More Blocks only)
 WIN_UNINSTALLER = STOCK_NAME + ' Uninstaller.exe'     # only in the installed HX Edit, never in a copy
 PROGRAM = os.path.join('Contents', 'MacOS', STOCK_NAME)
 # More Blocks' blob_keep_serial (src/m4/more_blocks.s) from its cmp r0, #0x11 on: in an image's Entry 0, the unit takes
@@ -1257,14 +1260,17 @@ def takes_rows(image):
     return KEEPS_SERIAL in bytes(kp.get_entry_swapped(kp.load_l6ia_from_any(image)[0], 0))
 
 
+def program(app):
+    """The path of the copy's program: Contents/MacOS/HX Edit, on Windows HX Edit.exe."""
+    return os.path.join(app, WIN_EXE if layout(app) == 'win' else PROGRAM)
+
+
 def patch_rows(app, image, write=True):
     """Both block rows in the copy's program (hxedit_rows), for an image that takes them: 'both', or why the copy shows
     the top row only; None for an image without them. WRITE False: only say it."""
     if not takes_rows(image):
         return None
-    if layout(app) == 'win':
-        return 'not on Windows yet'
-    path = os.path.join(app, PROGRAM)
+    path = program(app)
     if not os.path.isfile(path):
         return 'the program is not here (the setup page patches the catalog only); hxedit_patch.py patch does both'
     import hxedit_rows                                # here: the setup page has no program and does not load it
@@ -1294,7 +1300,7 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
         old = json.load(open(mk))
         if all(old.get(k, 'donor' if k == 'shared' else None) == v for k, v in note.items()):
             log(f'{app}: already patched for this image; nothing to do')
-            if 'rows' not in old and layout(app) == 'mac' and takes_rows(image):
+            if old.get('rows') in (None, 'not on Windows yet') and takes_rows(image):   # Windows: before 2026-12-21
                 log('! made before the patch showed both block rows: make a new copy for that')
             return None
         raise PatchError(f'{app} is patched for {old.get("image")} (--labels {old.get("labels")}, shared mode '
@@ -1373,7 +1379,7 @@ def make_shortcut(lnk, exe, ico, name):
 
 
 def brand_win(app, name=APP_NAME, log=print, icon='make'):
-    """brand_app for a Windows copy. HX Edit.exe stays as Line 6 signed it, so its window keeps the title HX Edit;
+    """brand_app for a Windows copy. HX Edit.exe's resources stay as they are, so its window keeps the title HX Edit;
     the copy gets instead
       <ICON_FILE>.ico   HX Edit's icon with a band 'bass' (make_icon_win; left out with a note if that fails)
       <name>.lnk        a shortcut with that icon, in the copy and in the Start menu (win_shortcuts)
@@ -1508,7 +1514,7 @@ def report(plan, log=print):
         log(f'! DSP load of {name} not changed: {why}')
     rows = plan.get('rows')
     if rows == 'both':
-        log('+ both block rows shown and edited (More Blocks; Apple silicon and Intel Macs, not Windows)')
+        log('+ both block rows shown and edited (More Blocks)')
     elif rows and rows.startswith('both on '):
         log(f'+ More Blocks: {rows}')
     elif rows:
@@ -1517,7 +1523,7 @@ def report(plan, log=print):
 
 def check_rows(app, image):
     """check's part for the block rows: a program that writes both rows needs an image that takes them."""
-    path = os.path.join(app, PROGRAM)
+    path = program(app)
     if not os.path.isfile(path):
         return []
     state = rows_state(path)
@@ -1551,7 +1557,7 @@ def _rows_why(arch, v):
 
 def rows_said(app):
     """check's line on the block rows of the copy's program, per code (Apple silicon, Intel), or None without one."""
-    path = os.path.join(app, PROGRAM)
+    path = program(app)
     if not os.path.isfile(path):
         return None
     state = rows_state(path)

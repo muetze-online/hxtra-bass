@@ -881,7 +881,7 @@ def test_win_patch_equals_mac(app):
     patch(w)
     mac = {n: b for n, b in files(app).items() if n != hp.MARKER}
     assert res_files(w) == mac
-    assert (w / 'HX Edit.exe').read_bytes() == b'MZ exe'                     # Line 6 signs it: never touched
+    assert (w / 'HX Edit.exe').read_bytes() == b'MZ exe'                     # no More Blocks: never touched
     d = app.parent
     same = lambda a: [b.replace(str(a), '<app>') for b in hp.check(str(a), str(d / 'image.hxf'), str(d / 'stock.hxf'))]
     assert same(w) == same(app)                                              # check finds on Windows what it finds on the Mac
