@@ -224,6 +224,6 @@ def test_settings_page(m4emu, images, names):
         assert pages == [] and label == b''
         return
     assert [x & 0xff for x in rec[0::2]] == [2, 2, 2, 2] and rec[1::2] == (0, 0, 9, 0)    # int, value, min, max, default
-    assert pages[-1] == [ID] and label == pc.SETTINGS[0][1]
+    assert [ID] in pages and label == pc.SETTINGS[0][1]                                 # its own page (Long Press may follow)
     assert [text(m, ID, v) for v in range(10)] == list(pc.COLOURS)
     assert text(m, ID, 12) == b'Red'            # past the range: the default, as the menu's table gives it
