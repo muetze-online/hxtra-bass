@@ -40,7 +40,7 @@ SITE_STOCK = '6ff07f41' + '0af060fc'            # mvn r1, #0xff000000; bl 0x280c
 CODE_TOP = kp.FLOOR_E0.TABLE_HOME[2] - 0x100    # under the Metronome's module (patch_floor_click: at most 256 B)
 ROOM = 0x40                                     # the module's window below CODE_TOP
 ROOM_MD5 = '0b689e8772c589bf383098d65f083257'   # its stock bytes (Entry 2's, as the copy has them)
-MAX_IDS = 15                                    # label_ids: 32 B, 0-terminated
+FIRST, BITS = 58, 80                            # label_bits: bit (ID - FIRST) for IDs FIRST..FIRST+BITS-1, as the module's .equ
 PARAM_SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_label_param.s')
 PARAM_SITE = 0x280ad3b6                         # bl 0x280cd804 (the slot's label), after mov r1, r10; mov r0, r4
 PARAM_STOCK = '51462046' + '20f025fa'
@@ -98,12 +98,13 @@ def patch(l6ia_bytes, log=print):
         if hashlib.md5(rd(top - room, room)).hexdigest() != md5:
             raise SystemExit(f'patch_floor_label_color.py: {top - room:#x}..{top:#x} in the Entry 2 copy is in use')
     if own:
-        assert len(own) <= MAX_IDS
         code, sym = m4asm.assemble_module(SRC)
+        assert all(FIRST <= sid < FIRST + BITS for sid in menu.SPARE)
         assert len(code) <= ROOM
         va = (CODE_TOP - len(code)) & ~3
         code = bytearray(code)
-        struct.pack_into(f'<{len(own)}H', code, sym['label_ids'], *own)
+        for sid in own:
+            code[sym['label_bits'] + (sid - FIRST) // 8] |= 1 << (sid - FIRST) % 8
         put(va, code)
         put(SITE, bl(SITE, va + sym['label_colour']))
         log(f'[+] Helix Floor: Label Color, {len(code)} B of M4 code at {va:#x}: settings {", ".join(map(str, own))} in Teal')

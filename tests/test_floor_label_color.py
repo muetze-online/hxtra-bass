@@ -84,8 +84,22 @@ def test_site_and_module(images):
         va = bl_target(e0, lc.SITE) - sym['label_colour']
         assert lc.CODE_TOP - lc.ROOM <= va and va + len(code) <= lc.CODE_TOP
         assert rd(e0, lc.SITE - 4, 4) == rd(images[''], lc.SITE - 4, 4)             # mvn r1, #0xff000000 stays
-        got = struct.unpack('<16H', rd(e0, va + sym['label_ids'], 32))
-        assert got == ids + (0,) * (16 - len(ids))
+        bits = int.from_bytes(rd(e0, va + sym['label_bits'], lc.BITS // 8), 'little')
+        assert tuple(lc.FIRST + k for k in range(lc.BITS) if bits >> k & 1) == ids
+
+
+def test_every_spare_id(m4emu, images):
+    """All 19 spare IDs at once (more than the 15 the old ID list held): Teal for each, white next to them."""
+    names = 'dsp_meter,label_color'
+    m, e0 = machine(m4emu, images[names]), images[names]
+    _, sym = m4asm.assemble_module(lc.SRC)
+    va = bl_target(e0, lc.SITE) - sym['label_colour']
+    bits = sum(1 << (sid - lc.FIRST) for sid in menu.SPARE)
+    m.write(va + sym['label_bits'], bits.to_bytes(lc.BITS // 8, 'little'))
+    m.stub(LABEL_COLOUR)
+    for sid in range(0, 140):
+        m.call(va + sym['label_colour'] | 1, 3, WHITE, regs={'r5': sid})
+        assert m.calls(LABEL_COLOUR)[-1][:2] == (3, TEAL if sid in menu.SPARE else WHITE), sid
 
 
 @pytest.mark.parametrize('names', list(CASES))
@@ -93,7 +107,7 @@ def test_colours(m4emu, images, names):
     m = machine(m4emu, images[names])
     m.stub(LABEL_COLOUR)
     fn = bl_target(images[names], lc.SITE)
-    for sid in (*CASES[names], 127, 136, 0x17e, 103, 0, 7, 25, 26, 102, 126):
+    for sid in (*CASES[names], 127, 136, 0x17e, 103, 0, 7, 25, 26, 102, 126, 57, 63, 137, 138, 0xffff):
         m.call(fn | 1, 3, WHITE, regs={'r5': sid})
         want = TEAL if sid in CASES[names] else WHITE
         assert m.calls(LABEL_COLOUR)[-1][:2] == (3, want), sid
