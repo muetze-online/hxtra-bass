@@ -189,9 +189,8 @@ bl_check_home_gr:
 .if GR_EDIT_DRAWN
 bl_check_gr_position:
 .endif
-    tst r1, #0x10                   @ Show dB or Number: their number sits on the middle line at every Position
-    bne bl_gr_yield
-    ubfx r1, r1, #8, #8
+    ubfx r1, r1, #8, #8             @ Position: off Middle the meter and its numbers (Show dB, Number) sit at the bars' end, clear
+                                    @ of the middle line, so the line runs; at Middle it yields to them
     cmp r1, #0
     bne bl_gr_ready
 .endif

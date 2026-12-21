@@ -902,20 +902,24 @@ def test_line_holds_while_a_gr_meter_has_the_divider_segments(request, fixture):
 
 
 @pytest.mark.parametrize('view', ['home', 'edit'])
-def test_line_hides_for_gr_show_db_and_number_at_any_position(line_gr, view):
-    """Show dB's number (bit 4, and Number, which sets it too) sits on the middle line whatever the meter's Position: the line hides
-    while it shows and comes back once it is off."""
+@pytest.mark.parametrize('position', [1, 2, 3, 4])                  # Top, Left, Bottom, Right
+@pytest.mark.parametrize('number', [0x10, 0x70])                    # Show dB; Number (alone, tenths, and bit 4)
+def test_line_runs_beside_a_gr_number_off_middle(line_gr, view, position, number):
+    """Show dB's and Number's number sits at the bars' end, off the middle line at every Position but Middle: there the line runs
+    as with the lights alone, and at Middle it yields as to any meter."""
     line_gr.m.u32(GR_SHOWN, 1)
-    layout = 0x8a000000 | 1 << 8 | 0x10                     # Top, Show dB
-    line_gr.m.u32(GR_LAYOUT, layout)
-    line_gr.m.u32(GR_SHOWN + gr.DRAWN - gr.SHOWN, layout)
     kw = {'view': 'edit', 'views': 1} if view == 'edit' else {}
-    assert line_gr.paint(motion=3, **kw) == []
-    layout &= ~0x10                                         # Show dB Off: the meter at Top leaves the line alone
-    line_gr.m.u32(GR_LAYOUT, layout)
-    line_gr.m.u32(GR_SHOWN + gr.DRAWN - gr.SHOWN, layout)
+
+    def lay(layout):
+        line_gr.m.u32(GR_LAYOUT, layout)
+        line_gr.m.u32(GR_SHOWN + gr.DRAWN - gr.SHOWN, layout)
+
+    lay(0x8a000000 | position << 8 | number)
     line_gr.paint(motion=3, **kw)
     assert len(line_gr.paint(motion=3, **kw)) == 80
+    lay(0x8a000000 | number)                                        # Middle
+    assert line_gr.paint(motion=3, **kw) == []
+
 
 def test_stomp_edit_hides_only_for_a_drawn_middle_gr_meter(line_gr):
     line_gr.m.u32(GR_SHOWN, 1)
