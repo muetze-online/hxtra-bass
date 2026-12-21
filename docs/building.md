@@ -11,6 +11,7 @@ Most people never need this page: the [setup page](https://muetze-online.github.
 - Python 3.10 or newer with `numpy`: `pip install numpy`. To run a build from RAM from the command line, also `pyusb` and `dfu-util`.
 - For every feature but the boot screen and real block names, clang: their M4 code is assembled with it at build time. On a Mac, Apple's Command Line Tools (`xcode-select --install`); on Linux or WSL, `apt install clang` (clang 18 gives the same bytes as Apple's). `tools/m4asm.py` takes `HX_CLANG` (a path, or a name on `PATH`) first, then the Command Line Tools' clang, then `clang` on `PATH`. For the boot screen, macOS converts pictures (`sips`) and renders emoji (`swift`); elsewhere give a 320x240 PNG and `--splash-glyph` pictures.
 - **Line 6 Updater** to install, and **HX Edit** to import captures.
+- Not needed to build: the RAM loader in `tools/ramboot/` comes built. Only to rebuild it from `src/ramboot/` (and for `tests/test_ramrun.py::test_built_files_match_source`, which skips without it), `arm-none-eabi-gcc` from the GNU Arm Embedded Toolchain **10.3-2021.10** (`gcc-arm-none-eabi-10.3-2021.10`, with newlib's `nano.specs`): it gives the checked-in files byte for byte. Other versions build a working loader with other bytes (checked: Arm GNU Toolchain 11.3.rel1 to 15.2.rel1 and Homebrew's `arm-none-eabi-gcc` 16.2.0, which also lacks newlib).
 
 ## Build
 
