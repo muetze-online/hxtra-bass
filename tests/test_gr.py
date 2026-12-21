@@ -132,8 +132,8 @@ def test_comp_patch_refuses_a_second_run(comp_patched):
 # ---- the whole GR build, pinned as tests/test_firmware.py pins the default one
 
 GR_BUILT_MD5 = {
-    'HX_GR': 'ee36802f003b7dae54d1e101db9ba461',
-    'HX_GR HX_CLICK': 'ef2444ab131a61c332f6b821a902e752',    # patch_click.py adds a model, which would drop knobs written before it
+    'HX_GR': '3d4503b1aea586b6a7bcbe9deb5d1a98',
+    'HX_GR HX_CLICK': '5e96793d787c498ee0a9a42c6888b94c',    # patch_click.py adds a model, which would drop knobs written before it
 }
 
 
@@ -263,7 +263,8 @@ OCT = 256 / (20 * math.log10(2))                         # 1/256 octaves per dB
 
 
 EVENT_NAMES = (11, 12, 13, 14)                           # stand-ins for gr.event_names(): GainEvent, Low, Mid, High
-A_NC, A_NS, A_TAB, ENT, EVS, SLOT = 0, 4, 8, 32, 104, 0x78           # gr.s's abo: its header, compressors, slots
+A_NC, A_NS, A_TAB, ENT, SLOT = 0, 4, 8, 32, 0x78                       # gr.s's abo: its header, compressors, slots
+EVS, XL_EVS = A_TAB + 2 * ENT, A_TAB + 3 * ENT                       # the slots after MAXC compressors: two, the XL three
 NBAR, BAR = 6, 32                                                   # gr.s's btab: layout, ID, offset on Home, within its block, drawn
 S_REC, S_SUB, S_VAL = 0x10, 0x50, 0x70
 
@@ -753,19 +754,20 @@ def frames(e, dbs):
 def test_bars_one_for_each_compressor_with_its_meter_on(m4emu):
     e = Edit(m4emu)
     e.block(0, COMP_NAMES[0])                           # ID 1
-    e.block(1, COMP_NAMES[2], handle=8)                 # ID 2, Mtr Size Off
-    e.block(2, COMP_NAMES[4], handle=9)                 # ID 3
-    e.knobs = {1: (1, 0, 2), 2: (1, 0, 0), 3: (1, 0, 3)}
+    e.block(1, COMP_NAMES[2], handle=8)                 # ID 2
+    e.block(2, COMP_NAMES[4], handle=9)                 # ID 3: a third, not metered
+    e.knobs = {1: (1, 0, 2), 2: (1, 0, 3), 3: (1, 0, 3)}
     sync(e)
-    frames(e, (6.0, 6.0, 6.0))
+    frames(e, (6.0, 6.0))
     got = bars(e)
-    assert [(b[1], b[2], b[3]) for b in got] == [(1, 0, 0), (3, 12, 0)], 'Top: the second below the first, 10 px and 2 apart'
+    assert [(b[1], b[2], b[3]) for b in got] == [(1, 0, 0), (2, 12, 0)], 'Top: the second below the first, 10 px and 2 apart'
     assert [b[0] >> 24 & 0x7f for b in got] == [10, 15]
     assert e.word('data', 10) == got[0][0], "bar 0's layout for the Home widgets"
+    assert [e.m.u32(MODULE + e.sym['btab'] + BAR * k + 28) for k in range(2)] == [0, 1], 'each its compressor, for its number'
     e.knobs = {1: (2, 0, 2), 2: (1, 0, 0), 3: (1, 0, 3)}
     sync(e)
-    frames(e, (6.0, 6.0, 6.0))
-    assert [(b[1], b[2]) for b in bars(e)] == [(1, 0), (3, 0)], 'Left and Top: each at its own edge'
+    frames(e, (6.0, 6.0))
+    assert [(b[1], b[2]) for b in bars(e)] == [(1, 0)], 'Mtr Size Off: no bar; the third compressor is not metered'
 
 
 def test_bars_none_without_a_compressor_on(m4emu):
@@ -1071,18 +1073,78 @@ def number(tenths):
     return f'-{tenths // 10}.{tenths % 10}dB' if tenths else '0.0dB'
 
 
-def text_at(pos, dir_):
-    """Where the number's text goes: (x, top row, anchor), at every Position the middle line's end, the digits centred on it: anchor
-    8 at the right edge, or 6 at the left in Reverse; Show dB beside bars at Left or Right (pos 2, 4) the other end. Number draws
-    no bars, so its tests pass Middle (pos 0), as the frame packs it."""
-    return (2, 127, 6) if pos == 4 or dir_ and pos != 2 else (320, 127, 8)
+def place(pos, dir_, t=15, w=86, first=0, last=0):
+    """Where gr.s puts a compressor's number alone, (box x, its bottom row): at its bars' end. Middle, Top and Bottom: right of the
+    end (left in Reverse), the digits' ink (rows top - 16 .. top - 1) on its bars' middle row, kept on the screen; Left and Right:
+    beside the bar a column clear, at its end, the bottom (the top in Reverse). Its bars t px, the first and last first and last px
+    from where a single bar lies (a stack's offsets, or a second compressor's)."""
+    x, row = wanted(pos, dir_, t, w, first, last)
+    return x, min(max(row, 0), 218)
 
 
-def box_rect(pos, dir_, w=86):
+def wanted(pos, dir_, t=15, w=86, first=0, last=0):
+    """place's (x, row) before the row is kept on the screen."""
+    if pos in (2, 4):
+        return (last + t + 1 if pos == 2 else 319 - t - last - w), (218 if dir_ else 0)
+    b = across(0, t)
+    lo, high = {0: (b + first, b + last + t), 1: (240 - t - last, 240 - first), 3: (first, last + t)}[pos]
+    return (1 if dir_ else 320 - w), (lo + high) // 2 - 12
+
+
+def stacked(pos, t, first=None):
+    """A 3-Band Comp's (first, last) offsets: its three bars of t px, 2 apart; alone at Middle STACK_DROP lower."""
+    first = (-5 if pos == 0 else 0) if first is None else first
+    return first, first + 2 * (t + 2)
+
+
+def pair(a, b):
+    """Two compressors' numbers, a and b each (pos, dir_, t, w, first, last), as gr.s places them -> [(x, row), (x, row)]: each at
+    its bars' end (place); two that would overlap moved apart: beside two bars at the same side (Left, Right) in the bars' order,
+    the outer bar's number next to the bars and the other's beyond it; else the one that wants the higher row (b on a tie) up
+    and the other down, half each, then both back onto the screen together."""
+    (xa, ya), (xb, yb) = place(*a), place(*b)
+    wa, wb = a[3], b[3]
+    if not (xa < xb + wb and xb < xa + wa and abs(ya - yb) < 22):
+        return [(xa, ya), (xb, yb)]
+    if a[0] == b[0] and a[0] in (2, 4):
+        if a[0] == 2:
+            xa = max(xa, xb)
+            xb = xa + wa
+        else:
+            xa = min(xa + wa, xb + wb) - wa
+            xb = xa - wb
+        return [(xa, ya), (xb, yb)]
+    ys = [ya, yb]
+    low, up = (0, 1) if wanted(*b)[1] >= wanted(*a)[1] else (1, 0)
+    share = 22 - (ys[up] - ys[low])
+    ys[low] -= share // 2
+    ys[up] += share - share // 2
+    if ys[low] < 0:
+        ys[up] -= ys[low]
+        ys[low] = 0
+    if ys[up] > 218:
+        ys[low] -= ys[up] - 218
+        ys[up] = 218
+    return [(xa, ys[0]), (xb, ys[1])]
+
+
+def anchored(pos, dir_):
+    """The text's anchor: 8 its right edge (toward bars at Right, and the end of Normal's bars), 6 its left edge."""
+    return 8 if pos == 4 or pos != 2 and not dir_ else 6
+
+
+def text_at(pos, dir_, t=15, w=86, at=None):
+    """Where the number's text goes, (x, top row, anchor), for a box at at (place's (x, row)) or where place puts it."""
+    x, row = at or place(pos, dir_, t, w)
+    anchor = anchored(pos, dir_)
+    return (x + w if anchor == 8 else x + 1), row + 21, anchor
+
+
+def box_rect(pos, dir_, w=86, t=15, at=None):
     """The box the text draws into: 86 x 22, the widest text (-88.8dB, 83 px) and either reading of the font's 21 px cell; 65 wide
     for Show dB's whole dB."""
-    x, top, anchor = text_at(0 if w == 86 else pos, dir_)
-    return [(320 - w if anchor == 8 else 1, top - 21, w, 22)]
+    x, row = at or place(pos, dir_, t, w)
+    return [(x, row, w, 22)]
 
 
 def text_rect(x, top, anchor, text):
@@ -1093,9 +1155,9 @@ def text_rect(x, top, anchor, text):
 
 
 def with_text(e):
-    """Stub the stock text widget as the firmware's: the setters store; draw writes the text's ink (never black). Once: a second
-    call only starts the record afresh."""
-    e.widget, e.calls = {}, []
+    """Stub the stock text widget as the firmware's: the setters store; draw writes the text's ink (never black). Each box has its
+    own widget: e.widgets by its address, e.widget the one last called. Once: a second call only starts the record afresh."""
+    e.widgets, e.widget, e.calls = {}, {}, []
     if getattr(e, 'text_stubbed', False):
         return e
     e.text_stubbed = True
@@ -1103,11 +1165,12 @@ def with_text(e):
     def call(name):
         def run(m):
             e.calls.append(name)
-            w = e.widget
             if name in ('draw', 'erase'):
-                assert m.reg('r0') == m.reg('r1') == FB and m.reg('r2') == w['at']
+                assert m.reg('r0') == m.reg('r1') == FB and m.reg('r2') in e.widgets
+                w = e.widgets[m.reg('r2')]
             else:
-                assert w.setdefault('at', m.reg('r0')) == m.reg('r0')
+                w = e.widgets.setdefault(m.reg('r0'), {'at': m.reg('r0')})
+            e.widget = w
             if name == 'init':
                 w.update(node=m.reg('r1'), visible=1)
             elif name == 'pos':
@@ -1119,6 +1182,7 @@ def with_text(e):
             elif name in ('anchor', 'font', 'color', 'visible'):
                 w[name] = m.reg('r1')
             elif name == 'draw':
+                w['drawn'] = len(e.calls)
                 x, y, wd, h = text_rect(*w['pos'], w['anchor'], w['text'])
                 for dx in range(wd):
                     m.write(FB + 2 * (240 * (x + dx) + y), struct.pack('<H', rgb565(w['color'])) * h)
@@ -1143,13 +1207,16 @@ def segments(e, pos, t, db, dir_=0):
         assert [e.px(x + dx, y + dy) for dx in range(w) for dy in range(h)] == want, (j, x, y)
 
 
-def shows_text(e, pos, dir_, text, width=86):
-    """The text in the knob values' font, off-white, anchored at its place; the rest of the box the box's black."""
-    x, top, anchor = text_at(0 if width == 86 else pos, dir_)
-    w = e.widget
-    assert (w['text'], w['pos'], w['anchor'], w['font'], w['color'], w['visible']) == (text, (x, top), anchor, 1, TEXT_COLOR, 1)
+def shows_text(e, pos, dir_, text, width=86, t=15, at=None):
+    """The text in the knob values' font, off-white, anchored at its place (at: place's (x, row), else place's for one compressor
+    alone with bars of t px); the rest of the box the box's black."""
+    x, top, anchor = text_at(pos, dir_, t, width, at)
+    there = [w for w in e.widgets.values() if w.get('pos') == (x, top) and 'drawn' in w]
+    assert there, ([w.get('pos') for w in e.widgets.values()], (x, top))
+    w = max(there, key=lambda w: w['drawn'])                # the box drawn there last
+    assert (w['text'], w['anchor'], w['font'], w['color'], w['visible']) == (text, anchor, 1, TEXT_COLOR, 1)
     tx, ty, tw, th = text_rect(x, top, anchor, text)
-    (bx, by, bw, bh), = box_rect(pos, dir_, width)
+    (bx, by, bw, bh), = box_rect(pos, dir_, width, t, at)
     for px in range(bx, bx + bw):
         for py in range(by, by + bh):
             assert e.px(px, py) == (INK if tx <= px < tx + tw and ty <= py < ty + th else BOX_BLACK), (px, py)
@@ -1160,13 +1227,13 @@ def whole(db):
     return f'-{db}dB' if db else '0dB'
 
 
-def shows_db(e, pos, dir_, db):
+def shows_db(e, pos, dir_, db, t=15, at=None):
     """Show dB's number in its box."""
-    shows_text(e, pos, dir_, whole(db), 65)
+    shows_text(e, pos, dir_, whole(db), 65, t, at)
 
 
-def db_box(pos, dir_=0):
-    return box_rect(pos, dir_, 65)
+def db_box(pos, dir_=0, t=15, at=None):
+    return box_rect(pos, dir_, 65, t, at)
 
 
 def untouched(e, *areas, step=3):
@@ -1215,7 +1282,7 @@ def test_segment_colours(m4emu):
 @pytest.mark.parametrize('small', [0, 1])
 def test_meter_and_show_db_fit_the_screen_apart(pos, dir_, t, small):
     seen = set()
-    for x, y, w, h in (segment_rects(pos, t, dir_) if small else rects(pos, t, dir_)) + db_box(pos, dir_):
+    for x, y, w, h in (segment_rects(pos, t, dir_) if small else rects(pos, t, dir_)) + db_box(pos, dir_, t):
         assert 0 <= x < x + w <= 320 and 0 <= y < y + h <= 240
         px = {(x + dx, y + dy) for dx in range(w) for dy in range(h)}
         assert seen.isdisjoint(px)
@@ -1429,7 +1496,7 @@ def test_edit_small_goes_and_leaves_the_screen_as_it_was(m4emu):
     e.frame(3, pos=4, dir_=1, thk=2)      # fewer lit, another readout
     e.paint()
     segments(e, 4, 10, 3, dir_=1)
-    shows_db(e, 4, 1, 3)
+    shows_db(e, 4, 1, 3, t=10)
     e.id, e.name = 5, 1234                                          # another block selected
     e.paint()
     assert e.screen() == e.pattern
@@ -1506,12 +1573,33 @@ def test_number_draws_through_numbox_s():
 
 @pytest.mark.parametrize('pos', range(5))
 @pytest.mark.parametrize('dir_', [0, 1])
-def test_number_box_fits_the_screen_and_holds_the_widest_text(pos, dir_):
-    (x, y, w, h), = box_rect(pos, dir_)
-    assert 0 < x and x + w <= 320 and 0 < y and y + h <= 240
-    tx, ty, tw, th = text_rect(*text_at(0, dir_), '-88.8dB')
+@pytest.mark.parametrize('t', [5, 10, 15, 20])
+@pytest.mark.parametrize('w, text', [(86, '-88.8dB'), (65, '-63dB')])
+def test_number_box_fits_the_screen_and_holds_the_widest_text(pos, dir_, t, w, text):
+    (x, y, bw, h), = box_rect(pos, dir_, w, t)
+    assert 0 <= x and x + w <= 320 and 0 <= y and y + h <= 240, 'whole on the screen'
+    tx, ty, tw, th = text_rect(*text_at(pos, dir_, t, w), text)
     assert x <= tx and tx + tw + 3 <= x + w + 1 and y <= ty and ty + th <= y + h
-    assert ty + th // 2 in (118, 119), 'the digits centred on the middle line, rows 118..119'
+    if pos == 0:
+        assert ty + th // 2 in (118, 119), 'the digits centred on the middle line, rows 118..119, as before'
+
+
+@pytest.mark.parametrize('pos', range(5))
+@pytest.mark.parametrize('dir_', [0, 1])
+@pytest.mark.parametrize('t', [5, 10, 15, 20])
+@pytest.mark.parametrize('small', [0, 1])
+def test_show_db_sits_at_its_bars_end(pos, dir_, t, small):
+    """Right of the bars' end at Middle, Top and Bottom (left in Reverse), within 10 px, on the bars' middle row at Middle and
+    flush with the edge at Top and Bottom; beside the bar at Left and Right, a column clear, at its end: the bottom, the top in
+    Reverse."""
+    lights = segment_rects(pos, t, dir_) if small else rects(pos, t, dir_)
+    (x, y, w, h), = db_box(pos, dir_, t)
+    if pos in (0, 1, 3):
+        end = max(lx + lw for lx, _, lw, _ in lights) if not dir_ else min(lx for lx, _, _, _ in lights)
+        assert (0 < x - end <= 10) if not dir_ else (0 < end - (x + w) <= 10)
+        assert y == {0: 106, 1: 218, 3: 0}[pos]
+    else:
+        assert x == (t + 1 if pos == 2 else 320 - t - 1 - w) and y == (218 if dir_ else 0)
 
 
 @pytest.mark.parametrize('show', [0, 1])
@@ -1522,7 +1610,7 @@ def test_number_packs_the_reduction_in_tenths(m4emu, show):
     for k, db in enumerate((0.04, 0.26, 1.0, 5.3, 9.96, 18.1, 25.0, 35.0)):
         e.frame(db, pos=1, thk=2)
         w, g = e.word('data', 10), e.word('data') >> 16
-        assert w & 0x300f0 == NUMBER and w & 15 < 10 and not w & 0xff00
+        assert w & 0x300f0 == NUMBER and w & 15 < 10 and w & 0xff00 == 1 << 8, 'at its Position, Top'
         assert tenths(e) == round(g * DB * 10) or abs(g * DB * 10 % 1 - 0.5) < 0.01
 
 
@@ -1746,10 +1834,7 @@ def test_edit_small_and_number_at_middle_take_the_middle_line_off(m4emu, seg, sh
     e.pattern = stock
     e.frame(12, pos=3, thk=3)
     e.paint()
-    if seg == 2 or show:
-        assert set(on_screen(e, outside(px, cover + db_box(3, 0))).values()) == {0}, 'its number stays: the line too'
-    else:
-        assert on_screen(e, px) == px
+    assert on_screen(e, px) == px, 'its number goes with it to Bottom: the line comes back'
     e.frame(12, pos=3, thk=0)
     e.paint()
     assert e.screen() == stock
@@ -1824,7 +1909,7 @@ def test_show_db_is_the_largest_of_the_three_bands(m4emu, dbs, text):
     e = three_band(m4emu, 0, 2, show=1)
     frames(e, dbs)
     e.paint()
-    shows_text(e, 0, 0, text, 65)
+    shows_text(e, 0, 0, text, 65, at=place(0, 0, 5, 65, *stacked(0, 5)))
 
 
 def test_number_is_the_largest_of_the_three_bands(m4emu):
@@ -1835,17 +1920,175 @@ def test_number_is_the_largest_of_the_three_bands(m4emu):
     untouched(e, box_rect(1, 0), step=1)
 
 
-def test_home_number_is_the_largest_of_every_compressor_edit_of_the_selected_one(m4emu):
-    e = meter(m4emu, show=1)
-    e.block(0, COMP_NAMES[0])
-    e.block(1, COMP_NAMES[2], handle=8)
-    e.knobs = {1: (1, 0, 1), 2: (1, 0, 2)}
+# ---- two compressors, each its own number at its own bars' end
+
+SIZE = {1: 5, 2: 10, 3: 15, 4: 20}                      # Mtr Size S..XL in px
+
+
+def two(m4emu, knobs, dbs, small=0, show=1, names=(COMP_NAMES[0], COMP_NAMES[2]), events=None):
+    """Home with two compressors, records 0 and 1 (IDs 1 and 2), their knobs (pos, dir_, thk) and their events at -dbs."""
+    e = meter(m4emu, small=small, show=show)
+    e.block(0, names[0])
+    e.block(1, names[1], handle=8)
+    e.knobs = {1: knobs[0], 2: knobs[1]}
+    e.events = events or {}
+    e.call('sync')
+    for _ in (1, 2):
+        frames(e, dbs)
+        e.call('layout')
+    home(e)
+    return e
+
+
+def boxes_apart(*rects):
+    """No two boxes share a pixel, and each is whole on the screen."""
+    for x, y, w, h in rects:
+        assert 0 <= x and x + w <= 320 and 0 <= y and y + h <= 240, (x, y)
+    for k, (x, y, w, h) in enumerate(rects):
+        for x2, y2, w2, h2 in rects[k + 1:]:
+            assert not (x < x2 + w2 and x2 < x + w and y < y2 + h2 and y2 < y + h), ((x, y), (x2, y2))
+
+
+def test_a_third_compressor_is_ignored(m4emu):
+    """The first two compressors in path order have bars and numbers; a third, wherever it is, none."""
+    e = Edit(m4emu)
+    e.block(0, COMP_NAMES[0])                           # ID 1
+    e.block(1, COMP_NAMES[2], handle=8)                 # ID 2
+    e.block(9, COMP_NAMES[4], handle=9)                 # ID 12, path 2
+    e.knobs = {1: (1, 0, 1), 2: (1, 0, 2), 12: (1, 0, 3)}
+    assert sync(e) == [2, 2]
+    assert [e.m.u32(e.abo + A_TAB + ENT * k) for k in range(2)] == [1, 2]
+    frames(e, (6.0, 6.0))
+    assert [b[1] for b in bars(e)] == [1, 2]
+    e.block(1, 1234, handle=8)                          # the second gone: path 2's comes in
+    assert sync(e) == [2, 2]
+    frames(e, (6.0, 6.0))
+    assert [b[1] for b in bars(e)] == [1, 12]
+
+
+@pytest.mark.parametrize('small', [0, 1, 2])
+def test_two_compressors_show_each_its_own_number(m4emu, small):
+    """Two Deluxe Comps at Top and Bottom, 6 and 12 dB: each its own number at its own bars' end, no shared largest."""
+    e = two(m4emu, ((1, 0, 3), (3, 0, 3)), (6.0, 12.0), small=small)
+    if small == 2:
+        texts, w = [number((b[0] >> 18 & 63) * 10 + (b[0] & 15)) for b in bars(e)], 86
+        assert texts[0] != texts[1]
+    else:
+        texts, w = [whole(6), whole(12)], 65
+    shows_text(e, 1, 0, texts[0], w)
+    shows_text(e, 3, 0, texts[1], w)
+    assert len(e.widgets) == 2, 'a box each'
+
+
+@pytest.mark.parametrize('pos', [0, 1, 3])
+@pytest.mark.parametrize('thk', [1, 2, 3, 4])
+@pytest.mark.parametrize('dir_', [0, 1])
+@pytest.mark.parametrize('small', [0, 1])
+def test_numbers_at_the_same_position_move_apart(m4emu, pos, thk, dir_, small):
+    """Two bars side by side: the numbers just clear of each other, the upper one's up and the lower one's down, half each, kept on
+    the screen, both at their bars' end; at XL (a 22 px pitch, the box's height) neither moves. Large at Middle: the first bar is
+    Home's widgets, the second drawn into the framebuffer."""
+    t = SIZE[thk]
+    e = two(m4emu, ((pos, dir_, thk), (pos, dir_, thk)), (6.0, 12.0), small=small)
+    a, b = (pos, dir_, t, 65, 0, 0), (pos, dir_, t, 65, t + 2, t + 2)
+    pa, pb = pair(a, b)
+    shows_db(e, pos, dir_, 6, t, at=pa)
+    shows_db(e, pos, dir_, 12, t, at=pb)
+    boxes_apart(*db_box(pos, dir_, t, pa), *db_box(pos, dir_, t, pb))
+    assert pa[0] == pb[0], 'both at the same end'
+    if thk == 4 and pos != 3:
+        assert (pa, pb) == (place(*a), place(*b)), 'XL: nothing moves'
+    else:
+        assert abs(pa[1] - pb[1]) == 22, 'just clear (at Bottom the first sits on the edge, 2 px above its middle at XL)'
+    upper = pa if pos == 1 else pb
+    assert upper[1] > (pb if pos == 1 else pa)[1], "the upper bar's number above"
+    if pos == 0 and thk < 4:
+        (_, ya), (_, yb) = place(*a), place(*b)
+        assert (ya - pa[1], pb[1] - yb) == ((22 - (yb - ya)) // 2, 22 - (yb - ya) - (22 - (yb - ya)) // 2), 'half each'
+
+
+@pytest.mark.parametrize('pos', [2, 4])
+@pytest.mark.parametrize('thk', [1, 4])
+@pytest.mark.parametrize('dir_', [0, 1])
+@pytest.mark.parametrize('small', [0, 1, 2])
+def test_numbers_beside_two_bars_at_one_side(m4emu, pos, thk, dir_, small):
+    """Two bars at Left (or Right): both numbers at the bars' end, side by side in the bars' order, the outer bar's next to the
+    bars, clear of both bars and of each other."""
+    t = SIZE[thk]
+    w = 86 if small == 2 else 65
+    e = two(m4emu, ((pos, dir_, thk), (pos, dir_, thk)), (6.0, 12.0), small=small)
+    a, b = (pos, dir_, t, w, 0, 0), (pos, dir_, t, w, t + 2, t + 2)
+    pa, pb = pair(a, b)
+    texts = [number((r[0] >> 18 & 63) * 10 + (r[0] & 15)) for r in bars(e)] if small == 2 else [whole(6), whole(12)]
+    shows_text(e, pos, dir_, texts[0], w, t, at=pa)
+    shows_text(e, pos, dir_, texts[1], w, t, at=pb)
+    ra, rb = box_rect(pos, dir_, w, t, pa)[0], box_rect(pos, dir_, w, t, pb)[0]
+    boxes_apart(ra, rb)
+    edge = 2 * t + 2                                    # the bars' width from the edge
+    if pos == 2:
+        assert ra[0] == edge + 1 and rb[0] == ra[0] + w, 'outer then inner, left to right'
+    else:
+        assert ra[0] + w == 320 - edge - 1 and rb[0] + w == ra[0], 'outer then inner, right to left'
+    assert pa[1] == pb[1] == (218 if dir_ else 0)
+
+
+def test_three_band_and_deluxe_each_their_number(m4emu):
+    """A 3-Band Comp's number is the largest of its bands, the Deluxe Comp's its own; at Top the stack's above, kept at the edge,
+    the Deluxe's just below it."""
+    e = two(m4emu, ((1, 0, 2), (1, 0, 2)), (3.5, 9.0, 5.0, 12.0), names=(COMP_NAMES[12], COMP_NAMES[0]),
+            events={0x500: EVENT_NAMES[1:]})
+    first, last = stacked(1, 5)
+    a, b = (1, 0, 5, 65, first, last), (1, 0, 10, 65, last + 7, last + 7)
+    pa, pb = pair(a, b)
+    assert (pa, pb) == ((255, 218), (255, 196))
+    shows_db(e, 1, 0, 9, at=pa)
+    shows_db(e, 1, 0, 12, at=pb)
+
+
+def test_three_band_and_deluxe_at_middle(m4emu):
+    e = two(m4emu, ((0, 0, 2), (0, 0, 2)), (3.5, 9.0, 5.0, 2.0), small=1, names=(COMP_NAMES[12], COMP_NAMES[0]),
+            events={0x500: EVENT_NAMES[1:]})
+    first, last = stacked(0, 5)
+    pa, pb = pair((0, 0, 5, 65, first, last), (0, 0, 10, 65, last + 7, last + 7))
+    shows_db(e, 0, 0, 9, at=pa)
+    shows_db(e, 0, 0, 2, at=pb)
+    boxes_apart(*db_box(0, 0, at=pa), *db_box(0, 0, at=pb))
+
+
+def test_two_numbers_give_the_screen_back(m4emu):
+    """Each box gives back what it covered: a move takes the old place off whole, Mtr Size Off on both leaves the screen as the
+    stock paint drew it."""
+    e = two(m4emu, ((1, 0, 2), (1, 0, 1)), (6.0, 12.0), small=1)
+    assert e.screen() != e.pattern
+    e.knobs = {1: (3, 1, 2), 2: (2, 0, 1)}                # to Bottom Reverse and Left
     e.call('sync')
     for _ in (1, 2):
         frames(e, (6.0, 12.0))
         e.call('layout')
     home(e)
-    shows_db(e, 1, 0, 12)
+    pa, pb = pair((3, 1, 10, 65, 0, 0), (2, 0, 5, 65, 0, 0))
+    assert (pa, pb) == ((1, 0), (6, 22)), 'Bottom Reverse and Left meet in the corner: the one that wants the lower row stays'
+    shows_db(e, 3, 1, 6, 10, at=pa)
+    shows_db(e, 2, 0, 12, 5, at=pb)
+    untouched(e, segment_rects(3, 10, 1), segment_rects(2, 5, 0), db_box(3, 1, 10, pa), db_box(2, 0, 5, pb), step=1)
+    e.knobs = {1: (3, 1, 0), 2: (2, 0, 0)}
+    e.call('sync')
+    for _ in (1, 2):
+        frames(e, (6.0, 12.0))
+        e.call('layout')
+    home(e)
+    assert e.screen() == e.pattern
+
+
+def test_edit_shows_the_selected_compressors_number_alone(m4emu):
+    """The Edit view draws the selected compressor's bars and number only, each where it would be alone."""
+    e = two(m4emu, ((1, 0, 1), (1, 0, 2)), (6.0, 12.0), small=1)
+    e.id, e.place = 2, lambda: None
+    e.m.write(FB, e.pattern)                            # the change of view repaints the whole screen
+    e.paint()
+    segments(e, 1, 10, 12)
+    shows_db(e, 1, 0, 12, 10)
+    untouched(e, segment_rects(1, 10, 0), db_box(1, 0, 10), step=1)
 
 
 def test_a_hidden_middle_line_is_left_alone(m4emu):
@@ -1860,13 +2103,13 @@ def test_a_hidden_middle_line_is_left_alone(m4emu):
 
 @pytest.mark.parametrize('pos', range(5))
 @pytest.mark.parametrize('dir_', [0, 1])
-def test_number_packs_middle_at_every_position(m4emu, pos, dir_):
-    """Number goes to the middle line whatever Mtr Pos says, so its layout reads Middle: the breathing line hides and the EXP
-    bars stay put for it as for any meter at Middle; Reverse still puts it at the left end."""
+def test_number_keeps_its_position_and_direction(m4emu, pos, dir_):
+    """Number draws where its bars' end would be, so its layout keeps Mtr Pos and Direction: the EXP bars give way to it as to a
+    meter there."""
     e = meter(m4emu, small=2)
     e.frame(12, pos=pos, dir_=dir_, thk=3)
     w = e.word('data', 10)
-    assert w & 0x40 and not w & 0xff00 and bool(w & 0x10000) == bool(dir_)
+    assert w & 0x40 and w >> 8 & 0xff == pos and bool(w & 0x10000) == bool(dir_)
 
 
 def thick_strips(e, rows, colour=0x1234):

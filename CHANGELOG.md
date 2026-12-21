@@ -10,6 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2026-12-21
 
+- **GR meter: a number for each compressor, at its bar's end** ([web/features.html](web/features.html#gr-meter)): Number and Show dB now show each compressor's own reduction (a 3-Band Comp: the largest of its bands) at the end of its bar, instead of the largest of all at the middle line's end. Middle, Top and Bottom: beside the right end, the left in Reverse; Left and Right: beside the bar's bottom end, its top in Reverse; always on the screen. Two numbers at the same position move apart just far enough not to touch; at Left or Right they sit side by side. The Edit view shows the selected compressor's number alone. The HX Stomp now meters the preset's first two compressors, as the Helix Floor does (it was three; the XL keeps three). Not verified on a unit yet.
 - **Fix: the Breathing Line no longer leaves a coloured strip beside a GR meter at Middle** ([web/features.html](web/features.html#gr-meter)): loading a preset, the meter could read as off for a moment while its lights still had the middle line's four segments. The line was then drawn at the lights' height across the whole width and stayed to the right of the lights and in their gaps until the next full repaint. On the Home screen the line now draws only while all four segments are the stock middle line's, 80 px wide.
 
 ## 2026-12-20
