@@ -118,6 +118,8 @@ def patch_e0(e0, models=MODELS, amp=pa):
         va = amp.floor_table_home(E.e0, E.segs, E.A, E.u32(E.A.TAB1_BASE_PTRS[0]), E.u32(E.A.TAB2_BASE_PTR),
                                   E.count(E.A.TAB2_CNT_INSN))
     moved = bytearray()
+    if home is not None and va + sum(map(len, lists.values())) > E.A.TABLES_TOP[0]:
+        raise SystemExit(f'patch_transient_shaper: the two lists would run past {E.A.TABLES_TOP[0]:#x} (the M4 modules\' windows)')
     for slot, raw in sorted(lists.items()):
         E.wr(E.A.BLIST_PTR_TAB + 4 * slot, struct.pack('<I', va + len(moved)))
         E.wr(E.A.BLIST_CNT_TAB + 4 * slot, struct.pack('<I', len(raw) // ITEM))

@@ -9,6 +9,7 @@ in exactly the six Blob 0 buffer and Heap 6 words, and the measured growth stays
 Not covered: what it does on the unit (muetze's device test). Each case runs for the bases whose variable is set.
 Checked 2026-12-13: 16 passed with both set."""
 import hashlib
+import json
 import os
 import struct
 import sys
@@ -205,3 +206,41 @@ def test_dist_mix(monkeypatch, tmp_path, base):
     assert len(b0[1]) - len(b0[0]) <= nd["blob0"]
     assert len(kp.get_entry_swapped(b, 4)) - len(kp.get_entry_swapped(a, 4)) <= nd["meta"]
     assert len(kp.get_entry_swapped(b, 5)) - len(kp.get_entry_swapped(a, 5)) <= nd["db"]
+
+
+WITH = {"auto_gain": ["dist_mix"], "menu": ["tuner"], "label_color": ["tuner"]}     # what a feature needs before it
+
+
+@pytest.mark.parametrize("feature", [n for n in fo.FEATURES])
+def test_m4_needs(feature):
+    """Each feature built alone on the stock base (with what it needs, WITH) grows segment 0 of Entry 0, the M4 cave, by no
+    more than floor_budget.NEEDS counts for it and what it needs: a module there that NEEDS leaves out is caught (dsp_meter's
+    1 988 B were, 2026-12-21)."""
+    data = kp.load_l6ia_from_any(need("stock"))[0]
+    names = WITH.get(feature, []) + [feature]
+    seg0 = lambda d: kp._parse_e0_segments(kp.get_entry_swapped(d, 0))[0][2]  # noqa: E731
+    grown = seg0(fo.overlay(data, names)) - seg0(data)
+    counted = sum(fb.NEEDS.get(n, {}).get("m4", 0) for n in fo.with_menu(names))
+    assert grown <= counted, f"{feature}: segment 0 +{grown} B, NEEDS {counted} B"
+
+
+def test_budget_mirror(monkeypatch, tmp_path, base):
+    """screen_mirror: the stock base's budget passes it, the Unbound base's refuses it before any change (the base has its
+    own mirror: BASES mirror 0)."""
+    name, path = base
+    room = fb.free(kp.load_l6ia_from_any(path)[0], fo.BASES[name])
+    bad = fb.check(room, ["screen_mirror"])
+    if name == "stock":
+        assert not bad
+    else:
+        assert bad == ["mirror: 1 x wanted (screen_mirror 1), 0 x free"]
+        with pytest.raises(SystemExit, match=r"BUDGET \(unbound base\): mirror"):
+            run(monkeypatch, path, tmp_path / "out.hxf", ["screen_mirror"])
+
+
+def test_live_json_of_the_unbound_base(monkeypatch, tmp_path):
+    """On the Unbound base the base's own mirror addresses go to <out>.live.json (BASES live), with no feature too."""
+    out = tmp_path / "out.hxf"
+    run(monkeypatch, need("unbound"), out, [])
+    live = json.load(open(str(out) + ".live.json"))
+    assert (live["mirror"], live["fm_ptr"], live["hxf_md5"]) == ("0x1001f208", "0x1001f5ec", md5(out))

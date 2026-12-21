@@ -506,7 +506,12 @@ FLOOR_E0 = types.SimpleNamespace(
     TAB2_BASE_PTR=0x280e027c, TAB2_P5_PTR=None, TAB2_CNT_INSN=0x280e01dc,
     BLIST_PTR_TAB=0x28134220, BLIST_CNT_TAB=0x28134350,
     SUBCAT_CNT=0x28134480, SUBCAT_NAMES=0x281344cc,
-    TABLE_HOME=(0x28001000, 0x28000000, 0x2807bdc0, '3d5ce0e0d159af36378595518a7f793d'))   # start, the copy, its MD5
+    TABLE_HOME=(0x28001000, 0x28000000, 0x2807bdc0, '3d5ce0e0d159af36378595518a7f793d'),   # start, the copy, its MD5
+    # the tables' room in the copy: up to TABLES_TOP, below every M4 module's window (patch_floor_click.CODE_TOP and the
+    # windows under it; the lowest, Long Press's, starts at 0x28079060), and the MD5 of the copy up to there. The tables check
+    # only this part, so they go into an image whose modules already sit at the copy's top (2026-12-21: transient_shaper
+    # after tap_color without click failed the whole copy's MD5)
+    TABLES_TOP=(0x28078000, '2d905745f9be4af60e479a6d4e4e7a7d'))
 FLOOR_CODE_SEG = (0x28000000, 0x156d20)
 E0_BLIST_SLOTS = 76
 
@@ -574,14 +579,17 @@ def _e0_vaddr_to_foff(segs, vaddr, length=4):
 
 def floor_table_home(e0, segs, A, tab1_addr, tab2_addr, tab2_cnt):
     """Where a Helix Floor's relocated tables go (A.TABLE_HOME): its start while Table 1 is the stock one, then past the
-    last add-model's Table 1, Table 2 and browser lists (they lie there in that order). The copy must be stock up to there."""
-    start, lo, hi, md5 = A.TABLE_HOME
-    fo = _e0_vaddr_to_foff(segs, lo, hi - lo)
+    last add-model's Table 1, Table 2 and browser lists (they lie there in that order). The copy must be stock up to
+    A.TABLES_TOP (above it the M4 modules may sit); the callers check that their tables end below it."""
+    start, lo, hi, _ = A.TABLE_HOME
+    top, md5 = A.TABLES_TOP
+    fo = _e0_vaddr_to_foff(segs, lo, top - lo)
     if not lo <= tab1_addr < hi:
         import hashlib
-        have = hashlib.md5(bytes(e0[fo: fo + hi - lo])).hexdigest()
+        have = hashlib.md5(bytes(e0[fo: fo + top - lo])).hexdigest()
         if have != md5:
-            raise SystemExit(f'Helix Floor: the Entry 2 copy at {lo:#x} is not the stock one (MD5 {have}), so it may be in use')
+            raise SystemExit(f'Helix Floor: the Entry 2 copy at {lo:#x}..{top:#x} is not the stock one (MD5 {have}), '
+                             f'so it may be in use')
         return start
     end = tab2_addr + 44 * tab2_cnt
     for idx in range(E0_BLIST_SLOTS):
@@ -777,6 +785,9 @@ def add_model_entry0(e0, src_name_idx, new_name_idx, display_name, short_name=No
         blist_addrs.append((idx, cat, sub, new_cnt, l_va))
 
     assert len(appended) % 4 == 0
+    if home is not None and cur_va + len(appended) > A.TABLES_TOP[0]:
+        raise SystemExit(f'Helix Floor: the relocated tables end at {cur_va + len(appended):#x}, past {A.TABLES_TOP[0]:#x} '
+                         f'(the M4 modules\' windows)')
 
     # Patch Table 1 pointers & counts
     for pva in A.TAB1_BASE_PTRS:

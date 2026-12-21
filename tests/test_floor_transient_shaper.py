@@ -1,7 +1,7 @@
 """floor_overlay feature transient_shaper (tools/patch_transient_shaper.py on kit_patch_amp's Floor branch) on both pinned
 Floor bases (stock: HELIX_FLOOR_HXF; Unbound: HXTRA_FLOOR_BASE), alone and after click: the two Dynamics lists hold the
 Transient Shaper after their stock items, every other list unchanged, only Entry 0 changes, the lists lie in the tables'
-home (A.TABLE_HOME), not past segment 6. Not covered: the unit's browser and preset load (device test)."""
+home (A.TABLE_HOME) below TABLES_TOP, also with M4 modules at the copy's top, not past segment 6. Not covered: the unit's browser and preset load (device test)."""
 import os
 import sys
 from pathlib import Path
@@ -30,7 +30,9 @@ def e0(data):
     return kp.get_entry_swapped(data, 0)
 
 
-@pytest.mark.parametrize("name,before", [("stock", ()), ("stock", ("click",)), ("unbound", ())])
+# with modules at the copy's top and no model added (no click): the tables check only the copy below them (TABLES_TOP)
+@pytest.mark.parametrize("name,before", [("stock", ()), ("stock", ("click",)), ("unbound", ()), ("stock", ("tap_color",)),
+                                         ("unbound", ("tap_color", "long_press"))])
 def test_lists(name, before):
     data = fo.overlay(base(name), list(before))
     new = fo.overlay(base(name), list(before) + ["transient_shaper"])
@@ -48,5 +50,16 @@ def test_lists(name, before):
     _, lo, hi, _ = A.TABLE_HOME
     for s in (12, 13):
         p = int.from_bytes(e0(new)[kp._e0_vaddr_to_foff(segs, A.BLIST_PTR_TAB + 4 * s):][:4], "little")
-        assert lo <= p < hi
+        assert lo <= p < hi and p + 48 * len(got[s]) <= A.TABLES_TOP[0]
     assert len(e0(new)) == len(e0(data))                 # no segment grows
+
+
+def test_modules_above_the_tables():
+    """Every M4 module in the Entry 2 copy has its window above TABLES_TOP, where the tables' check ends."""
+    import patch_floor_breathing_line, patch_floor_bpm, patch_floor_gr, patch_floor_label_color, patch_floor_long_press
+    import patch_floor_menu, patch_floor_preset_color, patch_floor_tap_color, patch_floor_tuner
+    top = kp.FLOOR_E0.TABLES_TOP[0]
+    for m in (patch_floor_breathing_line, patch_floor_bpm, patch_floor_label_color, patch_floor_long_press, patch_floor_menu,
+              patch_floor_preset_color, patch_floor_tap_color, patch_floor_tuner):
+        assert m.CODE_TOP - m.ROOM >= top, m.__name__
+    assert patch_floor_gr.ENTRIES >= top

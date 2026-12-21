@@ -13,7 +13,12 @@ Resources (unit):
   blob0    W  Blob 0 below the SHARC's buffer once enlarged (patch_dist.FLOOR_BLOB0_SIZE, either base)
   block3   W  the SHARC's free Block 3 for a feature's DSP code, per DSP (both run the same Entry 2); pinned per base
   m4       B  the M4's code cave in SRAM segment 0 for a feature's M4 code; pinned per base
-The first four are read from the image; block3 and m4 come from the base's pin (floor_overlay.BASES), measured there.
+  mirror   x  the editor's command registrations (patch_floor_mirror): 1 free, 0 where the base has its own screen mirror
+The first four are read from the image; block3, m4 and mirror come from the base's pin (floor_overlay.BASES), measured there.
+Not a resource here: the M4 modules in the unused Entry 2 copy (tap_color, bpm, tuner, breathing_line, preset_color, long_press,
+menu, label_color, click's and gr's jumps). Each has a fixed window at the copy's top, the same on both bases (Unbound leaves
+the copy stock: no code of its own reads it, MD5 checked 2026-12-21), above the relocated tables' room (kit_patch_amp
+FLOOR_E0.TABLES_TOP; tests/test_floor_transient_shaper.py checks every window lies above it).
 
 NEEDS are measured on builds, the larger value of the two bases; PLANNED are the HX Stomp features not ported yet,
 with the Block 3 words they take on the Stomp, shown by the command below so the choice can be planned (they cannot be
@@ -22,7 +27,9 @@ refuse the finished image).
 
   floor_budget.py <base.hxf>     the base's free room and, per feature, whether it fits alone
 Checked 2026-12-11: stock base and Unbound base read; tests/test_floor_overlay.py refuses a feature that overdraws
-Block 3 on the Unbound base and builds it on the stock base.
+Block 3 on the Unbound base and builds it on the stock base. 2026-12-21 (every feature built alone on both bases without
+the budget, Featureliste Floor § NAM-Option): dsp_meter's M4 code added (was not counted), auto_gain's M4 456 -> 472 B,
+the mirror resource added; tests/test_floor_overlay.py test_m4_needs builds each feature and checks its segment 0 growth.
 """
 import os
 import struct
@@ -34,7 +41,7 @@ import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
 import patch_dist  # noqa: E402
 
-UNITS = dict(entry2='B', meta='B', db='B', blob0='W', block3='W', m4='B')
+UNITS = dict(entry2='B', meta='B', db='B', blob0='W', block3='W', m4='B', mirror='x')
 
 NEEDS = {
     # Distortion Mix (patch_dist): 58 models on 42 new composites; Blob 0 +14 205 W and Entry 4 +25 280 B measured
@@ -43,8 +50,9 @@ NEEDS = {
     # base's Entry 2 changes words only (patch_dist.floor_expand_blob0). With Dry Align (2026-12-20, a delay member and its
     # list entry per Mix composite): Blob 0 +15 435 W (stock +15 428 W), Entry 5 +867 608 B; Entry 4 as before
     'dist_mix': dict(blob0=15_435, meta=25_280, db=867_608),
-    # the Auto-Gain setting (patch_floor_auto_gain): its M4 code, and dist_mix's hidden parameter in 57 models
-    'auto_gain': dict(m4=456, meta=19_720, db=47_036),
+    # the Auto-Gain setting (patch_floor_auto_gain): its M4 code, and dist_mix's hidden parameter in 57 models;
+    # M4 472 B measured 2026-12-21 on both bases (segment 0's growth, alignment included)
+    'auto_gain': dict(m4=472, meta=19_720, db=47_036),
     # DI Blend (patch_floor_diblend): DSP code in Block 3 and its LDR blocks, M4 code, the knob's records; Entry 4's string
     # section is copied to its end once (105 KB, patch_comp.e3_add_strings): a later feature's strings only add to it.
     # With DI Delay (2026-12-18): Block 3 414 -> 495 W, Entry 2 +336 B (the ring's zero fill among them), Entry 4 +424 B (its
@@ -55,7 +63,10 @@ NEEDS = {
     # (Entry 5 +14 496 / +14 524 B, Blob 0 +3 274 / +3 281 W: the larger). Entry 0's tables go to SDRAM, not the M4 cave
     'click': dict(entry2=908, meta=50_444, db=14_524, blob0=3_281, block3=213),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
-    'screen_mirror': dict(m4=1_572),
+    'screen_mirror': dict(m4=1_572, mirror=1),
+    # DSP Usage (patch_floor_dsp_meter, Unbound's meter): its code behind segment 0 of Entry 0; measured 2026-12-21 on the
+    # stock base (on the Unbound base it ran past the cave: 1 988 B at 0x1001f82c, 1 880 B free)
+    'dsp_meter': dict(m4=1_988),
     # DSP costs in the model browser (patch_floor_dsp_browser): its code and its list's widgets behind segment 0 of Entry 0
     'dsp_browser': dict(m4=1_408),
     # the FX Loop gate (patch_floor_gate): DSP code in Block 3 and its LDR blocks, three knobs on twelve models in Entry 4
@@ -102,7 +113,7 @@ def free(l6ia_bytes, base):
     db = kp.get_entry_swapped(l6ia_bytes, dev['DB'])
     b0 = patch_dist.eb.blob(struct.unpack('<%dI' % (len(db) // 4), db), 0)
     return dict(entry2=e[2], meta=e[dev['META']], db=e[dev['DB']], blob0=dev['BLOB0_MAX'] - len(b0),
-                block3=base['block3'], m4=base['m4'])
+                block3=base['block3'], m4=base['m4'], mirror=base['mirror'])
 
 
 def shared(resource, names):
