@@ -32,6 +32,7 @@ import patch_floor_bpm as bpm
 import patch_floor_breathing_line as bl
 import patch_floor_dsp_meter as dm
 import patch_floor_gr as gr
+import patch_floor_preset_color as pc
 import patch_floor_tap_color as tc
 import patch_floor_tuner as tu
 from patch_floor_mirror import jump, offset
@@ -39,11 +40,12 @@ from patch_floor_mirror import jump, offset
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_menu.s')
 
-INTS = {sid: (choices, default) for sid, _, choices, default in bl.SETTINGS + gr.SETTINGS}     # range, default and texts from here
+INTS = {sid: (choices, default) for sid, _, choices, default in bl.SETTINGS + gr.SETTINGS + pc.SETTINGS}     # range, default and texts from here
 PAGES = (                                       # title, IDs (at most six)
     (b'HXtra: Breathing Line', tuple(s[0] for s in bl.SETTINGS)),
     (b'HXtra: Meters', tuple(s[0] for s in gr.SETTINGS) + tuple(s[0] for s in dm.SETTINGS)),
     (b'HXtra: General', (ag.ID, tc.ID, bpm.ID, tu.ACTIVATE, tu.LOCK)),
+    (b'HXtra: Preset LEDs', tuple(s[0] for s in pc.SETTINGS)),
 )
 PER_PAGE, TITLE_MAX, CHOICE = 6, 63, 16         # knobs a page; the title's buffer less its NUL; a value text's field with its NUL
 
@@ -226,7 +228,7 @@ def patch(l6ia_bytes, log=print):
     show = pages(set(ids) - placed(rd))
     if not show:
         raise SystemExit('patch_floor_menu.py: the image has no setting for the category (menu goes with auto_gain, dsp_meter, '
-                         'tap_color, bpm, tuner, gr or breathing_line)')
+                         'tap_color, bpm, tuner, gr, breathing_line or preset_color)')
 
     code, va, sym = build(ids, show, before_text)
     put(va, code)

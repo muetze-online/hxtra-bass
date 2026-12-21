@@ -62,6 +62,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   breathing_line  Global Settings > HXtra > Breathing Line (tools/patch_floor_breathing_line.py; the Stomp's HX_BREATHING_LINE):
              the Home screen's divider (the block panel's page indicator at y 350) animated: Type (Off by default), Color (the
              selected block's by default), Speed and Size. After bpm (its tick runs BPM's first) and gr.
+  preset_color  Global Settings > HXtra > Preset LED Color (tools/patch_floor_preset_color.py; the Stomp's HX_PRESET_COLOR, its
+             global half): the current preset's ring in Preset footswitch mode in a palette colour (default Red, the stock one).
+             Before menu (its label) and label_color.
   menu       Global Settings > HXtra (tools/patch_floor_menu.py): a category of its own, the seventh icon, with the settings of
              the features above on pages. Added by itself with any of them (WITH_SETTINGS).
   label_color  the labels of those settings and of the block parameters HXtra adds in Teal, the stock ones white (the Stomp's
@@ -100,6 +103,7 @@ import patch_floor_gr  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_menu  # noqa: E402
 import patch_floor_mirror  # noqa: E402
+import patch_floor_preset_color  # noqa: E402
 import patch_floor_sidechain  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
 import patch_floor_tuner  # noqa: E402
@@ -149,6 +153,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color, bpm: its value texts go before theirs
     'gr': patch_floor_gr.patch,                       # after every feature on the tick and the paints but breathing_line
     'breathing_line': patch_floor_breathing_line.patch,   # after bpm (tick) and gr, whose shown word it reads
+    'preset_color': patch_floor_preset_color.patch,   # its setting's label before menu reads it; Home paint after any
     'menu': patch_floor_menu.patch,                   # after every feature with settings: their category; its value texts go before theirs
     'label_color': patch_floor_label_color.patch,     # after every feature with settings or parameters
     # after every feature that adds a model (click, dist_mix): it moves the two Dynamics lists into the tables' home
@@ -157,7 +162,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
 }
 
 
-WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'bpm', 'tuner', 'gr', 'breathing_line')      # these bring menu with them
+WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'bpm', 'tuner', 'gr', 'breathing_line', 'preset_color')      # these bring menu with them
 
 
 def with_menu(names):
