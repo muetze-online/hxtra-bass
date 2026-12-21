@@ -880,6 +880,27 @@ def test_line_hides_for_a_middle_gr_meter(line_gr):
 
 
 
+
+@pytest.mark.parametrize('fixture', ['line', 'line_gr'])
+def test_line_holds_while_a_gr_meter_has_the_divider_segments(request, fixture):
+    """Loading a preset, the meter's shown word can read 0 while its Middle lights still have the divider's four segments (23 px
+    wide): a line drawn then takes their height across the whole width and stays beside and between the lights. It holds as for
+    a meter there, and runs again once the segments are the stock divider's."""
+    line = request.getfixturevalue(fixture)
+    assert len(line.paint(motion=3)) == 80 and line.data(0) == 1
+    width = [bl.STOMP.play_segments + 0x1c * k + 12 for k in range(4)]
+    for w in width:
+        line.m.u32(w, 23)
+    assert line.paint(motion=3) == []
+    assert all(line.dirty(k) for k in range(4)) and line.data(0) == 2, 'the segments marked, so the lights draw again'
+    assert line.paint(motion=3) == [] and line.data(0) == 0
+    line.m.u32(width[3], 80)
+    assert line.paint(motion=3) == [], 'one segment still the meter\'s'
+    for w in width:
+        line.m.u32(w, 80)
+    assert len(line.paint(motion=3)) == 80
+
+
 @pytest.mark.parametrize('view', ['home', 'edit'])
 def test_line_hides_for_gr_show_db_and_number_at_any_position(line_gr, view):
     """Show dB's number (bit 4, and Number, which sets it too) sits on the middle line whatever the meter's Position: the line hides

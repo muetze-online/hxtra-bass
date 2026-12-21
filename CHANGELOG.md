@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-21
+
+- **Fix: the Breathing Line no longer leaves a coloured strip beside a GR meter at Middle** ([web/features.html](web/features.html#gr-meter)): loading a preset, the meter could read as off for a moment while its lights still had the middle line's four segments. The line was then drawn at the lights' height across the whole width and stayed to the right of the lights and in their gaps until the next full repaint. On the Home screen the line now draws only while all four segments are the stock middle line's, 80 px wide.
+
 ## 2026-12-20
 
 - **`hxedit_patch.py probe` tests path A's Output block** ([docs/hx-edit.md](docs/hx-edit.md#check-it-on-the-unit-first)): DI Blend and DI Delay sit in a block with a fixed place, which the probe reported as "NOT TESTED, block kind unknown". It now writes that block with values other than the defaults and reads it back. Run on an HX Stomp, builds started from RAM: 11 of 11 accepted on a build with DI Blend and DI Delay; the same image probed on a build without them: the Output block is refused, 10 of 11.

@@ -199,6 +199,23 @@ bl_gr_yield:
     movs r6, #0
 bl_gr_ready:
 .endif
+.if !LINE_XL
+    ldr r0, [sp, #16]
+    cbnz r0, bl_divider_stock       @ the Edit view draws on a segment of its own
+    ldr r1, =LINE_PLAY_SEGMENTS     @ Home: only on the stock divider, four segments 80 wide. A GR meter at Middle takes them for its
+    movs r2, #4                     @ lights; loading a preset, its shown word can read 0 while they are still its own, and a line
+bl_divider_check:                   @ drawn then has their height across the whole width and stays beside and between the lights
+    ldr r0, [r1, #0xc]
+    cmp r0, #80
+    bne bl_divider_taken
+    adds r1, #0x1c
+    subs r2, #1
+    bne bl_divider_check
+    b bl_divider_stock
+bl_divider_taken:
+    movs r6, #0
+bl_divider_stock:
+.endif
     cmp r6, #0
     bne bl_animate
     ldr r5, [r9]
