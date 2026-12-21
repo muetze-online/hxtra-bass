@@ -29,6 +29,10 @@ def blocks_a_dsp(first=6):
                                                                             mov(9, 16), mov(10, 8), csel(8, 10, 9, 'eq')]
 
 
+# a free block number: the Stomp's 8 in w19 before the loop, picked by csel hi; the XL's csel eq takes w19 too
+FREE = [mov(19, 8), NOP, mov(22, 6), NOP, 0x6b09011f, csel(8, 19, 22, 'hi'), 0x14000003, mov(8, 9), 0x14000003,
+        mov(8, 16), csel(8, 19, 8, 'eq')]
+FREE_NEW = FREE[:5] + [mov(8, 16)] + FREE[6:]
 PLACES = [0x54000001 | 5 << 5, mov(8, 6), mov(9, 8), csel(8, 9, 8, 'hi'), 0x14000002, mov(8, 8)]     # a row's places: stays 8
 ROUTE = [0xb9400288, 0x51000508, 0x71000d1f, 0x540000a8, 0xb0001d49, 0x91088129, 0xf868d934, 0x14000003, 0xd0001cd4, 0x91114294]
 ROUTE_NEW = [0xb9400288, 0x51000508, 0x12000d08, 0xb0001d49, 0x91088129, 0xd0001cd4, 0x91114294, 0x71000d1f, 0x54000048, 0xf868d934]
@@ -40,6 +44,8 @@ def functions():
         f[p] = PLACES * (k % 3) + blocks_a_dsp(8 if k % 5 == 0 else 6) + PLACES
     for p, _, count in hr.ONE_A_COLUMN:
         f[p] = f.get(p, []) + [NOP, mov(10, 0x43)] * count
+    for p in hr.FREE_ID:
+        f[p] = f.get(p, []) + FREE
     f[hr.ORDINALS] = [mov(10, 16), mov(11, 8)] + [NOP] * 7 + [mov(8, 6), csel(19, 11, 8, 'hi')]
     f[hr.ROUTING] = ROUTE
     return f
@@ -85,7 +91,7 @@ def test_patch(universal):
     data = program(functions(), universal)
     assert hr.has_both(data) is False
     new, n = hr.patch(data)
-    assert len(new) == len(data) and n == len(hr.EIGHT) + 18 + 1 + 8
+    assert len(new) == len(data) and n == len(hr.EIGHT) + 18 + len(hr.FREE_ID) + 1 + 8
     assert hr.has_both(new) is True
     c = hr.Code(data)
     assert new[:c.off] == data[:c.off] and new[c.off + 4 * len(c.words):] == data[c.off + 4 * len(c.words):]
@@ -98,7 +104,8 @@ def test_patch(universal):
         else:
             diff = [(a, b) for a, b in zip(w, got) if a != b]
             which = next((x for q, x, _ in hr.ONE_A_COLUMN if q == p), ())
-            assert diff == [(mov(9, 8), mov(9, 16))] * (p in hr.EIGHT) + [(mov(10, 0x43), mov(10, 0x41))] * len(which)
+            assert diff == ([(mov(9, 8), mov(9, 16))] * (p in hr.EIGHT) + [(mov(10, 0x43), mov(10, 0x41))] * len(which)
+                            + [(csel(8, 19, 22, 'hi'), mov(8, 16))] * (p in hr.FREE_ID))
     assert words_of(new, '__Zother') == words_of(data, '__Zother')
 
 
@@ -106,6 +113,16 @@ def test_places_of_a_row_stay():
     """The places' 8 next to the blocks' 8 in one function: only the blocks' one is found."""
     W = PLACES + blocks_a_dsp() + PLACES + [RET] * 4
     assert hr._eight(W, 0, len(W), 8) == [len(PLACES) + 2]
+
+
+def test_free_id_only_the_stomps_pick():
+    """The register stays 8 for the XL's csel eq; a csel hi of two plain values is no free-id place."""
+    W = [NOP] + FREE + [RET]
+    assert hr._free_id(W, 0, len(W), False) == [6]
+    done = [NOP] + FREE_NEW + [RET]
+    assert hr._free_id(done, 0, len(done), True) == [6] and hr._free_id(done, 0, len(done), False) == []
+    W = [NOP, mov(19, 8)] + blocks_a_dsp() + [RET]
+    assert hr._free_id(W, 0, len(W), False) == []
 
 
 def test_moves_after_the_drop_stay():
@@ -119,6 +136,8 @@ def test_moves_after_the_drop_stay():
     (hr.EIGHT[3], lambda w: w + blocks_a_dsp()),
     (hr.ONE_A_COLUMN[1][0], lambda w: w + [mov(10, 0x43)]),
     (hr.ORDINALS, lambda w: w[:-1] + [NOP]),
+    (hr.FREE_ID[0], lambda w: [NOP if x == mov(19, 8) else x for x in w]),
+    (hr.FREE_ID[0], lambda w: w + FREE),
     (hr.ROUTING, lambda w: w[:2] + [0x7100111f] + w[3:]),
     (hr.ROUTING, None),
 ])
@@ -142,6 +161,18 @@ def test_half_patched_refused():
     for call in (hr.patch, hr.has_both):
         with pytest.raises(hr.RowsError):
             call(bytes(half))
+
+
+def test_copy_from_before_the_free_id_named():
+    """A copy patched before the free block numbers is neither stock nor done, and check says to make a new one."""
+    data = program(functions())
+    new, _ = hr.patch(data)
+    c = hr.Code(data)
+    old = bytearray(new)
+    i, = [i for i, _ in hr.sites(c) if c.words[i] == csel(8, 19, 22, 'hi')]
+    old[c.off + 4 * i:c.off + 4 * i + 4] = data[c.off + 4 * i:c.off + 4 * i + 4]
+    with pytest.raises(hr.RowsError, match='make a new copy'):
+        hr.has_both(bytes(old))
 
 
 def test_routing_over_two_pages_refused():
@@ -241,4 +272,4 @@ def test_real_program():
         data = f.read()
     assert hr.has_both(data) is False
     new, n = hr.patch(data)
-    assert n == 66 and hr.has_both(new) is True
+    assert n == 67 and hr.has_both(new) is True

@@ -11,7 +11,7 @@ import patch_menu as pm
 import setting_ids
 from features import cc_snap_lit as cs
 from features import splash
-from firmware import branch_target, built, reader
+from firmware import branch_target, built, reader, stock_e0
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -214,7 +214,7 @@ def test_more_snapshots_and_footswitch_view_leave_the_reads_to_it():
 @pytest.mark.firmware
 def test_footswitch_view_tiles_copy_the_label_lines_it_changes():
     """The stock label (0x28dc7288) writes footswitch k's text to home + 0x64 + 0x30k, the lines Footswitch View's tiles copy."""
-    read = reader(pa.get_entry_swapped(pa.load_l6ia_from_any(os.environ['HX_STOMP_HXF'])[0], 0))
+    read = reader(stock_e0())
     assert read(0x28dc732e, 4) == bytes.fromhex('05f16407')        # add.w r7, r5, #0x64; r5 = 0x30k
     view = open(os.path.join(pm.ROOT, 'src/m4/footswitch_view.s')).read()
     assert '.equ HOME, 0x2812a05c' in view and 'ldr r6, =HOME + 0x64' in view
