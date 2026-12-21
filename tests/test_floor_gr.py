@@ -33,6 +33,7 @@ import patch_floor_breathing_line as bl  # noqa: E402
 import patch_floor_gate as fg  # noqa: E402
 import patch_floor_gr as g  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
+import patch_floor_preset_color as fpc  # noqa: E402
 from features import gr  # noqa: E402
 from test_floor_label_color import bl_target  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
@@ -157,7 +158,11 @@ def test_image(images, names):
     at = sym['gr_else']
     assert img.rd(va, at) == code[:at] and img.rd(va + at + 12, len(code) - at - 12) == code[at + 12:]
     assert img.rd(g.ENTRIES, 20) == fm.jump(va + sym['gr_tick']) + fm.jump(va + sym['gr_panel']) + struct.pack('<I', va + sym['gr_covered'])
-    assert img.words(g.PAINT_LIT) == ((va + sym['gr_home']) | 1,)
+    first = img.words(g.PAINT_LIT)[0]
+    if 'preset_color' in names:         # Preset LED Color's paint first, then ours
+        _, pc_sym = m4asm.assemble_module(fpc.SRC)
+        first = img.words(first - 1 - pc_sym['pc_paint'] + pc_sym['pc_else'])[0]
+    assert first == (va + sym['gr_home']) | 1
     tick, panel, home = img.words(va + at, 3)
     assert all(x & 1 for x in (tick, panel, home))
     stock_home = stock.words(g.PAINT_LIT)[0]

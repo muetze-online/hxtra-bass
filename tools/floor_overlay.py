@@ -62,6 +62,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   breathing_line  Global Settings > HXtra > Breathing Line (tools/patch_floor_breathing_line.py; the Stomp's HX_BREATHING_LINE):
              the Home screen's divider (the block panel's page indicator at y 350) animated: Type (Off by default), Color (the
              selected block's by default), Speed and Size. After bpm (its tick runs BPM's first) and gr.
+  preset_color  Global Settings > HXtra > Preset LED Color (tools/patch_floor_preset_color.py; the Stomp's HX_PRESET_COLOR, its
+             global half): the current preset's ring in Preset footswitch mode in a palette colour (default Red, the stock one).
+             Before menu (its label) and label_color.
   long_press  Global Settings > HXtra > Long Press (tools/patch_floor_long_press.py; the Stomp's HX_LONG_PRESS, cut down): two
              bindings, each Off or a footswitch FS1..FS5, FS7..FS11 with an action (Tuner, SnpshtUp, SnpshtDn, PresetUp,
              PresetDn); the bound Stomp footswitch toggles on its release when tapped and runs the action when held. After the
@@ -73,6 +76,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   transient_shaper   the stock firmware's hidden Transient Shaper (preset IDs 586 mono, 587 stereo) in the browser,
              Dynamics > Mono and Stereo after Autoswell, as the HX Stomp's HX_TRANSIENT_SHAPER (tools/patch_transient_shaper.py
              on kit_patch_amp's Floor branch: the two lists go into the tables' home, A.TABLE_HOME). Entry 0 data only; both bases.
+  splash     the boot screen (tools/patch_floor_splash.py; the Stomp's tools/features/splash.py): the stock picture relabelled
+             "HXtra" and our line of text under it in place of "Version 3.80.0" (HX_FLOOR_SPLASH_TEXT, default "Version 3.80.0
+             HXtra"). Both bases.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON).
@@ -105,7 +111,9 @@ import patch_floor_label_color  # noqa: E402
 import patch_floor_long_press  # noqa: E402
 import patch_floor_menu  # noqa: E402
 import patch_floor_mirror  # noqa: E402
+import patch_floor_preset_color  # noqa: E402
 import patch_floor_sidechain  # noqa: E402
+import patch_floor_splash  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
 import patch_floor_tuner  # noqa: E402
 import patch_transient_shaper  # noqa: E402
@@ -154,16 +162,18 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color, bpm: its value texts go before theirs
     'gr': patch_floor_gr.patch,                       # after every feature on the tick and the paints but breathing_line
     'breathing_line': patch_floor_breathing_line.patch,   # after bpm (tick) and gr, whose shown word it reads
+    'preset_color': patch_floor_preset_color.patch,   # its setting's label before menu reads it; Home paint after any
     'long_press': patch_floor_long_press.patch,       # after every feature with value texts: its value texts go before theirs
     'menu': patch_floor_menu.patch,                   # after every feature with settings: their category; its value texts go before theirs
     'label_color': patch_floor_label_color.patch,     # after every feature with settings or parameters
     # after every feature that adds a model (click, dist_mix): it moves the two Dynamics lists into the tables' home
     'transient_shaper': lambda d: patch_transient_shaper.patch(d, amp=kp),
+    'splash': patch_floor_splash.patch,               # Entries 0 (the boot text) and 9 (the picture), no other feature's bytes
     'screen_mirror': screen_mirror,
 }
 
 
-WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'bpm', 'tuner', 'gr', 'breathing_line', 'long_press')      # these bring menu with them
+WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'bpm', 'tuner', 'gr', 'breathing_line', 'preset_color', 'long_press')      # these bring menu with them
 
 
 def with_menu(names):
