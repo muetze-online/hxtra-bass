@@ -9,8 +9,9 @@ instructions around them, not by address. All are found, as often as expected, o
   flow     the test for units with one block a column (device id - 0x210005 in the bit mask 0x43) without the Stomp (0x41)
            where blocks are added, moved and shown. It stays where the Split and the Merge follow a move, at the cursor, in
            the context menu, and wherever a preset is read or written: those know the Stomp's layout by it
-  free id  where a pasted block gets its number (block0 ...), the Stomp's 8 kept in a register for the loop: 16, so a
-           block pasted into an empty place finds a free number while 8 or more blocks are in the preset
+  free id  where a new block gets its number (block0 ...), the Stomp's 8 kept in a register for the loop: 16, so a
+           block pasted into an empty place, or a model the unit sets in an empty place while HX Edit is open, finds a
+           free number while 8 or more blocks are in the preset
   ordinal  the block ordinal table counts to 16 for the Stomp
   routing  a serial preset (routing 0x11, which HX Edit takes for one row) is read as one with a Split and a Merge. The
            unit's More Blocks puts the flag back when HX Edit writes the preset
@@ -61,8 +62,9 @@ ONE_A_COLUMN = [
     (_m(EDIT, 'findEmptyLocationOnPath'), (0,), 1),
     (_m(EDIT, 'blockAtMoveTargetLocation'), (0,), 1),
 ]
-# functions whose search for a free block number keeps the Stomp's 8 in a register set before the loop
-FREE_ID = [_m(EDIT, 'pasteAmpFXBlockInto')]
+# functions whose search for a free block number keeps the Stomp's 8 in a register set before the loop: a paste, and a
+# model the unit sets in an empty place (without it HX Edit leaves that place empty while the unit has the block)
+FREE_ID = [_m(EDIT, 'pasteAmpFXBlockInto'), _m(EDIT, 'handleDeviceModelLoad')]
 ORDINALS = '__ZL30initBlockOrdinalTableForPresetR'
 ROUTING = _m(PRESET, 'ReadHelixCoreSignalFlow_P33')
 
@@ -264,5 +266,5 @@ def has_both(data):
             sites(code, done=True, free=False)
         except RowsError:
             raise e from None
-        raise RowsError('patched before a block pasted into an empty place found a free number (2026-12-21): '
-                        'make a new copy') from None
+        raise RowsError('patched before every new block in an empty place found a free number (paste and a model '
+                        'set at the unit, 2026-12-21): make a new copy') from None
