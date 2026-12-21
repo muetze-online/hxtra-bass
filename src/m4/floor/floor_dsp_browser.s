@@ -26,6 +26,7 @@
 .equ WLOCK, 0x2808ee39              @ the widget lock (nests)
 .equ WUNLOCK, 0x2808ee45
 .equ MODELS, 0x13fc                 @ browser + this: the model list (8 rows, x 483, y 25, 39 apart)
+.equ MODE, 0x43                    @ browser + this: which columns the stock paint draws (0x280cb84c's switch)
 .equ FIRST, 0x49                    @ browser + this: the first shown model's index (0 when the list has fewer than 8)
 .equ CATEGORY, 0x4f                 @ browser + this + level: the category, + SUB the subcategory
 .equ SUB, 0x51
@@ -62,6 +63,13 @@ fill_none:
     ldr r0, [sp, #44]
     cmp r0, #0
     beq show                        @ off: every row hides
+    ldrb r0, [r5, #MODE]            @ the stock paint draws the model list in modes 2, 6, 7 (and above) only
+    cmp r0, #2
+    blo show
+    beq models_drawn
+    cmp r0, #6
+    blo show
+models_drawn:
     mov r0, sp
     ldr r3, =BROWSER_LEVEL
     blx r3

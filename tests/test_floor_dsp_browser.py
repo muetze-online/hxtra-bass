@@ -68,7 +68,7 @@ class Browser:
         _, self.sym = m4asm.assemble_module(db.SRC)
         self.paint = struct.unpack('<I', rd(e0, db.PAINT_LIT, 4))[0]
         self.va = (self.paint & ~1) - self.sym['db_paint']
-        self.count, self.first, self.level, self.setting = 20, 5, 1, 1
+        self.count, self.first, self.level, self.setting, self.mode = 20, 5, 1, 1, 2
         self.cost = lambda i: 150 * i + 49
         for fn in (STOCK_PAINT, WLOCK, WUNLOCK, ERASE, PAINT):
             m.stub(fn)
@@ -101,6 +101,7 @@ class Browser:
 
     def run(self):
         self.m.u8(BROWSER + 0x49, self.first)
+        self.m.u8(BROWSER + 0x43, self.mode)
         self.m.call(self.paint, FRAME, BROWSER)
 
     def rows(self):
@@ -169,3 +170,12 @@ def test_short_list_and_large_cost(browser):
         browser.model_row(i, False, 0xffffff)
     browser.run()
     assert [t for t, _ in browser.rows()] == ['0', '999', '2'] + [None] * 5
+
+
+def test_only_where_the_model_list_is_drawn(browser):
+    """The stock paint draws the model list in modes 2, 6, 7 (and above); in the others (cursor in the category or
+    subcategory column, found on the device 2026-12-21) its labels may still be flagged visible."""
+    for mode, shown in ((0, False), (1, False), (2, True), (3, False), (4, False), (5, False), (6, True), (7, True)):
+        browser.mode = mode
+        browser.run()
+        assert all((t is not None) == shown for t, _ in browser.rows()), mode
