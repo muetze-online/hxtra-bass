@@ -50,7 +50,7 @@ everything is read from the user's own files at patch time):
   hxtra-knobs.json      a note what was patched for which image (makes patch idempotent)
   Info.plist, Base.lproj/MainMenu.nib, HXtraBassEdit.icns   the copy's name "HXtra bass Edit" (--name) and its own icon
                         (HX Edit's with a band "bass"), so it is never taken for HX Edit (brand_app)
-  Contents/MacOS/HX Edit  for an image whose More Blocks takes HX Edit's writes of the bottom row: 67 instructions of
+  Contents/MacOS/HX Edit  for an image whose More Blocks takes HX Edit's writes of the bottom row: 68 instructions of
                         the arm64 code, in place, so the copy shows and edits both rows (hxedit_rows.py). On an Intel Mac
                         and on Windows the copy shows the top row only, as HX Edit does; a program hxedit_rows does not
                         know stays as it is, with a note

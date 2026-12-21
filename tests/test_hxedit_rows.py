@@ -163,14 +163,19 @@ def test_half_patched_refused():
             call(bytes(half))
 
 
-def test_copy_from_before_the_free_id_named():
-    """A copy patched before the free block numbers is neither stock nor done, and check says to make a new one."""
+@pytest.mark.parametrize('keep', [(), (0,)], ids=['before-paste', 'paste-only'])
+def test_copy_from_before_the_free_id_named(keep):
+    """A copy patched before the free block numbers (none, or the paste's only) is neither stock nor done, and check
+    says to make a new one."""
     data = program(functions())
     new, _ = hr.patch(data)
     c = hr.Code(data)
     old = bytearray(new)
-    i, = [i for i, _ in hr.sites(c) if c.words[i] == csel(8, 19, 22, 'hi')]
-    old[c.off + 4 * i:c.off + 4 * i + 4] = data[c.off + 4 * i:c.off + 4 * i + 4]
+    free = [i for i, _ in hr.sites(c) if c.words[i] == csel(8, 19, 22, 'hi')]
+    assert len(free) == len(hr.FREE_ID) == 2
+    for k, i in enumerate(free):
+        if k not in keep:
+            old[c.off + 4 * i:c.off + 4 * i + 4] = data[c.off + 4 * i:c.off + 4 * i + 4]
     with pytest.raises(hr.RowsError, match='make a new copy'):
         hr.has_both(bytes(old))
 
@@ -272,4 +277,4 @@ def test_real_program():
         data = f.read()
     assert hr.has_both(data) is False
     new, n = hr.patch(data)
-    assert n == 67 and hr.has_both(new) is True
+    assert n == 68 and hr.has_both(new) is True
