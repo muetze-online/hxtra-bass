@@ -10,7 +10,7 @@
 
 </div>
 
-> **HXtra bass v1.2.1-bass.6, by muetze:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `33e40e1`](https://github.com/wisemandenny/hxtra/commit/33e40e1) (2026-12-11, after v1.2.1). It adds [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend), the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-bass-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny) and in upstream `next` so far. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.6) · [Try it from RAM first](RAM_RUN.md)
+> **HXtra bass v1.2.1-bass.7, by muetze:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `c2ca903`](https://github.com/wisemandenny/hxtra/commit/c2ca903) (2026-12-19, after v1.2.1). It adds [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) with DI Delay, the [Transient Shaper](#-transient-shaper), the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-bass-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny) and in upstream `next` so far. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) · [Try it from RAM first](RAM_RUN.md)
 
 ## What HXtra bass adds
 
@@ -23,8 +23,9 @@
 - Clean lows under a driven top, for bass and for parallel drive: only the input above Frequency goes into the drive, and the clean input is mixed back in after the block.
 - **Frequency** (Off, 20–1000 Hz) sets where the drive starts. **Mode** sets what the clean signal carries: the full range (Full) or only what lies below Frequency (Xover, a 4th-order Linkwitz-Riley crossover), so the clean lows and the driven top meet at Frequency.
 - **Mix** (0–100 %) sets the balance: 0 % is the clean input alone, 100 % the drive alone. The block's own Level still sets the volume of the whole block.
-- **Auto-Gain:** a drive sounds louder than the clean input, and more so the higher its Gain. Mix lowers the drive by that much, measured on each block over its Gain knob and weighted by ear, so the block stays about as loud as its input at every Mix and Gain, and turning Mix or Gain changes the sound more than the volume. How far depends on the block (second graph); with Frequency on, the drive's share is raised again for the lows it no longer gets.
-- At the defaults (Frequency Off, Mix 100 %, Full) a block sounds as on stock firmware, at the volume of its clean input: for the stock volume, turn its Level up by the drop in the second graph.
+- **Auto-Gain** (Global Settings > Distortion > Dist Mix Auto-Gain, **Off by default**, as in upstream HXtra: turn it On once if you want it): a drive sounds louder than the clean input, and more so the higher its Gain. Mix lowers the drive by that much, measured on each block over its Gain knob and weighted by ear, so the block stays about as loud as its input at every Mix and Gain, and turning Mix or Gain changes the sound more than the volume. How far depends on the block (second graph); with Frequency on, the drive's share is raised again for the lows it no longer gets.
+- At the defaults (Frequency Off, Mix 100 %, Full, Auto-Gain Off) a block sounds as on stock firmware. With Auto-Gain On it sits at the volume of its clean input: for the stock volume, turn its Level up by the drop in the second graph.
+- **Dry Align** (v1.2.1-bass.7): the clean path of the Mix knob is delayed by the drive's own latency, fixed per block (a few samples), so clean and drive add in step and Mix makes no comb filter. Mix 0 % matches the stock block's delay; Mix 50 % is 0.5 dB quieter than in v1.2.1-bass.6, the ends are unchanged. No new knob.
 - Every mono distortion, the 17 legacy ones included. Obsidian 7000, which mixes a clean path of its own, gets Frequency and Mode only; Minotaur gets Mix as well. Pillars names the new Mode knob Crossover. Kinky Boost, Vital Boost, Regal Bass DI and the stereo distortions stay stock; Xenomorph Fuzz gets the knobs only in a build without NAM A2 Lite.
 - Each of these blocks then counts 1% more toward the DSP limit. It goes with every choice on the setup page, 3 NAM A2 Lite blocks included.
 
@@ -52,10 +53,13 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 - The stock firmware 3.80 holds a complete Transient Shaper, Line 6's own code and knobs, but lists it in no browser: it can't be added, and a preset that holds it doesn't load. HXtra bass lists it (`tools/patch_transient_shaper.py`, Entry 0 data only).
 - Knobs as stock: Attack and Sustain −30 to +30 dB, Gain ±12 dB, Sensitivity, Mix, Level −60 to +6 dB. DSP as stock reserves it: 21.5 % mono, 39.5 % stereo.
 - HXtra bass Edit shows it too (stock HX Edit's catalog hides it). Presets with it load on this build only. In every build; on the HX Stomp XL not yet tested on the unit.
+- **Stereo:** in muetze's measurements only the left channel is shaped; the right one passes 6 dB louder. That is how the stock block behaves, HXtra bass only lists it. Use the mono version.
 
 ### HXtra bass Edit: HX Edit with HXtra bass knobs
 
 HX Edit only knows the knobs in its own catalog, so it hides the ones HXtra bass adds and leaves them out of `.hlx` and `.hls` exports. `tools/hxedit_patch.py` teaches a **copy** of HX Edit, named HXtra bass Edit, the knobs of your build: the copy shows them, its exports and imports keep them, and it counts DSP as your build does. It runs on a Mac and needs the `.hxf` you installed. Easiest: step 5 of the [setup page](https://muetze-online.github.io/hxtra-bass/web/#hx-edit) patches it in the browser and gives you an installer to double-click, no command line. Step by step, and from the command line: [docs/hx-edit.md](docs/hx-edit.md).
+
+Since v1.2.1-bass.7 HXtra bass Edit also shows and edits both block rows of More Blocks (up to 16 blocks), on a Mac with Apple silicon; the setup page's copy, Intel Macs and Windows show the top row only. Ran on an HX Stomp from RAM with parallel and serial presets; see [docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows).
 
 Planned next: crossover for mod blocks, input level per preset and per bass, a port to the Helix Floor. See the [Roadmap](#roadmap).
 
@@ -176,7 +180,7 @@ HXtra bass's settings and block knobs have teal labels, so you can tell them fro
 - Each compressor has its own number (Number or Show dB); a 3-Band Comp the largest reduction of its three bands. The Edit view shows the selected compressor's number alone. Two numbers at the same position move apart just far enough not to touch; at Left or Right they sit side by side.
 - Segment Size and Show dB are HX Stomp only: the HX Stomp XL has no GR Meter section, and its meter always draws the ten lights.
 
-The first two compressors in the preset (three on the HX Stomp XL) each get their own bar when their Mtr Size is on, the 3-Band Comp one per band, six at most on the Home screen. The meter also shows while you edit the compressor, so you can dial in Threshold, Ratio, Attack and Release while you play.
+The first two compressors in the preset (up to three on the HX Stomp XL, not verified on an XL) each get their own bar when their Mtr Size is on, the 3-Band Comp one per band, six at most on the Home screen. The meter also shows while you edit the compressor, so you can dial in Threshold, Ratio, Attack and Release while you play.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
