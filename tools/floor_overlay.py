@@ -42,6 +42,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              changes: its own block category and icon, LED, assign; added as a plain effect (not the EXP toe switch's).
   dsp_meter  DSP Usage (tools/patch_floor_dsp_meter.py): HX Unbound Floor's DSP meter, block costs under the icons and the
              paths' sums in the title bar, set in Global Settings > HXtra (Blocks Off, On: HXtra's order, default On). Stock base only: the Unbound base can have its own.
+  dsp_browser  each model's DSP cost in whole per cent at the end of its row in the model browser (the Stomp's dsp_browser;
+             tools/patch_floor_dsp_browser.py); "DSP Meter / Blocks" Off (dsp_meter's setting) hides them.
   tap_color  Global Settings > HXtra > Tap LED Color (tools/patch_floor_tap_color.py; the Stomp's HX_TAP_COLOR, its ring
              half): the TAP footswitch's ring in a palette colour (default Red, the stock one), Rainbow or Random. The stock
              Tap Tempo LED keeps its Off. After auto_gain and dsp_meter: its value text goes before theirs.
@@ -91,6 +93,7 @@ import patch_floor_breathing_line  # noqa: E402
 import patch_floor_bpm  # noqa: E402
 import patch_floor_click  # noqa: E402
 import patch_floor_diblend  # noqa: E402
+import patch_floor_dsp_browser  # noqa: E402
 import patch_floor_dsp_meter  # noqa: E402
 import patch_floor_gate  # noqa: E402
 import patch_floor_gr  # noqa: E402
@@ -140,6 +143,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'fx_gate': patch_floor_gate.patch,                # after click, dist_mix (they add models) and di_blend (its reader wrapper)
     'gate_sidechain': patch_floor_sidechain.patch,    # after di_blend (its bus writer and meter wrappers); under fx_gate in Block 3
     'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
+    'dsp_browser': patch_floor_dsp_browser.patch,     # the browser's paint literal, no other feature's
     'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
     'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint) and tap_color (value text, Displays place)
     'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color, bpm: its value texts go before theirs
