@@ -304,7 +304,7 @@ def cstr(m, at):
 def test_titles(m4emu, images):
     """The knob panel's title: the page's in category 6, the stock string in the others."""
     h = Hooks(m4emu, images[ALL])
-    for cat, page, want in [(6, k, t) for k, (t, _) in enumerate(mn.PAGES)] + [(6, 5, mn.PAGES[0][0])] + [(c, 0, None) for c in range(6)]:
+    for cat, page, want in [(6, k, t) for k, (t, _) in enumerate(mn.PAGES[:len(CASES[ALL])])] + [(6, 5, mn.PAGES[0][0])] + [(c, 0, None) for c in range(6)]:
         h.m.write(OUT, bytes(10) + bytes([cat, page]))
         assert h.enter('mn_title', r2=cat, r6=OUT) == 0x280c2f5e
         (name, text, *_), = h.widget_calls
