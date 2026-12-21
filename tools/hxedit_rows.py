@@ -9,6 +9,8 @@ instructions around them, not by address. All are found, as often as expected, o
   flow     the test for units with one block a column (device id - 0x210005 in the bit mask 0x43) without the Stomp (0x41)
            where blocks are added, moved and shown. It stays where the Split and the Merge follow a move, at the cursor, in
            the context menu, and wherever a preset is read or written: those know the Stomp's layout by it
+  free id  where a pasted block gets its number (block0 ...), the Stomp's 8 kept in a register for the loop: 16, so a
+           block pasted into an empty place finds a free number while 8 or more blocks are in the preset
   ordinal  the block ordinal table counts to 16 for the Stomp
   routing  a serial preset (routing 0x11, which HX Edit takes for one row) is read as one with a Split and a Merge. The
            unit's More Blocks puts the flag back when HX Edit writes the preset
@@ -59,6 +61,8 @@ ONE_A_COLUMN = [
     (_m(EDIT, 'findEmptyLocationOnPath'), (0,), 1),
     (_m(EDIT, 'blockAtMoveTargetLocation'), (0,), 1),
 ]
+# functions whose search for a free block number keeps the Stomp's 8 in a register set before the loop
+FREE_ID = [_m(EDIT, 'pasteAmpFXBlockInto')]
 ORDINALS = '__ZL30initBlockOrdinalTableForPresetR'
 ROUTING = _m(PRESET, 'ReadHelixCoreSignalFlow_P33')
 
@@ -154,6 +158,35 @@ def _eight(W, a, b, n):
     return out
 
 
+def _free_id(W, a, b, done):
+    """Indices of the csel hi (DONE: the mov #16 put there) that picks the Stomp's 8 from a register set before the loop.
+
+    The other units' branch after it takes the same register for the XL (mov #16, csel eq), so the register stays 8
+    and only the Stomp's pick becomes a mov #16."""
+    out = []
+    for i in range(a + 1, b - 2):
+        w = W[i]
+        if done:
+            if w & ~0x1f != 0x52800200:
+                continue
+            d = w & 31
+        elif w & 0xffe0fc00 == 0x1a808000:                                        # csel w, w, w, hi
+            d = w & 31
+        else:
+            continue
+        for k in range(i + 1, min(i + 12, b - 1)):
+            x, y = W[k], W[k + 1]
+            if not (_mov(x, 16) and y & 0xfffffc00 == 0x1a800000 | (x & 31) << 16 and y & 31 == d):   # csel eq
+                continue
+            n = y >> 5 & 31
+            if not any(_mov(W[j], 8) and W[j] & 31 == n for j in range(a, i)):
+                continue
+            if done or (w >> 5 & 31 == n and any(_mov(W[j], 6) and W[j] & 31 == w >> 16 & 31 for j in range(a, i))):
+                out.append(i)
+            break
+    return out
+
+
 def _routing(W, a, b, done):
     """The ten instructions that turn the routing into a topology: w8 = routing - 1, over 3 is one row."""
     n = [('ldr', 0xffffffff, 0xb9400288), ('sub', 0xffffffff, 0x51000508), ('cmp', 0xffffffff, 0x71000d1f),
@@ -167,8 +200,9 @@ def _routing(W, a, b, done):
     return [i for i in range(a, b - 9) if all(W[i + k] & m == v for k, (_, m, v) in enumerate(n))]
 
 
-def sites(code, done=False):
-    """[(index, new word)] of every instruction to change. DONE: the places in a program that has the change already."""
+def sites(code, done=False, free=True):
+    """[(index, new word)] of every instruction to change. DONE: the places in a program that has the change already.
+    FREE False: without the free block numbers (copies made before 2026-12-21 have the rest only)."""
     W, out = code.words, []
 
     def only(prefix, found, want):
@@ -186,6 +220,9 @@ def sites(code, done=False):
                 if done and not _mov(W[i], 0x41):
                     raise RowsError(f'{prefix}: not changed')
                 out.append((i, 0x52800820 | W[i] & 31))
+    for prefix in FREE_ID if free else ():
+        for i in only(prefix, _free_id(W, *code.function(prefix), done), 1):
+            out.append((i, 0x52800200 | W[i] & 31))
     # w10 = 16 for the Helix, 8 for the XL, w11 = 8, w8 = 6; csel w19, w11 (the Stomp), w8, hi
     a, b = code.function(ORDINALS)
     i, = only(ORDINALS, [i for i in range(a + 10, b) if W[i] == (0x1a888153 if done else 0x1a888173) and _mov(W[i - 1], 6)
@@ -222,4 +259,10 @@ def has_both(data):
             sites(code, done=True)
             return True
         except RowsError:
+            pass
+        try:
+            sites(code, done=True, free=False)
+        except RowsError:
             raise e from None
+        raise RowsError('patched before a block pasted into an empty place found a free number (2026-12-21): '
+                        'make a new copy') from None

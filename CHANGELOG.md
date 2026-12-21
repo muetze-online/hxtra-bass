@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-21
+
+- **Fix: paste a block into an empty place with 15 blocks** ([docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows)): HXtra bass Edit refused to paste a copied block into the last empty place of a More Blocks preset that takes both rows. HX Edit gives a pasted block a free number and searched only the HX Stomp's 8; `tools/hxedit_patch.py patch` now lets it search all 16 (67 instructions changed instead of 66). Ran on an HX Stomp from RAM: with 15 blocks, a block pasted into the empty place of the top or the bottom row arrives as HX Edit shows it, the other blocks unchanged. Copies made before refuse the paste; `check` names them, make a new copy.
+
 ## 2026-12-20
 
 - **`hxedit_patch.py probe` tests path A's Output block** ([docs/hx-edit.md](docs/hx-edit.md#check-it-on-the-unit-first)): DI Blend and DI Delay sit in a block with a fixed place, which the probe reported as "NOT TESTED, block kind unknown". It now writes that block with values other than the defaults and reads it back. Run on an HX Stomp, builds started from RAM: 11 of 11 accepted on a build with DI Blend and DI Delay; the same image probed on a build without them: the Output block is refused, 10 of 11.
