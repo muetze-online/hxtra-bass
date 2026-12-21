@@ -89,13 +89,13 @@ def sends(app, on, trim=-12.5, kind=TRIM_TYPE):
 def test_feature_setting():
     s, = ag.SETTINGS
     assert ag.FLAG == 'HX_DIST_XOVER' and ag.WEB == 'dsp' and ag.TITLE == 'Distortion'
-    assert s.values == (b'Off', b'On') and s.default == 1 and s.from_default, 'bass: On by default, also where a stored 0 comes from another build'
+    assert s.values == (b'Off', b'On') and s.default == 0, 'Off by default: the stock level until a player turns it on'
     top, bottom = s.label.split(b'\n')
     assert len(top) <= 8 and len(bottom) <= 9
     assert (ID, 111, 8, 2) in [(v, c, b, n) for v, c, b, n, who, _ in setting_ids.VIRTUAL if who == 'dist_xover.auto_gain']
 
 
-@pytest.mark.parametrize('value, on', [(None, 1), (0, 0), (1, 1)])
+@pytest.mark.parametrize('value, on', [(None, 0), (0, 0), (1, 1)])
 def test_path_a_at_a_rebuild_sends_the_setting_then_the_trim(gain, value, on):
     gain.value = value
     assert gain.run('ag_sent', CTX, APPS, 0, 1) == sends(0, on)
@@ -119,7 +119,7 @@ def test_the_last_value_is_the_plain_trim(gain, trim):
 
 def test_no_trim_stored_sends_0_db(gain):
     gain.trim = None
-    assert gain.run('ag_sent', CTX, APPS, 0, 1) == sends(0, 1, 0.0, 0), 'type 0, as USB monitoring sends it'
+    assert gain.run('ag_sent', CTX, APPS, 0, 1) == sends(0, 0, 0.0, 0), 'type 0, as USB monitoring sends it'
 
 
 def test_no_trim_parameter_sends_nothing(gain):
@@ -136,7 +136,6 @@ def test_a_turn_sends_again_after_the_first_send(gain):
 
 
 def test_a_page_repaint_sends_only_a_change(gain):
-    gain.value = 0
     assert gain.run('ag_page', 0x3333) == []
     gain.run('ag_sent', CTX, APPS, 0, 1)
     assert gain.run('ag_page', 0x3333) == []

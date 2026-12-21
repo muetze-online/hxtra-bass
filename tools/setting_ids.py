@@ -93,7 +93,7 @@ VIRTUAL = (   # (virtual ID, container ID, first bit, bits, the '<feature>.<key>
     (0xed, 116, 0, 4, 'long_press.fs6_hold', ''),
     (0xee, 116, 4, 4, 'long_press.fs7_hold', ''),
     (0xef, 116, 8, 4, 'long_press.fs8_hold', ''),
-    (0xfb, 111, 8, 2, 'dist_xover.auto_gain', "beside label_color's bits 4..7; from_default, so units, which read 0 here, start On, bass's default"),
+    (0xfb, 111, 8, 2, 'dist_xover.auto_gain', "beside label_color's bits 4..7; units read 0 here, Off, the default"),
     (0xfc, 108, 20, 4, 'long_press.hold_time', "past the five Holds' bits 0..19; from_default, so a unit that stored 108 reads 1.0 s"),
     (0xfd, 113, 16, 2, 'io_meter.show', "past exp_display's bits 8..15; units read 0 here, Off, the default"),
     (0xfe, 113, 18, 2, 'io_meter.number', "past io_meter.show; units read 0 here, Off, the default"),

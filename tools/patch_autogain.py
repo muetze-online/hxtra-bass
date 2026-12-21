@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_autogain.py - Global Setting Auto-Gain in the DSP: the distortions' Mix knob without (Off) or with its auto gain (On, the default in this fork).
+"""patch_autogain.py - Global Setting Auto-Gain in the DSP: the distortions' Mix knob without (Off, the default) or with its auto gain.
 
 usage: patch_autogain.py <in .hxf | L6IA> <out .hxf | L6IA> [--donor stock.hxf]
 

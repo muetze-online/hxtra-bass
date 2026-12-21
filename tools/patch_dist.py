@@ -141,7 +141,7 @@ DRY_ALIGN = {
 # up to m = 0.5, then 1, raises the dry signal by D (how much louder the drive is than the clean input, dB) on the
 # way to the middle, so at 50 % both are equally loud and at 0 % the dry signal is the input at 0 dB. D is a curve
 # on the model's gain knob (GAIN_KNOBS): MIX_DELTAS where measured, else constant MIX_DELTA. Where D is measured
-# (auto gain, plan['auto']), with Global Setting Auto-Gain On (AG_KEY, the default; Off keeps the stock level and
+# (auto gain, plan['auto']), with Global Setting Auto-Gain On (AG_KEY; Off, the default, keeps the stock level and
 # no rise), the wet signal is lowered by D instead: wet dB = C_w(m) - D(gain), dry dB = C_d(m) +
 # L(Level), so at the reference level the block is as loud as its input at every Mix and Gain; Level raises both.
 MIX_FLOOR = -120.0                                     # op 0x28's dB for 0

@@ -6,7 +6,7 @@ which mix clean paths of their own, get Frequency and Mode only; Kinky Boost, Vi
 distortions stay stock (patch_dist.SKIP); Xenomorph Fuzz only without NAM A2 Lite (HX_NAM_SLOTS=0), which takes its place
 otherwise. Each changed model's DSP cost rises by patch_dist.COST.
 
-Global Settings > Distortion > Auto-Gain, On (the default in bass) or Off: On lowers the drive of the models with a measured gain step
+Global Settings > Distortion > Auto-Gain, Off (the default) or On: On lowers the drive of the models with a measured gain step
 (patch_dist.MIX_DELTAS) by as much as it adds, so Mix keeps an even loudness; Off leaves the stock level. src/m4/dist_xover.s
 sends it inside USB Input Trim as the code word trim + 1000 * (40 + on), then the plain trim, after each send of path A's
 destination and at once when the setting turns; tools/patch_autogain.py's src/sharc/dist_xover.asm takes the word, posts the
@@ -19,8 +19,7 @@ FLAG = 'HX_DIST_XOVER'
 WEB = 'dsp'
 TITLE = 'Distortion'
 SETTINGS = (     # a label's last line shows on top
-    Setting('auto_gain', b'Dist Mix\nAuto-Gain', (b'Off', b'On'), default=1,
-            from_default=True),     # bass: On, also on a unit whose container 111 another build wrote
+    Setting('auto_gain', b'Dist Mix\nAuto-Gain', (b'Off', b'On')),
 )
 
 SEND_FN = 0x28df5760                # (ctx, app, path, value): a path's destination to the DSP (USB Monitor owns its start)
