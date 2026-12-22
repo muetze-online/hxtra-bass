@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_floor_dsp_meter.py - DSP Usage on the Helix Floor (floor_overlay feature dsp_meter, stock base): HX Unbound Floor's
+"""patch_floor_dsp_meter.py - DSP Usage on the Helix Floor (floor_overlay feature dsp_meter): HX Unbound Floor's
 DSP meter (github.com/Suddl3/hx-unbound-floor, helix-floor/floor/dsp_meter.py and m4/floor_dsp_meter.s at 9a20bfccab9d,
 GPL-3.0; itself ported from HXtra's dsp_meter, wisemandenny/hxtra), so both Floor firmwares show the same thing.
 

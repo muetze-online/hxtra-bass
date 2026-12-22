@@ -145,7 +145,6 @@ def test_needs(images):
     assert not bud.check(room, names)
     meta = sum(bud.NEEDS.get(n, {}).get('meta', 0) for n in names) - bud.shared('meta', names)
     assert meta - 2_000 < len(images[ALL].e3) - len(images[''].e3) <= meta
-    assert bud.check(dict(room, m4=fo.BASES['unbound']['m4']), ['gr']), 'too large for the Unbound base'
 
 
 @pytest.mark.firmware

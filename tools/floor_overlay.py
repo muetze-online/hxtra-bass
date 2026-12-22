@@ -7,13 +7,11 @@ The Floor build is a layer of features on a base, chosen by the file passed (BAS
   unbound  an image built by HX Unbound Floor (github.com/Suddl3/hx-unbound-floor), for NAM: its NAM A2 Lite for the
            Floor's two DSPs fills Block 3 but 36 words, so click and di_blend do not fit there; fx_gate and gate_sidechain
            go over dead stock code in Block 2 (tools/floor_dsp_room.py; not yet run on a unit). Build it with that
-           repository's builder (the setup page with every option off, or build_floor2.py with the options listed
-           at BASES) and pass the file
+           repository's build_floor2.py with the options listed at BASES and pass the file (the setup page's own images
+           carry its metronome and browsing settings, whose settings menu takes the places and store IDs of ours: refused)
 Any other base is refused, so the addresses each feature checks hold.
-On the Unbound base (NAM) these build, all together too (2026-12-21, Featureliste Floor § NAM-Option): dist_mix, auto_gain,
-dsp_browser, tap_color, bpm, tuner, breathing_line, preset_color, long_press, menu, label_color, transient_shaper, splash;
-auto_gain and dsp_browser fill its M4 cave to the byte, dsp_meter and gr do not fit it, click and di_blend not Block 3;
-fx_gate and gate_sidechain build there since 2026-12-22 (Block 2).
+On the Unbound base (NAM) every feature builds but click and di_blend (Block 3) and screen_mirror (it has its own), all together
+too but gr: beside dist_mix and auto_gain it runs past Entry 4's partition (2026-12-22; not yet run on a unit).
 
   floor_overlay.py <base.hxf> -o <out.hxf> [--features a,b]   (HX_FLOOR_FEATURES: the same list)
 
@@ -46,8 +44,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              (the Stomp's 181 is taken on the Floor). Stock base only: its DSP code needs Block 3. With the Stomp's M4
              changes: its own block category and icon, LED, assign; added as a plain effect (not the EXP toe switch's).
   dsp_meter  DSP Usage (tools/patch_floor_dsp_meter.py): HX Unbound Floor's DSP meter, block costs under the icons and the
-             paths' sums in the title bar, set in Global Settings > HXtra (Blocks Off, On: HXtra's order, default On). Stock base
-             only: its 1 988 B of M4 code do not fit the Unbound base's 1 880 B (and that base, built with NAM_DSP_METER, has its own).
+             paths' sums in the title bar, set in Global Settings > HXtra (Blocks Off, On: HXtra's order, default On). Both bases
+             (the Unbound one is built without NAM_DSP_METER, its own).
   dsp_browser  each model's DSP cost in whole per cent at the end of its row in the model browser (the Stomp's dsp_browser;
              tools/patch_floor_dsp_browser.py); "DSP Meter / Blocks" Off (dsp_meter's setting) hides them.
   tap_color  Global Settings > HXtra > Tap LED Color (tools/patch_floor_tap_color.py; the Stomp's HX_TAP_COLOR, its ring
@@ -63,8 +61,7 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   gr         the GR Meter on the Home screen (tools/patch_floor_gr.py; the Stomp's tools/features/gr.py): ten lights on the line
              between the signal flow and the block panel for each compressor whose Mtr Size is on, several at once; its knobs
              Mtr Position, Mtr Direction and Mtr Size (Off by default) after the compressors' own. The
-             stock meter in a compressor's panel stays. Stock base only: its M4 code is too large for the Unbound base's free
-             SRAM. After dsp_meter and bpm (it runs after their paints) and before breathing_line, which holds still under its Middle bars.
+             stock meter in a compressor's panel stays. On the Unbound base not beside dist_mix and auto_gain (Entry 4). After dsp_meter and bpm (it runs after their paints) and before breathing_line, which holds still under its Middle bars.
   breathing_line  Global Settings > HXtra > Breathing Line (tools/patch_floor_breathing_line.py; the Stomp's HX_BREATHING_LINE):
              the Home screen's divider (the block panel's page indicator at y 350) animated: Type (Off by default), Color (the
              selected block's by default), Speed and Size. After bpm (its tick runs BPM's first) and gr.
@@ -136,21 +133,21 @@ import patch_transient_shaper  # noqa: E402
 #   m4      bytes of the M4's SRAM free for new code past segment 0 of Entry 0, up to 0x1001ff84: the end of code the
 #           Unbound base booted on a unit (FINDINGS v5). stock: segment 0 ends at 0x10011870, and the Unbound base
 #           runs with its tables in 0x10011870.. (so the stock M4 does not use that SRAM): 59 156 (inferred, not run
-#           with own code). Unbound: segment 0 ends at 0x1001f82c: 1 880
+#           with own code). Unbound: the zeros inside its segment 0, patch_floor_mirror.HOLE: 55 312 (the 1 780 past the
+#           segment's end stay unused)
 #   mirror  1 where screen_mirror can go, 0 where the base has its own (Unbound's NAM_SCREEN_MIRROR=1: the editor's command
 #           registrations at 0x280ee594 are taken, patch_floor_mirror refuses them)
 #   live    the base's own mirror addresses, for <out.hxf>.live.json (from the base's build, unbound-basis.hxf.live.json): an
 #           image on the Unbound base has the mirror without the feature, at the same addresses (segment 0 grows behind them)
-# unbound: HX Unbound Floor main at 9a20bfccab9d (2026-12-09), its setup page with every option off (mix ""), i.e.
-# build_floor2.py with NAM_DSP_OPT=1 NAM_KERNEL=nam_floor5 NAM_MAX_BLOCKS=16 NAM_DIAG=1 NAM_PAIR=1 NAM_NOSENT=1
-# NAM_LB_B0=2 NAM_DSP_COST=3250 NAM_SCREEN_MIRROR=1 NAM_CLK_STOP=1. Its NAM A2 Lite block has preset ID 380; Table 1
-# moved to SRAM (824 rows). That commit drops two DSP rewrites that froze the unit when Non-Linear reverb was loaded
-# (Unbound #66). It did not update floor-web/floor-worker.js's REFERENCE[""] (still the older pin's), so the MD5 below
-# is from our own build, checked against the older pin's image: only Entry 2 differs, every differing byte the stock one.
+# unbound: HX Unbound Floor main at d2aa6b1e19d3 (2026-12-21) with the setup page's options all off, less its metronome and
+# browsing settings: METRONOME=0 BROWSE=0 build_floor2.py <stock> --mix "" (muetze 2026-12-22). With either on, Unbound's settings
+# menu takes the places of patch_floor_menu and the store IDs of the features' settings. Its NAM A2 Lite block has preset ID 380;
+# its Table 1 (824 rows) and the browser lists lie in the unused Entry 2 copy, 0x28001000..0x2800e810. No published MD5
+# exists for this choice of options; the same commit with both on gives the published one (359efba8...).
 BASES = {
     'stock': dict(file="Helix_Floor_v3.80.0_0x7d01f5efb.hxf", md5="805caa03e8a30fd6ff7892f32ed5a9f4",
                   block3=3_430, m4=59_156, mirror=1),
-    'unbound': dict(commit="9a20bfccab9d", md5="a739f2c31de12b8963c8131a3df8843b", block3=36, block2=797, m4=1_880, mirror=0,
+    'unbound': dict(commit="d2aa6b1e19d3", md5="6f20f92115d3908f103d221ab5e06170", block3=36, block2=797, m4=55_312, mirror=0,
                     strings_moved=True,
                     live=dict(mirror=0x1001f208, fm_ptr=0x1001f5ec)),
 }

@@ -8,7 +8,7 @@ Unbound Floor, GPL-3.0, the same code byte for byte):
   0x51  a key press or knob turn, posted to the UI as the front panel would
   0x50  the live poke: writes RAM and calls code there, gone at the next start. With it, M4 code can be tried on the
         unit without a flash (a flash with the start after it takes about 35 minutes)
-The code goes behind Entry 0's segment 0 (add_code); the editor's command registrations, called once at boot, get an
+The code goes behind Entry 0's segment 0 (add_code, also every other feature's; on the Unbound base into HOLE); the editor's command registrations, called once at boot, get an
 8-byte jump to fm_regall, which runs them and then registers the three.
 
 Host tools: Unbound's helix-floor/floor/auto (floor_mirror.py, floor_input.py, floor_poke.py, floor_peek.py), with
@@ -31,6 +31,10 @@ SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 
 # Device block: Helix Floor 3.80.0, Entry 0
 SEG0, CAVE_END = 0x10000000, 0x1001ff84     # local SRAM; the end is as far as code booted on a unit (floor_overlay.BASES)
+# The Unbound base's segment 0 carries zeros here, between its patch and its next module: 0x10011870 is the end of the stock
+# segment 0, and its Table 1 and 2, there until NAM_TABLES_SDRAM moved them, ran on a unit up to 0x1001f1b4 (the
+# base pinned before), as HXtra's modules do on the stock base from 0x10011870 on: the M4 keeps no data of its own there
+HOLE = 0x100119a4, 0x1001f1b4
 REGALL = 0x280ee594                         # the editor's command registrations: the jump's site (4-byte aligned)
 # The firmware functions floor_mirror.s calls, by their first bytes (Unbound's screen_mirror.py STOCK)
 STOCK = (
@@ -61,12 +65,34 @@ def offset(e0, va, n):
     raise SystemExit(f'patch_floor_mirror.py: {va:#x} is in no segment of Entry 0')
 
 
+def hole(e0):
+    """(HOLE's start, the end of its free part) in an Entry 0 whose segment 0 spans it, else None. Modules fill it from the
+    top down, so its free part is the zeros up to the lowest one's first word."""
+    n, dst, _ = struct.unpack_from('<3I', e0, 0x34)
+    lo, hi = HOLE
+    if dst != SEG0 or dst + n < hi:
+        return None
+    at = offset(e0, lo, hi - lo)
+    room = e0[at:at + hi - lo]
+    return lo, lo + (len(room) - len(room.lstrip(b'\0')) & ~3)
+
+
 def add_code(e0, code):
-    """(Entry 0 with code appended to segment 0, word aligned, its address): segment 0 grows, the later ones move in the file."""
+    """(Entry 0 with code added to segment 0, word aligned, its address). Unbound base: under the last module in HOLE, no
+    byte moves. Stock base: appended, segment 0 grows and the later ones move in the file."""
     hdr = struct.unpack_from('<3I', e0, 0x34)
     n, dst, nxt = hdr
     if dst != SEG0 or nxt != 0x34 + 12 + n:
         raise SystemExit(f'patch_floor_mirror.py: segment 0 at {dst:#x}, {n:#x} bytes: not the Helix Floor\'s')
+    free = hole(e0)
+    if free:
+        if not any(code[:4]):
+            raise SystemExit('patch_floor_mirror.py: a module in the hole must not start with a zero word (hole() finds it by it)')
+        va = free[1] - (len(code) + 3 & ~3)
+        if va < free[0]:
+            raise SystemExit(f'patch_floor_mirror.py: {len(code)} B under {free[1]:#x} run past {free[0]:#x}')
+        at = offset(e0, va, len(code))
+        return bytes(e0[:at]) + bytes(code) + bytes(e0[at + len(code):]), va
     add = bytes(-n & 3) + code + bytes(-len(code) & 3)
     va = dst + n + (-n & 3)
     if va + len(code) > CAVE_END:

@@ -26,6 +26,7 @@ import kit_patch_amp as kp  # noqa: E402
 import l6ia  # noqa: E402
 import partition_guard as pg  # noqa: E402
 import patch_dist as pd  # noqa: E402
+import patch_floor_mirror as pm  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 VARS = {"stock": "HELIX_FLOOR_HXF", "unbound": "HXTRA_FLOOR_BASE"}
@@ -222,6 +223,45 @@ def test_m4_needs(feature):
     grown = seg0(fo.overlay(data, names)) - seg0(data)
     counted = sum(fb.NEEDS.get(n, {}).get("m4", 0) for n in fo.with_menu(names))
     assert grown <= counted, f"{feature}: segment 0 +{grown} B, NEEDS {counted} B"
+
+
+HOLE_FEATURES = ["dist_mix", "auto_gain", "dsp_meter", "dsp_browser"]          # those with M4 code by add_code
+
+
+def test_unbound_hole():
+    """On the Unbound base the modules lie in the zeros inside segment 0 (patch_floor_mirror.HOLE, the pin's m4), one under the
+    other from the top down: Entry 0 keeps its length, and every other byte of segment 0 is the base's."""
+    data = kp.load_l6ia_from_any(need("unbound"))[0]
+    a, b = (kp.get_entry_swapped(d, 0) for d in (data, fo.overlay(data, HOLE_FEATURES)))
+    lo, hi = pm.HOLE
+    assert pm.hole(a) == (lo, hi) and hi - lo == fo.BASES["unbound"]["m4"] and len(a) == len(b)
+    at, end = pm.offset(b, lo, hi - lo), 0x34 + 12 + kp._parse_e0_segments(a)[0][2]
+    taken = hi - pm.hole(b)[1]
+    assert 0 < taken <= sum(fb.NEEDS[n].get("m4", 0) for n in HOLE_FEATURES)
+    assert a[0x40:at + hi - lo - taken] == b[0x40:at + hi - lo - taken] and a[at + hi - lo:end] == b[at + hi - lo:end]
+    assert pm.hole(kp.get_entry_swapped(kp.load_l6ia_from_any(need("stock"))[0], 0)) is None
+
+
+def test_hole_refusals():
+    """A module that starts with a zero word (the next one would go over it) and one larger than what is free."""
+    e0 = kp.get_entry_swapped(kp.load_l6ia_from_any(need("unbound"))[0], 0)
+    with pytest.raises(SystemExit, match="zero word"):
+        pm.add_code(e0, bytes(4) + b"\x01" * 4)
+    with pytest.raises(SystemExit, match="run past"):
+        pm.add_code(e0, b"\x01" * (fo.BASES["unbound"]["m4"] + 4))
+    out, va = pm.add_code(e0, b"\x01" * 5 + bytes(9))              # its own trailing zeros are kept
+    out, below = pm.add_code(out, b"\x02" * 6)
+    assert va == pm.HOLE[1] - 16 and below == va - 8
+
+
+def test_all_on_unbound(monkeypatch, tmp_path):
+    """Every feature the Unbound base has room for, together, through main: budget, integrity check, partition guard."""
+    names = [n for n in fo.FEATURES if n not in ("click", "di_blend", "screen_mirror", "gr")]
+    out = tmp_path / "out.hxf"
+    run(monkeypatch, need("unbound"), out, names)
+    assert out.exists()
+    room = fb.free(kp.load_l6ia_from_any(need("unbound"))[0], fo.BASES["unbound"])
+    assert not fb.check(room, ["gr"]) and [x[:4] for x in fb.check(room, names + ["gr"])] == ["meta"]
 
 
 def test_budget_mirror(monkeypatch, tmp_path, base):

@@ -14,12 +14,12 @@ Resources (unit):
   block3   W  the SHARC's free Block 3 for a feature's DSP code, per DSP (both run the same Entry 2); pinned per base
   block2   W  dead stock code in the SHARC's Block 2 for the gates' DSP code (floor_dsp_room.DeadRun), only on the Unbound base:
               there the features in IN_BLOCK2 take their block3 need from it, as their patches do (floor_dsp_room.of)
-  m4       B  the M4's code cave in SRAM segment 0 for a feature's M4 code; pinned per base
+  m4       B  the M4's code cave in SRAM segment 0 for a feature's M4 code (patch_floor_mirror.add_code); pinned per base
   mirror   x  the editor's command registrations (patch_floor_mirror): 1 free, 0 where the base has its own screen mirror
 The first four are read from the image; block3, block2, m4 and mirror come from the base's pin (floor_overlay.BASES), measured there.
 Not a resource here: the M4 modules in the unused Entry 2 copy (tap_color, bpm, tuner, breathing_line, preset_color, long_press,
-menu, label_color, click's and gr's jumps). Each has a fixed window at the copy's top, the same on both bases (Unbound leaves
-the copy stock: no code of its own reads it, MD5 checked 2026-12-21), above the relocated tables' room (kit_patch_amp
+menu, label_color, click's and gr's jumps). Each has a fixed window at the copy's top, the same on both bases (Unbound's tables
+take 0x28001000..0x2800e810 of the copy, the rest is stock, checked 2026-12-22), above the relocated tables' room (kit_patch_amp
 FLOOR_E0.TABLES_TOP; tests/test_floor_transient_shaper.py checks every window lies above it).
 
 NEEDS are measured on builds, the larger value of the two bases; PLANNED are the HX Stomp features not ported yet,
@@ -67,7 +67,7 @@ NEEDS = {
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
     'screen_mirror': dict(m4=1_572, mirror=1),
     # DSP Usage (patch_floor_dsp_meter, Unbound's meter): its code behind segment 0 of Entry 0; measured 2026-12-21 on the
-    # stock base (on the Unbound base it ran past the cave: 1 988 B at 0x1001f82c, 1 880 B free)
+    # stock base
     'dsp_meter': dict(m4=1_988),
     # DSP costs in the model browser (patch_floor_dsp_browser): its code and its list's widgets behind segment 0 of Entry 0
     'dsp_browser': dict(m4=1_408),
