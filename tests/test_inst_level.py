@@ -48,6 +48,8 @@ class Unit:
         self.m.stub(il.PARAM_FIND, self.find)
         self.m.stub(il.PARAM_SEND, self.send)
         self.m.stub(il.CHANGED, self.repaint)
+        self.m.stub(il.SETTINGS_CTX, lambda m: m.reg('r0', CTX))
+        self.m.stub(il.SETTER, self.set_again)
         self.m.write(CTX + 0xc, struct.pack('<I', PARAMS - 4))
         self.m.write(APP + 0xac8, struct.pack('<I', INSTANCE))
         for cid in setting_ids.CONTAINERS:
@@ -73,6 +75,10 @@ class Unit:
         if not self.fail:
             self.sent.append((m.reg('r2') - 0x500 - 4192, db))
         m.reg('r0', -1 if self.fail else 0)
+
+    def set_again(self, m):
+        assert (m.reg('r0'), m.reg('r1'), m.reg('r3')) == (CTX, PAD, 8)
+        self.again = struct.unpack('<BxxxI', m.read(m.reg('r2'), 8))
 
     def repaint(self, m):
         self.painted.append((m.reg('r0'), m.reg('r1')))
@@ -136,6 +142,12 @@ def test_each_instrument_keeps_its_own_level(unit):
         unit.pick(n)
         assert il.LEVEL_DB[unit.value(LEVEL)] == db
         assert unit.select(0, MAIN) == [(0, db)]
+
+
+def test_a_preset_from_hx_edit_sets_its_pad_again(unit):
+    unit.record(PAD, 2, 27)
+    unit.call('il_loaded')
+    assert unit.again == (2, 27)
 
 
 def test_fields_leave_the_other_settings_bits_alone(unit):

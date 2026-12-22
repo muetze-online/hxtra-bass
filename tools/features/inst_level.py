@@ -42,6 +42,7 @@ STORE, STORE_STOCK = 0x28e1f0d8, bytes.fromhex('2de9 f041')         # the main s
 CHANGED, CHANGED_STOCK = 0x28dceb30, bytes.fromhex('70b5 1029')     # Global Settings' repaint of a changed slot (view, ID)
 PAGE, PAGE_STOCK = 0x28dce854, bytes.fromhex('2de9 f047')           # and of a page (view), as after a click's reset
 RESET_CALL, RESET = 0x28dcf346, 0x28e1fe98                          # the Global Settings reset's last step
+EDIT_LOAD_CALL, EDIT_LOAD = 0x28df1fca, 0x28deb1f4                  # a preset from HX Edit: its settings go past the store's write
 # The names: the press of a knob in Global Settings (view, slot), the name editor's buttons (event, panel) and cursor (editor, place),
 # and the main store's save (in the save worker) and load (at boot)
 CLICK, CLICK_STOCK = 0x28dcee60, bytes.fromhex('30b5 837a')         # push {r4, r5, lr}; ldrb r3, [r0, #0xa]
@@ -54,6 +55,7 @@ SHOW_VIEW, SHOW_PANEL = 0x28d96320, 0x28d9638c
 CHAR_SET_LIT = 0x28dcb004           # points at the editor's 81 characters
 CHAR_SET = b' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_+=!@#$&()?:\'",./'
 PARAM_FIND, PARAM_SEND = 0x28df35a0, 0x28df35e8
+SETTINGS_CTX, SETTER = 0x28e007ec, 0x28e1f8f4                       # () -> its first argument; (it, ID, {type, value}, source)
 
 
 def level_fields():
@@ -64,7 +66,8 @@ def level_fields():
 
 def inst_inc(level_entry):
     words = {'PARAM_FIND': PARAM_FIND | 1, 'PARAM_SEND': PARAM_SEND | 1, 'GET_VALUE': pm.GET_VALUE | 1, 'CHANGED': CHANGED | 1,
-             'LEVEL_ENTRY': level_entry}
+             'SETTINGS_CTX': SETTINGS_CTX | 1, 'SETTER': SETTER | 1, 'LEVEL_ENTRY': level_entry,
+             'PAD_VALUE': pm.VIRTUAL_ADDRESSES['RECORDS'] + 40 * PAD_ID + 8}
     return ''.join(f'.equ {name}, {value:#x}\n' for name, value in words.items()) + \
         '.macro IL_FIELDS\n' + ''.join(f'    .byte {c}, {b}\n' for c, b in level_fields()) + '.endm\n'
 
@@ -84,6 +87,7 @@ def apply(p):
     p.chain_entry(CHANGED, CHANGED_STOCK, after=m['il_changed'])
     p.chain_entry(PAGE, PAGE_STOCK, before=m['il_page_before'], after=m['il_page'])
     p.chain_bl(RESET_CALL, RESET, after=m['il_reset'])
+    p.chain_bl(EDIT_LOAD_CALL, EDIT_LOAD, after=m['il_loaded'])
     char_set = p.u32(CHAR_SET_LIT)
     p.expect(char_set, CHAR_SET, "the name editor's characters")
     key = p.own_entry(KEY, KEY_STOCK, "the name editor's buttons")

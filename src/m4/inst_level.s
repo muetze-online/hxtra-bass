@@ -15,6 +15,7 @@
 .equ TOTAL_MAX, 40                  @ inputGain's own maximum, +20 dB
 .equ UNSENT, 0x7fff
 .equ PAD_ID, 0x86                   @ the preset's Guitar Pad: 0 Global, 1 Off, 2 On, from here on 3.. -12.0..+12.0 dB without 0
+.equ PRESET_LOAD, 8                  @ the setter's source: a preset's load
 .equ PAD_FIRST, 3
 .equ PAD_HALF, 24                   @ its steps below 0 dB, and above
 
@@ -65,6 +66,18 @@ il_stored:                          @ after the main store's write (ID, value): 
     it ne
     bxne lr
     b il_apply
+
+.thumb_func
+il_loaded:                          @ after the load of a preset HX Edit sent, which writes the Guitar Pad's record itself: set it
+    push {r4, lr}                   @ again as a stored preset's load does, so the pad switches too (the stock leaves it as it was)
+    ldr r3, =SETTINGS_CTX
+    blx r3
+    movs r1, #PAD_ID
+    ldr r2, =PAD_VALUE
+    movs r3, #PRESET_LOAD
+    ldr r4, =SETTER
+    blx r4
+    pop {r4, pc}
 
 .thumb_func
 il_reset:                           @ after the Global Settings reset
