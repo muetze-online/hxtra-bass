@@ -132,8 +132,8 @@ def test_comp_patch_refuses_a_second_run(comp_patched):
 # ---- the whole GR build, pinned as tests/test_firmware.py pins the default one
 
 GR_BUILT_MD5 = {
-    'HX_GR': '50b99bf9ad59415058e4617f6518eda3',
-    'HX_GR HX_CLICK': 'b9fab6855d516c7eafe24ba1e2f7051b',    # patch_click.py adds a model, which would drop knobs written before it
+    'HX_GR': '6627dfd277c06e9f4dea496d03c14de1',
+    'HX_GR HX_CLICK': '519864f7fea3329bde46e439adea7c8e',    # patch_click.py adds a model, which would drop knobs written before it
 }
 
 
@@ -1740,6 +1740,29 @@ def test_number_box_forgets_what_covered_it_for_a_while(m4emu, under):
     e.frame(12, pos=2, dir_=1, thk=3)
     e.paint()
     assert all(e.px(x + dx, y + dy) == under for dx in range(w) for dy in range(h)), 'no ghost of the cover'
+
+
+def test_a_view_change_asks_for_one_repaint_a_moment_later(m4emu):
+    """Back on Home the stock paint can draw the snapshot icon after ours, over a number at Top; with a steady reduction nothing
+    else would paint again. One repaint follows about 128 frames after the view opened, and no more until the next change."""
+    e = meter(m4emu, show=1)
+    e.set(6.0, pos=1)
+    again = MODULE + e.sym['data'] + 24
+
+    def asked(n):
+        e.m.log.clear()
+        for _ in range(n):
+            e.call('frame', 0, FRAME_VA)
+        return len(e.m.calls(REDRAW))
+
+    asked(200)                                                      # settled
+    assert e.m.u32(again) == 0 and asked(200) == 0
+    home(e)
+    assert e.m.u32(again)
+    assert asked(100) == 0
+    assert asked(60) == 1 and e.m.u32(again) == 0
+    home(e)                                                         # the same view again
+    assert e.m.u32(again) == 0 and asked(200) == 0
 
 
 def test_a_view_change_forgets_the_number_box(m4emu):
