@@ -146,7 +146,7 @@ def assemble_module(src, include=()):
         obj = f'{d}/o.o'
         subprocess.run([CLANG, '-target', 'thumbv7em-none-eabi', '-mcpu=cortex-m4', '-mfpu=fpv4-sp-d16', '-mfloat-abi=hard',
                         *(f'-I{i}' for i in (*include, os.path.dirname(os.path.abspath(src)))), '-c', f.name, '-o', obj],
-                       check=True, close_fds=False)     # lets macOS use posix_spawn: a fork takes seconds with many unicorn engines alive
+                       check=True)
         e = open(obj, 'rb').read()
     shoff, = struct.unpack_from('<I', e, 0x20)
     shentsize, shnum, shstrndx = struct.unpack_from('<3H', e, 0x2e)

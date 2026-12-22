@@ -1,4 +1,3 @@
-import gc
 import json
 import re
 
@@ -48,16 +47,6 @@ def m4emu():
     pytest.importorskip("unicorn", reason="no unicorn (pip install unicorn)")
     import m4emu
     return m4emu
-
-
-@pytest.hookimpl(wrapper=True)
-def pytest_runtest_teardown(item):
-    """Free the unicorn engines a test leaves: their hooks refer back to them, so only the garbage collector does, and each one
-    still alive makes every fork (subprocess) on macOS about 0.3 s slower."""
-    result = yield
-    if "m4emu" in item.fixturenames or any(hasattr(item.module, n) for n in ("m4emu", "unicorn")):
-        gc.collect()
-    return result
 
 
 def pytest_collection_modifyitems(config, items):
