@@ -215,10 +215,10 @@ def test_a_failed_send_is_tried_again(unit):
 
 
 @pytest.mark.firmware
-def test_the_build_hooks_its_five_places_beside_di_blend():
+def test_the_build_hooks_its_places_beside_di_blend():
     """With DI Blend, which owns the preset load's end, and alone."""
     for flags in ({il.FLAG: '1'}, {il.FLAG: '1', 'HX_DI_BLEND': '1', 'HX_USB_MONITOR': '1', 'HX_VOLUME_OFF': '1'}):
         e0 = built_e0(flags)
         read = reader(e0)
-        for fn in (il.SELECT, il.STORE, il.CHANGED, il.PAGE, il.RESET_CALL):
+        for fn in (il.SELECT, il.STORE, il.CHANGED, il.PAGE, il.RESET_CALL, il.CLICK, il.KEY, il.CURSOR, il.SAVE_CALL, il.LOAD_CALL):
             assert branch_target(fn, read(fn, 4)) > 0x28e3f000, f'{fn:#x}'

@@ -4,6 +4,9 @@ from each. A preset's Guitar Pad (Input block) can hold a level too, -12..+12 dB
 sends the sum (at most +20 dB) to the app's inputGain.0 and .1, which the stock firmware has and never sets, for each path whose
 source is the instrument input; Return and USB stay at 0 dB (docs/research/features/inst-level.md).
 
+Rename opens the stock name editor for the picked instrument (src/m4/inst_names.s): eight characters, shown as the choices of
+Active Instr. and kept in records of the main settings store (setting_ids.INST_NAMES).
+
 One virtual ID serves the seven levels: its table entry in src/m4/virtual_settings.s names a container and a first bit, and
 inst_level.s points it at the picked instrument's field. tools/setting_ids.py holds the seven fields (FIELDS)."""
 import patch_menu as pm
@@ -14,6 +17,7 @@ FLAG = 'HX_INST_LEVEL'
 TITLE = 'Instrument'
 ORDER = 120
 MODULE = 'src/m4/inst_level.s'
+NAMES_MODULE = 'src/m4/inst_names.s'
 VIRTUAL_MODULE = 'src/m4/virtual_settings.s'
 INSTRUMENTS = 7
 LEVEL_DB = tuple(i / 2 for i in range(-30, 31))
@@ -26,6 +30,7 @@ def db_text(db):
 SETTINGS = (
     Setting('instrument', b'Instr.\nActive', tuple(b'Inst %d' % (i + 1) for i in range(INSTRUMENTS))),
     Setting('level', b'Level\nInstr.', tuple(db_text(db) for db in LEVEL_DB), default=LEVEL_DB.index(0), from_default=True),
+    Setting('rename', b'Rename\nInstr.', (b'Press',)),
 )
 
 SELECT, SELECT_STOCK = 0x28df56c8, bytes.fromhex('f0b5 85b0')       # (ctx, app, path, source); push {r4-r7, lr}; sub sp, #0x14
@@ -34,6 +39,17 @@ CHANGED, CHANGED_STOCK = 0x28dceb30, bytes.fromhex('70b5 1029')     # Global Set
 PAGE, PAGE_STOCK = 0x28dce854, bytes.fromhex('2de9 f047')           # and of a page (view), as after a click's reset
 PAD_ID = 0x86                       # a preset's Guitar Pad
 RESET_CALL, RESET = 0x28dcf346, 0x28e1fe98                          # the Global Settings reset's last step
+# The names: the press of a knob in Global Settings (view, slot), the name editor's buttons (event, panel) and cursor (editor, place),
+# and the main store's save (in the save worker) and load (at boot)
+CLICK, CLICK_STOCK = 0x28dcee60, bytes.fromhex('30b5 837a')         # push {r4, r5, lr}; ldrb r3, [r0, #0xa]
+KEY, KEY_STOCK = 0x28dcaddc, bytes.fromhex('30b5 4368')             # push {r4, r5, lr}; ldr r3, [r0, #4]
+CURSOR, CURSOR_STOCK = 0x28dcb734, bytes.fromhex('30b5 0f29')       # push {r4, r5, lr}; cmp r1, #0xf
+SAVE_CALL, SAVE = 0x28e1eece, 0x28de994c
+LOAD_CALL, LOAD = 0x28e206f6, 0x28de9c8c
+SLOT_ID, EDITOR, SET_TEXT = 0x28dce650, 0x28d960d4, 0x10002124      # (view, slot) -> ID; -> the editor; (widget, text, length)
+SHOW_VIEW, SHOW_PANEL = 0x28d96320, 0x28d9638c
+CHAR_SET_LIT = 0x28dcb004           # points at the editor's 81 characters
+CHAR_SET = b' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_+=!@#$&()?:\'",./'
 PARAM_FIND, PARAM_SEND = 0x28df35a0, 0x28df35e8
 
 
@@ -50,6 +66,14 @@ def inst_inc(level_entry):
         '.macro IL_FIELDS\n' + ''.join(f'    .byte {c}, {b}\n' for c, b in level_fields()) + '.endm\n'
 
 
+def names_inc(names, char_set, key_stock, cursor_stock):
+    words = {'SLOT_ID': SLOT_ID | 1, 'EDITOR': EDITOR | 1, 'SET_TEXT': SET_TEXT | 1, 'SHOW_VIEW': SHOW_VIEW | 1,
+             'SHOW_PANEL': SHOW_PANEL | 1, 'KEY_STOCK': key_stock | 1, 'CURSOR_STOCK': cursor_stock | 1, 'GET_VALUE': pm.GET_VALUE | 1,
+             'NAMES': names, 'CHAR_SET': char_set, 'UNSAVED': pm.VIRTUAL_ADDRESSES['DIRTY'],
+             'RECORDS_FIRST': pm.VIRTUAL_ADDRESSES['RECORDS'] + 40 * setting_ids.INST_NAMES.start + 8}
+    return ''.join(f'.equ {name}, {value:#x}\n' for name, value in words.items())
+
+
 def apply(p):
     m = p.module(MODULE, inc={'inst_level.inc': inst_inc(p.virt_entries[p.id('inst_level.level')])})
     p.chain_entry(SELECT, SELECT_STOCK, after=m['il_select'])
@@ -57,3 +81,15 @@ def apply(p):
     p.chain_entry(CHANGED, CHANGED_STOCK, after=m['il_changed'])
     p.chain_entry(PAGE, PAGE_STOCK, before=m['il_page_before'], after=m['il_page'])
     p.chain_bl(RESET_CALL, RESET, after=m['il_reset'])
+    char_set = p.u32(CHAR_SET_LIT)
+    p.expect(char_set, CHAR_SET, "the name editor's characters")
+    key = p.own_entry(KEY, KEY_STOCK, "the name editor's buttons")
+    cursor = p.own_entry(CURSOR, CURSOR_STOCK, "the name editor's cursor")
+    n = p.module(NAMES_MODULE, inc={'inst_names.inc': names_inc(p.value_texts[p.id('inst_level.instrument')], char_set,
+                                                                 key.stock, cursor.stock)})
+    key.to(n['in_key'])
+    cursor.to(n['in_cursor'])
+    p.chain_entry(CLICK, CLICK_STOCK, before=n['in_click'])
+    p.chain_bl(SAVE_CALL, SAVE, before=n['in_save'])
+    p.chain_bl(LOAD_CALL, LOAD, after=n['in_loaded'])
+    p.chain_bl(RESET_CALL, RESET, after=n['in_reset'])

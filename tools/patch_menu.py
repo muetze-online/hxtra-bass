@@ -1236,6 +1236,7 @@ def add_category(p, sections, virt=None, extra=None, swaps=None, besides=None):
         tables[cat] = p.add(b''.join(struct.pack('<H', pid) for pid in ids))
     every = [x for _, _, mine in sections for x in mine] + [x for mine in extra.values() for x in mine]
     values = {pid: (p.add(b''.join(padded(v or b'') for v in s.values)), s.max, s.default) for pid, s in every if s is not None}
+    p.value_texts = {pid: at for pid, (at, _, _) in values.items()}
 
     if sections:
         last = 5 + len(sections)
