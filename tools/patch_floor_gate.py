@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""patch_floor_gate.py - the FX Loop gate on the Helix Floor (floor_overlay feature fx_gate): a noise gate in the
+"""patch_floor_gate.py - the FX Loop gate on the Helix Floor (floor_overlay feature fx_gate; stock base only): a noise gate in the
 FX Loop and Return blocks, as the HX Stomp's (tools/patch_gate.py, HX_FX_GATE; the knobs Gate (Off by default), Threshold and
 Decay after the block's own, copied from the Input block's noiseGate, threshold and decay). The Floor has the Stomp's twelve
 models (FX Loop and Return, Mono 1..4, Stereo 1/2 and 3/4) with the same composites: one return reader (primitive 0x2618) a mono
 block, two a stereo one; each reader gates what it brings in, before the block's Return level and Mix.
 
-  Entry 2  src/sharc/fx_gate.asm at the top of the image's room (floor_dsp_room.of: on the stock base Block 3 right under the
-           Metronome's place, taken or not; on the Unbound base, whose NAM fills Block 3, dead stock code in Block 2), its
+  Entry 2  src/sharc/fx_gate.asm right under the Metronome's place in Block 3 (patch_floor_click.place(), taken or not), its
            ORIG the process code 0x2618's registry row enters before (the stock reader, or DI Blend's wrapper around it: the gate
            runs both and gates what they leave), ORIG_CTRL_2618 the Floor's stock control function. It returns as the stock
            reader does (RTS (LR)); the Stomp's returns with a plain RTS.
@@ -24,12 +23,14 @@ visa_dis on both stock images). Checked 2026-12-17: tests/test_floor_gate.py (ss
 import re
 import struct
 
-import floor_dsp_room
+import block3
+import e2_compact
 import kit_patch_amp as kp
 import l6ia
 import patch_amp as pa
 import patch_comp
 import patch_dist
+import patch_floor_click
 import patch_gate
 from patch_autogain import registry_row
 
@@ -37,6 +38,7 @@ from patch_autogain import registry_row
 READER, ROW_CTRL, ROW_PROC = 0x2618, 4, 5        # the return reader, its registry row's control and process words
 STOCK_PROC, STOCK_CTRL = 0x8d93b, 0x610f15       # their stock values (the Stomp's 0x8d872, 0x60f99a)
 INPUT_MODEL = 'HD2_AppDSPFlow1Input'             # the knobs' source (the Stomp's HelixStomp_AppDSPFlowInput)
+BLOCK3 = 0xe729a, 0xe8000                        # the SHARC's free Block 3, as patch_floor_diblend.BLOCK3
 MODELS = patch_gate.MODELS                       # the same twelve names on the Floor
 STATE_TAG, STOMP_STATE_TAG = 0x81d8c, 0x80b98    # word 1 of every state record in Entry 4 (Floor; the Stomp's Entry 3)
 ORIG_LINE = r'(\.equ ORIG,\s*)0x8d872'
@@ -56,38 +58,39 @@ def dsp_asm(dm, pm, orig=STOCK_PROC, ctrl=STOCK_CTRL):
 
 def dsp_size():
     """(data words, instructions) of the Floor's fx_gate.asm."""
-    room = floor_dsp_room.Block3
-    secs, _ = pa.sasm.assemble(dsp_asm(room.lo, room.pm_at(room.lo)), 'fx_gate.asm')
+    secs, _ = pa.sasm.assemble(dsp_asm(BLOCK3[0], block3.pm_at(BLOCK3[0])), 'fx_gate.asm')
     return tuple(sum(len(s.words) for s in secs if s.kind == k) for k in ('dm', 'pm'))
 
 
-def place(room=floor_dsp_room.Block3):
-    """(DM base, PM base) in room: the code right under its top from an even address, its data right under it."""
+def place():
+    """(DM base, PM base): the code right under the Metronome's kernel from an even address, its data right under it."""
     n_dm, n_pm = dsp_size()
-    pm = room.top() - n_pm - (n_pm & 1)
-    return room.nw(pm) - n_dm, pm
+    pm = patch_floor_click.place()[0] - n_pm - (n_pm & 1)
+    return block3.nw(pm) - n_dm, pm
 
 
-def cost(room=floor_dsp_room.Block3):
-    """The words of room it takes (floor_budget.NEEDS): from its data up to the room's top."""
-    return room.nw(room.top()) - place(room)[0]
+def cost():
+    """The Block 3 words it takes (floor_budget.NEEDS): from its data up to the Metronome's kernel."""
+    return block3.nw(patch_floor_click.place()[0]) - place()[0]
 
 
 def patch_dsp(l6ia_bytes, log=print):
-    """Entry 2 with the gate in the image's room and 0x2618's row entering it."""
+    """Entry 2 with the gate in Block 3 and 0x2618's row entering it."""
     e = l6ia.parse(l6ia_bytes)[2]
     e2 = l6ia_bytes[e['payload_off']: e['payload_off'] + e['payload_len']]
-    room = floor_dsp_room.of(l6ia_bytes)
-    dm, pm = place(room)
-    lo, hi = dm, room.nw(room.top())
-    assert lo >= room.lo
-    room.check(l6ia_bytes, e2, lo, hi, 'patch_floor_gate.py')
+    dm, pm = place()
+    lo, hi = dm, block3.nw(patch_floor_click.place()[0])
+    assert lo >= BLOCK3[0]
+    for tag, cnt, addr, _ in e2_compact.blocks(e2)[1]:
+        a, b = (block3.nw(addr & ~1), block3.nw((addr + cnt + 1) & ~1)) if tag in (2, 5) else (addr, addr + cnt)
+        if 0xe0000 <= addr < BLOCK3[1] and a < hi and b > lo:
+            raise SystemExit(f'patch_floor_gate.py: Block 3 {a:#x}..{b:#x} (LDR tag {tag}) overlaps {lo:#x}..{hi:#x}')
     at, row = registry_row(e2, READER)
     if row[ROW_CTRL] != STOCK_CTRL:
         raise SystemExit(f'patch_floor_gate.py: {READER:#x}\'s control function is {row[ROW_CTRL]:#x}, not {STOCK_CTRL:#x}')
     orig = row[ROW_PROC]
-    if orig != STOCK_PROC and not room.pm_at(room.lo) <= orig < room.pm_at(room.hi):
-        raise SystemExit(f'patch_floor_gate.py: {READER:#x} enters {orig:#x}, neither the stock reader nor a wrapper in {room.name}')
+    if orig != STOCK_PROC and not block3.pm_at(BLOCK3[0]) <= orig < block3.pm_at(BLOCK3[1]):
+        raise SystemExit(f'patch_floor_gate.py: {READER:#x} enters {orig:#x}, neither the stock reader nor a Block 3 wrapper')
     secs, syms = pa.sasm.assemble(dsp_asm(dm, pm, orig), 'fx_gate.asm')
     ldr = []
     for sec in secs:
@@ -95,7 +98,7 @@ def patch_dsp(l6ia_bytes, log=print):
     new = list(row)
     new[ROW_PROC], new[ROW_CTRL] = syms['ENTRY_2618'], syms['CTRL_2618']
     ldr += pa.pack_init_l32(at, new)
-    log(f'[+] Helix Floor: FX Loop gate, DSP code at PM {pm:#x}, data at DM {dm:#x}: {hi - lo} words of {room.name}; '
+    log(f'[+] Helix Floor: FX Loop gate, DSP code at PM {pm:#x}, data at DM {dm:#x}: {hi - lo} words of Block 3; '
         f'{READER:#x} enters it, then {orig:#x}')
     return l6ia.rebuild_archive(l6ia_bytes, {2: l6ia.swap32(pa.inject_sharc_ldr_blocks(e2, ldr))})[0]
 
