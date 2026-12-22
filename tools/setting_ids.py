@@ -97,6 +97,17 @@ VIRTUAL = (   # (virtual ID, container ID, first bit, bits, the '<feature>.<key>
     (0xfc, 108, 20, 4, 'long_press.hold_time', "past the five Holds' bits 0..19; from_default, so a unit that stored 108 reads 1.0 s"),
     (0xfd, 113, 16, 2, 'io_meter.show', "past exp_display's bits 8..15; units read 0 here, Off, the default"),
     (0xfe, 113, 18, 2, 'io_meter.number', "past io_meter.show; units read 0 here, Off, the default"),
+    (0xec, 114, 2, 4, 'inst_level.instrument', "beside more_snapshots.bank_switch's bits 0..1; units read 0 here, Inst 1, the default"),
+    (0xf8, 114, 6, 6, 'inst_level.level', "instrument 1's level; inst_level.s moves the entry to the others' FIELDS; from_default"),
+)
+
+FIELDS = (   # (container ID, first bit, bits, name, notes): bits a feature keeps values in with no ID of their own
+    (114, 12, 6, 'inst_level.level 2', ''),
+    (114, 18, 6, 'inst_level.level 3', ''),
+    (106, 12, 6, 'inst_level.level 4', "past bpm's bits 0..11"),
+    (106, 18, 6, 'inst_level.level 5', ''),
+    (105, 8, 6, 'inst_level.level 6', "past volume_off.controls' bits 6..7"),
+    (105, 14, 6, 'inst_level.level 7', ''),
 )
 
 
@@ -110,9 +121,19 @@ def packing(entries=VIRTUAL):
     return {vid: (cid, bit, bits) for vid, cid, bit, bits, name, _ in entries if name}
 
 
-def virtual_problems(entries=VIRTUAL):
-    """What is wrong with a VIRTUAL table: an ID out of range or listed twice, a field outside a container or over another."""
+def virtual_problems(entries=VIRTUAL, fields=None):
+    """What is wrong with a VIRTUAL table: an ID out of range or listed twice, a field outside a container or over another, or
+    over one of fields (the full table's are FIELDS)."""
     out, used = [], {}
+    fields = (FIELDS if entries is VIRTUAL else ()) if fields is None else fields
+    for cid, bit, bits, name, _ in fields:
+        if cid not in CONTAINERS or bit + bits > 32:
+            out.append(f'{name}: bits {bit}..{bit + bits - 1} of {cid} are not in a container')
+        for b in range(bit, bit + bits):
+            if (cid, b) in used:
+                out.append(f'{name}: bit {b} of {cid} is also {used[cid, b]}\'s')
+                break
+            used[cid, b] = name
     for vid, cid, bit, bits, name, _ in entries:
         if vid not in VIRTUAL_IDS:
             out.append(f'{vid:#x} is not a virtual ID ({VIRTUAL_IDS.start:#x}..{VIRTUAL_IDS.stop - 1:#x})')
@@ -122,9 +143,9 @@ def virtual_problems(entries=VIRTUAL):
             out.append(f'{vid:#x}: bits {bit}..{bit + bits - 1} are not in a 32-bit record')
         for b in range(bit, bit + bits):
             if (cid, b) in used:
-                out.append(f'{vid:#x}: bit {b} of {cid} is also {used[cid, b]:#x}\'s')
+                out.append(f'{vid:#x}: bit {b} of {cid} is also {used[cid, b]}\'s')
                 break
-            used[cid, b] = vid
+            used[cid, b] = f'{vid:#x}'
     vids = [e[0] for e in entries]
     out += [f'{vid:#x} is listed twice' for vid in sorted(set(vids)) if vids.count(vid) > 1]
     return out

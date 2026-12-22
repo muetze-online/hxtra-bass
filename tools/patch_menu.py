@@ -63,6 +63,7 @@ PRESET_BUFFER_KEY = (0x28deb3b4, bytes.fromhex('b368079a'), 0x28deb3c2)         
 # HX Edit's globals upload (editor command 0x56) copies every record unfiltered, and a failed re-apply resets all 137 to 1.0f
 GLOBALS_RECEIVED = (0x28e1bf22, 0x28dea09c)     # the upload's receive function: its call of the Global Settings received handler
 VIRTUAL_LABEL_LEN = 36           # the menu asks for 0x21 bytes
+VIRTUAL_ENTRY = 8                # a virtual setting's bytes in the engine's table: ID (2), container, first bit, width, max, default, label
 FROM_DEFAULT = 0x80              # in a virtual setting's width byte (a width is at most 32): its field holds value - default
 REMOVED = 0x40                   # in a virtual setting's width byte: it has removed choices, its mask in VIRT_REMOVED_TABLE
 REMOVED_SPAN = 16                # the mask's bits: the stored numbers a removed choice may have
@@ -1127,6 +1128,7 @@ def add_virtual(p, virt, packing):
     site, handler = layout.globals_call
     p.own_call(site, handler, 'the Global Settings received from the computer (virtual containers)', m['virt_globals'])
     p.virt_set = m['virt_set']
+    p.virt_entries = {vid: m['table'] + VIRTUAL_ENTRY * i for i, (vid, _) in enumerate(virt)}
     p.owner = owner
     return m
 
