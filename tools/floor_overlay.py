@@ -5,12 +5,12 @@ The Floor build is a layer of features on a base, chosen by the file passed (BAS
   stock    Line 6's Helix Floor 3.80.0 (the default, muetze 2026-12-11): the SHARC's Block 3 keeps 3 430 words free
            per DSP for the features' DSP code
   unbound  an image built by HX Unbound Floor (github.com/Suddl3/hx-unbound-floor), for NAM: its NAM A2 Lite for the
-           Floor's two DSPs fills Block 3 but 36 words, so click and di_blend do not fit there; fx_gate and gate_sidechain
-           go over dead stock code in Block 2 (tools/floor_dsp_room.py; not yet run on a unit). Build it with that
+           Floor's two DSPs fills Block 3 but 36 words, so features with DSP code do not fit there. Build it with that
            repository's build_floor2.py with the options listed at BASES and pass the file (the setup page's own images
            carry its metronome and browsing settings, whose settings menu takes the places and store IDs of ours: refused)
 Any other base is refused, so the addresses each feature checks hold.
-On the Unbound base (NAM) every feature builds but click and di_blend (Block 3) and screen_mirror (it has its own), all together
+On the Unbound base (NAM) every feature builds but click, di_blend, fx_gate and gate_sidechain (Block 3) and screen_mirror (it has
+its own), all together
 too but gr: beside dist_mix and auto_gain it runs past Entry 4's partition (2026-12-22; not yet run on a unit).
 
   floor_overlay.py <base.hxf> -o <out.hxf> [--features a,b]   (HX_FLOOR_FEATURES: the same list)
@@ -35,11 +35,11 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              that adds the unprocessed Input 1A to what the block sends on. Stock base only: its DSP code needs Block 3.
   fx_gate    the FX Loop gate (the Stomp's HX_FX_GATE, tools/patch_floor_gate.py): Gate (Off by default), Threshold and Decay
              after the own knobs of the twelve FX Loop and Return blocks (Mono 1..4, Stereo 1/2, 3/4), a noise gate on what each
-             return brings in. Both bases (floor_dsp_room). After di_blend: it wraps what that one's reader runs.
+             return brings in. Stock base only: its DSP code needs Block 3. After di_blend: it wraps what that one's reader runs.
   gate_sidechain  Input Sidechain on the Noise Gate block, Mono and Stereo (the Stomp's HX_GATE_SC, tools/patch_floor_sidechain.py):
              a knob after its own (Off by default); On, its gate is keyed by the input, each DSP by its Input block A (Input 1A for
-             paths 1A and 1B, Input 2A for 2A and 2B), (L + R) / 2 before the input's gate. Both bases (floor_dsp_room). After
-             di_blend: it wraps what that one's bus writer and meter run.
+             paths 1A and 1B, Input 2A for 2A and 2B), (L + R) / 2 before the input's gate. Stock base only: its DSP code needs Block
+             3. After di_blend: it wraps what that one's bus writer and meter run.
   click      the Metronome block (the Stomp's HX_CLICK, tools/patch_floor_click.py): Volume/Pan > Metronome, preset ID 381
              (the Stomp's 181 is taken on the Floor). Stock base only: its DSP code needs Block 3. With the Stomp's M4
              changes: its own block category and icon, LED, assign; added as a plain effect (not the EXP toe switch's).
@@ -127,8 +127,6 @@ import patch_transient_shaper  # noqa: E402
 #           Floor's free Block 3 rest, Unbound FINDINGS "Floor SHARC memory map"), less the gaps the base's own code
 #           addresses (the Unbound kernel's run-time buffers). Measured 2026-12-07/10: stock 3 430 (0xd66, as FINDINGS),
 #           Unbound 36 (in four pieces: 2, 16, 17, 1, so no piece above 17)
-#   block2  words of the SHARC's Block 2 under stock code no graph reaches (floor_dsp_room.DeadRun), for the gates where NAM
-#           has Block 3
 #   strings_moved  the base moved Entry 4's string section to its end already: a feature adding strings makes no copy of it
 #   m4      bytes of the M4's SRAM free for new code past segment 0 of Entry 0, up to 0x1001ff84: the end of code the
 #           Unbound base booted on a unit (FINDINGS v5). stock: segment 0 ends at 0x10011870, and the Unbound base
@@ -147,7 +145,7 @@ import patch_transient_shaper  # noqa: E402
 BASES = {
     'stock': dict(file="Helix_Floor_v3.80.0_0x7d01f5efb.hxf", md5="805caa03e8a30fd6ff7892f32ed5a9f4",
                   block3=3_430, m4=59_156, mirror=1),
-    'unbound': dict(commit="d2aa6b1e19d3", md5="6f20f92115d3908f103d221ab5e06170", block3=36, block2=797, m4=55_312, mirror=0,
+    'unbound': dict(commit="d2aa6b1e19d3", md5="6f20f92115d3908f103d221ab5e06170", block3=36, m4=55_312, mirror=0,
                     strings_moved=True,
                     live=dict(mirror=0x1001f208, fm_ptr=0x1001f5ec)),
 }
