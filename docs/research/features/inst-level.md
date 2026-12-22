@@ -35,12 +35,18 @@ A level for each of seven instruments, picked in Global Settings, and a preset's
 | Instr. Level +6 dB through snapshots 2, 3 and 1 | stays | -34.04 dBFS each, as before the change |
 | presets sent over USB, Guitar Pad Off / +12 / Off / +12 / +12 / Off | at once | -40.05 / -28.05 / -40.05 / -28.05 / -28.05 / -40.05 dBFS, the same over 6 s |
 | I/O Number (Live), noise at -30 dBFS, Instr. Level 0 / +6 dB | output +6 | input -23.9 / -23.9 LUFS, output -23.9 / -17.9 LUFS |
+| DI Blend at 0 dB, path A muted, Guitar Pad Off / +12 / -6 dB | no change | -40.05 dBFS each |
+| Noise Gate's threshold (-6 dB point, noise), Instr. Level at -6 dB, Input Sidechain Off, Guitar Pad Off / +12 dB | +12 dB | -35.8 / -23.6 dB, within 0.5 dB |
+| the same with Input Sidechain On | no change | -29.2 / -29.2 dB, within 0.5 dB; a Gain block at +12 dB before the gate instead of the pad: -29.2 dB |
+| change of instrument by 6 dB, sine of 100 Hz at -26 / -20 dBFS | no step | nothing above -75 dBFS over 1 kHz, for 19 to 28 ms, six changes |
 
-The input meter of the I/O Meters reads the signal before Instr. Level and Guitar Pad, the output meter after them.
+The input meter of the I/O Meters reads the signal before Instr. Level and Guitar Pad, the output meter after them. DI Blend and the Noise Gate's Input Sidechain take the signal before the level, too: a change of the level changes DI Blend's share of the sound, and not the sidechain's threshold.
 
 The names were changed, kept and cancelled on the unit with an image whose save does nothing.
 
-Not checked yet: the Noise Gate's Input Sidechain with a level other than 0 dB, the level from the instrument jack with a cable (Send to Input), the levels and the names across a power cycle, and whether HX Edit keeps a Guitar Pad above 2 when it saves a preset.
+On the flashed unit the levels, the active instrument, the names and the preset levels are kept across a power cycle.
+
+Not checked yet: the level from the instrument jack with a cable (Send to Input), and whether HX Edit keeps a Guitar Pad above 2 when it saves a preset.
 
 ## Tests
 
