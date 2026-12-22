@@ -13,6 +13,7 @@ STRIP_LOOPS, ... in LAYOUT_GLOBALS) are the HX Stomp's, copied into STOMP_MENU a
 nothing: it raises AttributeError instead. The engine's own M4 modules (strip.s, virtual_settings.s, preset_keys.s) take every
 address from the layout through their generated .inc files, so a unit needs no copies of them."""
 import argparse
+import dataclasses
 import hashlib
 import os
 import struct
@@ -1045,8 +1046,21 @@ def menu_entries(load, mods=None, env=os.environ, ids=None, cwd=None, virtual=No
         if pid not in packing:
             set_limits(p, pid, s)
     virt = add_virtual(p, [(pid, s) for pid, s in stored if pid in packing], packing)
+    widened = {}                # stock settings a feature gives more values: their limits and value text
+    for m in on:
+        p.owner = features.name(m)
+        for pid, s in getattr(m, 'WIDENS', ()):
+            check_setting(p.owner, dataclasses.replace(s, label=b''))
+            if pid in widened:
+                raise SystemExit(f'patch-menu: {p.owner}: another feature widens setting ID {pid} already')
+            p.expect(layout.names_long + NAME_LEN * pid, s.label + b'\0', f'the label of ID {pid}')
+            set_limits(p, pid, s)
+            widened[pid] = s
+    p.owner = 'HXtra'
+    if widened and not sections and not extra:
+        raise SystemExit('patch-menu: WIDENS needs a feature with a setting of its own in the menu')
     if sections or extra:       # no feature with a page: stock categories as they are
-        add_category(p, sections, virt, extra, swaps, besides)
+        add_category(p, sections, virt, extra, swaps, besides, widened)
 
     for m in on:
         if hasattr(m, 'apply'):
@@ -1172,13 +1186,13 @@ def add_preset_keys(p):
     return m
 
 
-def add_category(p, sections, virt=None, extra=None, swaps=None, besides=None):
+def add_category(p, sections, virt=None, extra=None, swaps=None, besides=None, widened=None):
     """A Global Settings category from 6 on for each of sections ((title, icon image index, [(ID, setting)] in page order, three to a
     page)), the settings extra ({stock category: [(ID, setting)]}) adds to a stock category from its first trailing empty slot on,
     but for those swaps ({stock category: {stock ID: ID}}) puts in a stock setting's slot, which leaves the menu, the others then
     starting on the next page as they did beside it, and those besides ({stock category: {stock ID: [ID]}}) puts in the empty slots of
     that stock setting's page (or of the one in its slot); and their value text; virt, the virtual settings' module, takes the turn and
-    the click first."""
+    the click first; widened ({stock ID: setting}) only gets its value text here."""
     extra, swaps, besides = extra or {}, swaps or {}, besides or {}
     layout = getattr(p, 'layout', STOMP_MENU)
     p.expect(layout.text_fn, TEXT_FN_STOCK, 'the value-text function')
@@ -1234,7 +1248,8 @@ def add_category(p, sections, virt=None, extra=None, swaps=None, besides=None):
     tables = {6 + i: p.add(b''.join(struct.pack('<H', pid) for pid, _ in mine)) for i, (_, _, mine) in enumerate(sections)}
     for cat, ids in grown.items():
         tables[cat] = p.add(b''.join(struct.pack('<H', pid) for pid in ids))
-    every = [x for _, _, mine in sections for x in mine] + [x for mine in extra.values() for x in mine]
+    every = [x for _, _, mine in sections for x in mine] + [x for mine in extra.values() for x in mine] + \
+        list((widened or {}).items())
     values = {pid: (p.add(b''.join(padded(v or b'') for v in s.values)), s.max, s.default) for pid, s in every if s is not None}
     p.value_texts = {pid: at for pid, (at, _, _) in values.items()}
 

@@ -6,14 +6,16 @@ import struct
 import pytest
 
 import features
+import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import inst_level as il
-from firmware import branch_target, built_e0, reader
+from firmware import branch_target, built_e0, reader, stock_e0
 
 MODS = features.load()
 IDS = setting_ids.by_name()
 INST, LEVEL, PAD = IDS['inst_level.instrument'], IDS['inst_level.level'], il.PAD_ID
+LIMITS_INIT = 0x28e1ead4           # (record of a main-store setting): its type, min, max and default, at boot and in a reset
 MOD, ENGINE = 0x28e60000, 0x28e64000
 RECORDS, MUTEX_LOCK, MUTEX_UNLOCK = 0x2845ee9c, 0x28e24c00, 0x28e24bb0
 STOCKS = {'get': 0x28701000, 'limits': 0x28701100, 'label': 0x28701200, 'globals': 0x28701300}
@@ -222,3 +224,48 @@ def test_the_build_hooks_its_places_beside_di_blend():
         read = reader(e0)
         for fn in (il.SELECT, il.STORE, il.CHANGED, il.PAGE, il.RESET_CALL, il.CLICK, il.KEY, il.CURSOR, il.SAVE_CALL, il.LOAD_CALL):
             assert branch_target(fn, read(fn, 4)) > 0x28e3f000, f'{fn:#x}'
+
+
+def test_the_guitar_pads_choices():
+    (pid, pad), = il.WIDENS
+    assert pid == PAD and len(pad.values) == 51 and pad.default == 0
+    assert pad.values[:4] == (b'Global', b'Off', b'On', b'-12.0dB') and pad.values[26:28] == (b'-0.5dB', b'+0.5dB')
+    assert pad.values[50] == b'+12.0dB' and all(len(v) < 9 for v in pad.values), 'the Input block copies nine bytes'
+
+
+def test_the_choices_and_the_gain_agree(unit):
+    for value, text in enumerate(il.WIDENS[0][1].values):
+        unit.pad = value
+        db = float(text[:-2]) if text.endswith(b'dB') else 0.0
+        unit.call('il_reset')
+        assert unit.select(0, MAIN) == [(0, db)], text
+
+
+@pytest.mark.firmware
+def test_the_built_firmware_answers_the_pads_limits_and_text(m4emu):
+    """The limits getter's record and the value text of ID 0x86, run from the built Entry 0; another stock ID's are the stock ones."""
+    record, out = VIEW, VIEW + 0x100
+    for e0, most in ((stock_e0(), 2), (built_e0({il.FLAG: '1'}), 50)):
+        read = reader(e0)
+        segs = [(dst, read(dst, n)) for _, _, n, dst, _ in pa._parse_e0_segments(e0) if n and 0x28000000 <= dst < 0x29000000]
+        m = m4emu.M4(segs[0][1], segs[0][0])
+        for dst, code in segs[1:]:
+            m.load(dst, code)
+        copy = lambda m: m.write(m.reg('r0'), m.read(m.reg('r1'), m.reg('r2')))
+        m.stub(pm.STRCPY, copy)
+        limits = {}
+        for pid in (PAD, 0x1f, 0x82, 0x83):
+            m.write(record, struct.pack('<II', 0, pid) + bytes(0x20))
+            m.call(LIMITS_INIT, record)
+            limits[pid] = [struct.unpack('<BxxxI', m.read(record + at, 8)) for at in (0x10, 0x18, 0x20)]
+        assert limits[PAD] == [(2, 0), (2, most), (2, 0)]
+        texts = []
+        for value in range(most + 1):
+            m.write(record, struct.pack('<II', 2, value))
+            m.write(out, bytes(20))
+            m.call(pm.TEXT_FN, PAD, record, out, 9)
+            texts.append(m.read(out, 20).split(b'\0')[0])
+        assert texts[:3] == [b'Global', b'Off', b'On'] and (most == 2 or tuple(texts) == il.WIDENS[0][1].values)
+        rest = {pid: v for pid, v in limits.items() if pid != PAD}
+        assert most == 2 or rest == stock_limits
+        stock_limits = rest

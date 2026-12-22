@@ -33,11 +33,14 @@ SETTINGS = (
     Setting('rename', b'Rename\nInstr.', (b'Press',)),
 )
 
+PAD_ID = 0x86                       # a preset's Guitar Pad
+PAD_DB = tuple(i / 2 for i in range(-24, 25) if i)
+WIDENS = ((PAD_ID, Setting('guitar_pad', b'Guitar Pad', (b'Global', b'Off', b'On') + tuple(db_text(db) for db in PAD_DB))),)
+
 SELECT, SELECT_STOCK = 0x28df56c8, bytes.fromhex('f0b5 85b0')       # (ctx, app, path, source); push {r4-r7, lr}; sub sp, #0x14
 STORE, STORE_STOCK = 0x28e1f0d8, bytes.fromhex('2de9 f041')         # the main store's write (ID, ...); push.w {r4-r8, lr}
 CHANGED, CHANGED_STOCK = 0x28dceb30, bytes.fromhex('70b5 1029')     # Global Settings' repaint of a changed slot (view, ID)
 PAGE, PAGE_STOCK = 0x28dce854, bytes.fromhex('2de9 f047')           # and of a page (view), as after a click's reset
-PAD_ID = 0x86                       # a preset's Guitar Pad
 RESET_CALL, RESET = 0x28dcf346, 0x28e1fe98                          # the Global Settings reset's last step
 # The names: the press of a knob in Global Settings (view, slot), the name editor's buttons (event, panel) and cursor (editor, place),
 # and the main store's save (in the save worker) and load (at boot)
