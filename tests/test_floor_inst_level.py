@@ -28,6 +28,7 @@ from test_floor_mirror import machine  # noqa: E402
 pytestmark = pytest.mark.firmware
 ALL = 'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,gr,breathing_line,preset_color,long_press,inst_level'
 CASES = ('inst_level', ALL)
+STOCK = (100, 1)                    # the stock's defaults of ACTIVE and LEVEL
 SELECT, SETTER, RESET, TURN, CLICK, PAINT, TEXT = (va for va, *_ in il.JUMPS)
 STORE, CTX_PTR = 0x284e80ac, 0x282c69b0
 CTX, PCTX, VALUE, OUT, PANEL, APPS = 0x29f00000, 0x29f01000, 0x29f02000, 0x29f03000, 0x29f04000, 0x29e00000
@@ -129,6 +130,13 @@ def unit(request, m4emu, images):
     return u
 
 
+@pytest.mark.parametrize('names', ('',) + tuple(CASES))
+def test_defaults_are_the_stocks(m4emu, images, names):
+    """Every unit has the stock's defaults of the two spare IDs in its saved settings, so they have to mean Inst 1 and 0 dB."""
+    u = Unit(m4emu, images[names])
+    assert [u.raw(sid) for sid in (il.ACTIVE, il.LEVEL)] == list(STOCK)
+
+
 def every(db):
     return {(a, p): db for a in (0, 1) for p in (0, 1)}
 
@@ -199,7 +207,7 @@ def test_each_instrument_keeps_its_own(unit):
     for i in range(1, 7):
         assert u.turn(il.ACTIVE, 4) == (1, every(steps[i] / 2))
     assert u.m.call(RESET) == 0
-    assert u.sent == every(0.0) and u.raw(il.ACTIVE) == u.raw(il.LEVEL) == 0
+    assert u.sent == every(0.0) and (u.raw(il.ACTIVE), u.raw(il.LEVEL)) == STOCK
 
 
 def test_sum_and_sources(unit):
@@ -222,12 +230,12 @@ def test_sum_and_sources(unit):
 def test_boot(m4emu, images, names):
     """Saved values come before any app is there: nothing is sent; the apps get the level with their paths' sources."""
     u = Unit(m4emu, images[names], apps=0)
-    assert u.setting(il.LEVEL, 0b111100, 0) == {} and u.setting(il.ACTIVE, 0, 0) == {}
+    assert u.setting(il.LEVEL, 0b111100 ^ STOCK[1], 0) == {} and u.setting(il.ACTIVE, STOCK[0], 0) == {}
     u = Unit(m4emu, images[names])
-    assert u.setting(il.LEVEL, 0b111100, 0) == {}               # apps without an Input block yet
+    assert u.setting(il.LEVEL, 0b111100 ^ STOCK[1], 0) == {}    # apps without an Input block yet
     assert u.select(0, 0, GUITAR) == {(0, 0): -2.0}
     u.m.u32(APPS + INSTANCE, 0)
-    assert u.setting(il.LEVEL, 0b111000, 0) == {}
+    assert u.setting(il.LEVEL, 0b111000 ^ STOCK[1], 0) == {}
 
 
 @pytest.mark.parametrize('names', CASES)
@@ -235,8 +243,8 @@ def test_garbage(m4emu, images, names):
     """Records nobody here wrote: an eighth instrument is the first, a level past the ends the end."""
     u = Unit(m4emu, images[names])
     u.select(0, 0, GUITAR)
-    assert u.setting(il.LEVEL, 0b011111)[0, 0] == 15.0 and u.setting(il.LEVEL, 0b100000)[0, 0] == -15.0
-    u.setting(il.ACTIVE, 7)
+    assert u.setting(il.LEVEL, 0b011111 ^ STOCK[1])[0, 0] == 15.0 and u.setting(il.LEVEL, 0b100000 ^ STOCK[1])[0, 0] == -15.0
+    u.setting(il.ACTIVE, 7 ^ STOCK[0])
     assert u.text(il.ACTIVE) == 'Inst 1' and u.text(il.LEVEL) == '-15.0dB'
     assert u.setting(il.PAD, 0x80)[0, 0] == -15.0
 

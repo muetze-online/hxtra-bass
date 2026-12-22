@@ -7,10 +7,11 @@ HX_INST_LEVEL (tools/features/inst_level.py): Global Settings > HXtra > Instrume
 
 M4 only: src/m4/floor/floor_inst_level.s, behind Entry 0's segment 0 (patch_floor_mirror.add_code). The settings are two spare IDs of
 the firmware's own store, 63 and 120, so the unit saves them with the others; seven levels do not fit in two plain values, so
-they are packed, and the module turns, clears, paints and names them itself. The instruments have fixed names here (no Rename: the
+they are packed (each value XOR the stock's default, which every unit has saved), and the module turns, clears, paints and names them itself. The instruments have fixed names here (no Rename: the
 store has no room for them). The Guitar Pad's preset numbers are the Stomp's.
 After auto_gain (setter, reset) and every feature with value texts, before menu, which gives the IDs their ranges and page.
-Checked 2026-12-22: tests/test_floor_inst_level.py (emulator, on the built image). Not yet run on a unit."""
+Checked 2026-12-22: tests/test_floor_inst_level.py (emulator, on the built image), and on a Helix Floor from RAM: the
+levels and the Guitar Pad's on both paths within 0.02 dB, USB as the source unchanged."""
 import os
 import struct
 
@@ -26,7 +27,7 @@ GAINS = ('inputGain.0', 'inputGain.1')
 # Device block: Helix Floor 3.80.0, Entries 0 and 4 (the model definitions)
 META = 4
 ACTIVE, LEVEL, PAD = 63, 120, 0x86
-SETTINGS = ((ACTIVE, b'Active\nInstr.', 6, 0), (LEVEL, b'Instr.\nLevel', 60, 0))    # ID, label, top, default
+SETTINGS = ((ACTIVE, b'Active\nInstr.', 100, 100), (LEVEL, b'Instr.\nLevel', 60, 1))  # ID, label, top, default: the stock's, Inst 1 and 0 dB
 PAD_TOP = 50                                    # the Guitar Pad's last value, +12 dB
 LABELS, LABEL_LEN = (0x28097c58, 0x28098acc), 27    # long and short labels, IDs 0..0x88
 JUMPS = (                                       # a firmware function's start, its first bytes, our entry, where one before us goes

@@ -11,7 +11,8 @@
 @ The seven levels share two spare IDs, so their records hold packed values and every reader of a value is one of these:
 @   ACTIVE  bits 0..2 the picked instrument, then the levels of instruments 5..7, 6 bits each
 @   LEVEL   the levels of instruments 1..4, 6 bits each
-@ a level in steps of 0.5 dB, two's complement: all zero, the firmware's default, is instrument 1 and 0 dB everywhere.
+@ a level in steps of 0.5 dB, two's complement: all zero is instrument 1 and 0 dB everywhere. The records hold this XOR the
+@ stock's default of their ID (100 and 1), which every unit has in its saved settings before it first runs this.
 @ Each enters through an 8-byte jump over the firmware function's start, which is replayed here, or goes on to the feature that
 @ had the place before (il_set_else, il_reset_else, il_text_else: the build writes them).
 .syntax unified
@@ -26,6 +27,8 @@
 .equ ACTIVE_VALUE, 0x284e80ac + 40 * ACTIVE + 12    @ the main store's records, the value at +12
 .equ LEVEL_VALUE, 0x284e80ac + 40 * LEVEL + 12
 .equ PAD_VALUE, 0x284e80ac + 40 * PAD + 12
+.equ ACTIVE_STOCK, 100              @ the two IDs' stock defaults
+.equ LEVEL_STOCK, 1
 .equ INSTRUMENTS, 7
 .equ IN_LEVEL, 4                    @ the instruments in LEVEL
 .equ LEVEL_BITS, 6
@@ -63,6 +66,13 @@
 .equ FLOAT, 3
 .equ UI, 1                          @ the setter's and the click's source: this unit's own knobs
 .equ SLOTS, 6
+
+.macro PLAIN value, id               @ a record's value <-> the packed one
+    cmp \id, #LEVEL
+    ite eq
+    eoreq \value, \value, #LEVEL_STOCK
+    eorne \value, \value, #ACTIVE_STOCK
+.endm
 
 .thumb_func
 il_select:
@@ -212,6 +222,7 @@ send:                               @ (ctx, app, path, steps): the path's inputG
 active:                             @ -> r0 the picked instrument, 0..6
     ldr r0, =ACTIVE_VALUE
     ldr r0, [r0]
+    eor r0, r0, #ACTIVE_STOCK
     and r0, r0, #7
     cmp r0, #INSTRUMENTS
     it eq
@@ -238,6 +249,7 @@ level:                              @ -> r0 the picked instrument's level, steps
     bl active
     bl field
     ldr r0, [r2]
+    PLAIN r0, r1
     lsrs r0, r3
     sbfx r0, r0, #0, #LEVEL_BITS
     cmp r0, #LEVEL_TOP
@@ -281,12 +293,14 @@ put:                                @ (ID, its new value: the instrument, or the
     bne 1f
     ldr r5, =ACTIVE_VALUE
     ldr r5, [r5]
+    PLAIN r5, r0
     bfi r5, r4, #0, #3
     movs r4, #ACTIVE
     b 2f
 1:  bl active
     bl field
     ldr r5, [r2]
+    PLAIN r5, r1
     movs r0, #(1 << LEVEL_BITS) - 1
     and r4, r0
     lsls r0, r3
@@ -294,7 +308,8 @@ put:                                @ (ID, its new value: the instrument, or the
     lsls r4, r3
     orrs r5, r4
     mov r4, r1
-2:  movs r0, #INT
+2:  PLAIN r5, r4
+    movs r0, #INT
     strd r0, r5, [sp]
     ldr r3, =CTX
     blx r3
