@@ -48,6 +48,8 @@ On the flashed unit the levels, the active instrument, the names and the preset 
 
 Not checked yet: the level from the instrument jack with a cable (Send to Input), and whether HX Edit keeps a Guitar Pad above 2 when it saves a preset.
 
+HX Edit 3.82 defines `@guitarpad` in `HelixModelDefs.bin` (`@global_params`, 0..2) and shows it with the type `guitar_pad` of `HelixControls.json` (three segments). `tools/hxedit_patch.py patch` gives its copy the image's values: the maximum from the value texts in Entry 0, the type as a list. Checked on the catalog files, not yet run.
+
 ## Tests
 
 `tests/test_inst_level.py` (the settings, the sum and its limit, the sources, preset loads, the reset) and `tests/test_inst_names.py` (the editor, the store, a restored backup), both in `tests/m4emu.py`.

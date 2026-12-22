@@ -47,6 +47,8 @@ everything is read from the user's own files at patch time):
   HelixModelDefs.bin    the DSP load (load, load_stereo in %) of each model whose cost in the image's Table 1 differs
                         from stock: moved by the difference (HXtra's extra costs, NAM's 22.75 on Xenomorph's id),
                         so HX Edit counts DSP as the unit does and refuses what the unit would refuse
+  HelixModelDefs.bin    for an image with Instrument Level a preset's Guitar Pad takes the image's values (Global, Off, On, then
+  HelixControls.json    the levels in dB) instead of stock's three, as a list
   hxtra-knobs.json      a note what was patched for which image (makes patch idempotent)
   Info.plist, Base.lproj/MainMenu.nib, HXtraBassEdit.icns   the copy's name "HXtra bass Edit" (--name) and its own icon
                         (HX Edit's with a band "bass"), so it is never taken for HX Edit (brand_app)
@@ -101,6 +103,8 @@ WIN_UNINSTALLER = STOCK_NAME + ' Uninstaller.exe'     # only in the installed HX
 PROGRAM = os.path.join('Contents', 'MacOS', STOCK_NAME)
 # More Blocks' blob_keep_serial (src/m4/more_blocks.s) from its cmp r0, #0x11 on: in an image's Entry 0, the unit takes
 # a preset with both rows from HX Edit and keeps it serial. Builds before that refuse or flatten such presets.
+PAD_STOCK, PAD_TEXT_LEN = (b'Global', b'Off', b'On'), 20    # a preset's Guitar Pad: stock's values; a value text (patch_menu.VALUE_LEN)
+PAD_TYPE = 'guitar_pad'                                    # its display type, used by nothing else
 KEEPS_SERIAL = bytes.fromhex('112804d0012804d1112004f8010c012030bd002030bd')
 HIDE_EXTRA = ()                                     # extras never to add (none so far)
 SUFFIXES = ('Mono', 'Stereo')
@@ -931,6 +935,11 @@ def apply_plan(plan, cat):
         text = _json_unhide(text, did)
     out['HX_ModelCatalog.json'] = text
     # HelixControls.json: own display types before the closing brace
+    if plan.get('pad'):
+        pad_def(cat)[z('max')] = len(plan['pad']) - 1
+        out['HelixModelDefs.bin'] = pack(cat.defs)
+        cat.controls_text = _json_control(cat.controls_text, PAD_TYPE, {'isDiscrete': True, 'format': plan['pad']})
+        out['HelixControls.json'] = cat.controls_text
     if plan['types']:
         text = cat.controls_text.rstrip()
         if not text.endswith('}'):
@@ -1254,6 +1263,60 @@ def plan_inputs(stock, image):
     return sm, im, (model_pids(stock, sm), model_pids(image, im))
 
 
+def pad_labels(image):
+    """The values IMAGE gives a preset's Guitar Pad ('Global', 'Off', 'On', '-12.0dB', ...), from its value texts in Entry 0
+    (Instrument Level, tools/features/inst_level.py); None for an image that leaves it as stock."""
+    kp = _fw()
+    e0 = bytes(kp.get_entry_swapped(kp.load_l6ia_from_any(image)[0], 0))
+    head = b''.join(t.ljust(PAD_TEXT_LEN, b'\0') for t in PAD_STOCK)
+    level = re.compile(rb'([+-]\d+\.\d)dB\0+')
+    at = -1
+    while (at := e0.find(head, at + 1)) >= 0:      # stock may keep the three texts too: the ones with levels behind them
+        out, i, last = [t.decode() for t in PAD_STOCK], at + len(head), None
+        while (mt := level.fullmatch(e0[i:i + PAD_TEXT_LEN])) and (last is None or float(mt.group(1)) > last):    # rising: not
+            last = float(mt.group(1))                                                       # the next table's levels
+            out.append(mt.group(1).decode() + ' dB')
+            i += PAD_TEXT_LEN
+        if last is not None:
+            return out
+    return None
+
+
+def pad_def(cat):
+    """HX Edit's definition of a preset's Guitar Pad, a preset setting: a dict of HelixModelDefs' @global_params."""
+    if '@global_params' in cat.defs_by_id:
+        for q in cat.def_params('@global_params'):
+            if s_(q[z('symbolicID')]) == '@guitarpad':
+                return q
+    return None
+
+
+def plan_pad(plan, cat, image):
+    """plan['pad']: the image's Guitar Pad values where they are not stock's."""
+    labels = pad_labels(image)
+    if not labels:
+        return
+    q = pad_def(cat)
+    if q is None or s_(q[z('displayType')]) != PAD_TYPE or cat.controls.get(PAD_TYPE, {}).get('format') != [
+            t.decode() for t in PAD_STOCK]:
+        plan['skipped']['Guitar Pad'] = 'not in the expected form'
+        return
+    plan['pad'] = labels
+
+
+def _json_control(text, name, value):
+    """HelixControls.json with the entry NAME replaced by VALUE, every other line as it is."""
+    heads = list(re.finditer(rf'^  {re.escape(json.dumps(name))}: ', text, re.M))
+    if len(heads) != 1:
+        raise PatchError(f'HelixControls.json: {name} occurs {len(heads)} times')
+    at = heads[0].end()
+    _, n = json.JSONDecoder().raw_decode(text[at:])
+    new = text[:at] + json.dumps(value, indent=2).replace('\n', '\n  ') + text[at + n:]
+    if json.loads(new) != json.loads(text) | {name: value}:
+        raise PatchError(f'HelixControls.json: {name} not written as planned')
+    return new
+
+
 def takes_rows(image):
     """Does the unit with IMAGE take presets with blocks on both rows from HX Edit (KEEPS_SERIAL)?"""
     kp = _fw()
@@ -1309,6 +1372,7 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     sm, im, pids = plan_inputs(stock, image)
     plan = make_plan(sm, im, cat, labels_mode, pids, (dsp_costs(stock), dsp_costs(image)), shared,
                      (browser_pids(stock), browser_pids(image)))
+    plan_pad(plan, cat, image)
     files = apply_plan(plan, cat)
     for n, data in files.items():
         if isinstance(data, bytes):
@@ -1331,6 +1395,7 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     note['dsp_load'] = {f'{did} {key}': v for did, keys in plan['load'].items() for key, v in keys.items()}
     note['dsp_load_skipped'] = plan['load_skipped']
     note['types'] = sorted(plan['types'])
+    note['guitar_pad'] = plan.get('pad')
     note['rows'] = plan['rows'] = patch_rows(app, image)
     note['branded'] = brand_app(app, name, log, icon)
     with open(mk, 'w') as f:
@@ -1497,6 +1562,8 @@ def report(plan, log=print):
                 f'too (--keep-xenomorph keeps {r["donor"]})')
         for w in r['warn']:
             log(f'! {name}: {w}')
+    if plan.get('pad'):
+        log(f"~ Guitar Pad of a preset: {', '.join(plan['pad'][:4])} ... {plan['pad'][-1]} ({len(plan['pad'])} values)")
     for did, pids in plan.get('unhide', {}).items():
         log(f'+ {did} shown in the browser (preset id {", ".join(map(str, pids))}; HX Edit hides it for stock)')
     for name, donor in plan.get('kept', {}).items():
@@ -1674,6 +1741,11 @@ def check(app, image, stock):
             off = {k: (have.get(k), v) for k, v in want.items() if v and have.get(k) != v}
             if off:
                 bad.append(f'{name}: {did} display types (copy, image) {off}')
+    # a preset's Guitar Pad: as many values as the image's
+    labels = pad_labels(image) or [t.decode() for t in PAD_STOCK]
+    q = pad_def(cat)
+    if q is not None and (q[z('max')] != len(labels) - 1 or cat.controls[PAD_TYPE]['format'] != labels):
+        bad.append(f'Guitar Pad: HX Edit has values up to {q[z("max")]}, the image up to {len(labels) - 1}')
     if installed(app):
         bad.append(f'{app} is the installed HX Edit: patch a copy (--from)')
     info = os.path.join(app, 'Contents', 'Info.plist')

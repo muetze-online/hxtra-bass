@@ -59,6 +59,9 @@ SYM = [('HD2_FooMono', ['Gain', 'Level']), ('HD2_FooStereo', ['Gain', 'Level']),
        ('HD2_BazMono', ['Gain']), ('HD2_BazStereo', ['Gain']), ('HD2_QuxMono', ['Gain_X']), ('HD2_Other', ['A'])]
 
 
+PAD_LABELS = hp.pad_labels           # fake_firmware replaces it
+
+
 def z(s):
     return s.encode() + b'\0'
 
@@ -149,6 +152,7 @@ def fake_firmware(monkeypatch):
     monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: pids[m['name']] for m in models})
     monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: {})          # no DSP costs: loads stay (test_dsp_load sets them)
     monkeypatch.setattr(hp, 'browser_pids', lambda hxf: set())    # no browser lists: nothing to show (test_unhide sets them)
+    monkeypatch.setattr(hp, 'pad_labels', lambda hxf: None)       # no Instrument Level (test_guitar_pad sets it)
     monkeypatch.setattr(hp, 'takes_rows', lambda hxf: False)      # no More Blocks (tests/test_hxedit_rows.py)
 
 
@@ -1112,3 +1116,71 @@ def test_probe_refuses_a_preset_with_path_b(monkeypatch, tmp_path):
 def test_probe_output_defaults_do_not_pass_for_an_ignored_entry(monkeypatch, tmp_path):
     res, _, _, _ = _probe_output(monkeypatch, tmp_path, [0.5, 0.0, 0, -120.0, 0.0], IGNORE='1')
     assert res[0][3] is False
+
+
+# ---------------------------------------------------------------- a preset's Guitar Pad in dB (Instrument Level)
+
+PAD = ['Global', 'Off', 'On', '-12.0 dB', '-11.5 dB', '+12.0 dB']
+
+
+@pytest.fixture
+def pad_app(app):
+    r = app / 'Contents' / 'Resources'
+    (r / 'HelixModelDefs.bin').write_bytes(hp.pack(DEFS + [zd({'name': 'Global', 'symbolicID': '@global_params'}) | {
+        z('params'): [pdef('@guitarinputZ', 'Guitar In-Z', 'guitar_input_z', 0, 8, 0, 0),
+                      pdef('@guitarpad', 'Guitar Pad', 'guitar_pad', 0, 2, 0, 0)]}]))
+    (r / 'HelixControls.json').write_text(json.dumps(
+        {'guitar_pad': {'isDiscrete': True, 'controlType': 'segmented', 'format': PAD[:3]}} | CONTROLS, indent=2) + '\n')
+    return app
+
+
+def test_guitar_pad(pad_app, monkeypatch):
+    stock_pad = {'max': 2, 'format': PAD[:3]}
+
+    def pad():
+        cat = hp.Catalog(str(pad_app / 'Contents' / 'Resources'))
+        return {'max': hp.pad_def(cat)[z('max')], 'format': cat.controls['guitar_pad']['format']}
+    image, stock = str(pad_app.parent / 'image.hxf'), str(pad_app.parent / 'stock.hxf')
+    monkeypatch.setattr(hp, 'pad_labels', lambda hxf: PAD if hxf == image else None)
+    assert pad() == stock_pad
+    assert any(b.startswith('Guitar Pad') for b in hp.check(str(pad_app), image, stock))
+    before = files(pad_app)
+    plan = patch(pad_app)
+    assert plan['pad'] == PAD and pad() == {'max': 5, 'format': PAD}
+    assert not any(b.startswith('Guitar Pad') for b in hp.check(str(pad_app), image, stock))
+    hc = json.loads(files(pad_app)['HelixControls.json'])
+    assert hc['guitar_pad'] == {'isDiscrete': True, 'format': PAD}              # a list: six segments do not fit
+    assert {k: hc[k] for k in CONTROLS} == CONTROLS and 'hxtra_full_xover' in hc
+    old = hp.unpack(before['HelixModelDefs.bin'])[-1][z('params')]
+    new = hp.unpack(files(pad_app)['HelixModelDefs.bin'])[-1][z('params')]
+    assert new == [old[0], old[1] | {z('max'): 5}]
+
+
+def test_guitar_pad_stays_stock(pad_app):
+    plan = patch(pad_app)
+    assert 'pad' not in plan
+    assert json.loads(files(pad_app)['HelixControls.json'])['guitar_pad']['format'] == PAD[:3]
+
+
+def test_guitar_pad_in_another_form_skipped(pad_app, monkeypatch):
+    r = pad_app / 'Contents' / 'Resources' / 'HelixControls.json'
+    r.write_text(r.read_text().replace('"On"', '"Yes"', 1))
+    monkeypatch.setattr(hp, 'pad_labels', lambda hxf: PAD)
+    assert 'Guitar Pad' in patch(pad_app)['skipped']
+
+
+def test_pad_labels(monkeypatch):
+    """Read from the value texts an image keeps, up to the end of the rising levels."""
+    import types
+    from features import inst_level
+    texts = inst_level.WIDENS[0][1].values
+    table = b''.join(t.ljust(hp.PAD_TEXT_LEN, b'\0') for t in texts)
+    head = b''.join(t.ljust(hp.PAD_TEXT_LEN, b'\0') for t in texts[:3])
+    after = b''.join(inst_level.db_text(db).ljust(hp.PAD_TEXT_LEN, b'\0') for db in inst_level.LEVEL_DB)
+    e0 = {'with': b'\1' * 7 + after + head + b'\1' + table + after, 'stock': b'\1' + head + b'\1' * 99}
+    monkeypatch.setattr(hp, '_fw', lambda: types.SimpleNamespace(load_l6ia_from_any=lambda p: (p, None),
+                                                                 get_entry_swapped=lambda l6, n: e0[l6]))
+    monkeypatch.setattr(hp, 'pad_labels', PAD_LABELS)
+    got = hp.pad_labels('with')
+    assert len(got) == 51 and got[:4] == PAD[:4] and got[-1] == '+12.0 dB' and '+0.0 dB' not in got
+    assert hp.pad_labels('stock') is None
