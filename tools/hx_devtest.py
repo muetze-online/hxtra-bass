@@ -1193,6 +1193,32 @@ def t_volume_off(u):
         u.home()
 
 
+@case('instrument_level', 'Instrument Level: Instrument > Instr. Level turns 1 dB up for the active instrument, Active Instr. shows the next '
+      "one's own level, and both go back")
+def t_instrument_level(u):
+    from features import inst_level
+    levels = [v.decode() for v in inst_level.SETTINGS[1].values]
+    u.global_settings('Instrument')
+    active, level = label_knob(u, 'Active Instr.'), label_knob(u, 'Instr. Level')
+    was, first = u.value(level), u.value(active)
+    try:
+        up = levels[min([norm(v) for v in levels].index(norm(was)) + 2, len(levels) - 1)]
+        u.dial(level, up, levels, steps=16)
+        way = 4                                     # a value takes 4 counts; the last instrument has no next one
+        u.turn(f'knob{active}', way, settle=0.4)
+        if norm(u.value(active)) == norm(first):
+            way = -4
+            u.turn(f'knob{active}', way, settle=0.4)
+        if norm(u.value(active)) == norm(first):
+            raise Fail(f'Active Instr. stays at {first!r}')
+        u.turn(f'knob{active}', -way, settle=0.4)
+        if norm(u.value(active)) != norm(first) or norm(u.value(level)) != norm(up):
+            raise Fail(f'back at {u.value(active)!r} with {u.value(level)!r}, not {first!r} with {up!r}')
+    finally:
+        u.dial(level, was, levels, steps=16)
+        u.home()
+
+
 def run(names=None, record=None, stop=False):
     results = []
     with hm.Session(window=False, record=record, render=False) as s:
