@@ -34,10 +34,13 @@ A level for each of seven instruments, picked in Global Settings, and a preset's
 | dry USB pair, USB as the source | no change | no change |
 | Instr. Level +6 dB through snapshots 2, 3 and 1 | stays | -34.04 dBFS each, as before the change |
 | presets sent over USB, Guitar Pad Off / +12 / Off / +12 / +12 / Off | at once | -40.05 / -28.05 / -40.05 / -28.05 / -28.05 / -40.05 dBFS, the same over 6 s |
+| I/O Number (Live), noise at -30 dBFS, Instr. Level 0 / +6 dB | output +6 | input -23.9 / -23.9 LUFS, output -23.9 / -17.9 LUFS |
+
+The input meter of the I/O Meters reads the signal before Instr. Level and Guitar Pad, the output meter after them.
 
 The names were changed, kept and cancelled on the unit with an image whose save does nothing.
 
-Not checked yet: the Noise Gate's Input Sidechain and the I/O meters with a level other than 0 dB, the level from the instrument jack with a cable (Send to Input), the levels and the names across a power cycle, and whether HX Edit keeps a Guitar Pad above 2 when it saves a preset.
+Not checked yet: the Noise Gate's Input Sidechain with a level other than 0 dB, the level from the instrument jack with a cable (Send to Input), the levels and the names across a power cycle, and whether HX Edit keeps a Guitar Pad above 2 when it saves a preset.
 
 ## Tests
 
