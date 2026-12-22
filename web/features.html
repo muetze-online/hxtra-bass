@@ -151,6 +151,12 @@
     <td data-i18n="di-blend.where">The Output block's DI Blend knob, next to Pan and Level; DI Delay on the next page</td>
     </tr>
     <tr>
+    <td><a href="#instrument-level" data-i18n="instrument-level.name">Instrument Level</a></td>
+    <td data-i18n="instrument-level.desc">A level for each of up to seven basses or guitars, so every preset gets the same signal from each, and a level per preset at the Guitar Pad.</td>
+    <td data-i18n="instrument-level.floc">The instrument input</td>
+    <td data-i18n="instrument-level.where">Global Settings &gt; Instrument; Guitar Pad on the Input block</td>
+    </tr>
+    <tr>
     <td><a href="#save-fix" data-i18n="save-fix.name">Save Fix</a></td>
     <td data-i18n="save-fix.desc">Fixes a fault in the stock firmware that can save a preset one byte short, so that neither HX Edit nor the HX Stomp can load it again.</td>
     <td data-i18n="save-fix.floc">Saving a preset, on the HX Stomp or from HX Edit</td>
@@ -479,6 +485,52 @@
         <td><strong>DI Delay</strong></td>
         <td>0.0 to 20.0 ms</td>
         <td data-i18n="di-blend.what2">How much later the DI plays than the input it comes from, to line it up with path A's blocks. 0 ms plays it as without the knob.</td>
+        </tr>
+        </tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <section class="card feat" id="instrument-level">
+      <h2><img class="ico" src="../docs/assets/icons/instrument-level.svg" width="28" height="28" alt=""><span data-i18n="instrument-level.name">Instrument Level</span></h2>
+      <p data-i18n="instrument-level.p1">Basses differ in how loud they are, and a drive or compressor reacts to that. Set a level once for each instrument, then pick the one you play in <strong>Active Instr.</strong>: every preset gets it at about the same level, with no preset to change. All levels start at 0 dB, which sounds exactly as on stock firmware.</p>
+  <ul>
+  <li data-i18n="instrument-level.li1"><strong>Names:</strong> press the knob under <strong>Rename Instr.</strong> to name the active instrument, up to eight characters, in the name editor you know from presets.</li>
+  <li data-i18n="instrument-level.li2"><strong>Per preset:</strong> Guitar Pad on the Input block takes a level from −12 to +12 dB after Global, Off and On. With a level the pad itself is off, even if the global Guitar Pad is on.</li>
+  <li data-i18n="instrument-level.li3"><strong>Both add up,</strong> to at most +20 dB, before the first block. A high level can overload blocks that clip, as a loud instrument does. It doesn't help when the instrument already overloads the input: use the pad for that.</li>
+  <li data-i18n="instrument-level.li4"><strong>Only the instrument input</strong> is changed. Return and USB inputs, and the dry signal on USB 5/6, stay as they are.</li>
+  </ul>
+      <div class="settings">
+        <h3 data-i18n="settings">Settings</h3>
+        <p class="where" data-i18n="instrument-level.where">Global Settings &gt; Instrument; Guitar Pad on the Input block</p>
+        <div class="tbl"><table>
+        <thead>
+        <tr>
+        <th data-i18n="th.setting">Setting</th>
+        <th data-i18n="th.values">Values</th>
+        <th data-i18n="th.what">What it does</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr>
+        <td><strong>Active Instr.</strong></td>
+        <td><strong>Inst 1</strong> … Inst 7</td>
+        <td data-i18n="instrument-level.what1">Which instrument you are playing. Its level applies at once, to every preset.</td>
+        </tr>
+        <tr>
+        <td><strong>Instr. Level</strong></td>
+        <td>−15.0 … <strong>0.0</strong> … +15.0 dB</td>
+        <td data-i18n="instrument-level.what2">The active instrument's level, in 0.5 dB steps. A press on the knob sets 0 dB.</td>
+        </tr>
+        <tr>
+        <td><strong>Rename Instr.</strong></td>
+        <td>Press</td>
+        <td data-i18n="instrument-level.what3">Opens the name editor for the active instrument.</td>
+        </tr>
+        <tr>
+        <td><strong>Guitar Pad</strong></td>
+        <td><strong>Global</strong>, Off, On, −12.0 … +12.0 dB</td>
+        <td data-i18n="instrument-level.what4">The preset's pad or level: Global follows the global Guitar Pad, On is the pad, a dB value is a level of its own. Saved with the preset.</td>
         </tr>
         </tbody>
         </table></div>
@@ -1995,6 +2047,19 @@ var LANGS = {
     "di-blend.li8": "<strong>DI Delay</strong>, en la segunda página del bloque Output, reproduce la DI de 0 a 20 ms más tarde, en pasos de 0,1 ms. Los amplis, los cabs y algunos efectos retrasan el sonido procesado, sobre todo en los graves; una DI retrasada más o menos lo mismo vuelve a alinearse con él. Un retardo solo encaja en un rango, así que ajústalo para las notas graves. Los presets sin el control se cargan con 0 ms.",
     "di-blend.what1": "El nivel de la entrada sin procesar que se mezcla bajo el sonido del path A, en dB relativos a Output Level. Off no reproduce DI, exactamente como en el firmware de fábrica.",
     "di-blend.what2": "Cuánto más tarde suena la DI que la entrada de la que procede, para alinearla con los bloques del path A. Con 0 ms suena como sin el control.",
+    "instrument-level.name": "Instrument Level",
+    "instrument-level.desc": "Un nivel para cada uno de hasta siete bajos o guitarras, para que cada preset reciba la misma señal de todos, y un nivel por preset en Guitar Pad.",
+    "instrument-level.floc": "La entrada de instrumento",
+    "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad en el bloque Input",
+    "instrument-level.p1": "No todos los bajos suenan igual de fuerte, y un drive o un compresor reaccionan a ello. Ajusta una vez el nivel de cada instrumento y elige el que tocas en <strong>Active Instr.</strong>: todos los presets lo reciben más o menos al mismo nivel, sin cambiar ningún preset. Todos los niveles empiezan en 0 dB, que suena exactamente como el firmware de fábrica.",
+    "instrument-level.li1": "<strong>Nombres:</strong> pulsa el control bajo <strong>Rename Instr.</strong> para dar nombre al instrumento activo, hasta ocho caracteres, en el editor de nombres que ya conoces de los presets.",
+    "instrument-level.li2": "<strong>Por preset:</strong> Guitar Pad, en el bloque Input, admite un nivel de −12 a +12 dB después de Global, Off y On. Con un nivel, el pad queda desactivado, aunque el Guitar Pad global esté activado.",
+    "instrument-level.li3": "<strong>Los dos se suman,</strong> hasta +20 dB como máximo, antes del primer bloque. Un nivel alto puede saturar los bloques que recortan, igual que un instrumento fuerte. No ayuda si el instrumento ya satura la entrada: para eso está el pad.",
+    "instrument-level.li4": "<strong>Solo cambia la entrada de instrumento.</strong> Las entradas Return y USB, y la señal seca de USB 5/6, quedan como están.",
+    "instrument-level.what1": "El instrumento que estás tocando. Su nivel se aplica al momento, en todos los presets.",
+    "instrument-level.what2": "El nivel del instrumento activo, en pasos de 0,5 dB. Al pulsar el control vuelve a 0 dB.",
+    "instrument-level.what3": "Abre el editor de nombres para el instrumento activo.",
+    "instrument-level.what4": "El pad o el nivel del preset: Global sigue el Guitar Pad global, On es el pad y un valor en dB es un nivel propio. Se guarda con el preset.",
     "save-fix.name": "Corrección al guardar",
     "save-fix.desc": "Corrige un fallo del firmware original que puede guardar un preset con un byte de menos, de modo que ni HX Edit ni el HX Stomp pueden volver a cargarlo.",
     "save-fix.floc": "Al guardar un preset, en el HX Stomp o desde HX Edit",
@@ -2438,6 +2503,19 @@ var LANGS = {
     "di-blend.li8": "<strong>DI Delay</strong>, na segunda página do bloco Output, toca a DI de 0 a 20 ms mais tarde, em passos de 0,1 ms. Amps, cabs e alguns efeitos atrasam o som processado, sobretudo nos graves; uma DI atrasada mais ou menos o mesmo volta a se alinhar com ele. Um atraso só se ajusta a uma faixa, então ajuste-o para as notas graves. Presets sem o controle são carregados com 0 ms.",
     "di-blend.what1": "O nível da entrada sem processamento misturada por baixo do som do path A, em dB em relação ao Output Level. Off não toca DI, exatamente como no firmware de fábrica.",
     "di-blend.what2": "Quanto mais tarde a DI toca em relação à entrada de onde vem, para alinhá-la com os blocos do path A. Com 0 ms toca como sem o controle.",
+    "instrument-level.name": "Instrument Level",
+    "instrument-level.desc": "Um nível para cada um de até sete baixos ou guitarras, para que todo preset receba o mesmo sinal de cada um, e um nível por preset no Guitar Pad.",
+    "instrument-level.floc": "A entrada de instrumento",
+    "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad no bloco Input",
+    "instrument-level.p1": "Nem todos os baixos têm o mesmo volume, e um drive ou compressor reage a isso. Ajuste uma vez o nível de cada instrumento e escolha o que você toca em <strong>Active Instr.</strong>: todo preset o recebe mais ou menos no mesmo nível, sem mudar nenhum preset. Todos os níveis começam em 0 dB, que soa exatamente como no firmware original.",
+    "instrument-level.li1": "<strong>Nomes:</strong> pressione o knob sob <strong>Rename Instr.</strong> para dar nome ao instrumento ativo, com até oito caracteres, no editor de nomes que você já conhece dos presets.",
+    "instrument-level.li2": "<strong>Por preset:</strong> o Guitar Pad, no bloco Input, aceita um nível de −12 a +12 dB depois de Global, Off e On. Com um nível, o pad fica desligado, mesmo com o Guitar Pad global ligado.",
+    "instrument-level.li3": "<strong>Os dois se somam,</strong> até no máximo +20 dB, antes do primeiro bloco. Um nível alto pode saturar blocos que clipam, como um instrumento forte faz. Não ajuda quando o instrumento já satura a entrada: para isso use o pad.",
+    "instrument-level.li4": "<strong>Só a entrada de instrumento</strong> muda. As entradas Return e USB, e o sinal seco em USB 5/6, ficam como estão.",
+    "instrument-level.what1": "O instrumento que você está tocando. O nível dele vale na hora, em todos os presets.",
+    "instrument-level.what2": "O nível do instrumento ativo, em passos de 0,5 dB. Pressionar o knob volta a 0 dB.",
+    "instrument-level.what3": "Abre o editor de nomes para o instrumento ativo.",
+    "instrument-level.what4": "O pad ou o nível do preset: Global segue o Guitar Pad global, On é o pad, um valor em dB é um nível próprio. É salvo com o preset.",
     "save-fix.name": "Correção ao salvar",
     "save-fix.desc": "Corrige uma falha do firmware original que pode salvar um preset com um byte a menos, de modo que nem o HX Edit nem o HX Stomp conseguem carregá-lo de novo.",
     "save-fix.floc": "Ao salvar um preset, no HX Stomp ou pelo HX Edit",
@@ -2881,6 +2959,19 @@ var LANGS = {
     "di-blend.li8": "<strong>DI Delay</strong>, à la deuxième page du bloc Output, joue la DI 0 à 20 ms plus tard, par pas de 0,1 ms. Les amplis, les cabs et certains effets retardent le son traité, surtout dans les graves ; une DI retardée à peu près d'autant s'aligne à nouveau sur lui. Un retard ne convient qu'à une plage, réglez-le donc pour les notes graves. Les presets sans ce réglage se chargent avec 0 ms.",
     "di-blend.what1": "Le niveau de l'entrée non traitée mélangée sous le son du path A, en dB par rapport à Output Level. Off ne joue aucune DI, exactement comme sur le firmware d'origine.",
     "di-blend.what2": "De combien la DI joue plus tard que l'entrée dont elle vient, pour l'aligner sur les blocs du path A. À 0 ms elle joue comme sans ce réglage.",
+    "instrument-level.name": "Instrument Level",
+    "instrument-level.desc": "Un niveau pour chacune de vos basses ou guitares, jusqu'à sept, pour que chaque preset reçoive le même signal de toutes, et un niveau par preset sur Guitar Pad.",
+    "instrument-level.floc": "L'entrée instrument",
+    "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad sur le bloc Input",
+    "instrument-level.p1": "Toutes les basses ne sont pas aussi fortes, et une saturation ou un compresseur y réagit. Réglez une fois le niveau de chaque instrument, puis choisissez celui que vous jouez dans <strong>Active Instr.</strong> : chaque preset le reçoit à peu près au même niveau, sans modifier aucun preset. Tous les niveaux partent de 0 dB, ce qui sonne exactement comme le firmware d'origine.",
+    "instrument-level.li1": "<strong>Noms :</strong> appuyez sur le bouton sous <strong>Rename Instr.</strong> pour nommer l'instrument actif, huit caractères au plus, dans l'éditeur de noms que vous connaissez des presets.",
+    "instrument-level.li2": "<strong>Par preset :</strong> Guitar Pad, sur le bloc Input, accepte un niveau de −12 à +12 dB après Global, Off et On. Avec un niveau, le pad est désactivé, même si le Guitar Pad global est activé.",
+    "instrument-level.li3": "<strong>Les deux s'additionnent,</strong> jusqu'à +20 dB au plus, avant le premier bloc. Un niveau élevé peut saturer les blocs qui écrêtent, comme le fait un instrument fort. Il n'aide pas quand l'instrument sature déjà l'entrée : utilisez le pad pour cela.",
+    "instrument-level.li4": "<strong>Seule l'entrée instrument</strong> change. Les entrées Return et USB, et le signal sec sur USB 5/6, restent tels quels.",
+    "instrument-level.what1": "L'instrument que vous jouez. Son niveau s'applique aussitôt, à tous les presets.",
+    "instrument-level.what2": "Le niveau de l'instrument actif, par pas de 0,5 dB. Une pression sur le bouton remet 0 dB.",
+    "instrument-level.what3": "Ouvre l'éditeur de noms pour l'instrument actif.",
+    "instrument-level.what4": "Le pad ou le niveau du preset : Global suit le Guitar Pad global, On est le pad, une valeur en dB est un niveau propre. Enregistré avec le preset.",
     "save-fix.name": "Correctif d'enregistrement",
     "save-fix.desc": "Corrige un défaut du firmware d'origine qui peut enregistrer un preset avec un octet en moins, si bien que ni HX Edit ni le HX Stomp ne peuvent plus le charger.",
     "save-fix.floc": "À l'enregistrement d'un preset, sur le HX Stomp ou depuis HX Edit",
@@ -3324,6 +3415,19 @@ var LANGS = {
     "di-blend.li8": "<strong>DI Delay</strong> auf der zweiten Seite des Output-Blocks spielt die DI 0 bis 20 ms später, in Schritten von 0,1 ms. Amps, Cabs und manche Effekte verzögern den bearbeiteten Klang, am stärksten in den Tiefen; eine etwa ebenso stark verzögerte DI liegt wieder mit ihm in einer Linie. Eine Verzögerung passt nur zu einem Bereich, stelle sie deshalb für die tiefen Töne ein. Presets ohne den Regler laden mit 0 ms.",
     "di-blend.what1": "Der Pegel des unbearbeiteten Eingangssignals, das unter den Klang von Path A gemischt wird, in dB relativ zu Output Level. Off spielt keine DI, genau wie bei der Original-Firmware.",
     "di-blend.what2": "Wie viel später die DI spielt als der Eingang, aus dem sie kommt, um sie an die Blöcke von Path A anzugleichen. Bei 0 ms spielt sie wie ohne den Regler.",
+    "instrument-level.name": "Instrument Level",
+    "instrument-level.desc": "Ein Pegel für jedes von bis zu sieben Instrumenten, damit jedes Preset von allen dasselbe Signal bekommt, und ein Pegel pro Preset am Guitar Pad.",
+    "instrument-level.floc": "Der Instrumenteneingang",
+    "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad am Input-Block",
+    "instrument-level.p1": "Bässe sind unterschiedlich laut, und ein Drive oder Kompressor reagiert darauf. Stelle den Pegel für jedes Instrument einmal ein und wähle dann in <strong>Active Instr.</strong>, welches du spielst: Jedes Preset bekommt es etwa gleich laut, ohne dass du ein Preset änderst. Alle Pegel beginnen bei 0 dB, das klingt genau wie die normale Firmware.",
+    "instrument-level.li1": "<strong>Namen:</strong> Drücke den Regler unter <strong>Rename Instr.</strong>, um das aktive Instrument zu benennen, mit bis zu acht Zeichen, im Namenseditor, den du von den Presets kennst.",
+    "instrument-level.li2": "<strong>Pro Preset:</strong> Guitar Pad am Input-Block nimmt nach Global, Off und On auch einen Pegel von −12 bis +12 dB. Mit einem Pegel ist das Pad selbst aus, auch wenn das globale Guitar Pad an ist.",
+    "instrument-level.li3": "<strong>Beide addieren sich,</strong> bis höchstens +20 dB, vor dem ersten Block. Ein hoher Pegel kann Blöcke übersteuern, die clippen, wie ein lautes Instrument es tut. Er hilft nicht, wenn das Instrument schon den Eingang übersteuert: Dafür ist das Pad da.",
+    "instrument-level.li4": "<strong>Nur der Instrumenteneingang</strong> ändert sich. Return- und USB-Eingänge und das trockene Signal auf USB 5/6 bleiben, wie sie sind.",
+    "instrument-level.what1": "Welches Instrument du spielst. Sein Pegel gilt sofort, für jedes Preset.",
+    "instrument-level.what2": "Der Pegel des aktiven Instruments, in Schritten von 0,5 dB. Ein Druck auf den Regler setzt 0 dB.",
+    "instrument-level.what3": "Öffnet den Namenseditor für das aktive Instrument.",
+    "instrument-level.what4": "Pad oder Pegel des Presets: Global folgt dem globalen Guitar Pad, On ist das Pad, ein dB-Wert ist ein eigener Pegel. Wird mit dem Preset gespeichert.",
     "save-fix.name": "Speicher-Fix",
     "save-fix.desc": "Behebt einen Fehler der Original-Firmware, durch den ein Preset ein Byte zu kurz gespeichert werden kann, sodass weder HX Edit noch der HX Stomp es wieder laden können.",
     "save-fix.floc": "Speichern eines Presets, am HX Stomp oder aus HX Edit",
@@ -3767,6 +3871,19 @@ var LANGS = {
     "di-blend.li8": "<strong>DI Delay</strong>, alla seconda pagina del blocco Output, riproduce la DI da 0 a 20 ms più tardi, a passi di 0,1 ms. Ampli, cab e alcuni effetti ritardano il suono elaborato, soprattutto sulle basse; una DI ritardata più o meno altrettanto torna ad allinearsi con esso. Un ritardo si adatta a una sola gamma, quindi regolalo per le note basse. I preset senza il controllo si caricano con 0 ms.",
     "di-blend.what1": "Il livello dell'ingresso non elaborato mescolato sotto il suono del path A, in dB rispetto a Output Level. Off non riproduce alcuna DI, esattamente come sul firmware originale.",
     "di-blend.what2": "Di quanto la DI suona più tardi rispetto all'ingresso da cui proviene, per allinearla ai blocchi del path A. A 0 ms suona come senza il controllo.",
+    "instrument-level.name": "Instrument Level",
+    "instrument-level.desc": "Un livello per ciascuno di un massimo di sette bassi o chitarre, così ogni preset riceve lo stesso segnale da tutti, e un livello per preset su Guitar Pad.",
+    "instrument-level.floc": "L'ingresso strumento",
+    "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad sul blocco Input",
+    "instrument-level.p1": "I bassi non hanno tutti lo stesso volume, e un drive o un compressore reagisce di conseguenza. Imposta una volta il livello di ogni strumento, poi scegli quello che suoni in <strong>Active Instr.</strong>: ogni preset lo riceve più o meno allo stesso livello, senza modificare nessun preset. Tutti i livelli partono da 0 dB, che suona esattamente come il firmware originale.",
+    "instrument-level.li1": "<strong>Nomi:</strong> premi la manopola sotto <strong>Rename Instr.</strong> per dare un nome allo strumento attivo, fino a otto caratteri, nell'editor dei nomi che conosci dai preset.",
+    "instrument-level.li2": "<strong>Per preset:</strong> Guitar Pad, sul blocco Input, accetta un livello da −12 a +12 dB dopo Global, Off e On. Con un livello il pad è disattivato, anche se il Guitar Pad globale è attivo.",
+    "instrument-level.li3": "<strong>I due si sommano,</strong> fino a un massimo di +20 dB, prima del primo blocco. Un livello alto può saturare i blocchi che clippano, come fa uno strumento forte. Non aiuta se lo strumento satura già l'ingresso: per quello usa il pad.",
+    "instrument-level.li4": "<strong>Cambia solo l'ingresso strumento.</strong> Gli ingressi Return e USB, e il segnale dry su USB 5/6, restano come sono.",
+    "instrument-level.what1": "Lo strumento che stai suonando. Il suo livello vale subito, per ogni preset.",
+    "instrument-level.what2": "Il livello dello strumento attivo, a passi di 0,5 dB. Premendo la manopola torna a 0 dB.",
+    "instrument-level.what3": "Apre l'editor dei nomi per lo strumento attivo.",
+    "instrument-level.what4": "Il pad o il livello del preset: Global segue il Guitar Pad globale, On è il pad, un valore in dB è un livello proprio. Si salva con il preset.",
     "save-fix.name": "Correzione del salvataggio",
     "save-fix.desc": "Corregge un difetto del firmware originale che può salvare un preset con un byte in meno, così che né HX Edit né l'HX Stomp riescono più a caricarlo.",
     "save-fix.floc": "Al salvataggio di un preset, sull'HX Stomp o da HX Edit",
@@ -4210,6 +4327,19 @@ var LANGS = {
     "di-blend.li8": "<strong>DI Delay</strong>（Output ブロックの 2 ページ目）は DI を 0〜20 ms 遅らせて鳴らします（0.1 ms 刻み）。アンプ、キャビネット、一部のエフェクトは処理後の音を遅らせ、特に低域で大きく遅れます。DI をほぼ同じだけ遅らせると、再びそろいます。1 つの遅延が合うのは 1 つの帯域だけなので、低い音に合わせて設定してください。このノブを持たないプリセットは 0 ms で読み込まれます。",
     "di-blend.what1": "パス A の音の下にミックスされる処理前の入力のレベルで、Output Level を基準にした dB で指定します。Off では DI は鳴らず、純正ファームウェアとまったく同じです。",
     "di-blend.what2": "DI が元の入力よりどれだけ遅れて鳴るか。パス A のブロックとそろえるために使います。0 ms ではノブがないときと同じです。",
+    "instrument-level.name": "Instrument Level",
+    "instrument-level.desc": "最大 7 本のベースやギターそれぞれにレベルを設定し、どのプリセットにもほぼ同じ信号を送ります。Guitar Pad ではプリセットごとのレベルも選べます。",
+    "instrument-level.floc": "楽器入力",
+    "instrument-level.where": "Global Settings &gt; Instrument; Input ブロックの Guitar Pad",
+    "instrument-level.p1": "ベースによって出力の大きさは違い、ドライブやコンプレッサーの効き方も変わります。楽器ごとにレベルを一度設定し、<strong>Active Instr.</strong> で弾く楽器を選ぶだけで、プリセットを変えなくても、どのプリセットにもほぼ同じレベルで入ります。初期値はすべて 0 dB で、純正ファームウェアとまったく同じ音です。",
+    "instrument-level.li1": "<strong>名前：</strong><strong>Rename Instr.</strong> の下のノブを押すと、選択中の楽器に 8 文字までの名前を付けられます。プリセットと同じ名前エディターを使います。",
+    "instrument-level.li2": "<strong>プリセットごと：</strong>Input ブロックの Guitar Pad では、Global、Off、On に続けて −12～+12 dB のレベルを選べます。レベルを選ぶと、グローバルの Guitar Pad がオンでもパッド自体はオフになります。",
+    "instrument-level.li3": "<strong>両方は加算され、</strong>最初のブロックの前で最大 +20 dB になります。レベルが高いと、出力の大きい楽器と同じように、クリップするブロックが歪むことがあります。楽器がすでに入力を歪ませている場合には効果がないので、パッドを使ってください。",
+    "instrument-level.li4": "<strong>変わるのは楽器入力だけです。</strong>Return と USB の入力、USB 5/6 のドライ信号はそのままです。",
+    "instrument-level.what1": "弾いている楽器。そのレベルがすぐに、すべてのプリセットに適用されます。",
+    "instrument-level.what2": "選択中の楽器のレベル（0.5 dB 刻み）。ノブを押すと 0 dB に戻ります。",
+    "instrument-level.what3": "選択中の楽器の名前エディターを開きます。",
+    "instrument-level.what4": "プリセットのパッドまたはレベル。Global はグローバルの Guitar Pad に従い、On はパッド、dB 値は独自のレベルです。プリセットに保存されます。",
     "save-fix.name": "保存の修正",
     "save-fix.desc": "純正ファームウェアの不具合で、プリセットが 1 バイト欠けて保存され、HX Edit でも HX Stomp でも読み込めなくなることがあります。それを修正します。",
     "save-fix.floc": "プリセットの保存（HX Stomp 本体または HX Edit から）",
@@ -4653,6 +4783,19 @@ var LANGS = {
     "di-blend.li8": "<strong>DI Delay</strong> 位于 Output 模块第二页，可让 DI 晚 0 到 20 ms 播放，步进 0.1 ms。音箱头、箱体和部分效果会延迟处理后的声音，低频延迟最大；把 DI 延迟大致相同的时间，二者就会重新对齐。一个延迟值只适合一个频段，因此请按低音设置。没有该旋钮的预设载入时为 0 ms。",
     "di-blend.what1": "混在 Path A 声音之下的未处理输入的电平，单位 dB，以 Output Level 为基准。Off 时不播放 DI，与原厂固件完全一样。",
     "di-blend.what2": "DI 比其来源的输入晚多少播放，用来与 Path A 的模块对齐。0 ms 时与没有该旋钮时相同。",
+    "instrument-level.name": "Instrument Level",
+    "instrument-level.desc": "最多为七把贝斯或吉他各设一个电平，让每个预设从每把琴得到相同的信号；还可以在 Guitar Pad 为每个预设设置电平。",
+    "instrument-level.floc": "乐器输入",
+    "instrument-level.where": "Global Settings &gt; Instrument; Input 模块的 Guitar Pad",
+    "instrument-level.p1": "不同贝斯的输出大小不同，失真和压缩器的反应也会随之改变。为每把琴设置一次电平，然后在 <strong>Active Instr.</strong> 中选择正在弹的那把：每个预设都会以大致相同的电平收到它，无需修改任何预设。所有电平初始为 0 dB，声音与原厂固件完全一样。",
+    "instrument-level.li1": "<strong>名称：</strong>按下 <strong>Rename Instr.</strong> 下方的旋钮，即可为当前乐器命名，最多八个字符，使用的就是预设的名称编辑器。",
+    "instrument-level.li2": "<strong>按预设：</strong>Input 模块的 Guitar Pad 在 Global、Off、On 之后还可选择 −12 到 +12 dB 的电平。选择电平时衰减垫本身关闭，即使全局 Guitar Pad 已打开。",
+    "instrument-level.li3": "<strong>两者相加，</strong>最多 +20 dB，位于第一个模块之前。电平过高会像输出很大的乐器一样，使会削波的模块过载。如果乐器已经使输入过载，它帮不上忙：请使用衰减垫。",
+    "instrument-level.li4": "<strong>只改变乐器输入。</strong>Return 和 USB 输入以及 USB 5/6 上的干信号保持不变。",
+    "instrument-level.what1": "你正在弹的乐器。它的电平立即对所有预设生效。",
+    "instrument-level.what2": "当前乐器的电平，步进 0.5 dB。按下旋钮回到 0 dB。",
+    "instrument-level.what3": "为当前乐器打开名称编辑器。",
+    "instrument-level.what4": "预设的衰减垫或电平：Global 跟随全局 Guitar Pad，On 为衰减垫，dB 值为独立电平。随预设保存。",
     "save-fix.name": "保存修复",
     "save-fix.desc": "修复原厂固件的一个缺陷：它可能把预设少保存一个字节，之后 HX Edit 和 HX Stomp 都无法再加载它。",
     "save-fix.floc": "保存预设时（在 HX Stomp 上或从 HX Edit）",
@@ -5096,6 +5239,19 @@ var LANGS = {
     "di-blend.li8": "<strong>DI Delay</strong>는 Output 블록의 두 번째 페이지에 있으며, DI를 0~20 ms 늦게, 0.1 ms 단위로 재생합니다. 앰프, 캐비닛, 일부 이펙트는 처리된 소리를 지연시키며 저음역에서 가장 크게 지연됩니다. DI를 거의 같은 만큼 늦추면 다시 맞춰집니다. 한 지연 값은 한 대역에만 맞으므로 낮은 음에 맞춰 설정하세요. 이 노브가 없는 프리셋은 0 ms로 불러옵니다.",
     "di-blend.what1": "Path A의 소리 아래에 섞이는 처리되지 않은 입력의 레벨이며, Output Level을 기준으로 한 dB입니다. Off이면 DI를 재생하지 않으며 순정 펌웨어와 똑같습니다.",
     "di-blend.what2": "DI가 원래 입력보다 얼마나 늦게 재생되는지이며, Path A의 블록과 맞추기 위한 것입니다. 0 ms이면 노브가 없을 때와 같습니다.",
+    "instrument-level.name": "Instrument Level",
+    "instrument-level.desc": "베이스나 기타 최대 일곱 대에 각각 레벨을 정해 모든 프리셋이 어느 악기에서든 같은 신호를 받게 하고, Guitar Pad에서 프리셋별 레벨도 정합니다.",
+    "instrument-level.floc": "악기 입력",
+    "instrument-level.where": "Global Settings &gt; Instrument; Input 블록의 Guitar Pad",
+    "instrument-level.p1": "베이스마다 출력 크기가 다르고, 드라이브나 컴프레서의 반응도 달라집니다. 악기마다 레벨을 한 번 정해 두고 <strong>Active Instr.</strong>에서 연주할 악기를 고르세요. 프리셋을 바꾸지 않아도 모든 프리셋이 거의 같은 레벨로 받습니다. 모든 레벨은 0 dB에서 시작하며, 이때 소리는 순정 펌웨어와 똑같습니다.",
+    "instrument-level.li1": "<strong>이름:</strong> <strong>Rename Instr.</strong> 아래 노브를 누르면 선택한 악기에 최대 여덟 글자의 이름을 붙일 수 있습니다. 프리셋에서 쓰던 이름 편집기 그대로입니다.",
+    "instrument-level.li2": "<strong>프리셋별:</strong> Input 블록의 Guitar Pad에는 Global, Off, On 다음에 −12~+12 dB 레벨이 있습니다. 레벨을 고르면 글로벌 Guitar Pad가 켜져 있어도 패드 자체는 꺼집니다.",
+    "instrument-level.li3": "<strong>둘은 더해지며</strong> 첫 블록 앞에서 최대 +20 dB입니다. 레벨이 높으면 출력이 큰 악기처럼 클리핑하는 블록을 과부하시킬 수 있습니다. 악기가 이미 입력을 과부하시키고 있다면 도움이 되지 않으니 패드를 쓰세요.",
+    "instrument-level.li4": "<strong>악기 입력만</strong> 바뀝니다. Return과 USB 입력, USB 5/6의 드라이 신호는 그대로입니다.",
+    "instrument-level.what1": "지금 연주하는 악기. 그 레벨이 모든 프리셋에 바로 적용됩니다.",
+    "instrument-level.what2": "선택한 악기의 레벨, 0.5 dB 단위. 노브를 누르면 0 dB가 됩니다.",
+    "instrument-level.what3": "선택한 악기의 이름 편집기를 엽니다.",
+    "instrument-level.what4": "프리셋의 패드 또는 레벨. Global은 글로벌 Guitar Pad를 따르고, On은 패드, dB 값은 고유 레벨입니다. 프리셋과 함께 저장됩니다.",
     "save-fix.name": "저장 수정",
     "save-fix.desc": "순정 펌웨어의 결함으로 프리셋이 1바이트 모자라게 저장되어 HX Edit와 HX Stomp 모두 다시 불러올 수 없게 되는 문제를 고칩니다.",
     "save-fix.floc": "프리셋 저장 시 (HX Stomp에서 또는 HX Edit에서)",
@@ -5539,6 +5695,19 @@ var LANGS = {
     "di-blend.li8": "<strong>DI Delay</strong> на второй странице блока Output воспроизводит DI на 0–20 ms позже, с шагом 0,1 ms. Усилители, кабинеты и некоторые эффекты задерживают обработанный звук, сильнее всего на низах; DI, задержанный примерно на столько же, снова совпадает с ним. Одна задержка подходит только для одного диапазона, поэтому настраивайте её по низким нотам. Пресеты без регулятора загружаются с 0 ms.",
     "di-blend.what1": "Уровень необработанного входа, подмешиваемого под звук path A, в dB относительно Output Level. Off не играет DI, точно как на заводской прошивке.",
     "di-blend.what2": "Насколько позже DI звучит относительно входа, из которого берётся, чтобы совместить его с блоками path A. При 0 ms звучит как без регулятора.",
+    "instrument-level.name": "Instrument Level",
+    "instrument-level.desc": "Свой уровень для каждого из семи басов или гитар, чтобы любой пресет получал от них одинаковый сигнал, и уровень для каждого пресета в Guitar Pad.",
+    "instrument-level.floc": "Инструментальный вход",
+    "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad в блоке Input",
+    "instrument-level.p1": "Басы звучат с разной громкостью, и драйв или компрессор на это реагирует. Один раз задайте уровень каждого инструмента, а затем выберите тот, на котором играете, в <strong>Active Instr.</strong>: каждый пресет получит его примерно с одним и тем же уровнем, и менять пресеты не нужно. Все уровни начинаются с 0 dB, и звук тогда точно такой же, как на заводской прошивке.",
+    "instrument-level.li1": "<strong>Имена:</strong> нажмите ручку под <strong>Rename Instr.</strong>, чтобы назвать активный инструмент, до восьми символов, в том же редакторе имён, что и у пресетов.",
+    "instrument-level.li2": "<strong>Для пресета:</strong> Guitar Pad в блоке Input после Global, Off и On принимает уровень от −12 до +12 dB. Когда выбран уровень, сам пад выключен, даже если глобальный Guitar Pad включён.",
+    "instrument-level.li3": "<strong>Оба значения складываются,</strong> не более чем до +20 dB, перед первым блоком. Высокий уровень может перегрузить блоки, которые клиппируют, как это делает громкий инструмент. Он не поможет, если инструмент уже перегружает вход: для этого есть пад.",
+    "instrument-level.li4": "<strong>Меняется только инструментальный вход.</strong> Входы Return и USB и сухой сигнал на USB 5/6 остаются прежними.",
+    "instrument-level.what1": "Инструмент, на котором вы играете. Его уровень сразу действует для всех пресетов.",
+    "instrument-level.what2": "Уровень активного инструмента с шагом 0,5 dB. Нажатие на ручку возвращает 0 dB.",
+    "instrument-level.what3": "Открывает редактор имён для активного инструмента.",
+    "instrument-level.what4": "Пад или уровень пресета: Global следует глобальному Guitar Pad, On включает пад, значение в dB задаёт собственный уровень. Сохраняется в пресете.",
     "save-fix.name": "Исправление сохранения",
     "save-fix.desc": "Исправляет ошибку стоковой прошивки, из-за которой пресет может сохраниться на один байт короче, и тогда ни HX Edit, ни HX Stomp больше не могут его загрузить.",
     "save-fix.floc": "Сохранение пресета, на HX Stomp или из HX Edit",

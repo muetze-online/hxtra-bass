@@ -46,6 +46,15 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 - **DI Delay**, on the Output block's second page, plays the DI 0 to 20 ms later in 0.1 ms steps, to line it up with amps and cabs that delay the processed sound. Presets without the knob load with 0 ms.
 - Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
 
+### <img src="docs/assets/icons/instrument-level.svg" width="28" height="28" align="top" alt=""> Instrument Level
+
+*Global Settings › Instrument; Guitar Pad on the Input block. HX Stomp only*
+
+- A level from −15 to +15 dB for each of up to seven basses or guitars. Pick the one you play in **Active Instr.**, and every preset gets it at about the same level.
+- **Rename Instr.** names it, up to eight characters.
+- **Guitar Pad** of a preset also takes a level from −12 to +12 dB. It adds to the instrument's, to at most +20 dB.
+- Only the instrument input changes; Return, USB and the dry signal on USB 5/6 stay as they are. At 0 dB everything sounds as on stock firmware.
+
 ### <img src="docs/assets/icons/transient-shaper.svg" width="28" height="28" align="top" alt=""> Transient Shaper
 
 *Model browser: Dynamics > Mono and Dynamics > Stereo, after Autoswell*
@@ -516,7 +525,7 @@ HXtra works the same way: one person, wisemandenny, chose every feature and deci
 
 - Pick HX Stomp XL in the setup page's first step and give it your own HX Stomp XL 3.80.0 firmware file. The page builds every feature the HX Stomp XL has, with 2 NAM A2 Lite blocks; Real block names is the one choice.
 - **On the HX Stomp XL**: NAM A2 Lite, BPM Display, Breathing Line, DSP Usage Display, the gain reduction meter (without its GR Meter section), Label Color, Foot Switch Long Press and Virtual Footswitches, More Snapshots (1–4 and 5–8), Lit Snapshot Switches, Preset Mode LED Color, Real Block Names, TAP LED Color, Tap Command, the tuner settings, Volume Off, USB & Send Routing (Path A Out alone), the Metronome, FX Loop Noise Gate and Noise Gate Input Sidechain.
-- **HX Stomp only**: EXP Display, I/O Meters, Footswitch View, the Looper settings, More Blocks, the MIDI and Phones blocks, Hold Sustain, DI Blend and Distortion Mix.
+- **HX Stomp only**: EXP Display, I/O Meters, Footswitch View, the Looper settings, More Blocks, the MIDI and Phones blocks, Hold Sustain, DI Blend, Instrument Level and Distortion Mix.
 - **Less tested**: HX Stomp XL builds have had far fewer hours on a real unit. They're checked by automated tests and by the test runs HX Stomp XL owners report on [#272](https://github.com/wisemandenny/hxtra/issues/272). Its open issues are under [Known issues](#known-issues).
 
 &nbsp;

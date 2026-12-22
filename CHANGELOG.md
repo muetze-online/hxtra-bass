@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-22
+
+- **Instrument Level** ([web/features.html](web/features.html#instrument-level), `HX_INST_LEVEL=1`): Global Settings > Instrument holds seven instruments with a name and a level from −15 to +15 dB each, and a preset's Guitar Pad also takes a level from −12 to +12 dB. Both set the stock app's own input gain at the instrument input, so there is no new DSP code. Ran from RAM on an HX Stomp with a test build that takes USB 5/6 as the instrument: the levels are within 0.1 dB of the setting. Not checked yet: the instrument jack with a cable, the values across a power cycle, and HX Edit saving a preset with a Guitar Pad level.
+
 ## 2026-12-21
 
 - **GR meter: in the Edit view a number at Top sits at the middle line** ([web/features.html](web/features.html#gr-meter)): the Edit view's top row holds the page count (such as 2/75), and a number at Top (Show dB or Segment Size Number) at its bar's end overlapped it, both unreadable. In the Edit view it now sits at the middle line's right end (left in Reverse), as at Middle, and the middle line and the Breathing Line give way to it there; the bars stay at Top, and on the Home screen the number stays at its bar's end.

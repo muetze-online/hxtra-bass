@@ -1,0 +1,42 @@
+# Instrument Level (`HX_INST_LEVEL=1`, `tools/features/inst_level.py`, `src/m4/inst_level.s`, `src/m4/inst_names.s`)
+
+A level for each of seven instruments, picked in Global Settings, and a preset's own Guitar Pad level in dB. Both act at the instrument input only. Status tags as in [conventions.md](../conventions.md).
+
+## What it does
+
+- **Global Settings > Instrument**: Active Instr. (seven names, `Inst 1`..`Inst 7` at first), Instr. Level (-15..+15 dB in 0.5 dB steps, a press sets 0 dB), Rename Instr. (a press opens the stock name editor, eight characters).
+- **Guitar Pad of a preset** (Input block, setting `0x86`): Global, Off, On as in the stock firmware, then -12..-0.5 and +0.5..+12 dB. With a dB value the analog pad is off, even while the global one is on.
+- **The sum** of both goes to the DSP, at most +20 dB. Return and USB as a path's source get 0 dB, and the dry USB pair (5/6) stays as it comes from the converter.
+- Everything at its default sends 0 dB, the value the stock app has.
+
+## How it works
+
+- **The gain** [verified on unit]: the DSP app has `inputGain.0` and `.1` (IDs 4192 and 4193, float dB, -120..+20, one per path), which the stock M4 never sets. `il_select` runs after the stock send of a path's source (`0x28df56c8`), keeps the context and the source, and sends the path's gain. So there is no new DSP code.
+- **One ID for seven levels**: Instr. Level is one virtual setting (`0xf8`). Its table entry in `virtual_settings.s` names a container and a first bit, and `il_sync` points it at the picked instrument's field (`FIELDS` in `tools/setting_ids.py`), so the engine's turn, press and text act on that instrument.
+- **Preset level**: `0x86` keeps its record, only its maximum and texts are wider. The pad's switch treats every value but Global and On as Off. `il_stored` follows the main store's write (`0x28e1f0d8`).
+- **A preset HX Edit sends** [verified on unit]: its settings go into the records directly, past the store's write, so the level came one load late. `il_loaded`, after the call at `0x28df1fca`, sends it at once.
+- **An error from a send never goes back to the preset loader**: the loader would stop there.
+
+## The names
+
+- Rename opens the stock name editor in a mode of its own (4), which only `inst_names.s` answers. OK writes the texts of Active Instr. in place, Cancel leaves them.
+- They are kept in the main store's records of IDs 33..44 (Variax settings, which the store write refuses and no preset takes): 60 characters in base 81, five to a record, the last four a check. The stock Globals file holds them, so there is no second file, and a backup of the Global Settings from HX Edit brings them back.
+- Restore Global Settings puts the first names back.
+
+## Measured on the unit [2026-12-22, from RAM, a test image that takes USB 5/6 as the instrument]
+
+| step | expected | read |
+|---|---|---|
+| Instr. Level +6 / -6 dB | +6 / -6 dB | +6.00 / -6.00 dB |
+| press on Instr. Level | 0 dB | 0.00 dB |
+| preset at +12 dB, against Off | +12 dB | +11.99 dB |
+| preset at -6 dB, against Off | -6 dB | -6.05 dB |
+| dry USB pair, USB as the source | no change | no change |
+
+The names were changed, kept and cancelled on the unit with an image whose save does nothing.
+
+Not checked yet: the level from the instrument jack with a cable (Send to Input), the levels and the names across a power cycle, and whether HX Edit keeps a Guitar Pad above 2 when it saves a preset.
+
+## Tests
+
+`tests/test_inst_level.py` (the settings, the sum and its limit, the sources, preset loads, the reset) and `tests/test_inst_names.py` (the editor, the store, a restored backup), both in `tests/m4emu.py`.

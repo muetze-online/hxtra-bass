@@ -17,6 +17,7 @@ Added by muetze in this fork.
 | [Dry Align: Distortion Mix's clean path delayed by the drive's latency, no comb filter](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
 | [Gain-reduction meter for several compressors, a number at the end of each bar](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
 | [HXtra bass Edit shows and edits both block rows of More Blocks](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
+| [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | not released yet |
 
 ## From HXtra v1.2.1
 

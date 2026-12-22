@@ -61,6 +61,7 @@ To add features, set their switches (the [features page](https://muetze-online.g
 | [MIDI Block](https://muetze-online.github.io/hxtra-bass/web/features.html#midi-block) | `HX_MIDI_BLOCK=1` |
 | [Phones Block](https://muetze-online.github.io/hxtra-bass/web/features.html#phones-block) | `HX_PHONES_BLOCK=1` |
 | [Volume Off](https://muetze-online.github.io/hxtra-bass/web/features.html#volume-off) | `HX_VOLUME_OFF=1` |
+| [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | `HX_INST_LEVEL=1` |
 | [Lit Snapshot Switches](https://muetze-online.github.io/hxtra-bass/web/features.html#cycling-snapshots) | `HX_CC_SNAP_LIT=1` |
 | [Hold Sustain](https://muetze-online.github.io/hxtra-bass/web/features.html#hold-sustain) | `HX_HOLD_SUSTAIN=1` |
 | [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) (Frequency, Mode, Mix (Blend on Megaphone and Bitcrusher) on the mono distortions, the legacy ones included, but Kinky Boost, Vital Boost and Regal Bass DI; Xenomorph Fuzz only with `HX_NAM_SLOTS=0`, as NAM A2 Lite takes its place otherwise; [how it works](research/sharc/cores/teemah.md#rollout-d8-root-switches-minotaur-and-xenomorph-2026-11-22)) | `HX_DIST_XOVER=1` |
