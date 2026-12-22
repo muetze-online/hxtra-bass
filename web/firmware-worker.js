@@ -108,6 +108,7 @@ var SOURCES = [
   "tools/features/dsp_meter.py",
   "tools/features/exp_display.py",
   "tools/features/footswitch_view.py",
+  "tools/features/fs_xl_ids.py",
   "tools/features/fx_gate.py",
   "tools/features/gate_sidechain.py",
   "tools/features/gr.py",
