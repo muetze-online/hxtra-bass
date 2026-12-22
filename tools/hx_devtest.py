@@ -1193,30 +1193,34 @@ def t_volume_off(u):
         u.home()
 
 
-@case('instrument_level', 'Instrument Level: Instrument > Instr. Level turns 1 dB up for the active instrument, Active Instr. shows the next '
-      "one's own level, and both go back")
+ACTIVE_INSTR, INSTR_LEVEL = re.compile(r'^active(instr)?$'), re.compile(r'^(instr)?level$')
+
+
+@case('instrument_level', 'Instrument Level: Instrument > Instr. Level turns a step for the active instrument, Active Instr. moves to '
+      'another one and back to the same level, and the level goes back')
 def t_instrument_level(u):
-    from features import inst_level
-    levels = [v.decode() for v in inst_level.SETTINGS[1].values]
+    def step(knob, way):                            # a value takes 4 counts; at the end of the list the other way; -> the way it went
+        was = u.value(knob)
+        for go in (way, -way):
+            u.turn(f'knob{knob}', 4 * go, settle=0.4)
+            if u.value(knob) != was:
+                return go
+        raise Fail(f'knob {knob} stays at {was!r}')
     u.global_settings('Instrument')
-    active, level = label_knob(u, 'Active Instr.'), label_knob(u, 'Instr. Level')
-    was, first = u.value(level), u.value(active)
+    active, level = label_knob(u, ACTIVE_INSTR), label_knob(u, INSTR_LEVEL)
+    name, was = u.value(active), u.value(level)
+    way = step(level, 1)
     try:
-        up = levels[min([norm(v) for v in levels].index(norm(was)) + 2, len(levels) - 1)]
-        u.dial(level, up, levels, steps=16)
-        way = 4                                     # a value takes 4 counts; the last instrument has no next one
-        u.turn(f'knob{active}', way, settle=0.4)
-        if norm(u.value(active)) == norm(first):
-            way = -4
-            u.turn(f'knob{active}', way, settle=0.4)
-        if norm(u.value(active)) == norm(first):
-            raise Fail(f'Active Instr. stays at {first!r}')
-        u.turn(f'knob{active}', -way, settle=0.4)
-        if norm(u.value(active)) != norm(first) or norm(u.value(level)) != norm(up):
-            raise Fail(f'back at {u.value(active)!r} with {u.value(level)!r}, not {first!r} with {up!r}')
+        now = u.value(level)
+        back = -step(active, 1)
+        step(active, back)
+        if (u.value(active), u.value(level)) != (name, now):
+            raise Fail(f'back at {u.value(active)!r} with {u.value(level)!r}, not {name!r} with {now!r}')
     finally:
-        u.dial(level, was, levels, steps=16)
-        u.home()
+        u.turn(f'knob{level}', -4 * way, settle=0.4)
+    if u.value(level) != was:
+        raise Fail(f'Instr. Level is back at {u.value(level)!r}, not {was!r}')
+    u.home()
 
 
 def run(names=None, record=None, stop=False):

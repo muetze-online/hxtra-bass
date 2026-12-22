@@ -27,7 +27,7 @@ A level for each of seven instruments, picked in Global Settings, and a preset's
 
 | step | expected | read |
 |---|---|---|
-| Instr. Level +6 / -6 dB | +6 / -6 dB | +6.00 / -6.00 dB |
+| Instr. Level -15 / -6 / -0.5 / +0.5 / +6 / +15 dB, 3 takes each | the setting | -15.00 / -6.00 / -0.50 / +0.50 / +6.00 / +15.00 dB, spread up to 0.002 dB |
 | press on Instr. Level | 0 dB | 0.00 dB |
 | preset at +12 dB, against Off | +12 dB | +11.99 dB |
 | preset at -6 dB, against Off | -6 dB | -6.05 dB |
@@ -35,7 +35,7 @@ A level for each of seven instruments, picked in Global Settings, and a preset's
 
 The names were changed, kept and cancelled on the unit with an image whose save does nothing.
 
-Not checked yet: the level from the instrument jack with a cable (Send to Input), the levels and the names across a power cycle, and whether HX Edit keeps a Guitar Pad above 2 when it saves a preset.
+Not checked yet: the Noise Gate's Input Sidechain and the I/O meters with a level other than 0 dB, the level from the instrument jack with a cable (Send to Input), the levels and the names across a power cycle, and whether HX Edit keeps a Guitar Pad above 2 when it saves a preset.
 
 ## Tests
 
