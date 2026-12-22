@@ -47,7 +47,7 @@ def test_xl_add_switch_keeps_other_blocks_unchanged(m4emu):
 
 
 @pytest.mark.firmware
-def test_xl_metronome_ui_hooks_match_stock():
+def test_xl_metronome_ui_hooks_match_stock(m4emu):
     path = os.environ.get('HX_STOMP_XL_HXF')
     if not path:
         pytest.skip('HX_STOMP_XL_HXF is not set')
@@ -61,6 +61,32 @@ def test_xl_metronome_ui_hooks_match_stock():
     read = reader(entries[0])
     assert branch_target(mt.XL.add_switch, read(mt.XL.add_switch, 4)) >= pm.XL_MENU.base
     assert read(mt.XL.categories + 0x2c * mt.METRONOME, len(mt.NAME)).startswith(mt.NAME)
+    code, sym = m4emu.assemble('src/m4/metronome.s', MODS, IDS, inc={'metronome.inc': mt.metronome_inc(mt.XL)}, layout=pm.XL_MENU)
+    module = branch_target(mt.XL.add_switch, read(mt.XL.add_switch, 4)) - sym['metronome_add_cat']
+    assert read(module, len(code)) == code
+    for site in mt.XL.tile_calls:
+        assert branch_target(site, stock(site, 4)) == mt.TILE_CATEGORY
+        assert stock(site + 4, 8) == bytes.fromhex('97f82030 9df81420'), 'ldrb r3, [r7, #0x20]; ldrb r2, [sp, #0x14]: r2, r3 reloaded'
+        assert branch_target(site, read(site, 4)) == module + sym['metronome_tile_cat']
+
+
+@pytest.mark.firmware
+def test_xl_stomp_tile_tables_stop_before_the_metronomes_category():
+    """The stock XL tile painter's {on, off} picture tables (4-switch, 6-switch) and its text colours sit back to back, 0x18 records
+    each, so category 0x19 reads record 1 of the next one; Volume's records are inside. The painter's literals name them."""
+    path = os.environ.get('HX_STOMP_XL_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_XL_HXF is not set')
+    stock = reader(pa.get_entry_swapped(pa.load_l6ia_from_any(path)[0], 0))
+    word = lambda a: struct.unpack('<I', stock(a, 4))[0]
+    four, six, colours = mt.TILE_TABLES
+    assert [word(lit) for lit in (0x28dcc298, 0x28dcc2a0, 0x28dcc2ac)] == [four, six, colours]
+    assert six == four + 8 * mt.TILE_RECORDS and colours == six + 8 * mt.TILE_RECORDS
+    assert struct.unpack('<2I', stock(four + 8 * mt.METRONOME, 8)) == (0x1c1, 0x1c1) == struct.unpack('<2I', stock(six + 8, 8))
+    assert struct.unpack('<2I', stock(six + 8 * mt.METRONOME, 8)) == (0xffffffff, 0xffffffff), 'image -1: the widget keeps its last'
+    assert struct.unpack('<2I', stock(four + 8 * VOLUME, 8)) == (0x8b, 0x16c)
+    assert struct.unpack('<2I', stock(six + 8 * VOLUME, 8)) == (0x9d, 0x124)
+    assert struct.unpack('<2I', stock(colours + 8 * VOLUME, 8)) == (0, 0x979797)
 
 
 @pytest.mark.firmware
@@ -135,6 +161,34 @@ def test_the_metronomes_led_takes_volumes_colour(m4emu):
 @pytest.mark.parametrize('category', (0, 4, 7, VOLUME, 0x16, 0x17, 0x18, 0x1a, 0xff))
 def test_every_other_leds_category_is_left_alone(m4emu, category):
     assert led_colour(m4emu, category) == (category, 1)
+
+
+def tile_category(m4emu, category, result=0):
+    """metronome_tile_cat (XL) in unicorn, the tile's category getter stubbed to store category and return result: (r0, the byte)."""
+    code, sym = m4emu.assemble('src/m4/metronome.s', MODS, IDS, inc={'metronome.inc': mt.metronome_inc(mt.XL)}, layout=pm.XL_MENU)
+    m = m4emu.M4(code, CODE)
+    out = m4emu.STACK_TOP - 0x100
+    m.stub(mt.TILE_CATEGORY, lambda m: (m.u8(m.reg('r3'), category), m.reg('r0', result)))
+    r0 = m.call(CODE + sym['metronome_tile_cat'], 0x28a00000, 0x1234, 1, out)
+    assert [regs[:4] for regs in m.calls(mt.TILE_CATEGORY)] == [(0x28a00000, 0x1234, 1, out)]
+    return r0, m.read(out, 1)[0]
+
+
+def test_the_xl_stomp_tile_sees_the_metronome_as_volume(m4emu):
+    assert tile_category(m4emu, mt.METRONOME) == (0, VOLUME)
+    assert tile_category(m4emu, mt.METRONOME, result=-3 & 0xffffffff) == (-3 & 0xffffffff, VOLUME)
+
+
+@pytest.mark.parametrize('category', (0, 4, 7, VOLUME, 0x16, 0x17, 0x18, 0x1a, 0xff))
+def test_the_xl_stomp_tile_sees_every_other_category_as_it_is(m4emu, category):
+    assert tile_category(m4emu, category, result=5) == (5, category)
+
+
+def test_the_hx_stomp_module_has_no_tile_hook(m4emu):
+    stomp, sym = m4emu.assemble('src/m4/metronome.s', MODS, IDS, inc={'metronome.inc': mt.metronome_inc()})
+    xl, xl_sym = m4emu.assemble('src/m4/metronome.s', MODS, IDS, inc={'metronome.inc': mt.metronome_inc(mt.XL)}, layout=pm.XL_MENU)
+    assert 'metronome_tile_cat' not in sym and 'metronome_tile_cat' in xl_sym
+    assert not hasattr(mt.STOMP, 'tile_calls') and len(stomp) < len(xl)
 
 
 def test_its_constants_are_the_click_tools():
@@ -234,6 +288,41 @@ def test_build_puts_a_created_off_hook_after_each_list():
         tramp = branch_target(hook + 12, code[12:])
         assert code == mt.created_off(hook, tramp, off)
         assert read(tramp, len(stock)) == stock and branch_target(tramp + 4, read(tramp + 4, 4)) == site + 4
+
+
+@pytest.mark.firmware
+def test_xl_created_off_hooks_name_the_metronome(m4emu):
+    import l6ia
+
+    path = os.environ.get('HX_STOMP_XL_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_XL_HXF is not set')
+    archive = pa.load_l6ia_from_any(path)[0]
+    stock = reader(pa.get_entry_swapped(archive, 0))
+    assert stock(0x28e027ce, 4) == bytes.fromhex('00f0 5481')
+    assert stock(0x28e03364, 2) == bytes.fromhex('9ed0')
+    for last, site, expected, off, off_expected in mt.XL_CREATED_OFF:
+        assert stock(last, 6) == mt.LIST_END
+        assert stock(site, len(expected)) == expected
+        assert stock(off, len(off_expected)) == off_expected
+    no_click, _ = pm.menu_entries(lambda n: pa.get_entry_swapped(archive, n), [splash, mt],
+                                  {}, IDS, layout=pm.XL_MENU)
+    no_click_read = reader(no_click[0])
+    for _, site, expected, _, _ in mt.XL_CREATED_OFF:
+        assert no_click_read(site, len(expected)) == expected
+    entries, _ = pm.menu_entries(lambda n: pa.get_entry_swapped(archive, n), [splash, mt],
+                                 {'HX_CLICK': '1'}, IDS, layout=pm.XL_MENU)
+    added, info = patch_click.add_click(l6ia.rebuild_archive(archive, entries)[0], log=lambda *_: None)
+    out, hooks = patch_click.created_off(added, info['name'], log=lambda *_: None)
+    read = reader(pa.get_entry_swapped(out, 0))
+    for site, off in ((0x28e027d2, 0x28e027dc), (0x28e03366, 0x28e032a4)):
+        hook = branch_target(site, read(site, 4))
+        assert hook in hooks
+        code = read(hook, 16)
+        assert code == mt.created_off(hook, branch_target(hook + 12, code[12:]), off, name=info['name'])
+        relocated = mt.created_off(CODE, ON, OFF, name=info['name'])
+        assert created_off(m4emu, relocated, info['name'])[0] == OFF
+        assert created_off(m4emu, relocated, 0x8a8)[0] == ON
 
 
 @pytest.mark.firmware

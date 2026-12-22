@@ -6,7 +6,7 @@ so an ID never moves once a build has used it, and an ID that held another setti
 A feature claims an ID by putting its setting's '<feature>.<key>' on the ID's line. Two branches claiming the same ID edit the same
 line, so the merge conflicts; tests/test_hxtra.py fails on a duplicate, on a setting with no ID and on an ID claimed by no setting.
 
-A new setting takes a virtual ID instead (VIRTUAL): an ID in 0xcc..0xf9, which no stock settings function knows, served by
+A new setting takes a virtual ID instead (VIRTUAL): an ID in 0xcc..0xff, which no stock settings store holds, served by
 tools/patch_menu.py's engine (src/m4/virtual_settings.s) from a bit field of the record of a dead float ID 105..116 (CONTAINERS),
 which the stock Globals file saves. A virtual setting's line names its ID, its container, its first bit and its width; like an ID,
 a field never moves once a build has used it, so a removed setting's line stays, with None, to keep its bits.
@@ -43,7 +43,7 @@ IDS = (   # (ID, the '<feature>.<key>' using it or None, what is known: its stoc
 )
 
 
-VIRTUAL_IDS = range(0xcc, 0xfa)     # every stock settings function returns -3 or does nothing for these
+VIRTUAL_IDS = range(0xcc, 0x100)    # no stock store holds these: get, set, limits and label return -3; the engine answers their class
 CONTAINERS = range(105, 117)        # the main-store records whose bits hold the virtual settings' values
 
 VIRTUAL = (   # (virtual ID, container ID, first bit, bits, the '<feature>.<key>' using it or None, notes)
@@ -62,6 +62,7 @@ VIRTUAL = (   # (virtual ID, container ID, first bit, bits, the '<feature>.<key>
     (0xd7, 109, 0, 4, 'breathing_line.color', ''),
     (0xd8, 109, 4, 4, 'breathing_line.motion', ''),
     (0xd9, 109, 8, 4, 'breathing_line.speed', ''),
+    (0xfa, 109, 16, 4, 'breathing_line.views', '0xf6 is reserved by USB In 3/4 Trim (#273)'),
     (0xf7, 109, 12, 4, 'breathing_line.thickness', ''),
     (0xda, 110, 0, 4, 'long_press.fs6_function', "long press's second container: its Hold settings fill 108 to bit 19"),
     (0xdb, 110, 4, 4, 'long_press.fs7_function', ''),
@@ -82,13 +83,20 @@ VIRTUAL = (   # (virtual ID, container ID, first bit, bits, the '<feature>.<key>
     (0xe9, 113, 8, 4, 'exp_display.left', "past Preset LED Color's bits 0..7"),
     (0xea, 113, 12, 4, 'exp_display.right', ''),
     (0xeb, 112, 2, 3, 'phones_block.monitor', 'container 112 bits 2..4 (bit 4 since Dry and Input), beside usb_monitor.path_a'),
+    (0xf6, 112, 7, 8, 'usb_monitor.usb34_trim', 'past bits 5..6, which More Blocks (0xf5) takes; from_default, so a unit that '
+                                                 'wrote 112 reads 0 dB here'),
     (0xf1, 111, 4, 4, 'label_color.color', "beside Tap LED Color's bits 0..3; units that stored it read 0 here, so 0 is the default"),
     (0xf2, 115, 4, 4, 'gr.seg_size', "beside looper's bits 0..3"),
     (0xf3, 115, 8, 2, 'gr.show_db', ''),
     (0xf4, 105, 6, 2, 'volume_off.controls', "beside tuner.notes' bits 4..5"),
+    (0xf5, 112, 5, 2, 'more_blocks.enabled', "beside phones_block.monitor's bits 2..4"),
     (0xed, 116, 0, 4, 'long_press.fs6_hold', ''),
     (0xee, 116, 4, 4, 'long_press.fs7_hold', ''),
     (0xef, 116, 8, 4, 'long_press.fs8_hold', ''),
+    (0xfb, 111, 8, 2, 'dist_xover.auto_gain', "beside label_color's bits 4..7; units read 0 here, Off, the default"),
+    (0xfc, 108, 20, 4, 'long_press.hold_time', "past the five Holds' bits 0..19; from_default, so a unit that stored 108 reads 1.0 s"),
+    (0xfd, 113, 16, 2, 'io_meter.show', "past exp_display's bits 8..15; units read 0 here, Off, the default"),
+    (0xfe, 113, 18, 2, 'io_meter.number', "past io_meter.show; units read 0 here, Off, the default"),
 )
 
 

@@ -2,12 +2,14 @@
 compressors' own GainEvent* events and their knobs through the UI's getter, and its feature (tools/features/gr.py)."""
 import math
 import os
+import re
 import struct
 from pathlib import Path
 
 import pytest
 
 import features
+from features import dsp_meter
 from firmware import reader
 import patch_amp as pa
 import patch_click
@@ -130,8 +132,8 @@ def test_comp_patch_refuses_a_second_run(comp_patched):
 # ---- the whole GR build, pinned as tests/test_firmware.py pins the default one
 
 GR_BUILT_MD5 = {
-    'HX_GR': 'd3c35f228cdb03653db92e0c4c5f9065',
-    'HX_GR HX_CLICK': '9a40c5a11dee2c700bf6915d720fc9e0',    # patch_click.py adds a model, which would drop knobs written before it
+    'HX_GR': 'c4f05b56a50d9d9744f3b1d5390d5558',
+    'HX_GR HX_CLICK': '3c14ae19cffafb3c5af395be69dd670f',    # patch_click.py adds a model, which would drop knobs written before it
 }
 
 
@@ -149,7 +151,7 @@ def test_gr_build(tmp_path, flags):
     r = subprocess.run([sys.executable, str(ROOT / 'build.py'), stock, '-o', str(out), '--no-check', '--work', str(tmp_path / 'work')],
                        capture_output=True, text=True, cwd=ROOT, env=env)
     assert r.returncode == 0, r.stdout + r.stderr
-    shown = 'gr, blocks_off, metronome, save_fix, splash; Entry 7; Entry 8' if 'HX_CLICK' in flags else 'gr, save_fix, splash; Entry 7; Entry 8'    # GR Meter's strip icons; the boot picture
+    shown = 'gr, blocks_off, fs_xl_ids, metronome, save_fix, splash; Entry 7; Entry 8' if 'HX_CLICK' in flags else 'gr, fs_xl_ids, save_fix, splash; Entry 7; Entry 8'    # GR Meter's strip icons; the boot picture
     assert 'ALL OK' in r.stdout and f'Entry 0: features {shown}\n' in r.stdout
     assert r.stdout.count(': Mtr Position, Mtr Direction, Mtr Size on slots') == len(pc.COMP_MODELS)
     assert hashlib.md5(out.read_bytes()).hexdigest() == GR_BUILT_MD5[flags]
@@ -180,14 +182,17 @@ def build_steps(tmp_path, monkeypatch, unit, env):
     return ran
 
 
-@pytest.mark.parametrize('env', [{}, {'HX_CLICK': '1'}])
+@pytest.mark.parametrize('env', [{}, {'HX_CLICK': '1'}, {'HX_DIST_XOVER': '1'}])
 def test_gr_leaves_nam_three_slots_and_patches_last(tmp_path, monkeypatch, env):
-    """The meter has no DSP code: NAM keeps its three slots, and patch_comp still runs after every step that adds models."""
+    """The meter has no DSP code: NAM keeps its three slots, and patch_comp still runs after every step that adds models
+    or knobs (Distortion Mix's Entry 4 compaction alone follows it)."""
     ran = build_steps(tmp_path, monkeypatch, 'HX_Stomp', {'HX_GR': '1'} | env)
     assert '--slots' not in next(a for a in ran if a[0] == 'tools/sharc/nam_multi.py')
     patch = next(a for a in ran if a[:2] == ('tools/patch_amp.py', 'patch'))
     assert '--wrap-prim' not in patch and patch[patch.index('--asm') + 1].endswith('nam_lite.asm')
-    assert [a[0] for a in ran][-3:] == ['tools/patch_comp.py', 'tools/l6ia_verify.py', 'tools/hxf.py']
+    compact = ['tools/e4_compact.py'] if 'HX_DIST_XOVER' in env else []
+    last = ['tools/patch_comp.py', *compact, 'tools/l6ia_verify.py', 'tools/hxf.py']
+    assert [a[0] for a in ran][-len(last):] == last
 
 
 # ---- the feature: its hooks on the stock firmware
@@ -227,8 +232,11 @@ def test_xl_gr_build_chains_receive_play_and_edit_painters():
     entries, enabled = pm.menu_entries(load, features.load(), {'HX_GR': '1'}, setting_ids.by_name(), layout=pm.XL_MENU)
     assert 'gr' in [features.name(feature) for feature in enabled]
     patched, stock = reader(entries[0]), reader(load(0))
-    for site in (gr.XL.rx_cb_lit, gr.XL.play_paint_lit, gr.XL.edit_paint_lit):
+    for site in (gr.XL.rx_cb_lit, gr.XL.play_paint_lit, gr.XL.edit_paint_lit, gr.PEDAL_PAINT_LIT):
         assert patched(site, 4) != stock(site, 4), hex(site)
+    assert struct.unpack('<I', stock(gr.PEDAL_PAINT_LIT, 4))[0] == gr.PEDAL_PAINT, 'Pedal Edit, the view MODE held opens'
+    for site, original in [*((s, gr.WIDGET_LOCK) for s in gr.PEDAL_LOCKS), *((s, gr.VIEW_SYNC) for s in gr.PEDAL_SYNCS)]:
+        assert stock(site, 4) == pm.bl(site, original) and patched(site, 4) != stock(site, 4), hex(site)
 
 
 @pytest.mark.firmware
@@ -248,6 +256,7 @@ def test_comp_names_are_the_models_in_the_model_table():
 # ---- the M4 meter, in unicorn
 
 MODULE, FRAME_VA = 0x28e60000, 0x28e80000                # where the module and a frame sit in the emulator's SDRAM
+NUMBOX = 0x28e88000                                     # where numbox.s sits
 COMP_NAMES = (671, 2699, 656, 2700, 1317, 2985, 1981, 3085, 1508, 3010, 669, 2701, 969, 2790)     # gr.comp_names() of the stock Entry 3
 SET_COLOR, SET_POS, SET_SIZE, GET_VALUE, REDRAW = 0x28e24b98, 0x28e24af0, 0x28e24b28, 0x28e1f844, 0x28db8508
 LOCK, UNLOCK = 0x28e24970, 0x28e24ae8
@@ -308,14 +317,23 @@ def stub_sync(m, xl=False, getter=None, events=lambda handle: EVENT_NAMES[:1], r
     m.stub(at['knob_get'], getter or (lambda m: m.reg('r0', 0xfffffffd)))
 
 
+def with_numbox(m4emu):
+    """numbox.s assembled for NUMBOX -> (its code, the numbox.inc that names it to gr.s), as tools/numbox.py builds them."""
+    import numbox
+    code, sym = m4emu.assemble(numbox.MODULE, [], {}, inc=numbox.module_inc())
+    return code, numbox.inc({k: NUMBOX + v for k, v in sym.items()})
+
+
 class Meter:
-    """gr.s in tests/m4emu.py: the stock widget setters write the widget as the firmware's do."""
+    """gr.s in tests/m4emu.py, numbox.s beside it: the stock widget setters write the widget as the firmware's do."""
 
     def __init__(self, m4emu):
         import features.gr as gr
+        box_code, box_inc = with_numbox(m4emu)
         code, self.sym = m4emu.assemble('src/m4/gr.s', [gr], setting_ids.by_name(),
-                        inc={**inc(), 'gr_profile.inc': gr.profile_inc(gr.STOMP)})
+                        inc={**inc(), 'gr_profile.inc': gr.profile_inc(gr.STOMP), **box_inc})
         m = self.m = m4emu.M4(code, MODULE)
+        m.load(NUMBOX, box_code)
         self.values = {}                                # setting ID -> the value GET_VALUE gives, 0 for any other
         m.stub(SET_COLOR, lambda m: m.u32(m.reg('r0'), m.reg('r1')))
         m.stub(SET_POS, lambda m: m.write(m.reg('r0') + 4, struct.pack('<2I', m.reg('r1'), m.reg('r2'))))
@@ -405,6 +423,25 @@ def test_xl_gr_frame_uses_the_xl_redraw_profile(m4emu):
     assert redraws and redraws[0][:2] == (1, 1), 'XL requests both display lists'
 
 
+def test_xl_gr_pedal_edit_transitions_take_the_view_mutex_first(m4emu):
+    """Pedal Edit's transitions lock the widget lock and then the view-list mutex, the paint task the other way round: with the
+    meter repainting that view too, the chain stubs take the mutex first and release it after the sync."""
+    import features.gr as gr
+    code, symbols = m4emu.assemble('src/m4/gr.s', [], {},
+                                   inc={**gr.inc(COMP_NAMES), 'gr_profile.inc': gr.profile_inc(gr.XL)},
+                                   layout=pm.XL_MENU)
+    m = m4emu.M4(code, MODULE)
+    lock_cave, sync_cave = MODULE + 0x40000, MODULE + 0x40100
+    m.load(lock_cave, pm.chain_cave(lock_cave, gr.WIDGET_LOCK, [MODULE + symbols['gr_view_lock']], []))
+    m.load(sync_cave, pm.chain_cave(sync_cave, gr.VIEW_SYNC, [], [MODULE + symbols['gr_view_unlock']]))
+    for fn in (gr.MUTEX_LOCK, gr.WIDGET_LOCK, gr.VIEW_SYNC, gr.MUTEX_UNLOCK):
+        m.stub(fn)
+    m.call(lock_cave)
+    m.call(sync_cave)
+    assert [(fn, regs[0]) for fn, regs in m.log] == [
+        (gr.MUTEX_LOCK & ~1, gr.VIEW_MUTEX), (gr.WIDGET_LOCK, 0), (gr.VIEW_SYNC, 0), (gr.MUTEX_UNLOCK & ~1, gr.VIEW_MUTEX)]
+
+
 def test_xl_gr_play_overlay_draws_lights_into_the_framebuffer(m4emu):
     import features.gr as gr
     code, symbols = m4emu.assemble('src/m4/gr.s', [], {},
@@ -471,7 +508,8 @@ def test_xl_gr_composes_with_bpm_dsp_and_breathing_line():
     names = {features.name(feature) for feature in enabled}
     assert {'gr', 'bpm', 'dsp_meter', 'breathing_line', 'real_names'} <= names
     read, stock = reader(entries[0]), reader(pa.get_entry_swapped(archive, 0))
-    for site in (gr.XL.rx_cb_lit, gr.XL.play_paint_lit, gr.XL.edit_paint_lit):
+    for site in (gr.XL.rx_cb_lit, gr.XL.play_paint_lit, gr.XL.edit_paint_lit, gr.PEDAL_PAINT_LIT, *gr.PEDAL_LOCKS,
+                 *gr.PEDAL_SYNCS):
         assert read(site, 4) != stock(site, 4), hex(site)
 
 
@@ -733,62 +771,6 @@ def test_bars_one_for_each_compressor_with_its_meter_on(m4emu):
     assert [(b[1], b[2]) for b in bars(e)] == [(1, 0), (3, 0)], 'Left and Top: each at its own edge'
 
 
-def readouts(e):
-    """Each bar's (ID, whether its readout fits on Home, in Edit): btab + 24, bits 0 and 1."""
-    return [(b[1], e.m.u32(MODULE + e.sym['btab'] + BAR * k + 24) & 3) for k, b in enumerate(bars(e))]
-
-
-@pytest.mark.parametrize('pos, thk', [(1, 1), (1, 3), (3, 2), (2, 4), (4, 4)])     # Top S and L, Bottom M, Left and Right XL
-def test_a_readout_only_where_it_fits(m4emu, pos, thk):
-    """PR #352 review, item 4: on Home a bar's readout lies beyond its room, where the next bar at its Position draws its lights;
-    so the earlier bar has none and the last one shows its readout, beyond the stack. In its own Edit view each compressor's one
-    bar has one."""
-    e = Edit(m4emu)
-    e.block(0, COMP_NAMES[0])                           # ID 1
-    e.block(1, COMP_NAMES[2], handle=8)                 # ID 2
-    e.knobs = {1: (pos, 0, thk), 2: (pos, 0, thk)}
-    sync(e)
-    frames(e, (6.0, 6.0))
-    assert readouts(e) == [(1, 2), (2, 3)]
-
-
-def test_a_three_band_comps_readouts_at_left(m4emu):
-    e = Edit(m4emu)
-    e.block(0, COMP_NAMES[12])                          # 3-Band Comp Mono, ID 1
-    e.events = {0x500: EVENT_NAMES[1:]}
-    e.knobs = {1: (2, 0, 4)}
-    sync(e)
-    frames(e, (3.5, 9.0, 5.0))
-    assert readouts(e) == [(1, 0), (1, 0), (1, 3)], 'Left at 22 px apart: Mid covers Low\'s readout, High Mid\'s; High shows its own'
-
-
-@pytest.mark.parametrize('pos', [2, 0])
-def test_home_three_band_readout_is_not_covered_by_the_other_bands(m4emu, pos):
-    """PR #352 review, item 4, on the pixels: three full bands side by side, Show dB on; the one readout drawn reads whole, as no
-    other band's lights cover it (on the HX Stomp the earlier version drew Low's readout under Mid's and High's lights)."""
-    e = meter(m4emu, show=1)
-    e.block(0, COMP_NAMES[12])                          # 3-Band Comp Mono, ID 1
-    e.events = {0x500: EVENT_NAMES[1:]}
-    e.knobs = {1: (pos, 0, 2)}                          # Mtr Size M: 12 px apart
-    sync(e)
-    frames(e, (30.0, 30.0, 30.0))
-    assert readouts(e) == [(1, 0), (1, 0), (1, 3)]
-    home(e)
-    room = 12
-    shown = []
-    for k in range(3):
-        if pos == 2:
-            rs = [(x + room * k, y, w, h) for x, y, w, h in readout_rects(pos, 10, 0, 0)]
-        else:
-            rs = [(x, y + room * k, w, h) for x, y, w, h in readout_rects(pos, 10, 0, 0)]
-        try:
-            shows(e, rs, 30)
-            shown.append(k)
-        except AssertionError:
-            pass
-    assert shown == [2], shown
-
-
 def test_bars_none_without_a_compressor_on(m4emu):
     e = Edit(m4emu)
     e.block(0, COMP_NAMES[0])
@@ -813,7 +795,8 @@ def test_three_band_comp_has_a_bar_for_each_band(m4emu):
     assert sync(e) == [1, 3]
     frames(e, (3.5, 9.0, 5.0))                          # Low, Mid, High
     got = bars(e)
-    assert [(b[1], b[2], b[3]) for b in got] == [(1, 0, 0), (1, 22, 22), (1, 44, 44)]
+    assert [(b[1], b[2], b[3]) for b in got] == [(1, 0, 0), (1, 9, 9), (1, 18, 18)], 'a stack: 7 px each, 2 apart'
+    assert [(b[0] >> 24 & 0x7f, b[0] & 0x80) for b in got] == [(7, 0x80)] * 3
     assert [b[0] & 15 for b in got] == [3, 6, 4], 'each its own band: 3.5, 9 and 5 dB'
 
 
@@ -830,14 +813,15 @@ def rgb565(c):
     return (c >> 3 & 31) << 11 | (c >> 10 & 63) << 5 | (c >> 19 & 31)
 
 
-def rects(pos, t):
-    """Each slot's (x, bottom row, w, h), as layout places the Home widgets."""
+def rects(pos, t, dir_=0):
+    """Each slot's (x, bottom row, w, h), as layout places the Home widgets: 23 px at a 25 px pitch from the end the bar starts at."""
     out = []
     for j in range(10):
+        x = 25 * j + (72 if dir_ else 0)
         if pos == 0:
-            out.append((32 * j, 0x76 + (t + 1) // 2 - t, 30, t))
+            out.append((x, 0x76 + (t + 1) // 2 - t, 23, t))
         elif pos in (1, 3):
-            out.append((32 * j, 240 - t if pos == 1 else 0, 30, t))
+            out.append((x, 240 - t if pos == 1 else 0, 23, t))
         else:
             out.append((0 if pos == 2 else 320 - t, 216 - 24 * j, t, 21))
     return out
@@ -907,7 +891,7 @@ class Edit(Meter):
 
 def lights(e, pos, t, n, dir_=0):
     """n Edit-view lights are lit, each in its colour over every pixel of its rectangle; the unlit ones leave the screen as it was."""
-    for j, (x, y, w, h) in enumerate(rects(pos, t)):
+    for j, (x, y, w, h) in enumerate(rects(pos, t, dir_)):
         i = 9 - j if dir_ else j
         got = [e.px(x + dx, y + dy) for dx in range(w) for dy in range(h)]
         want = [rgb565(e.word('colours', i))] * (w * h) if i < n else [e.stock(x + dx, y + dy) for dx in range(w) for dy in range(h)]
@@ -1054,17 +1038,11 @@ def test_edit_handlers_through_the_chain_stubs(m4emu):
         lights(e, 1, 20, 7)
 
 
-# ---- Global Settings > GR Meter: Segment Size (Large: the ten lights; Small: 24 segments of 1 dB) and Show dB (a -NNdb readout),
-# drawn into the framebuffer after the Edit view's paints and, for Small and the readout, after the Home paint
+# ---- Global Settings > GR Meter: Segment Size (Large: the ten lights; Small: 24 segments of 1 dB; Number) and Show dB (-24dB, in a
+# box), drawn into the framebuffer after the Edit view's paints and, for Small and the number, after the Home paint
 
 SEG, SHOW = (setting_ids.by_name()[f'gr.{k}'] for k in ('seg_size', 'show_db'))
 DB = 20 * math.log10(2) / 256                           # dB per 1/256 octave
-FONT = {'0': '111101101101111', '1': '010110010010111', '2': '111001111100111', '3': '111001111001111', '4': '101101111001001',
-        '5': '111100111001111', '6': '111100111101111', '7': '111001010010010', '8': '111101111101111', '9': '111101111001111',
-        '-': '000000111000000', ' ': '000000000000000', 'd': '001001111101111', 'b': '100100111101111'}   # rows top down
-DARK, WHITE = 0x0841, 0xffff
-
-
 def across(pos, t):
     """The bottom row of a Middle, Top or Bottom band t px high, as the lights'."""
     return {0: 0x76 + (t + 1) // 2 - t, 1: 240 - t, 3: 0}[pos]
@@ -1074,34 +1052,90 @@ def segment_rects(pos, t, dir_):
     """Small's 24 segments, 1 dB first: (x, bottom row, w, h)."""
     out = []
     for j in range(24):
-        gaps = 2 * sum(j >= i for i in (3, 6, 12, 18))
         if pos in (2, 4):
-            a = 2 + 9 * j + gaps
+            a = 2 + 9 * j
             out.append((0 if pos == 2 else 320 - t, a if dir_ else 233 - a, t, 7))
         else:
-            x = 8 + 10 * j + gaps
+            x = 8 + 10 * j
             out.append((312 - x if dir_ else x, across(pos, t), 8, t))
     return out
 
 
-def readout_rects(pos, t, dir_, small):
-    """The readout's 2 x 2 px pixels, character by character, rows top down: at the end of Small's segments, or beside Large's lights
-    at the end they fill toward."""
-    up = pos in (2, 4)
-    if small:
-        if up:
-            x0, top = 2 if pos == 2 else 280, 236 if dir_ else 10
-        else:
-            x0, top = 18 if dir_ else 264, {0: across(0, t) + t // 2 + 3, 1: 238, 3: 8}[pos]
-    elif up:
-        x0, top = t + 2 if pos == 2 else 280 - t, 235 if dir_ else 8
-    else:
-        x0, top = 2 if dir_ else 280, 236 - t if pos == 1 else across(pos, t) + t + 10
-    return [(x0 + 8 * c + 2 * (p % 3), top - 2 * (p // 3), 2, 2) for c in range(5) for p in range(15)]
+NUMBER = 0x20000 | 0x40 | 0x20 | 0x10                   # Small's places, Number, the readout alone, the readout shown
+TEXT_CALLS = {getattr(dsp_meter.STOMP, 'text_' + k) & ~1: k for k in ('init', 'pos', 'anchor', 'font', 'color', 'set', 'visible',
+                                                                       'erase', 'draw')}
+TEXT_COLOR = 0xf0f8f8                                   # off-white: never what the stock paints, as the box's black
+INK = 0xffde                                            # the font's white ANDed with it, as the fake draw writes
+BOX_BLACK = 0x0020                                      # the box's black: 1/63 green, never what the stock paints
 
 
-def readout(db):
-    return (' ' if db == 0 else '-') + f'{db:02d}db'
+def number(tenths):
+    """Number's text: -18.1dB, -5.3dB, 0.0dB."""
+    return f'-{tenths // 10}.{tenths % 10}dB' if tenths else '0.0dB'
+
+
+def text_at(pos, dir_):
+    """Where the number's text goes: (x, top row, anchor), at every Position the middle line's end, the digits centred on it: anchor
+    8 at the right edge, or 6 at the left in Reverse; Show dB beside bars at Left or Right (pos 2, 4) the other end. Number draws
+    no bars, so its tests pass Middle (pos 0), as the frame packs it."""
+    return (2, 127, 6) if pos == 4 or dir_ and pos != 2 else (320, 127, 8)
+
+
+def box_rect(pos, dir_, w=86):
+    """The box the text draws into: 86 x 22, the widest text (-88.8dB, 83 px) and either reading of the font's 21 px cell; 65 wide
+    for Show dB's whole dB."""
+    x, top, anchor = text_at(0 if w == 86 else pos, dir_)
+    return [(320 - w if anchor == 8 else 1, top - 21, w, 22)]
+
+
+def text_rect(x, top, anchor, text):
+    """The fake draw's ink: 11 px a character and 3 px of spacing, rows 1..16 of the cell, as anchored."""
+    w = 11 * len(text) + 3
+    left = x - w if anchor == 8 else x
+    return left, top - 16, w - 3, 16
+
+
+def with_text(e):
+    """Stub the stock text widget as the firmware's: the setters store; draw writes the text's ink (never black). Once: a second
+    call only starts the record afresh."""
+    e.widget, e.calls = {}, []
+    if getattr(e, 'text_stubbed', False):
+        return e
+    e.text_stubbed = True
+
+    def call(name):
+        def run(m):
+            e.calls.append(name)
+            w = e.widget
+            if name in ('draw', 'erase'):
+                assert m.reg('r0') == m.reg('r1') == FB and m.reg('r2') == w['at']
+            else:
+                assert w.setdefault('at', m.reg('r0')) == m.reg('r0')
+            if name == 'init':
+                w.update(node=m.reg('r1'), visible=1)
+            elif name == 'pos':
+                w['pos'] = (m.reg('r1'), m.reg('r2'))
+            elif name == 'set':
+                raw = m.read(m.reg('r1'), m.reg('r2') + 1)
+                assert raw[-1:] == b'\0', 'ended as the DSP total\'s text is'
+                w['text'] = raw[:-1].decode()
+            elif name in ('anchor', 'font', 'color', 'visible'):
+                w[name] = m.reg('r1')
+            elif name == 'draw':
+                x, y, wd, h = text_rect(*w['pos'], w['anchor'], w['text'])
+                for dx in range(wd):
+                    m.write(FB + 2 * (240 * (x + dx) + y), struct.pack('<H', rgb565(w['color'])) * h)
+        return run
+
+    for at, name in TEXT_CALLS.items():
+        e.m.stub(at, call(name))
+    return e
+
+
+def tenths(e):
+    """The reduction in tenths of a dB, as the frame packed it for Number."""
+    w = e.word('data', 10)
+    return (w >> 18 & 63) * 10 + (w & 15)
 
 
 def segments(e, pos, t, db, dir_=0):
@@ -1112,13 +1146,30 @@ def segments(e, pos, t, db, dir_=0):
         assert [e.px(x + dx, y + dy) for dx in range(w) for dy in range(h)] == want, (j, x, y)
 
 
-def shows(e, rects, db):
-    """The readout shows -NNdb, white on dark cells."""
-    text = readout(db)
-    for k, (x, y, w, h) in enumerate(rects):
-        c, p = divmod(k, 15)
-        want = WHITE if FONT[text[c]][p] == '1' else DARK
-        assert [e.px(x + dx, y + dy) for dx in range(w) for dy in range(h)] == [want] * 4, (k, x, y)
+def shows_text(e, pos, dir_, text, width=86):
+    """The text in the knob values' font, off-white, anchored at its place; the rest of the box the box's black."""
+    x, top, anchor = text_at(0 if width == 86 else pos, dir_)
+    w = e.widget
+    assert (w['text'], w['pos'], w['anchor'], w['font'], w['color'], w['visible']) == (text, (x, top), anchor, 1, TEXT_COLOR, 1)
+    tx, ty, tw, th = text_rect(x, top, anchor, text)
+    (bx, by, bw, bh), = box_rect(pos, dir_, width)
+    for px in range(bx, bx + bw):
+        for py in range(by, by + bh):
+            assert e.px(px, py) == (INK if tx <= px < tx + tw and ty <= py < ty + th else BOX_BLACK), (px, py)
+
+
+def whole(db):
+    """Show dB's text: -24dB, -5dB, 0dB."""
+    return f'-{db}dB' if db else '0dB'
+
+
+def shows_db(e, pos, dir_, db):
+    """Show dB's number in its box."""
+    shows_text(e, pos, dir_, whole(db), 65)
+
+
+def db_box(pos, dir_=0):
+    return box_rect(pos, dir_, 65)
 
 
 def untouched(e, *areas, step=3):
@@ -1129,10 +1180,14 @@ def untouched(e, *areas, step=3):
 
 def meter(m4emu, small=0, show=0):
     """An Edit view with GR Meter's settings read by a first paint, before the frames come."""
-    e = Edit(m4emu)
+    e = with_text(Edit(m4emu))
     e.values[SEG], e.values[SHOW] = small, show
     e.paint()
     return e
+
+
+def numbered(m4emu):
+    return meter(m4emu, small=2)
 
 
 def home(e):
@@ -1144,16 +1199,13 @@ def home(e):
 
 def test_gr_meter_settings():
     import features.gr as gr
-    assert [(s.key, s.values, s.default) for s in gr.SETTINGS] == [('seg_size', (b'Large', b'Small'), 0), ('show_db', (b'Off', b'On'), 0)]
+    assert [(s.key, s.values, s.default) for s in gr.SETTINGS] == [('seg_size', (b'Large', b'Small', b'Number'), 0), ('show_db', (b'Off', b'On'), 0)]
     assert (setting_ids.packing()[SEG], setting_ids.packing()[SHOW]) == ((115, 4, 4), (115, 8, 2))
     assert gr.TITLE == 'GR Meter' and gr.XL_SETTINGS == ()
 
 
-def test_segments_font_and_colours(m4emu):
+def test_segment_colours(m4emu):
     e = Edit(m4emu)
-    glyphs = struct.unpack_from('<14H', e.m.read(MODULE + e.sym['glyphs'], 28))
-    for code, ch in zip(glyphs, '0123456789- db'):
-        assert ''.join('1' if code >> p & 1 else '0' for p in range(15)) == FONT[ch], ch
     colours = struct.unpack_from('<24H', e.m.read(MODULE + e.sym['segcolours'], 48))
     red, green = [c & 31 for c in colours], [c >> 5 & 63 for c in colours]     # 5-6-5, red low
     assert len(set(colours)) == 24 and all(colours)
@@ -1164,9 +1216,9 @@ def test_segments_font_and_colours(m4emu):
 @pytest.mark.parametrize('dir_', [0, 1])
 @pytest.mark.parametrize('t', [5, 10, 15, 20])
 @pytest.mark.parametrize('small', [0, 1])
-def test_meter_and_readout_fit_the_screen_apart(pos, dir_, t, small):
+def test_meter_and_show_db_fit_the_screen_apart(pos, dir_, t, small):
     seen = set()
-    for x, y, w, h in (segment_rects(pos, t, dir_) if small else rects(pos, t)) + readout_rects(pos, t, dir_, small):
+    for x, y, w, h in (segment_rects(pos, t, dir_) if small else rects(pos, t, dir_)) + db_box(pos, dir_):
         assert 0 <= x < x + w <= 320 and 0 <= y < y + h <= 240
         px = {(x + dx, y + dy) for dx in range(w) for dy in range(h)}
         assert seen.isdisjoint(px)
@@ -1180,23 +1232,23 @@ def test_edit_small_with_readout_follows_mtr_pos_and_dir(m4emu, pos, dir_):
     e.frame(12, pos=pos, dir_=dir_, thk=3)
     e.paint()
     segments(e, pos, 15, 12, dir_)
-    shows(e, readout_rects(pos, 15, dir_, 1), 12)
-    untouched(e, segment_rects(pos, 15, dir_), readout_rects(pos, 15, dir_, 1))
+    shows_db(e, pos, dir_, 12)
+    untouched(e, segment_rects(pos, 15, dir_), db_box(pos, dir_))
 
 
 @pytest.mark.parametrize('pos', range(5))
 @pytest.mark.parametrize('dir_', [0, 1])
-def test_edit_large_readout_sits_beside_the_lights_at_their_far_end(m4emu, pos, dir_):
+def test_edit_large_number_sits_beside_the_lights(m4emu, pos, dir_):
     e = meter(m4emu, small=0, show=1)
     e.frame(12, pos=pos, dir_=dir_, thk=3)
     e.paint()
     lights(e, pos, 15, 7, dir_)
-    shows(e, readout_rects(pos, 15, dir_, 0), 12)
-    untouched(e, rects(pos, 15), readout_rects(pos, 15, dir_, 0))
+    shows_db(e, pos, dir_, 12)
+    untouched(e, rects(pos, 15, dir_), db_box(pos, dir_))
 
 
 @pytest.mark.parametrize('small', [0, 1])
-def test_edit_without_show_db_draws_no_readout(m4emu, small):
+def test_edit_without_show_db_draws_no_number(m4emu, small):
     e = meter(m4emu, small=small, show=0)
     e.frame(12, pos=1, thk=3)
     e.paint()
@@ -1213,7 +1265,7 @@ def test_edit_small_follows_mtr_size(m4emu, thk, t):
     e.frame(7, pos=0, thk=thk)
     e.paint()
     segments(e, 0, t, 7)
-    shows(e, readout_rects(0, t, 0, 1), 7)
+    shows_db(e, 0, 0, 7)
 
 
 @pytest.mark.parametrize('db, lit', [(0.0, 0), (0.3, 0), (0.8, 1), (5.0, 5), (23.7, 24), (30.0, 24)])
@@ -1224,7 +1276,7 @@ def test_small_lights_one_segment_a_db_to_24(m4emu, db, lit):
     shown = (e.word('data', 10) >> 18) & 63
     assert shown == round(db)
     segments(e, 1, 10, shown)
-    shows(e, readout_rects(1, 10, 0, 1), shown)
+    shows_db(e, 1, 0, shown)
     assert sum(e.px(x, y) != e.stock(x, y) for x, y, _, _ in segment_rects(1, 10, 0)) == lit
 
 
@@ -1283,8 +1335,8 @@ def test_home_large_at_an_edge_draws_its_lights_into_the_framebuffer(m4emu, pos,
     home(e)
     lights(e, pos, 15, 7, dir_)
     if show:
-        shows(e, readout_rects(pos, 15, dir_, 0), 12)
-    untouched(e, rects(pos, 15), readout_rects(pos, 15, dir_, 0) if show else [])
+        shows_db(e, pos, dir_, 12)
+    untouched(e, rects(pos, 15, dir_), db_box(pos, dir_) if show else [])
 
 
 def test_home_large_at_an_edge_gives_back_what_an_unlit_light_covered(m4emu):
@@ -1314,8 +1366,8 @@ def test_home_small_draws_segments_and_readout_into_the_framebuffer(m4emu, pos, 
         assert set(divider[:4]) <= {0x666666, 0xffffff} and not any(divider[4:]), 'at Middle the divider stays stock'
     home(e)
     segments(e, pos, 15, 12, dir_)
-    shows(e, readout_rects(pos, 15, dir_, 1), 12)
-    untouched(e, segment_rects(pos, 15, dir_), readout_rects(pos, 15, dir_, 1))
+    shows_db(e, pos, dir_, 12)
+    untouched(e, segment_rects(pos, 15, dir_), db_box(pos, dir_))
 
 
 @pytest.mark.parametrize('dir_', [0, 1])
@@ -1326,8 +1378,8 @@ def test_home_large_at_middle_with_show_db_draws_the_readout_alone(m4emu, dir_):
         e.frame(12, pos=0, dir_=dir_, thk=3)
     assert lit(e, 0) == 7
     home(e)
-    shows(e, readout_rects(0, 15, dir_, 0), 12)
-    untouched(e, readout_rects(0, 15, dir_, 0), step=1)
+    shows_db(e, 0, dir_, 12)
+    untouched(e, db_box(0, dir_), step=1)
 
 
 @pytest.mark.parametrize('pos, show, shown', [(0, 0, 1), (0, 1, 0), (1, 0, 0)])
@@ -1366,8 +1418,8 @@ def test_edit_switches_sizes_and_readout_whole(m4emu):
         bars = segment_rects(3, 20, 0) if small else rects(3, 20)
         segments(e, 3, 20, 12) if small else lights(e, 3, 20, 7)
         if show:
-            shows(e, readout_rects(3, 20, 0, small), 12)
-        untouched(e, bars, readout_rects(3, 20, 0, small) if show else [])
+            shows_db(e, 3, 0, 12)
+        untouched(e, bars, db_box(3, 0) if show else [])
     e.frame(12, pos=3, thk=0)
     e.paint()
     assert e.screen() == e.pattern
@@ -1380,7 +1432,7 @@ def test_edit_small_goes_and_leaves_the_screen_as_it_was(m4emu):
     e.frame(3, pos=4, dir_=1, thk=2)      # fewer lit, another readout
     e.paint()
     segments(e, 4, 10, 3, dir_=1)
-    shows(e, readout_rects(4, 10, 1, 1), 3)
+    shows_db(e, 4, 1, 3)
     e.id, e.name = 5, 1234                                          # another block selected
     e.paint()
     assert e.screen() == e.pattern
@@ -1391,7 +1443,7 @@ def test_edit_small_keeps_what_a_stock_paint_drew_under_it(m4emu):
     e.frame(12, pos=1, thk=4)
     e.paint()
     x, y = segment_rects(1, 20, 0)[3][:2]
-    gx, gy = readout_rects(1, 20, 0, 1)[15][:2]                     # the tens' top left pixel
+    gx, gy = db_box(1, 0)[0][:2]
     e.m.write(FB + 2 * (240 * x + y), b'\x34\x12')                   # a stock paint draws over segment 4
     e.m.write(FB + 2 * (240 * gx + gy), b'\x78\x56')                 # and over the readout
     e.paint()
@@ -1421,7 +1473,7 @@ def test_edit_three_band_comp_draws_a_bar_for_each_band(m4emu):
     e.call('layout')
     e.paint()
     for k, n in enumerate((3, 6, 4)):
-        bar_lit(e, 1, 10, 12 * k, n)
+        bar_lit(e, 1, 5, 7 * k, n)                      # Mtr Size M: 5 px each, 2 apart
     e.id = 2                                            # another block selected: every bar comes off
     e.paint()
     assert e.screen() == e.pattern
@@ -1439,3 +1491,441 @@ def test_home_draws_a_bar_for_each_compressor(m4emu):
     home(e)
     bar_lit(e, 2, 5, 0, 5)
     bar_lit(e, 2, 10, 7, 7)
+
+
+# ---- Segment Size Number: the reduction alone, -NN.NdB, in numbox.s's box
+
+def test_number_draws_through_numbox_s():
+    """Number and Show dB call numbox.s's entries, which take the stock text widget's calls from dsp_meter's table; the XL build
+    has neither."""
+    import numbox
+    calls = numbox.module_inc()['numbox_calls.inc']
+    for k in ('init', 'pos', 'anchor', 'font', 'color', 'set', 'visible', 'draw'):
+        assert f'.equ NB_CALL_TEXT_{k.upper()}, {getattr(dsp_meter.STOMP, "text_" + k):#x}\n' in calls
+    src = (ROOT / 'src/m4/gr.s').read_text()
+    assert 'GR_TEXT' not in src and 'NB_CALL' not in src, 'gr.s draws text only through numbox.s'
+    assert re.search(r'\.if !GR_XL\n\.include "numbox\.inc"', src)
+
+
+@pytest.mark.parametrize('pos', range(5))
+@pytest.mark.parametrize('dir_', [0, 1])
+def test_number_box_fits_the_screen_and_holds_the_widest_text(pos, dir_):
+    (x, y, w, h), = box_rect(pos, dir_)
+    assert 0 < x and x + w <= 320 and 0 < y and y + h <= 240
+    tx, ty, tw, th = text_rect(*text_at(0, dir_), '-88.8dB')
+    assert x <= tx and tx + tw + 3 <= x + w + 1 and y <= ty and ty + th <= y + h
+    assert ty + th // 2 in (118, 119), 'the digits centred on the middle line, rows 118..119'
+
+
+@pytest.mark.parametrize('show', [0, 1])
+def test_number_packs_the_reduction_in_tenths(m4emu, show):
+    """Number packs whole dB in bits 18..23 and the tenths in place of the lights lit, the reduction rounded to 0.1 dB; within
+    0.001 dB of a half it may go either way. Show dB makes no difference."""
+    e = meter(m4emu, small=2, show=show)
+    for k, db in enumerate((0.04, 0.26, 1.0, 5.3, 9.96, 18.1, 25.0, 35.0)):
+        e.frame(db, pos=1, thk=2)
+        w, g = e.word('data', 10), e.word('data') >> 16
+        assert w & 0x300f0 == NUMBER and w & 15 < 10 and not w & 0xff00
+        assert tenths(e) == round(g * DB * 10) or abs(g * DB * 10 % 1 - 0.5) < 0.01
+
+
+def test_number_leaves_large_and_small_as_they_were(m4emu):
+    """Only Number sets bit 6; Large and Small with Show dB keep the lights lit and whole dB."""
+    e = meter(m4emu, small=1, show=1)
+    e.frame(12, pos=1, thk=2)
+    assert not e.word('data', 10) & 0x40
+    e.values[SEG] = 0
+    e.paint()
+    e.frame(12, pos=1, thk=2)
+    assert not e.word('data', 10) & 0x40 and e.word('data', 10) & 15 == 7
+
+
+@pytest.mark.parametrize('n, text', [(181, '-18.1dB'), (100, '-10.0dB'), (53, '-5.3dB'), (3, '-0.3dB'), (0, '0.0dB'),
+                                     (352, '-35.2dB')])
+def test_number_text(m4emu, n, text):
+    """Whole dB without a leading zero, the tenths after a point, then dB; no reduction reads 0.0dB."""
+    assert number(n) == text
+    e = numbered(m4emu)
+    e.frame(12, pos=1, thk=3)
+    e.m.u32(MODULE + e.sym['btab'], 0x80000000 | 15 << 24 | NUMBER | n // 10 << 18 | n % 10)    # bar 0, as the frame packs it
+    e.paint()
+    shows_text(e, 0, 0, text)
+
+
+@pytest.mark.parametrize('pos', range(5))
+@pytest.mark.parametrize('dir_', [0, 1])
+def test_edit_number_draws_the_text_alone_in_its_box(m4emu, pos, dir_):
+    """The text widget is the module's own, in the knob values' font, made once; its stock erase, which would black what was under
+    it for good, is never called; only the box's pixels change."""
+    e = numbered(m4emu)
+    for window in (1, 2):
+        e.frame(12, pos=pos, dir_=dir_, thk=3)
+        e.paint()
+    assert 115 <= tenths(e) <= 125
+    shows_text(e, pos, dir_, number(tenths(e)))
+    untouched(e, box_rect(pos, dir_), step=1)
+    assert e.calls.count('init') == 1 and 'erase' not in e.calls and e.calls.count('draw') == 2
+
+
+@pytest.mark.parametrize('pos', range(5))
+@pytest.mark.parametrize('dir_', [0, 1])
+def test_home_number_draws_the_text_into_the_framebuffer(m4emu, pos, dir_):
+    e = numbered(m4emu)
+    for window in (1, 2):
+        e.frame(12, pos=pos, dir_=dir_, thk=3)
+    divider = e.colours(0)
+    assert set(divider[:4]) <= {0x666666, 0xffffff} and not any(divider[4:]), 'the divider widgets stay stock at every Position'
+    home(e)
+    shows_text(e, pos, dir_, number(tenths(e)))
+    untouched(e, box_rect(pos, dir_), step=1)
+
+
+def test_number_follows_the_reduction_live(m4emu):
+    e = numbered(m4emu)
+    for window, db in enumerate((20.0, 3.4, 12.7), 1):
+        e.frame(db, pos=3, thk=4)
+        e.paint()
+        shows_text(e, 3, 0, number(tenths(e)))
+        untouched(e, box_rect(3, 0), step=1)
+
+
+def test_number_box_gives_back_the_screen(m4emu):
+    """Mtr Size Off, another Segment Size or a move gives back what the box covered, and the box draws whole where it goes."""
+    e = numbered(m4emu)
+    e.frame(12, pos=1, thk=3)
+    e.paint()
+    e.frame(12, pos=3, dir_=1, thk=3)
+    e.paint()
+    shows_text(e, 3, 1, number(tenths(e)))
+    untouched(e, box_rect(3, 1), step=1)
+    e.frame(12, pos=3, dir_=1, thk=0)
+    e.paint()
+    assert e.screen() == e.pattern
+
+
+def test_number_box_keeps_what_a_stock_paint_drew_under_it(m4emu):
+    """A stock paint that redraws under the box (the preset number at Top) is what the box gives back, not the older pixels."""
+    e = numbered(m4emu)
+    e.frame(12, pos=1, thk=3)
+    e.paint()
+    (x, y, w, h), = box_rect(1, 0)
+    stock = bytearray(e.pattern)
+    for dx in range(4):
+        at = 2 * (240 * (x + dx) + y)
+        e.m.write(FB + at, b'\x34\x12')
+        stock[at:at + 2] = b'\x34\x12'
+    e.pattern = bytes(stock)
+    e.paint()
+    shows_text(e, 1, 0, number(tenths(e)))
+    e.frame(12, pos=1, thk=0)
+    e.paint()
+    assert e.screen() == e.pattern
+
+
+@pytest.mark.parametrize('under', [0, 0xffff])
+def test_number_box_forgets_what_covered_it_for_a_while(m4emu, under):
+    """Something that covers the box for a paint (a passing screen) and goes, the stock painting black or white under the box
+    again, is not given back on a move: the box's black and its text's white are not the stock's, so that repaint reads as a
+    change."""
+    assert rgb565(TEXT_COLOR) == INK and INK != 0xffff
+    e = numbered(m4emu)
+    (x, y, w, h), = box_rect(1, 0)
+    plain = bytearray(e.pattern)
+    for dx in range(w):
+        at = 2 * (240 * (x + dx) + y)
+        plain[at:at + 2 * h] = struct.pack('<H', under) * h
+    e.pattern = bytes(plain)
+    e.m.write(FB, e.pattern)
+    e.frame(12, pos=1, thk=3)
+    e.paint()
+    for fill in (0x2925, under):
+        for dx in range(w):
+            e.m.write(FB + 2 * (240 * (x + dx) + y), struct.pack('<H', fill) * h)
+        e.paint()
+    shows_text(e, 1, 0, number(tenths(e)))
+    e.frame(12, pos=3, dir_=1, thk=3)
+    e.paint()
+    assert all(e.px(x + dx, y + dy) == under for dx in range(w) for dy in range(h)), 'no ghost of the cover'
+
+
+def test_a_view_change_forgets_the_number_box(m4emu):
+    """Home after the Edit view repaints the whole screen, so the box gives nothing of the Edit view's back to it."""
+    e = numbered(m4emu)
+    e.frame(12, pos=1, thk=3)
+    e.paint()
+    home_screen = e.screen()
+    e.values[SEG] = 0
+    e.call('layout')
+    e.frame(12, pos=0, thk=3)
+    home(e)                                     # Large at Middle: the widgets, nothing into the framebuffer
+    assert e.screen() == home_screen
+
+
+def test_edit_switches_to_and_from_number_whole(m4emu):
+    """A change to or from Number takes the old drawing off whole before the new one draws, and Mtr Size Off leaves the screen as
+    it was."""
+    e = meter(m4emu)
+    steps = ((2, 0), (1, 1), (2, 1), (0, 1), (2, 0), (0, 0))
+    for window, (seg, show) in enumerate(steps, 1):
+        e.values[SEG], e.values[SHOW] = seg, show
+        e.paint()
+        e.frame(12, pos=3, thk=4)
+        e.paint()
+        if seg == 2:
+            shows_text(e, 3, 0, number(tenths(e)))
+            untouched(e, box_rect(3, 0), step=1)
+            continue
+        small = seg == 1
+        bars = segment_rects(3, 20, 0) if small else rects(3, 20)
+        segments(e, 3, 20, 12) if small else lights(e, 3, 20, 7)
+        if show:
+            shows_db(e, 3, 0, 12)
+        untouched(e, bars, db_box(3, 0) if show else [])
+    e.values[SEG] = 2
+    e.paint()
+    e.frame(12, pos=3, thk=4)
+    e.paint()
+    e.frame(12, pos=3, thk=0)
+    e.paint()
+    assert e.screen() == e.pattern
+
+
+EDIT_LINE = 0x281f7204                                  # the Edit view's middle line: the page's part, then the rest
+
+
+def middle_line(e, home_view=False):
+    """Show the view's middle line as the stock paint leaves it, its widgets visible and their rows y - h .. y - 1 filled in their
+    colours, the rows from y - 6 to y around it black as on the unit (the breathing line's strips go there); the screen with it
+    becomes the stock screen. -> {(x, y): pixel} of the line."""
+    if home_view:
+        widgets = [DIVIDER + 0x1c * k for k in range(4)]
+    else:
+        widgets = [EDIT_LINE, EDIT_LINE + 0x1c]
+        e.m.write(EDIT_LINE, struct.pack('<5I', 0xe6d632, 0, 120, 80, 2))     # rows 118..119, as on the unit
+        e.m.write(EDIT_LINE + 0x1c, struct.pack('<5I', 0x625910, 80, 120, 240, 1))
+    px, dark = {}, set()
+    for w in widgets:
+        e.m.write(w + 0x15, b'\x01')
+        c, x, y, wd, h = struct.unpack('<5I', e.m.read(w, 20))
+        px |= {(x + dx, y - 1 - dy): rgb565(c) for dx in range(wd) for dy in range(h)}
+        dark |= {(x + dx, row) for dx in range(wd) for row in range(y - 6, y + 1)}
+    e.pattern = paint_px(paint_px(e.screen(), dict.fromkeys(dark - px.keys(), 0)), px)
+    e.m.write(FB, e.pattern)
+    return px
+
+
+def paint_px(screen, px):
+    out = bytearray(screen)
+    for (x, y), c in px.items():
+        struct.pack_into('<H', out, 2 * (240 * x + y), c)
+    return bytes(out)
+
+
+def outside(px, cover):
+    inside = {(x + dx, y + dy) for x, y, w, h in cover for dx in range(w) for dy in range(h)}
+    return {xy: c for xy, c in px.items() if xy not in inside}
+
+
+def on_screen(e, px):
+    return {xy: e.px(*xy) for xy in px}
+
+
+@pytest.mark.parametrize('seg, show', [(1, 0), (1, 1), (2, 0)])
+def test_edit_small_and_number_at_middle_take_the_middle_line_off(m4emu, seg, show):
+    """While Small or Number shows at Middle the Edit view's middle line goes, as Large's lights take the divider's place; once the
+    meter leaves Middle the line comes back as the stock paint drew it, and the rest of the screen was never touched."""
+    e = meter(m4emu, small=seg, show=show)
+    px = middle_line(e)
+    stock = e.pattern
+    e.frame(12, pos=0, thk=3)
+    e.paint()
+    cover = box_rect(0, 0) if seg == 2 else segment_rects(0, 15, 0) + (db_box(0, 0) if show else [])
+    e.pattern = paint_px(stock, dict.fromkeys(px, 0))
+    if seg == 2:
+        shows_text(e, 0, 0, number(tenths(e)))
+    else:
+        segments(e, 0, 15, 12)
+    untouched(e, cover, step=1)
+    e.pattern = stock
+    e.frame(12, pos=3, thk=3)
+    e.paint()
+    if seg == 2 or show:
+        assert set(on_screen(e, outside(px, cover + db_box(3, 0))).values()) == {0}, 'its number stays: the line too'
+    else:
+        assert on_screen(e, px) == px
+    e.frame(12, pos=3, thk=0)
+    e.paint()
+    assert e.screen() == stock
+
+
+def test_edit_middle_line_comes_back_when_the_meter_hides(m4emu):
+    e = numbered(m4emu)
+    middle_line(e)
+    e.frame(12, pos=0, thk=3)
+    e.paint()
+    e.frame(12, pos=0, thk=0)
+    e.paint()
+    assert e.screen() == e.pattern
+
+
+@pytest.mark.parametrize('seg, pos', [(0, 1), (0, 4), (1, 1), (1, 3), (1, 4)])
+def test_middle_line_stays_off_middle(m4emu, seg, pos):
+    """Without Show dB, bars away from Middle leave the line as stock outside what they cover."""
+    e = meter(m4emu, small=seg)
+    px = middle_line(e)
+    e.frame(12, pos=pos, thk=3)
+    e.paint()
+    cover = rects(pos, 15) if seg == 0 else segment_rects(pos, 15, 0)
+    assert on_screen(e, outside(px, cover)) == outside(px, cover)
+
+
+def test_edit_large_at_middle_takes_the_middle_line_off_too(m4emu):
+    """Large's narrower lights end at x 248: the line must not stick out beside them."""
+    e = meter(m4emu)
+    px = middle_line(e)
+    stock = e.pattern
+    e.frame(12, pos=0, thk=3)
+    e.paint()
+    assert set(on_screen(e, outside(px, rects(0, 15))).values()) == {0}
+    e.frame(12, pos=0, thk=0)
+    e.paint()
+    assert e.screen() == stock
+
+
+# ---- a 3-Band Comp's stack, and one number for all bars
+
+def three_band(m4emu, pos, size, small=0, show=0):
+    e = meter(m4emu, small, show)
+    e.id, e.name = 1, COMP_NAMES[12]
+    e.events = {0x500: EVENT_NAMES[1:]}
+    e.frame(0, pos=pos, thk=size)
+    return e
+
+
+@pytest.mark.parametrize('size', [1, 2, 3, 4])
+def test_edit_three_band_stack_at_middle(m4emu, size):
+    """Three bars of 3, 5, 6 or 7 px, 2 px apart, Low the lowest, on the rows gr.stack_rows gives; nothing else on the screen."""
+    import features.gr as gr
+    t = gr.STACK_SIZES[size - 1]
+    e = three_band(m4emu, 0, size)
+    frames(e, (3.5, 9.0, 5.0))
+    e.paint()
+    low, high = gr.stack_rows(t)
+    areas = []
+    for k, n in enumerate((3, 6, 4)):
+        y = low + k * (t + 2)
+        for j in range(10):
+            lit = e.px(25 * j + 1, y + 1) == rgb565(e.word('colours', j))
+            assert lit == (j < n), (k, j)
+        areas += [(25 * j, y, 23, t) for j in range(n)]
+    assert max(y + h - 1 for _, y, _, h in areas) == high
+    untouched(e, areas, step=1)
+
+
+@pytest.mark.parametrize('dbs, text', [((3.4, 9.2, 5.0), '-9dB'), ((12.2, 1.0, 0.0), '-12dB'), ((0.0, 2.0, 18.1), '-18dB'), ((0.0, 0.0, 0.0), '0dB')])
+def test_show_db_is_the_largest_of_the_three_bands(m4emu, dbs, text):
+    e = three_band(m4emu, 0, 2, show=1)
+    frames(e, dbs)
+    e.paint()
+    shows_text(e, 0, 0, text, 65)
+
+
+def test_number_is_the_largest_of_the_three_bands(m4emu):
+    e = three_band(m4emu, 1, 2, small=2)
+    frames(e, (3.5, 18.1, 5.0))
+    e.paint()
+    shows_text(e, 1, 0, '-18.1dB')
+    untouched(e, box_rect(1, 0), step=1)
+
+
+def test_home_number_is_the_largest_of_every_compressor_edit_of_the_selected_one(m4emu):
+    e = meter(m4emu, show=1)
+    e.block(0, COMP_NAMES[0])
+    e.block(1, COMP_NAMES[2], handle=8)
+    e.knobs = {1: (1, 0, 1), 2: (1, 0, 2)}
+    e.call('sync')
+    for _ in (1, 2):
+        frames(e, (6.0, 12.0))
+        e.call('layout')
+    home(e)
+    shows_db(e, 1, 0, 12)
+
+
+def test_a_hidden_middle_line_is_left_alone(m4emu):
+    e = meter(m4emu, small=1)
+    px = middle_line(e)
+    for w in (EDIT_LINE, EDIT_LINE + 0x1c):
+        e.m.write(w + 0x15, b'\x00')
+    e.frame(12, pos=0, thk=3)
+    e.paint()
+    assert on_screen(e, outside(px, segment_rects(0, 15, 0))) == outside(px, segment_rects(0, 15, 0))
+
+
+@pytest.mark.parametrize('pos', range(5))
+@pytest.mark.parametrize('dir_', [0, 1])
+def test_number_packs_middle_at_every_position(m4emu, pos, dir_):
+    """Number goes to the middle line whatever Mtr Pos says, so its layout reads Middle: the breathing line hides and the EXP
+    bars stay put for it as for any meter at Middle; Reverse still puts it at the left end."""
+    e = meter(m4emu, small=2)
+    e.frame(12, pos=pos, dir_=dir_, thk=3)
+    w = e.word('data', 10)
+    assert w & 0x40 and not w & 0xff00 and bool(w & 0x10000) == bool(dir_)
+
+
+def thick_strips(e, rows, colour=0x1234):
+    """The breathing line's strips at Size S..XL, rows under the line the stock never paints: in the framebuffer only."""
+    for x in range(320):
+        for y in rows:
+            e.m.write(FB + 2 * (240 * x + y), struct.pack('<H', colour))
+
+
+@pytest.mark.parametrize('seg', [1, 2])
+@pytest.mark.parametrize('hide', ['off', 'seg'])
+def test_breathing_lines_thick_strips_go_with_the_line_and_never_come_back(m4emu, seg, hide):
+    """Strips the breathing line drew under the middle line before the meter showed are taken off with it, so the box never keeps
+    them; once the meter goes (Mtr Size Off, or another Segment Size off Middle) the line comes back as stock and the strips' rows
+    black, for the breathing line to draw again."""
+    e = meter(m4emu, small=seg)
+    px = middle_line(e)
+    stock = e.pattern
+    thick_strips(e, range(114, 118))
+    e.frame(12, pos=0, thk=3)
+    e.paint()
+    cover = box_rect(0, 0) if seg == 2 else segment_rects(0, 15, 0)
+    for x in range(320):
+        for y in range(114, 118):
+            if not any(cx <= x < cx + cw and cy <= y < cy + ch for cx, cy, cw, ch in cover):
+                assert e.px(x, y) == 0, (x, y)
+    assert set(on_screen(e, outside(px, cover)).values()) == {0}
+    if hide == 'off':
+        e.frame(12, pos=0, thk=0)
+    else:
+        e.values[SEG] = 1 if seg == 2 else 0
+        e.paint()
+        e.frame(12, pos=3, thk=3)
+    e.paint()
+    assert on_screen(e, px) == px
+    assert all(e.px(x, y) == 0 for x in range(320) for y in range(114, 118)
+               if not (hide == 'seg' and any(cx <= x < cx + cw and cy <= y < cy + ch for cx, cy, cw, ch in
+                                             (segment_rects(3, 15, 0) if seg == 2 else rects(3, 15)))))
+
+
+@pytest.mark.parametrize('seg', [1, 2])
+def test_home_small_and_number_at_middle_take_the_divider_off(m4emu, seg):
+    """On Home the four divider segments stay stock widgets; their pixels go while Small or Number shows at Middle, and come back
+    when it moves off."""
+    e = meter(m4emu, small=seg)
+    for window in (1, 2):
+        e.frame(12, pos=0, thk=3)
+    px = middle_line(e, home_view=True)
+    assert len(px) == 5 * 80, 'the selected segment 2 px, the others 1 px'
+    stock = e.pattern
+    home(e)
+    cover = box_rect(0, 0) if seg == 2 else segment_rects(0, 15, 0)
+    e.pattern = paint_px(stock, dict.fromkeys(px, 0))
+    untouched(e, cover, step=1)
+    e.pattern = stock
+    for window in (3, 4):
+        e.frame(12, pos=3, thk=0 if seg == 2 else 3)
+    home(e)
+    assert on_screen(e, px) == px

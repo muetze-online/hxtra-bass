@@ -1,18 +1,21 @@
 """In every build, no switch: the gain-reduction meter on the Home screen and a compressor's Edit view (src/m4/gr.s), set by each compressor block's own
 Mtr knobs (tools/patch_comp.py).
 
-Global Settings > GR Meter (HX Stomp only): Segment Size draws it, on Home and in the Edit view, as the ten lights (Large) or as 24
-segments of 1 dB (Small); Show dB adds the reduction as a -NNdb readout. Nothing goes in the DSP: the meter subscribes to each
-compressor's own GainEvent* events, as the Helix Floor's meter does, and reads its knobs through the UI's knob getter."""
+Global Settings > GR Meter (HX Stomp only): Segment Size draws it, on Home and in the Edit view, as the ten lights (Large), as 24
+segments of 1 dB (Small), or as the reduction alone in tenths, -18.1dB (Number); Show dB adds it in whole dB, -24dB. The number, the
+largest reduction of the bars on the screen, draws at the middle line's end through numbox.s (tools/numbox.py). Nothing goes in the
+DSP: the meter subscribes to each compressor's own GainEvent* events, as the Helix Floor's meter does, and reads its knobs through
+the UI's knob getter."""
 import types
 
+import numbox
 import patch_menu as pm
 from features import Setting
 
 XL_PORTED = True
 TITLE = 'GR Meter'
 SETTINGS = (     # a label's last line shows on top
-    Setting('seg_size', b'Size\nSegment', (b'Large', b'Small')),
+    Setting('seg_size', b'Size\nSegment', (b'Large', b'Small', b'Number')),
     Setting('show_db', b'Show dB', (b'Off', b'On')),
 )
 XL_SETTINGS = ()                    # the XL meter keeps its lights alone
@@ -20,9 +23,12 @@ ORDER = 90                          # before the breathing line and EXP display,
 MODULE = 'src/m4/gr.s'
 SHOWN = 20                          # data + 20 in the module: nonzero while the meter shows
 LAYOUT = 40                         # data + 40, while SHOWN: Position (POSITIONS) in bits 8..15, Mtr Size in px in bits 24..30
+DRAWN = 48                          # data + 48: the layout on the screen this paint (a bar at Middle first; 0x10 with the number), or 0
+STACK, STACK_DROP = 0x80, 5         # the layout's bit for a 3-Band Comp's bars; at Middle they start that far under a single bar
 HELD = 64                           # data + 64 (HX Stomp): nonzero while Footswitch View's screen shows; the repaint waits
 POSITIONS = ('Middle', 'Top', 'Left', 'Bottom', 'Right')
 SIZES = (5, 10, 15, 20)             # Mtr Size S, M, L and XL in px
+STACK_SIZES = (3, 5, 6, 7)          # each bar of a 3-Band Comp's stack, 2 px apart
 
 RX_CB_LIT, RX_CB = 0x28da6134, 0x10001095                   # the receive callback of the DSP stream (frames of 256 words)
 HOME_CTOR_CALL, HOME_CTOR = 0x28d96c44, 0x28dc91d0          # bl to the Home view's constructor at boot
@@ -48,6 +54,21 @@ XL = types.SimpleNamespace(rx_cb_lit=0x28da90b4, rx_cb=RX_CB, redraw=0x28dbb631,
                            selected=0x28df62bd, dsp_ptr=0x2844c5e8, dsp_lock=0x28e0db89,
                                     dsp_unlock=0x28e0dba1, layout=pm.XL_MENU, play_paint_lit=0x28d99a44, play_paint=0x28dcc98d,
                            edit_paint_lit=0x28d99a38, edit_paint=0x28dc5939)
+# The XL's Pedal Edit view, MODE held: its tiles are where Play's are, so Play's drawing fits it
+PEDAL_PAINT_LIT, PEDAL_PAINT = 0x28d99a60, 0x28dcf911
+# Its transitions lock widgets then the view-list mutex, the paint task's reverse: the recursive mutex goes first, as for Play (bpm.py)
+PEDAL_LOCKS, PEDAL_SYNCS, WIDGET_LOCK, VIEW_SYNC = (0x28dcf876, 0x28dcf896), (0x28dcf87e, 0x28dcf89e), 0x28e2ad40, 0x28dbb67c
+VIEW_MUTEX, MUTEX_LOCK, MUTEX_UNLOCK = 0x281f5d80, 0x28e2af31, 0x28e2ad69
+
+
+def pedal_edit(p, paint, lock, unlock):
+    """paint (if any) after XL Pedal Edit's paint; lock and unlock, the view-list mutex, around its transitions' locking."""
+    if paint is not None:
+        p.chain_ptr(PEDAL_PAINT_LIT, PEDAL_PAINT, after=paint)
+    for site in PEDAL_LOCKS:
+        p.chain_bl(site, WIDGET_LOCK, before=lock)
+    for site in PEDAL_SYNCS:
+        p.chain_bl(site, VIEW_SYNC, after=unlock)
 
 
 def middle_rows(t):
@@ -55,6 +76,12 @@ def middle_rows(t):
     t px high, and a rectangle widget's layer 6 fills rows [y - t, y)."""
     top = (t + 1) // 2 + 117
     return top - t + 1, top
+
+
+def stack_rows(t):
+    """The lowest and highest row of a stack's three bars of t px at Middle."""
+    low = middle_rows(t)[0] - STACK_DROP
+    return low, low + 3 * t + 3
 
 
 def comp_names(e3):
@@ -96,6 +123,8 @@ def profile_inc(profile):
     values = {'GR_XL': int(profile is XL), 'GR_REDRAW': profile.redraw, 'GR_REPAINT_SHIFT': profile.repaint_shift,
               'GR_SELECTED': profile.selected, 'GR_DSP_PTR': profile.dsp_ptr,
               'GR_DSP_LOCK': profile.dsp_lock, 'GR_DSP_UNLOCK': profile.dsp_unlock}
+    if profile is XL:
+        values.update({'GR_VIEW_MUTEX': VIEW_MUTEX, 'GR_MUTEX_LOCK': MUTEX_LOCK, 'GR_MUTEX_UNLOCK': MUTEX_UNLOCK})
     values.update({f'GR_{name.upper()}': va[profile is XL] + 1 for name, (va, _, _) in CALLED.items()})
     return ''.join(f'.equ {name}, {address:#x}\n' for name, address in values.items())
 
@@ -105,11 +134,13 @@ def apply(p):
     for va, stock, what in CALLED.values():
         p.expect(va[profile is XL], bytes.fromhex(stock), what)
     e3 = p.load(3)
-    m = p.module(MODULE, inc={**inc(comp_names(e3), comp_knobs(e3), event_names(e3)), 'gr_profile.inc': profile_inc(profile)})
+    box = numbox.inc(None if profile is XL else numbox.build(p))     # the number's box: HX Stomp only
+    m = p.module(MODULE, inc={**inc(comp_names(e3), comp_knobs(e3), event_names(e3)), 'gr_profile.inc': profile_inc(profile), **box})
     p.chain_ptr(profile.rx_cb_lit, profile.rx_cb, before=m['frame'])
     if profile is XL:
         p.chain_ptr(profile.play_paint_lit, profile.play_paint, after=m['gr_play'])
         p.chain_ptr(profile.edit_paint_lit, profile.edit_paint, after=m['gr_edit'])
+        pedal_edit(p, m['gr_play'], m['gr_view_lock'], m['gr_view_unlock'])
         return
     p.chain_bl(HOME_CTOR_CALL, HOME_CTOR, after=m['construct'])
     p.chain_ptr(HOME_PAINT_LIT, HOME_PAINT, before=m['erase'], after=m['draw'])

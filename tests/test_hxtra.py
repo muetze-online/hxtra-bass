@@ -1,5 +1,6 @@
 """tools/patch_menu.py's HXtra engine, tools/features and tools/setting_ids.py: IDs claimed once, settings that fit the menu,
 writes that may not overlap, shared hooks, and the generated hxtra.inc."""
+import dataclasses
 import os
 import struct
 import types
@@ -153,6 +154,46 @@ def test_xl_menu_layout_matches_stock():
     assert {name: names.index(name.encode()) for name in pm.ICONS} == pm.ICONS
 
 
+# What older HXtra let a downstream XL port set before the engine took a layout
+OLD_XL_GLOBALS = ('STOCK_BASE', 'NAMES_LONG', 'NAMES_SHORT', 'GET_VALUE', 'SETTER', 'SETTER_CONTEXT', 'LIMITS_TAB_LOW',
+                  'LIMITS_TAB_HIGH', 'ENUM01_TARGET', 'LIMITS_TAIL', 'TEXT_FN', 'TEXT_FN_CONT', 'STRCPY', 'PRESET_FILE_CALLS',
+                  'VIRTUAL_HOOKS', 'NAV_CMP', 'NAV_WRAP', 'ARRAYS', 'STRIP_DIM', 'STRIP_LIT', 'STRIP_X', 'STRIP_LOOPS',
+                  'STOCK_CATEGORIES', 'SITES')
+
+
+@pytest.mark.parametrize('name', OLD_XL_GLOBALS)
+def test_setting_an_old_layout_global_fails_loudly(name):
+    assert hasattr(pm, name), 'a downstream guard checks the name exists, then sets it'
+    before = getattr(pm, name)
+    with pytest.raises(AttributeError, match=rf'patch_menu\.{name} is not read by the engine.*layout=XL_MENU'):
+        setattr(pm, name, 0)
+    with pytest.raises(AttributeError, match=rf'patch_menu\.{name} cannot be deleted'):
+        delattr(pm, name)
+    assert getattr(pm, name) is before
+
+
+def test_every_global_a_layout_copied_is_guarded():
+    values = [getattr(layout, f.name) for layout in (pm.STOMP_MENU, pm.XL_MENU) for f in dataclasses.fields(pm.MenuLayout)]
+    copied = {name for name, v in vars(pm).items() if name.isupper() and isinstance(v, (int, dict, tuple)) and not isinstance(v, bool)
+              and any(v is x or (type(v) is type(x) and v == x) for x in values)}
+    assert copied <= pm.LAYOUT_GLOBALS
+    assert set(OLD_XL_GLOBALS) <= pm.LAYOUT_GLOBALS <= set(vars(pm))
+
+
+def test_other_globals_stay_settable(monkeypatch):
+    monkeypatch.setattr(pm, 'ROOT', '/elsewhere')
+    monkeypatch.setitem(pm.ICONS, 'Icon_Demo', 1)
+    assert pm.ROOT == '/elsewhere' and pm.ICONS['Icon_Demo'] == 1
+
+
+@pytest.mark.parametrize('base, hint', [(pm.XL_MENU.base, 'layout=XL_MENU'), (pm.STOMP_MENU.base, 'layout=STOMP_MENU')])
+def test_a_layout_for_another_unit_names_the_right_one(monkeypatch, base, hint):
+    monkeypatch.setattr(pm.pa, '_parse_e0_segments', lambda e0: [(0, 0, 0x8000, base, 0x8000)] * 7)
+    other = pm.STOMP_MENU if base == pm.XL_MENU.base else pm.XL_MENU
+    with pytest.raises(SystemExit, match=rf'Entry 0 code is at {base:#x} .*{hint}.*expects {other.base:#x}'):
+        pm.Patch(bytes(16), [], {}, layout=other)
+
+
 BASE = 0x28d8fa80
 
 
@@ -261,7 +302,7 @@ def test_a_feature_with_settings_and_a_shared_hook_builds():
                                   Setting('dir', b'Demo\nDirection', (b'Normal', b'Reverse'))), apply=apply)
     ids = dict(setting_ids.by_name(), **{'demo.pos': 102, 'demo.dir': 128})
     new, on = menu_entry0(e0, MODS + [demo], {'HX_TUNER': '1'}, ids)
-    assert [features.name(m) for m in on] == ['tuner', 'gr', 'save_fix', 'splash', 'demo']
+    assert [features.name(m) for m in on] == ['tuner', 'gr', 'fs_xl_ids', 'save_fix', 'splash', 'demo']
     read = reader(new)
     assert read(pm.NAMES_LONG + pm.NAME_LEN * 102, 13) == b'Demo\nPosition'
     tab, entry = pm.limits_entry(102)
@@ -278,7 +319,7 @@ def test_each_feature_is_a_category_with_its_title_and_icon():
     """BPM and breathing line are categories 6 and 7 (in ORDER), each with its TITLE, ICON, page count and own table; long press
     stays in Footswitches; navigation now ends at 7."""
     read, on = built({'HX_BPM': '1', 'HX_LONG_PRESS': '1', 'HX_BREATHING_LINE': '1'}, without_gr())     # GR's own category left out
-    assert on[:3] == ['bpm', 'breathing_line', 'long_press']
+    assert on[:4] == ['bpm', 'breathing_line', 'fs_xl_ids', 'long_press']
     arrays = {key: struct.unpack('<I', read(lits[0], 4))[0] for key, (_, lits) in pm.ARRAYS.items()}
     names = [read(struct.unpack('<I', read(arrays['names'] + 4 * cat, 4))[0], pm.TITLE_LEN).split(b'\0')[0] for cat in range(8)]
     assert names == [b'Ins/Outs', b'Preferences', b'Footswitches', b'EXP Pedals', b'MIDI/Tempo', b'Displays', b'BPM Display',
@@ -292,7 +333,7 @@ def test_each_feature_is_a_category_with_its_title_and_icon():
         assert struct.unpack('<3H', read(page_table(read, 7, site), 6)) == tuple(
             ids[f'breathing_line.{k}'] for k in ('color', 'motion', 'speed'))
         assert struct.unpack('<3H', read(page_table(read, 7, site) + 6, 6)) == (
-            ids['breathing_line.thickness'], pm.EMPTY_SLOT, pm.EMPTY_SLOT)
+            ids['breathing_line.thickness'], ids['breathing_line.views'], pm.EMPTY_SLOT)
 
 
 def test_stock_uses_finds_reads_writes_and_loops():
@@ -363,9 +404,9 @@ def test_footswitches_gets_the_hold_and_function_pages_and_other_categories_stay
     assert read(pm.NAV_CMP, 2) == pm.NAV_CMP_STOCK, 'no feature with a category of its own: navigation stays stock'
     ids = setting_ids.by_name()
     hold = tuple(ids[f'long_press.fs{n}'] for n in range(1, 6))
-    functions = tuple(ids[f'long_press.fs{n}_function'] for n in range(6, 11))
-    for site in pm.SITES:      # FS5 Function's page takes FS1 and FS2 Hold in its empty slots, then FS3..FS5 Hold, FS6..FS10 Function
-        assert struct.unpack('<14H', read(page_table(read, 2, site), 28)) == FS_STOCK_IDS[:4] + hold + functions, site
+    functions = tuple(ids[f'long_press.fs{n}_function'] for n in range(6, 11)) + (ids['long_press.hold_time'],)
+    for site in pm.SITES:      # FS5 Function's page takes FS1 and FS2 Hold, then FS3..FS5 Hold, FS6..FS10 Function, Hold Time
+        assert struct.unpack('<15H', read(page_table(read, 2, site), 30)) == FS_STOCK_IDS[:4] + hold + functions, site
 
 
 @pytest.mark.firmware
@@ -375,8 +416,8 @@ def test_a_feature_category_and_footswitches_pages_together():
     assert struct.unpack('<7I', read(pages, 28)) == (3, 4, 5, 1, 4, 1, 1)
     ids = setting_ids.by_name()
     assert struct.unpack('<3H', read(page_table(read, 6), 6)) == tuple(ids[f'bpm.{k}'] for k in ('font', 'color', 'dot'))
-    assert struct.unpack('<10H', read(page_table(read, 2) + 8, 20)) == tuple(ids[f'long_press.fs{n}'] for n in range(1, 6)) + tuple(
-        ids[f'long_press.fs{n}_function'] for n in range(6, 11))
+    assert struct.unpack('<11H', read(page_table(read, 2) + 8, 22)) == tuple(ids[f'long_press.fs{n}'] for n in range(1, 6)) + tuple(
+        ids[f'long_press.fs{n}_function'] for n in range(6, 11)) + (ids['long_press.hold_time'],)
 
 
 @pytest.mark.firmware

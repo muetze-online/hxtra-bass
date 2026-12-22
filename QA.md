@@ -53,7 +53,7 @@ Each case is a list of `preset_id:model` blocks on path A, or `dry` for a volume
 `tools/hx_devtest.py` tests each HXtra feature on the unit the way you would: it presses the footswitches, knobs and buttons over USB and reads the screen. It tests the build that is already running and never starts, flashes or restarts the unit, so start it yourself first:
 
 ```sh
-HX_TUNER=1 HX_TAP_COLOR=1 HX_BPM=1 HX_GR=1 HX_BREATHING_LINE=1 HX_DSP_METER=1 HX_LONG_PRESS=1 HX_CLICK=1 \
+HX_TUNER=1 HX_TAP_COLOR=1 HX_BPM=1 HX_BREATHING_LINE=1 HX_DSP_METER=1 HX_LONG_PRESS=1 HX_CLICK=1 \
 HX_MORE_SNAPSHOTS=1 HX_REAL_NAMES=1 HX_SCREEN_MIRROR=1 HX_USB_INPUT=1 python3 build.py HX_Stomp_v3.80.0_0x103966115.hxf
 tools/hx_ramrun.sh build/HX_Stomp_v3.80.0_HXtra.hxf
 python3 tools/hx_devtest.py                      # every case, about 2 minutes

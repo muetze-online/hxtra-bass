@@ -6,7 +6,7 @@ It is created off, as the stock 3 Note Generator is: the block constructor and t
 index against a list of names; a listed model is created off (the 3 Note Generator's group with bypassMode 3, the other with 0),
 and the command then leaves its on/off alone. After each list a test of this module's sends the Metronome's name to the 3 Note
 Generator's group, and tools/patch_click.py writes the name over NO_NAME once the model is in Entry 3; with NO_NAME, which no
-model has, every block goes on as stock. It loads off, and snapshots leave it alone, through tools/features/blocks_off.py."""
+model has, every block goes on as stock. On the HX Stomp it also loads off, and snapshots leave it alone, through blocks_off.py."""
 import struct
 import types
 
@@ -35,13 +35,17 @@ ASSIGN_CATEGORY, BLOCK_CATEGORY = 0x28dd84d8, 0x28e0f064
 LED_COLOUR, LED_COLOUR_STOCK = 0x28db7e1c, bytes.fromhex('0438 1228')     # subs r0, #4; cmp r0, #0x12
 STOMP = types.SimpleNamespace(add_switch=ADD_SWITCH, categories=CATEGORIES,
                               assign=ASSIGN_CATEGORY, block_category=BLOCK_CATEGORY, led_colour=LED_COLOUR)
+# The XL Stomp tile painter 0x28dcbe54 indexes 0x18-record tables (4-switch, 6-switch pictures; text colours) by this getter's category
+TILE_CATEGORY, TILE_CALLS, TILE_TABLES, TILE_RECORDS = 0x28e15514, (0x28dcc14a, 0x28dcc1e8), (0x28e411f4, 0x28e412b4, 0x28e41374), 0x18
 XL = types.SimpleNamespace(
     add_switch=0x28d97da2, categories=0x28e2e5a8, assign=0x28de06c0,
-    block_category=0x28e1548c, led_colour=0x28dbaf14)
+    block_category=0x28e1548c, led_colour=0x28dbaf14, tile_category=TILE_CATEGORY, tile_calls=TILE_CALLS)
 
 
 def metronome_inc(profile=STOMP):
-    return f'.equ BLOCK_CATEGORY, {profile.block_category | 1:#x}\n'
+    xl = profile is XL
+    return (f'.equ BLOCK_CATEGORY, {profile.block_category | 1:#x}\n.equ METRONOME_XL, {int(xl)}\n'
+            f'.equ TILE_CATEGORY, {TILE_CATEGORY | 1 if xl else 0:#x}\n')
 
 # The two created-off lists end with `movw r2, #0x8a8; cmp r3, r2; beq` (r3 the name index); the code after each makes the block on.
 NO_NAME = 0xffff
@@ -52,6 +56,12 @@ CREATED_OFF = (
      0x28dfc6b8, bytes.fromhex('336a 0322 23f0 0103')),              # the same, bypassMode 3 and bit 0 cleared: off
     (0x28dfd23a, 0x28dfd242, bytes.fromhex('227d 2846'),            # the add command: ldrb r2, [r4, #0x14]; mov r0, r5
      0x28dfd180, bytes.fromhex('0bb0 f0bd')))                        # its return, the command's on/off not applied
+
+XL_CREATED_OFF = (
+    (0x28e027c8, 0x28e027d2, bytes.fromhex('336a 0022'),
+     0x28e027dc, bytes.fromhex('336a 0322 23f0 0103')),
+    (0x28e0335e, 0x28e03366, bytes.fromhex('227d 2846'),
+     0x28e032a4, bytes.fromhex('0bb0 f0bd')))
 
 
 def created_off(at, stock, off, name=NO_NAME):
@@ -77,7 +87,9 @@ def apply(p):
     a.movw_movt(12, hook.stock | 1)
     a.bw(m['metronome_led_colour'])
     hook.to(p.add(a.bytes()))
-    for last, site, stock, off, off_stock in CREATED_OFF if profile is STOMP else ():    # HX Stomp only, as blocks_off
+    for site in getattr(profile, 'tile_calls', ()):
+        p.own_call(site, profile.tile_category, "the Stomp tile's block category", m['metronome_tile_cat'])
+    for last, site, stock, off, off_stock in CREATED_OFF if profile is STOMP else XL_CREATED_OFF:
         what = f'the created-off test after the list at {last:#x}'
         p.expect(last, LIST_END, f'the last name test of the list before {site:#x}')
         p.expect(off, off_stock, f'where a listed name goes from {last:#x}')

@@ -1,8 +1,9 @@
 @ gr.s - a ten-light gain-reduction meter on the Home divider or along an edge of the screen, for the compressors in gr.inc.
 @ Set by the compressor block's GR knobs (tools/patch_comp.py): Mtr Size (Off, S, M, L, XL; Off turns it off), GR Position (Middle,
 @ Top, Left, Bottom, Right) and GR Direction (Normal is left to right or top to bottom, Reverse the other way). Middle, Top and Bottom
-@ are 30 px lights at a 32 px pitch, Middle on the divider line in place of its four segments; Left and Right are 21 px lights at a
-@ 24 px pitch, clear of the divider, which then stays stock.
+@ are 23 px lights at a 25 px pitch from the end they start at (HX Stomp XL: 30 at 32), Middle on the divider line in place of its four
+@ segments: the 70 px left over are Show dB's, with or without it. Left and Right are 21 px lights at a 24 px pitch, clear of the
+@ divider, which then stays stock.
 @ In every build (no switch, no DSP code). The lights show each compressor's own gain reduction, as the stock firmware publishes it
 @ to the UI ten times a second: the block's GainEvent, or a 3-Band Comp's GainEventLow, Mid and High, the events the Helix Floor's
 @ own meter subscribes to. A paint (sync) finds the preset's compressors (MAXC), subscribes to their events and reads their knobs
@@ -14,18 +15,24 @@
 @ Handlers on shared hooks (tools/features/gr.py): frame before the DSP stream's receive callback (the frame clock), construct after
 @ the Home view's constructor, erase before and draw after its paint function, and edit_top and edit_params after the Edit view's two
 @ paints, which draw the same lights straight into the framebuffer while the selected block is a compressor the meter measures.
+@ A 3-Band Comp's bars are a stack (bit 7 of the layout): thinner, 2 px apart, together about a single bar's height.
 @ Global Settings > GR Meter (HX Stomp only: an XL build assembles the lights alone): Segment Size Small draws 24 segments of 1 dB
-@ instead of the lights, on Home and in the Edit view, straight into the framebuffer after each paint; Show dB adds a -NNdb readout,
-@ for each bar no later bar at its Position comes close enough to cover (bars).
-@ On Home the widgets draw only Large at Middle; every other meter goes into the framebuffer, which gives back what it covered.
+@ instead of the lights, on Home and in the Edit view, straight into the framebuffer after each paint. Show dB adds the reduction in
+@ whole dB (-24dB), Segment Size Number draws it alone in tenths (-18.1dB): one text box (numbox.s) at the middle line's right end (left
+@ in Reverse, and clear of the bars at Right), the largest reduction of the bars on the screen: a 3-Band Comp's bands, Home's compressors.
+@ On Home the widgets draw only Large at Middle; every other meter goes into the framebuffer, which gives back what it covered. A bar at
+@ Middle and the number take the view's middle line off (band) and give it back.
 @ Position independent, assembled by tools/m4asm.py at build time.
 @ Integer maths only: the thread has no FPU context of its own, and the events' floats are taken apart by hand.
 .syntax unified
 .thumb
 .include "gr.inc"
 .include "gr_profile.inc"
+.if !GR_XL
+.include "numbox.inc"                @ numbox.s: the box the number draws into
+.endif
 .include "hxtra.inc"
-.equ EPREV_SPACE, 200               @ 2 bytes for each of Segments' 24 + 75 slots, kept a multiple of 4
+.equ EPREV_SPACE, 2 * 24            @ 2 bytes for each of Small's 24 segments, kept a multiple of 4
 .equ MAXC, 3                        @ compressors subscribed to at once
 .equ NSLOT, 8                       @ their events: a GainEvent each, a 3-Band Comp's three
 .equ SLOT, 0x78                     @ an event's room: key 16, record 0x40, subscription 0x20, its last value
@@ -41,12 +48,29 @@
 .equ EVS, A_TAB + MAXC * ENT        @ then NSLOT slots
 .equ NBAR, 6                        @ bars at once: one for each event, two 3-Band Comps' worth
 .equ BAR, 32                        @ a bar's record in btab: layout, its compressor's ID, its offset on Home and within the
-                                    @ compressor, the layout and offset drawn into the framebuffer, whether its readout fits
+                                    @ compressor, the layout and offset drawn into the framebuffer, the layout this paint draws
 .if GR_XL
-.equ ESAVE, 10 * 1200
+.equ LW, 30                         @ a light's width at Middle, Top and Bottom, its pitch, Reverse's first x
+.equ LPITCH, 32
+.equ LREV, 0
+.equ LSAVE, 1200                    @ the pixels under a light: 30 x 20
 .else
-.equ ESAVE, 10 * 1200 + 75 * 8      @ the pixels under a bar's lights, then under its readout
+.equ LW, 23
+.equ LPITCH, 25
+.equ LREV, 320 - 9 * LPITCH - LW
+.equ LSAVE, 920                     @ 23 x 20; 20 x 21 at Left and Right
+.equ STACK, 0x80                    @ the layout's bit for a bar of a stack
+.equ STACK_DROP, 5                  @ a stack at Middle starts that far under a single bar, centred on the line
+.equ BAND_ROW, 112                  @ rows 112..122: the middle lines (117..119) and the breathing line's thicker strips under them
+.equ BAND_ROWS, 11
+.equ BAND_THICK, 4                  @ the breathing line's Size adds up to 4 rows under a segment
+.equ BAND_BYTES, BAND_ROWS * 320 / 8 @ a bit for each band pixel taken off
+.equ NBOX_W, 86                     @ "-88.8dB" is 83 px with its 3 px trailing spacing
+.equ NBOX_H, 22                     @ the font's 21 px cell, either reading of the anchor's top row
+.equ RBOX_W, 65                     @ Show dB's box: -63dB, the widest whole dB, is 65 px with its trailing spacing
+.equ RBOX_X, 320 - RBOX_W
 .endif
+.equ ESAVE, 10 * LSAVE
 .thumb_func
 frame:                              @ each frame of the DSP stream (the clock): every bar's layout, bar 0's into data + 40
     push {r0-r7, lr}
@@ -92,7 +116,8 @@ postnew:
     b repaint
 
 barword:                            @ r3 a compressor's knobs (0x6B, Position, Direction, Thickness), r2 its reduction in 1/256
-    push {r4-r7, lr}                @ octaves -> r0 its bar's layout: lights lit, Position, Direction, Thickness, bit 31; 0 for none
+    push {r4-r7, lr}                @ octaves, r0 its events -> r0 its bar's layout: lights lit, Position, Direction, Thickness, bit 31;
+    mov r4, r0                      @ 0 for none
     lsrs r0, r3, #24
     cmp r0, #0x6b
     bne bwnone
@@ -100,9 +125,22 @@ barword:                            @ r3 a compressor's knobs (0x6B, Position, D
     cmp r5, #4
     it hi
     movhi r5, #4
-    add.w r5, r5, r5, lsl #2        @ Mtr Size Off, S, M, L, XL: 0, 5, 10, 15, 20 px
     cmp r5, #0
     beq bwnone
+.if !GR_XL
+    cmp r4, #1
+    bls bwsingle
+    movs r4, #STACK
+    adds r5, #3                     @ a stack's bars: 3, 5, 6, 7 px
+    cmp r5, #4
+    it eq
+    moveq r5, #3
+    b bwthick
+bwsingle:
+    movs r4, #0
+.endif
+    add.w r5, r5, r5, lsl #2        @ Mtr Size Off, S, M, L, XL: 0, 5, 10, 15, 20 px
+bwthick:
     ubfx r6, r3, #16, #8            @ Position
     cmp r6, #4
     it hi
@@ -130,7 +168,10 @@ bwlit:                              @ the paint lays the lights out (layout): a 
     orr r0, r0, #0x80000000
 .if !GR_XL
     adr.w r1, data
-    ldr r1, [r1, #52]               @ GR Meter's settings as a paint last read them: bit 0 Small, bit 1 Show dB
+    ldr r1, [r1, #52]               @ GR Meter's settings as a paint last read them: bit 0 Small, bit 1 Show dB, bit 2 Number
+    tst r1, #4
+    bne bwnumber
+    orrs r0, r4                     @ of a stack
     cbz r1, bwdone
     tst r1, #1
     it ne
@@ -143,6 +184,21 @@ bwlit:                              @ the paint lays the lights out (layout): a 
     add.w r1, r1, #0x8000
     lsrs r1, r1, #16
     orr.w r0, r0, r1, lsl #18
+    b bwdone
+bwnumber:                           @ the number alone (bit 5) in tenths (bit 6), which take the lights' bits 0..3; always Middle, so the
+    bic r0, r0, #15                 @ breathing line hides and the EXP bars stay put as for a meter there
+    bic r0, r0, #0xff00
+    orr r0, r0, #0x20000
+    orr r0, r0, #0x70
+    movw r1, #15413                 @ the reduction in tenths of a dB, rounded, 60.206 / 256 in Q16
+    mul r1, r2, r1
+    add.w r1, r1, #0x8000
+    lsrs r1, r1, #16
+    movs r3, #10
+    udiv r2, r1, r3
+    mls r1, r2, r3, r1
+    orrs r0, r1
+    orr.w r0, r0, r2, lsl #18
 .endif
     b bwdone
 bwnone:
@@ -264,10 +320,10 @@ shown:
 midwide:
     bl widget
     ldr r0, [r0, #0xc]
-    subs r0, #30
+    subs r0, #LW
     it ne
     movne r0, #1
-    str r0, [sp, #0]                @ not 30 wide: a stock layout ran; its erases or a mode change's clear black out our lights
+    str r0, [sp, #0]                @ not a light's width: a stock layout ran; its erases or a mode change's clear black out our lights
 slots0:
     movs r6, #0
 slot:
@@ -319,14 +375,25 @@ place:                              @ each position has its own widgets: a move 
     bl own
     b fit
 middle:                             @ centred on the stock divider line; slots 0..3 are its segments, 4..9 our widgets 40..45
-    lsls r2, r6, #5
+    movs r2, #LPITCH
+    mul r2, r6, r2
+    ldr r0, [sp, #16]
+    cmp r0, #0
+    it ne
+    addne r2, #LREV                 @ Reverse starts at the right edge
     str r2, [r7, #4]
-    movs r2, #30
+    movs r2, #LW
     str r2, [r7, #12]
     str r1, [r7, #16]
     adds r2, r1, #1
     lsrs r2, r2, #1
     adds r2, #0x76
+.if !GR_XL
+    ldr r0, [r4, #40]
+    tst r0, #STACK
+    it ne
+    subne r2, #STACK_DROP
+.endif
     str r2, [r7, #8]
     mov r0, r6
     cmp r0, #4
@@ -577,7 +644,7 @@ edit_params:                        @ r0 the framebuffer, r1 the view, after the
 .thumb_func
 edit_top:                           @ r0 the framebuffer, r1 the Edit view's top half, after its stock paint
 edit:                               @ list B paints after list A into the same buffer, so whichever ran last leaves the lights on top
-    push {r4-r6, r10, r11, lr}      @ the selected block's bars, each at its place within the block
+    push {r4-r8, r10, r11, lr}      @ the selected block's bars, each at its place within the block
     sub sp, #8
     mov r11, r0
     bl sync
@@ -601,26 +668,22 @@ ebar:
     bl barat
     ldr r4, [r0, #0]                @ its layout
     ldr r1, [r0, #4]                @ its compressor's ID
-    ldr r2, [r0, #12]               @ its offset within the compressor
-    ldr r3, [r0, #24]
-    tst r3, #2
-    it eq
-    biceq r4, r4, #0x10             @ no readout where it does not fit (bars)
     cmp r1, r6
     it ne
     movne r4, #0
-    mov r1, r4
-    mov r0, r5
-    bl barput
+    str r4, [r0, #24]
     adds r5, #1
     cmp r5, #NBAR
     bne ebar
+    movs r0, #12                    @ each at its offset within the compressor
+    bl compose
     add sp, #8
-    pop {r4-r6, r10, r11, pc}
+    pop {r4-r8, r10, r11, pc}
 
 .thumb_func
-home_fb:                            @ r0 the framebuffer, after the Home paint: Small, Large off Middle and Show dB's readout, as edit;
-    push {r4-r6, r10, r11, lr}      @ bars 1.. always here, each at its offset beside the bars before it at its Position
+home_fb:                            @ r0 the framebuffer, after the Home paint: Small, Large off Middle and the number, as edit;
+    push {r4, r5, r10, r11, lr}     @ bars 1.. always here, each at its offset beside the bars before it at its Position
+    sub sp, #4
     mov r11, r0
     adr.w r10, data
     movs r0, #2
@@ -630,49 +693,45 @@ hbar:
     mov r0, r5
     bl barat
     ldr r4, [r0, #0]
-    ldr r2, [r0, #8]                @ its offset on Home
-    ldr r3, [r0, #24]
-    tst r3, #1
+    ldr r1, [r10, #60]
+    cmp r1, #0
     it eq
-    biceq r4, r4, #0x10             @ no readout where it does not fit (bars)
-    ldr r0, [r10, #60]
-    cbz r0, hnone                   @ the stock divider is hidden or the meter off: as the widgets
+    moveq r4, #0                    @ the stock divider is hidden or the meter off: as the widgets
     cbnz r5, hput
+    cbz r4, hput
     tst r4, #0x20000
-    bne hput                        @ Small: the segments, and the readout with Show dB
+    bne hput                        @ Small: the segments
     tst r4, #0xff00
-    bne hput                        @ Large at an edge: the lights, and the readout with Show dB
-    tst r4, #0x10
-    beq hnone
-    orr r4, r4, #0x20               @ Large at Middle with Show dB: the widgets take the divider's place, so the readout alone
-    b hput
-hnone:
-    movs r4, #0
+    it eq                           @ Large at Middle: the widgets take the divider's place, so nothing here but the number
+    orreq r4, r4, #0x20
 hput:
-    mov r1, r4
-    mov r0, r5
-    bl barput
+    str r4, [r0, #24]
     adds r5, #1
     cmp r5, #NBAR
     bne hbar
-    pop {r4-r6, r10, r11, pc}
+    movs r0, #8                     @ each at its offset on Home
+    bl compose
+    add sp, #4
+    pop {r4, r5, r10, r11, pc}
 
-barput:                             @ r0 a bar, r1 its layout to draw, 0 for none, r2 its offset; r11 the framebuffer: a change of
-    push {r4-r8, lr}                @ rectangles or offset takes the old ones off first, then the lights draw where their colour changed
+barput:                             @ r0 a bar, r1 the offset word of its record, r2 the pass: 0 takes its old lights off where their
+    push {r4-r8, lr}                @ rectangles or offset change, 1 draws the lights whose colour changed; r11 the framebuffer
     mov r6, r0
-    mov r4, r1
     mov r7, r2
-    bl barat
+    bl barat1
     mov r8, r0
+    ldr r4, [r8, #24]               @ its layout this paint, 0 for none
     ldr r5, [r8, #16]               @ the layout drawn, 0 for none
-    cbz r5, bdraw
+    cbnz r7, bdraw
+    cbz r5, bdone
+    cbz r4, berase
     ldr r0, [r8, #20]
-    cmp r0, r7
+    cmp r0, r3
     bne berase
     eor.w r0, r4, r5
-    ldr r1, =0x7f03ff30             @ Position, Direction, Small, Show dB, readout alone and Thickness: the rectangles
+    ldr r1, =0x7f03ffa0             @ Position, Direction, Small, a stack, the number alone and Thickness: the rectangles
     tst r0, r1
-    beq bdraw
+    beq bdone
 berase:
     mov r0, r5
     movs r1, #0
@@ -681,15 +740,15 @@ berase:
     bl slots
     movs r0, #0
     str r0, [r8, #16]
+    b bdone
 bdraw:
     cbz r4, bdone
+    str r4, [r8, #16]
+    str r3, [r8, #20]
     mov r0, r4
     movs r1, #1
     mov r2, r6
-    mov r3, r7
     bl slots
-    str r4, [r8, #16]
-    str r7, [r8, #20]
 bdone:
     pop {r4-r8, pc}
 
@@ -701,7 +760,7 @@ claim:                              @ r0 the view painting, 1 Edit or 2 Home; r1
     str r0, [r10, #56]
     b.w forget
 
-settings:                           @ GR Meter's settings into data + 52 for the frame: bit 0 Segment Size Small, bit 1 Show dB On
+settings:                           @ GR Meter's settings into data + 52 for the frame: bit 0 Small, bit 1 Show dB On, bit 2 Number
     push {r4, lr}
     movs r0, #SETTING_GR_SEG_SIZE
     movs r1, #SETTING_GR_SEG_SIZE_MAX
@@ -712,6 +771,9 @@ settings:                           @ GR Meter's settings into data + 52 for the
     movs r1, #SETTING_GR_SHOW_DB_MAX
     movs r2, #SETTING_GR_SHOW_DB_DEFAULT
     bl hxtra_setting_get
+    cmp r4, #2
+    it eq
+    moveq r4, #4
     orr.w r0, r4, r0, lsl #1
     adr.w r1, data
     str r0, [r1, #52]
@@ -731,10 +793,8 @@ slots:                              @ r0 a layout, r1 0 to take every light off,
     movs r9, #0                     @ slot j, counting left to right or top to bottom
 eslot:
 .if !GR_XL
-    cmp r9, #24
-    bhs eseg                        @ the readout's pixels
     tst r7, #0x20
-    bne eslotdone                   @ the readout alone
+    bne eslotdone                   @ the number alone
     tst r7, #0x20000
     bne eseg                        @ Small's segments
     cmp r9, #10
@@ -746,8 +806,7 @@ eslot:
     subs r0, #1
     lsls r2, r0, #31
     bne eupright
-    lsl.w r4, r9, #5                @ x
-    movs r6, #30                    @ w
+    bl elarge                       @ x, w
     mov r5, r1                      @ h
     cmp r0, #0
     ite eq
@@ -766,8 +825,7 @@ eupright:
     rsbne.w r4, r1, #320
     b erect
 emid:
-    lsl.w r4, r9, #5
-    movs r6, #30
+    bl elarge
     mov r5, r1
     adds r3, r1, #1
     lsrs r3, r3, #1
@@ -843,28 +901,14 @@ eplaced:
     str r2, [sp, #8]
     orrs r1, r2
     beq eslotdone
-    ldr r12, [sp, #16]              @ this slot's saved pixels: 600 for a 30 x 20 light at most
-.if GR_XL
-    mov.w r0, #1200
-    mla r12, r9, r0, r12
-.else
-    cmp r9, #24
-    bhs esegglyph
+    ldr r12, [sp, #16]              @ this slot's saved pixels
+    mov.w r0, #LSAVE
+.if !GR_XL
     tst r7, #0x20000
-    bne esegsave
-    mov.w r0, #1200
-    mla r12, r9, r0, r12
-    b ecol
-esegsave:                           @ 160 for a segment
-    mov.w r0, #320
-    mul r0, r9, r0
-    b esegat
-esegglyph:                          @ 4 for each readout pixel, after the lights'
-    movw r0, #10 * 1200 - 24 * 8
-    add.w r0, r0, r9, lsl #3
-esegat:
-    add r12, r0
+    it ne
+    movne.w r0, #320                @ 160 for a segment
 .endif
+    mla r12, r9, r0, r12
 ecol:                               @ the framebuffer is column-major and bottom-up: pixel (x, y) at fb + 2 * (240 x + y)
     ldr r3, [sp, #0]
     movs r0, #240
@@ -902,38 +946,32 @@ eslotdone:
 .if GR_XL
     cmp.w r9, #10
 .else
-    cmp r9, #24 + 75
+    cmp r9, #24
 .endif
     bne eslot
     add sp, #28
     pop {r4-r9, pc}
 
+elarge:                             @ r7 a layout at Middle, Top or Bottom, r9 the light -> r4 its x, r6 its width; keeps r0, r1
+    movs r2, #LPITCH
+    mul r4, r9, r2
+    tst r7, #0x10000
+    it ne
+    addne r4, #LREV                 @ Reverse starts at the right edge
+    movs r6, #LW
+    bx lr
+
 .if !GR_XL
-eseg:                               @ Small: slots 0..23 the 1 dB segments; either size: 24..98 the readout's 2 x 2 px pixels
+eseg:                               @ Small: slots 0..23 the 1 dB segments
     ubfx r0, r7, #8, #8             @ Position
     ubfx r1, r7, #24, #7            @ Thickness
-    cmp r9, #24
-    bhs eglyph
-    movs r2, #0                     @ a wider gap after 3, 6, 12 and 18 dB
-    cmp r9, #3
-    it hs
-    addhs r2, #2
-    cmp r9, #6
-    it hs
-    addhs r2, #2
-    cmp r9, #12
-    it hs
-    addhs r2, #2
-    cmp r9, #18
-    it hs
-    addhs r2, #2
     cmp r0, #2
     beq ebarup
     cmp r0, #4
     beq ebarup
     movs r3, #10
-    mla r4, r9, r3, r2
-    adds r4, #8                     @ 8 px wide, x 8..253 left to right
+    mul r4, r9, r3
+    adds r4, #8                     @ 8 px wide, x 8..245 left to right, every gap 2 px
     tst r7, #0x10000
     it ne
     rsbne r4, r4, #312              @ Reverse: right to left
@@ -943,8 +981,8 @@ eseg:                               @ Small: slots 0..23 the 1 dB segments; eith
     b ebarlit
 ebarup:
     movs r3, #9
-    mla r3, r9, r3, r2
-    adds r3, #2                     @ 7 px high, rows 2..223 down from the top
+    mul r3, r9, r3
+    adds r3, #2                     @ 7 px high, rows 2..215 down from the top, every gap 2 px
     tst r7, #0x10000
     it eq
     rsbeq r3, r3, #233              @ Normal: top to bottom
@@ -963,118 +1001,6 @@ ebarlit:
     adr.w r0, segcolours
     ldrh.w r1, [r0, r9, lsl #1]
     b ecolour
-eglyph:                             @ the readout at the end the bar fills toward: sign, tens, units, d, b
-    tst r7, #0x10
-    beq eslotdone                   @ Show dB Off
-    sub.w r2, r9, #24
-    movs r3, #15
-    udiv r12, r2, r3                @ the character
-    mls r2, r12, r3, r2             @ its pixel, row-major from the top left
-    movs r3, #3
-    udiv r5, r2, r3
-    mls r6, r5, r3, r2              @ the pixel's column, r5 its row
-    lsl.w r4, r12, #3
-    add.w r4, r4, r6, lsl #1        @ 8 px a character
-    lsls r5, r5, #1
-    tst r7, #0x20000
-    beq eglarge
-    cmp r0, #2
-    beq eglyphup
-    cmp r0, #4
-    beq eglyphup
-    tst r7, #0x10000
-    ite eq
-    addeq.w r4, r4, #264
-    addne r4, #18
-    cmp r0, #1
-    beq eglyphtop
-    cmp r0, #3
-    beq eglyphbottom
-    bl eacross                      @ Middle: centred on the bar
-    add.w r3, r3, r1, lsr #1
-    adds r3, #3
-    b eglyphy
-eglyphtop:
-    movs r3, #238
-    b eglyphy
-eglyphbottom:
-    movs r3, #8
-    b eglyphy
-eglyphup:
-    cmp r0, #2
-    ite eq
-    addeq r4, #2
-    addne.w r4, r4, #280
-    tst r7, #0x10000
-    ite eq
-    moveq r3, #10                   @ Normal: under the bar
-    movne r3, #236
-eglyphy:
-    subs r3, r3, r5
-    str r3, [sp, #0]
-    ubfx r6, r7, #18, #6            @ the reduction in dB
-    cmp r12, #0
-    bne enotsign
-    movs r0, #11                    @ blank at 0 dB, else a minus
-    cbz r6, eglyphbits
-    movs r0, #10
-    b eglyphbits
-enotsign:
-    movs r3, #10
-    udiv r0, r6, r3                 @ tens
-    cmp r12, #2
-    blo eglyphbits
-    bne eletters
-    mls r0, r0, r3, r6              @ units
-    b eglyphbits
-eletters:
-    add.w r0, r12, #9               @ d, b
-eglyphbits:
-    adr.w r3, glyphs
-    ldrh.w r0, [r3, r0, lsl #1]
-    lsr.w r0, r0, r2
-    movw r1, #0x0841                @ a dark cell, so the digits read over text; 0 would mean nothing drawn
-    tst r0, #1
-    it ne
-    movwne r1, #0xffff
-    movs r5, #2
-    movs r6, #2
-    b ecolour
-
-eglarge:                            @ Large: beside the lights, 2 px in from them, at the end they fill toward
-    cmp r0, #2
-    beq eglup
-    cmp r0, #4
-    beq eglup
-    tst r7, #0x10000
-    ite eq
-    addeq.w r4, r4, #280
-    addne r4, #2
-    cmp r0, #1
-    beq egltop
-    bl eacross                      @ Bottom, Middle: above the band
-    add r3, r1
-    adds r3, #10
-    b eglyphy
-egltop:                             @ Top: under it
-    rsb.w r3, r1, #236
-    b eglyphy
-eglup:                              @ Left, Right: inside the column, at its bottom or, in Reverse, its top
-    cmp r0, #2
-    bne eglright
-    add r4, r1
-    adds r4, #2
-    b eglrows
-eglright:
-    add.w r4, r4, #280
-    subs r4, r4, r1
-eglrows:
-    tst r7, #0x10000
-    ite eq
-    moveq r3, #8
-    movne r3, #235
-    b eglyphy
-
 eacross:                            @ r0 Position Middle, Top or Bottom, r1 Thickness -> r3 the band's bottom row, as the lights'
     cmp r0, #3
     beq eabottom
@@ -1181,6 +1107,20 @@ eout:
     add sp, #8
     pop {r4-r6, pc}
 
+.if GR_XL
+.thumb_func
+gr_view_lock:                       @ before a Pedal Edit transition's widget lock: the view-list mutex first, as the paint task takes it
+    ldr r0, =GR_VIEW_MUTEX
+    ldr r3, =GR_MUTEX_LOCK
+    bx r3
+
+.thumb_func
+gr_view_unlock:                     @ after the transition's view sync
+    ldr r0, =GR_VIEW_MUTEX
+    ldr r3, =GR_MUTEX_UNLOCK
+    bx r3
+.endif
+
 .if !GR_XL
 HXTRA_SETTING_GET
 .endif
@@ -1195,8 +1135,6 @@ colours:                            @ lights 1..10
 segcolours:                         @ Segments 1..24 dB, green to red, in the screen's 5-6-5
     .hword 0x26e3, 0x26e5, 0x26e7, 0x26e9, 0x26ec, 0x26ee, 0xef2, 0xef4, 0xef6, 0xef8, 0xefb, 0xefd, 0x67f, 0x5bf, 0x4ff, 0x45f
     .hword 0x39f, 0x2df, 0x21f, 0x1bf, 0x15f, 0x11f, 0xbf, 0x5f
-glyphs:                             @ the readout's 3 x 5 font, bit 0 the top left pixel, rows of 3 bits: 0..9, minus, blank, d, b (a capital B reads as 8)
-    .hword 0x7b6f, 0x749a, 0x73e7, 0x79e7, 0x49ed, 0x79cf, 0x7bcf, 0x24a7, 0x7bef, 0x79ef, 0x1c0, 0x0, 0x7be4, 0x7bc9
 .endif
 comps:                              @ the compressor models' names, from gr.inc
     COMP_NAMES
@@ -1208,9 +1146,9 @@ events:                             @ the events' names, from gr.inc
 .balign 4
 data:                               @ 0 shown reduction (Q16), 4 a slot gone silent (bars -> sync), 8 spare, 12 a paint has run, 16 repaint,
     .space 52                       @ 20 ours shown, 24 spare, 28 frames, 32 the shown compressor's knobs (sync), 36 relayout at frame, 40 layout,
-                                    @ 44 the selected divider segment, 48 the layout drawn into the framebuffer, 52 GR Meter's settings,
-.if !GR_XL                          @ 56 the view that drew it (1 Edit, 2 Home), 60 the Home widgets shown, 64 held by Footswitch View
-    .space 16
+                                    @ 44 the selected divider segment, 48 the layout drawn on the screen (compose), 52 GR Meter's settings,
+.if !GR_XL                          @ 56 the view that drew it (1 Edit, 2 Home), 60 the Home widgets shown, 64 held by Footswitch View,
+    .space 20                       @ 68 the middle line taken off
 .endif
 .if GR_XL
 .balign 4
@@ -1273,7 +1211,7 @@ gr_xl_out:
 want:                               @ colour, x, y, w, h
     .space 20
 .if !GR_XL
-eprev:                              @ the colour each Edit-view light, segment or readout pixel was drawn in
+eprev:                              @ the colour each Edit-view light or segment was drawn in
     .space EPREV_SPACE
 .endif
 widgets:                            @ ten slots for each edge, Top, Left, Bottom, Right, then Middle's slots 4..9
@@ -1284,12 +1222,21 @@ nodes:                              @ their backing nodes
 eprev:                              @ the colour each Edit-view light was drawn in
     .space 20
 .endif
-esave:                              @ bar 0's: the pixels under each light drawn into the framebuffer, then under the readout's
+esave:                              @ bar 0's: the pixels under each light drawn into the framebuffer
     .space ESAVE
 farbase:                            @ the routines of the compressors' events and knobs, after the big buffers
 abo_at:                             @ -> r0 abo
     adr.w r0, abo
     bx lr
+
+.if !GR_XL
+barat1:                             @ r0 a bar, r1 the offset word of its record -> r0 its record, r3 its offset
+    push {r1, lr}
+    bl barat
+    pop {r1}
+    ldr r3, [r0, r1]
+    pop {pc}
+.endif
 
 barat:                              @ r0 a bar -> r0 its record in btab; keeps r2, r3
     ldr r1, =btab - farbase
@@ -1318,9 +1265,307 @@ bbuf:
     add.w r1, r0, #EPREV_SPACE
     bx lr
 
-forget:                             @ every bar drawn nowhere, no colour of its eprev drawn: a change of view
+compose:                            @ r0 the offset word of a bar's record, r10 data, r11 the framebuffer: the bars' layouts of this paint
+    push {r4-r8, lr}                @ (record + 24) onto the screen, the old off first, then the middle line, the lights and the number
+    mov r8, r0
+    movs r5, #0
+    movs r6, #0                     @ the screen's layout: the first bar's at Middle, else the first's
+    movs r7, #0                     @ the largest reduction, whole dB and tenths
+cbar:
+    mov r0, r5
+    bl barat
+    ldr r4, [r0, #24]
+    cbz r4, cnext
+    cbz r6, ctake
+    tst r6, #0xff00
+    beq ckeep
+    tst r4, #0xff00
+    bne ckeep
+ctake:
+    mov r6, r4
+ckeep:
+    ubfx r0, r4, #18, #6
+    lsls r0, r0, #4
+    tst r4, #0x40
+    beq cwhole
+    and r1, r4, #15
+    orrs r0, r1
+cwhole:
+    cmp r0, r7
+    it hi
+    movhi r7, r0
+cnext:
+    adds r5, #1
+    cmp r5, #NBAR
+    bne cbar
+    cbz r6, cnumber
+    lsrs r0, r7, #4
+    bfi r6, r0, #18, #6
+    tst r6, #0x40
+    it ne
+    bfine r6, r7, #0, #4
+cnumber:
+    str r6, [r10, #48]
+    bl nboxat                       @ the number off the screen first: the bars' saved pixels are never its own
+    ldr r1, [r0, #NB_DRAWN]
+    cbz r1, coff
+    mov r1, r11
+    ldr r3, =NUMBOX_GIVE
+    blx r3
+coff:
+    movs r2, #0
+    bl cpass
+    mov r4, r6
+    bl band
+    movs r2, #1
+    bl cpass
+    mov r4, r6
+    tst r4, #0x10
+    beq cdone
+    bl numon
+cdone:
+    pop {r4-r8, pc}
+cpass:                              @ r2 barput's pass, r8 its offset word: every bar
+    push {r5, r7, lr}
+    mov r7, r2
+    movs r5, #0
+cput:
+    mov r0, r5
+    mov r1, r8
+    mov r2, r7
+    bl barput
+    adds r5, #1
+    cmp r5, #NBAR
+    bne cput
+    pop {r5, r7, pc}
+
+band:                               @ r4 the screen's layout, r10 data, r11 the framebuffer: a bar at Middle or the number takes the middle line
+    push {r4-r9, lr}                @ off, pixel by pixel within its widgets, and gives those pixels back in their colour once it doesn't
+    sub sp, #12
+    movs r9, #0
+    cbz r4, bwant
+    and r0, r4, #0x60
+    cmp r0, #0x20                   @ but Large at Middle on Home, whose lights are the divider's widgets
+    beq bwant
+    tst r4, #0x10                   @ the number sits on the line
+    bne bon
+    tst r4, #0xff00
+    bne bwant
+bon:
+    movs r9, #1
+bwant:
+    ldr r0, [r10, #68]
+    cbnz r0, bgo
+    cmp.w r9, #0
+    beq bout
+    ldr r0, =taken - farbase        @ a fresh take: no bits from before a change of view
+    adr.w r1, farbase
+    add r0, r1
+    movs r1, #0
+    movs r2, #BAND_BYTES / 4
+btaken:
+    str r1, [r0], #4
+    subs r2, #1
+    bne btaken
+bgo:
+    ldr r6, =0x281f7204             @ the Edit view's line: two widgets, the page's part and the rest
+    movs r7, #2
+    ldr r0, [r10, #56]
+    cmp r0, #2
+    itt eq
+    ldreq r6, =0x2812a594           @ Home's divider: four segments
+    moveq r7, #4
+bwidget:
+    ldrb r0, [r6, #0x15]
+    cmp r0, #0
+    beq bnext                       @ hidden
+    ldr r3, [r6, #0]                @ its colour, 0xRRGGBB, in the screen's 5-6-5
+    ubfx r8, r3, #3, #5
+    lsl.w r8, r8, #11
+    ubfx r2, r3, #10, #6
+    orr.w r8, r8, r2, lsl #5
+    ubfx r2, r3, #19, #5
+    orr.w r8, r8, r2
+    ldr r0, [r6, #8]
+    str r0, [sp, #0]
+    ldr r1, [r6, #0x10]
+    subs r5, r0, r1                 @ a rectangle fills rows y - h .. y - 1 (gr.py middle_rows)
+    str r5, [sp, #8]
+    sub.w r5, r0, #2 + BAND_THICK   @ the take reaches the breathing line's strips, from y - 6 to y, under a 1-row widget too
+brow:
+    cmp r5, #BAND_ROW
+    blt bnextrow
+    cmp r5, #BAND_ROW + BAND_ROWS - 1
+    bgt bnextrow
+    ldr r4, [r6, #4]
+    ldr r0, [r6, #0xc]
+    add r0, r4
+    cmp.w r0, #320
+    it gt
+    movgt.w r0, #320
+    str r0, [sp, #4]
+bpix:
+    ldr r0, [sp, #4]
+    cmp r4, r0
+    bge bnextrow
+    movs r0, #240
+    mla r0, r4, r0, r5
+    add.w r0, r11, r0, lsl #1
+    sub.w r1, r5, #BAND_ROW
+    mov.w r2, #320
+    mla r1, r1, r2, r4
+    ldr r3, =taken - farbase
+    adr.w r2, farbase
+    add r2, r3
+    add.w r2, r2, r1, lsr #3
+    and r1, r1, #7
+    movs r3, #1
+    lsls r3, r1
+    ldrb r1, [r2]
+    ldrh.w r12, [r0]
+    cmp.w r9, #0
+    beq brestore
+    cmp.w r12, #0                   @ any lit pixel: the line, or our own, which slots draws again
+    beq bstep
+    orrs r1, r3
+    strb r1, [r2]
+    movs r1, #0
+    strh r1, [r0]
+    b bstep
+brestore:                           @ only what is still ours, in the widget's colour now, on its own rows
+    tst r1, r3
+    beq bstep
+    ldr r1, [sp, #8]
+    cmp r5, r1
+    blt bstep
+    ldr r1, [sp, #0]
+    cmp r5, r1
+    bge bstep
+    cmp.w r12, #0
+    it eq
+    strheq r8, [r0]
+bstep:
+    adds r4, #1
+    b bpix
+bnextrow:
+    adds r5, #1
+    ldr r0, [sp, #0]
+    cmp r5, r0
+    ble brow
+bnext:
+    adds r6, #0x1c
+    subs r7, #1
+    bne bwidget
+    str.w r9, [r10, #68]
+bout:
+    add sp, #12
+    pop {r4-r9, pc}
+
+nboxat:                             @ -> r0 the number's box; keeps r2, r3
+    ldr r0, =nbox - farbase
+    adr.w r1, farbase
+    add r0, r1
+    bx lr
+
+numon:                              @ r4 the screen's layout, r11 the framebuffer: the reduction as text in the box, which is off the screen
+    push {r4-r7, lr}                @ at the middle line's right end, the digits' ink centred on the line
+    sub sp, #4
+    bl nboxat
+    mov r7, r0
+    movs r3, #127
+    str r3, [r7, #NB_TOP]
+    subs r3, #NBOX_H - 1
+    str r3, [r7, #NB_ROW]
+    tst r4, #0x40
+    ite ne
+    movne r2, #NBOX_W
+    moveq r2, #RBOX_W
+    str r2, [r7, #NB_W]
+    ubfx r0, r4, #8, #8
+    cmp r0, #4
+    beq nleft                       @ bars at Right: the other end
+    cmp r0, #2
+    beq nright
+    tst r4, #0x10000
+    bne nleft                       @ Reverse: the bar starts at the right end
+nright:
+    rsb.w r0, r2, #320
+    mov.w r1, #320                  @ anchor 8: x the right edge, the text's 3 px trailing spacing inside the screen
+    movs r2, #8
+    b nset
+nleft:
+    movs r0, #1
+    movs r1, #2                     @ anchor 6: x the left edge
+    movs r2, #6
+nset:
+    str r0, [r7, #NB_X]
+    str r1, [r7, #NB_TX]
+    str r2, [r7, #NB_ANCHOR]
+    ldr r6, =ntext - farbase
+    adr.w r0, farbase
+    add r6, r0
+    mov r0, r4
+    mov r1, r6
+    bl numtext
+    mov r3, r0
+    mov r2, r6
+    mov r0, r7
+    mov r1, r11
+    ldr r12, =NUMBOX_DRAW
+    blx r12
+    add sp, #4
+    pop {r4-r7, pc}
+
+numtext:                            @ r0 a layout, r1 a buffer -> r0 the length of "-18.1dB" (Number) or "-24dB" (Show dB) written there
+    push {r4, r5, lr}
+    mov r4, r1
+    and r5, r0, #0x40               @ Number: tenths
+    ubfx r2, r0, #18, #6            @ whole dB
+    and r3, r0, #15                 @ tenths
+    cmp r5, #0
+    it eq
+    moveq r3, #0
+    orrs.w r12, r2, r3
+    beq nwhole
+    movs r12, #'-'
+    strb r12, [r1], #1
+nwhole:
+    cmp r2, #10
+    blo nunits
+    movs r12, #10
+    udiv r0, r2, r12
+    mls r2, r0, r12, r2
+    adds r0, #'0'
+    strb r0, [r1], #1
+nunits:
+    adds r2, #'0'
+    strb r2, [r1], #1
+    cbz r5, ndb
+    movs r2, #'.'
+    strb r2, [r1], #1
+    adds r3, #'0'
+    strb r3, [r1], #1
+ndb:
+    adr.w r2, nunit
+    ldrb r0, [r2]
+    strb r0, [r1], #1
+    ldrb r0, [r2, #1]
+    strb r0, [r1], #1
+    movs r0, #0
+    strb r0, [r1]                   @ ended, as the DSP total's text is
+    subs r0, r1, r4
+    pop {r4, r5, pc}
+nunit:
+    .ascii "dB"
+.balign 2
+
+forget:                             @ r10 data: every bar, the number and the middle line as never drawn: a change of view
     push {r4, r5, lr}
     movs r5, #0
+    str r5, [r10, #48]
+    str r5, [r10, #68]
+    bl nboxat
+    str r5, [r0, #NB_DRAWN]         @ the box's pixels were the other screen's
 fbar:
     mov r0, r5
     bl barat
@@ -1343,15 +1588,13 @@ fclear:
 
 bars:                               @ from the frame: a bar for each event of each compressor whose Mtr Size is on, NBAR at most,
     push {r4-r11, lr}               @ into btab -> r1 bar 0's layout, 0 for none; r0 nonzero when a bar's layout or place changed
-    sub sp, #76                     @ [sp, #0..#16] the room taken at each Position so far, [sp, #20] changed, [sp, #24] bar 0's
-    movs r0, #0                     @ reduction, [sp, #28..#44] the bar with the last readout on Home at each Position, [sp, #48]
-    movs r1, #0                     @ the bar with the last readout within the compressor (0: none yet),
-                                    @ [sp, #52..#72] each bar's readout flags, written into btab once all are known (a paint
-                                    @ between would see a flag set that a later bar takes back)
+    sub sp, #28                     @ [sp, #0..#16] the room taken at each Position so far, [sp, #20] changed, [sp, #24] bar 0's
+    movs r0, #0                     @ reduction
+    movs r1, #0
 bclear:
     str r0, [sp, r1]
     adds r1, #4
-    cmp r1, #76
+    cmp r1, #28
     bne bclear
     bl abo_at
     mov r9, r0
@@ -1363,19 +1606,30 @@ bclear:
 bcomp:
     ldr r0, [r9, #A_NC]
     cmp r7, r0
-    bhs bflags
+    bhs brest
     add.w r4, r9, #A_TAB
     add.w r4, r4, r7, lsl #5
     ldr r6, [r4, #16]               @ its first slot
     ldr r8, [r4, #20]               @ its events
     movs r5, #0                     @ the room its bars before took: the offset within it
-    movs r0, #0
-    str r0, [sp, #48]
+.if !GR_XL
+    cmp r8, #1
+    bls bev
+    ldr r0, [r4, #24]               @ a stack at Middle starts lower, on Home while no other bar is there
+    uxtb r1, r0
+    cbz r1, bev
+    ubfx r1, r0, #16, #8
+    cbnz r1, bev
+    subs r5, #STACK_DROP
+    ldr r0, [sp, #0]
+    cbnz r0, bev
+    str r5, [sp, #0]
+.endif
 bev:
     cmp r8, #0
     beq bnextc
     cmp r11, #NBAR
-    beq bflags
+    beq brest
     ldr r1, [r6, #S_AGE]
     cmp r1, #STALE
     bhs bquiet                      @ silent for a second: 0 dB, as sync's resubscribing will bring the events back
@@ -1400,6 +1654,7 @@ bread:
     it eq
     streq r0, [sp, #24]
     ldr r3, [r4, #24]
+    ldr r0, [r4, #20]
     bl barword
     cmp r0, #0
     beq bnextc                      @ Mtr Size Off, or its knobs not read yet
@@ -1432,48 +1687,6 @@ bsame:
     str r1, [r10, #4]
     str r3, [r10, #8]
     str r5, [r10, #12]
-    ubfx r1, r0, #8, #8             @ Show dB: does its readout fit? It lies beyond the bar's room, 10 px across, at Left and Right
-    add.w r12, r2, #10              @ 40; when a later bar comes closer than that, its lights would cover the readout, so the
-    cmp r1, #2                      @ earlier bar gives it up: of the bars at one Position the last shows it, beyond the stack
-    it eq                           @ (+ 24: bit 0 on Home, bit 1 in Edit)
-    addeq.w r12, r2, #40
-    cmp r1, #4
-    it eq
-    addeq.w r12, r2, #40
-    movs r0, #3
-    add.w lr, sp, #52
-    str.w r0, [lr, r11, lsl #2]
-    add.w r1, sp, r1, lsl #2
-    ldr lr, [r1, #28]               @ the bar with the last readout on Home at its Position
-    cmp lr, #0
-    beq bhfit
-    ldr r0, [lr, #8]
-    subs r0, r3, r0
-    cmp r0, r12
-    bge bhfit
-    sub.w r0, lr, r10               @ its flags: (its index - this bar's) * BAR bytes back
-    add.w r0, sp, r0, asr #3
-    add.w r0, r0, r11, lsl #2
-    ldr lr, [r0, #52]
-    bic lr, lr, #1
-    str lr, [r0, #52]
-bhfit:
-    str r10, [r1, #28]
-    ldr lr, [sp, #48]               @ the bar with the last readout within the compressor
-    cmp lr, #0
-    beq befit
-    ldr r0, [lr, #12]
-    subs r0, r5, r0
-    cmp r0, r12
-    bge befit
-    sub.w r0, lr, r10               @ its flags: (its index - this bar's) * BAR bytes back
-    add.w r0, sp, r0, asr #3
-    add.w r0, r0, r11, lsl #2
-    ldr lr, [r0, #52]
-    bic lr, lr, #2
-    str lr, [r0, #52]
-befit:
-    str r10, [sp, #48]
     add r5, r2
     adds r10, #BAR
     adds r11, #1
@@ -1483,18 +1696,6 @@ befit:
 bnextc:
     adds r7, #1
     b bcomp
-bflags:                             @ the flags into btab, one write each
-    sub.w r0, r10, r11, lsl #5
-    add r1, sp, #52
-    movs r2, #0
-bflag:
-    cmp r2, r11
-    beq brest
-    ldr.w r3, [r1, r2, lsl #2]
-    str r3, [r0, #24]
-    adds r0, #BAR
-    adds r2, #1
-    b bflag
 brest:                              @ the bars left over: none
     cmp r11, #NBAR
     beq bsdone
@@ -1516,7 +1717,7 @@ bsdone:
     it eq
     moveq r2, #0
     ldr r0, [sp, #20]
-    add sp, #76
+    add sp, #28
     pop {r4-r11, pc}
 
 fdb:                                @ r0 a float, dB -> r0 its magnitude in 1/256 octaves (x 256 / 6.0206), 0..1500; keeps r2
@@ -1979,4 +2180,10 @@ btab:                               @ the bars (bars), BAR bytes each
 .if !GR_XL
 ebufs:                              @ bars 1..: each its eprev, then its esave
     .space (NBAR - 1) * (EPREV_SPACE + ESAVE)
+taken:                              @ band's bits
+    .space BAND_BYTES
+nbox:                               @ the number's box, then its text
+    NUMBOX NBOX_W, NBOX_H
+ntext:
+    .space 12
 .endif
