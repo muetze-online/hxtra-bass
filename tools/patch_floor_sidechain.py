@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
-"""patch_floor_sidechain.py - Input Sidechain on the Helix Floor's Noise Gate block (floor_overlay feature
-gate_sidechain), as the HX Stomp's (tools/patch_sidechain.py, HX_GATE_SC): one knob after the block's own,
-Input Sidechain (Off by default, the Floor Input block's noiseGate record with the Stomp's names). On, the gate opens
-and closes on what the Input block's gate gets while it still gates the signal reaching it,
-so a gate after drive follows the clean input.
+"""patch_floor_sidechain.py - Input Sidechain on the Helix Floor's Noise Gate block (floor_overlay feature gate_sidechain; stock base
+only), as the HX Stomp's (tools/patch_sidechain.py, HX_GATE_SC): one knob after the block's own, Input Sidechain (Off by default,
+the Floor Input block's noiseGate record with the Stomp's names). On, the gate opens and closes on what the Input block's gate gets
+while it still gates the signal reaching it, so a gate after drive follows the clean input.
 
 Which input: each DSP keys its own Noise Gates by its Input block A (src/sharc/floor_gate_sc.asm says why): Input 1A on DSP 0
 (paths 1A, 1B), Input 2A on DSP 1 (paths 2A, 2B), each the input as selected (Multi, Guitar, Aux, Variax, Returns, USB, ...;
 on 2A plus path 1's output when path 1 feeds it), (L + R) / 2, before its gate, Input Gate on or off. The two DSPs do not share
 memory, so a gate on path 2 cannot follow Input 1A.
 
-  Entry 2  src/sharc/floor_gate_sc.asm right under the FX Loop gate's place in the image's room (patch_floor_gate.place(),
-           taken or not; floor_dsp_room.of: Block 3, on the Unbound base dead stock code in Block 2);
+  Entry 2  src/sharc/floor_gate_sc.asm right under the FX Loop gate's place in Block 3 (patch_floor_gate.place(), taken or not);
            the gate core 0x2720's process code and control function, the mono bus writer 0x25e6's and the meter 0x2390's process
            code enter it, and it hands on to what they entered before (DI Blend's wrappers around 0x25e6 and 0x2390, or stock)
   Entry 4  the knob's parameter and state records on Noise Gate Mono and Stereo (patch_gate.e3_add_gate), the state record's
@@ -29,7 +27,8 @@ image's Entry 2)."""
 import os
 import struct
 
-import floor_dsp_room
+import block3
+import e2_compact
 import kit_patch_amp as kp
 import l6ia
 import patch_amp as pa
@@ -57,6 +56,7 @@ INPUT_MODEL = patch_floor_gate.INPUT_MODEL       # the knob's source: HD2_AppDSP
 MODELS = patch_sidechain.MODELS                  # HD2_GateNoiseGateMono, HD2_GateNoiseGateStereo: the Floor has both
 SC_PID, SC_COST = patch_sidechain.SC_PID, patch_sidechain.SC_COST
 KNOB, META = patch_sidechain.KNOB, patch_sidechain.META
+BLOCK3 = patch_floor_gate.BLOCK3
 
 
 def dsp_asm(dm, pm, nexts=None):
@@ -71,39 +71,39 @@ def dsp_asm(dm, pm, nexts=None):
 
 def dsp_size():
     """(data words, instructions) of floor_gate_sc.asm."""
-    room = floor_dsp_room.Block3
-    secs, _ = pa.sasm.assemble(dsp_asm(room.lo, room.pm_at(room.lo)), 'floor_gate_sc.asm')
+    secs, _ = pa.sasm.assemble(dsp_asm(BLOCK3[0], block3.pm_at(BLOCK3[0])), 'floor_gate_sc.asm')
     return tuple(sum(len(s.words) for s in secs if s.kind == k) for k in ('dm', 'pm'))
 
 
-def place(room=floor_dsp_room.Block3):
-    """(DM base, PM base) in room: the code right under the FX Loop gate's data from an even address, its data right under it."""
+def place():
+    """(DM base, PM base): the code right under the FX Loop gate's data from an even address, its data right under it."""
     n_dm, n_pm = dsp_size()
-    pm = room.pm_at(patch_floor_gate.place(room)[0]) - n_pm - (n_pm & 1)
-    return room.nw(pm) - n_dm, pm
+    pm = block3.pm_at(patch_floor_gate.place()[0]) - n_pm - (n_pm & 1)
+    return block3.nw(pm) - n_dm, pm
 
 
-def cost(room=floor_dsp_room.Block3):
-    """The words of room it takes (floor_budget.NEEDS): from its data up to the FX Loop gate's."""
-    return patch_floor_gate.place(room)[0] - place(room)[0]
+def cost():
+    """The Block 3 words it takes (floor_budget.NEEDS): from its data up to the FX Loop gate's."""
+    return patch_floor_gate.place()[0] - place()[0]
 
 
 def patch_dsp(l6ia_bytes, log=print):
-    """Entry 2 with the code in the image's room and the four rows entering it."""
+    """Entry 2 with the code in Block 3 and the four rows entering it."""
     e = l6ia.parse(l6ia_bytes)[2]
     e2 = l6ia_bytes[e['payload_off']: e['payload_off'] + e['payload_len']]
-    room = floor_dsp_room.of(l6ia_bytes)
-    dm, pm = place(room)
-    lo, hi = dm, patch_floor_gate.place(room)[0]
-    assert lo >= room.lo
-    room.check(l6ia_bytes, e2, lo, hi, 'patch_floor_sidechain.py')
+    dm, pm = place()
+    lo, hi = dm, patch_floor_gate.place()[0]
+    assert lo >= BLOCK3[0]
+    for tag, cnt, addr, _ in e2_compact.blocks(e2)[1]:
+        a, b = (block3.nw(addr & ~1), block3.nw((addr + cnt + 1) & ~1)) if tag in (2, 5) else (addr, addr + cnt)
+        if 0xe0000 <= addr < BLOCK3[1] and a < hi and b > lo:
+            raise SystemExit(f'patch_floor_sidechain.py: Block 3 {a:#x}..{b:#x} (LDR tag {tag}) overlaps {lo:#x}..{hi:#x}')
     rows = {rid: registry_row(e2, rid) for rid in {r[0] for r in ROWS}}
-    nexts, ours = {}, (room.pm_at(room.lo), room.pm_at(room.hi))
+    nexts, w3 = {}, (block3.pm_at(BLOCK3[0]), block3.pm_at(BLOCK3[1]))
     for rid, k, stock, name, _ in ROWS:
         got = rows[rid][1][k]
-        if got != stock and not (k == 5 and rid != CORE and ours[0] <= got < ours[1]):
-            raise SystemExit(f'patch_floor_sidechain.py: {rid:#x} word {k} is {got:#x}, neither {stock:#x} nor a wrapper '
-                             f'in {room.name}')
+        if got != stock and not (k == 5 and rid != CORE and w3[0] <= got < w3[1]):
+            raise SystemExit(f'patch_floor_sidechain.py: {rid:#x} word {k} is {got:#x}, neither {stock:#x} nor a Block 3 wrapper')
         nexts[name] = got
     secs, syms = pa.sasm.assemble(dsp_asm(dm, pm, nexts), 'floor_gate_sc.asm')
     ldr = []
@@ -116,7 +116,7 @@ def patch_dsp(l6ia_bytes, log=print):
             if r == rid:
                 row[k] = syms[entry]
         ldr += pa.pack_init_l32(addr, row)
-    log(f'[+] Helix Floor: Input Sidechain, DSP code at PM {pm:#x}, data at DM {dm:#x}: {hi - lo} words of {room.name}; '
+    log(f'[+] Helix Floor: Input Sidechain, DSP code at PM {pm:#x}, data at DM {dm:#x}: {hi - lo} words of Block 3; '
         + ', '.join(f'{n[5:].lower()} -> {v:#x}' for n, v in nexts.items()))
     return l6ia.rebuild_archive(l6ia_bytes, {2: l6ia.swap32(pa.inject_sharc_ldr_blocks(e2, ldr))})[0]
 

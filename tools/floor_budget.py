@@ -12,11 +12,9 @@ Resources (unit):
   db       B  Entry 5 (model database with Blob 0) below its partition
   blob0    W  Blob 0 below the SHARC's buffer once enlarged (patch_dist.FLOOR_BLOB0_SIZE, either base)
   block3   W  the SHARC's free Block 3 for a feature's DSP code, per DSP (both run the same Entry 2); pinned per base
-  block2   W  dead stock code in the SHARC's Block 2 for the gates' DSP code (floor_dsp_room.DeadRun), only on the Unbound base:
-              there the features in IN_BLOCK2 take their block3 need from it, as their patches do (floor_dsp_room.of)
   m4       B  the M4's code cave in SRAM segment 0 for a feature's M4 code; pinned per base
   mirror   x  the editor's command registrations (patch_floor_mirror): 1 free, 0 where the base has its own screen mirror
-The first four are read from the image; block3, block2, m4 and mirror come from the base's pin (floor_overlay.BASES), measured there.
+The first four are read from the image; block3, m4 and mirror come from the base's pin (floor_overlay.BASES), measured there.
 Not a resource here: the M4 modules in the unused Entry 2 copy (tap_color, bpm, tuner, breathing_line, preset_color, long_press,
 menu, label_color, click's and gr's jumps). Each has a fixed window at the copy's top, the same on both bases (Unbound leaves
 the copy stock: no code of its own reads it, MD5 checked 2026-12-21), above the relocated tables' room (kit_patch_amp
@@ -43,7 +41,7 @@ import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
 import patch_dist  # noqa: E402
 
-UNITS = dict(entry2='B', meta='B', db='B', blob0='W', block3='W', block2='W', m4='B', mirror='x')
+UNITS = dict(entry2='B', meta='B', db='B', blob0='W', block3='W', m4='B', mirror='x')
 
 NEEDS = {
     # Distortion Mix (patch_dist): 58 models on 42 new composites; Blob 0 +14 205 W and Entry 4 +25 280 B measured
@@ -95,8 +93,6 @@ SHARED = [            # (resource, amount, features, without): a copy each of th
     ('meta', 105_104, ('di_blend', 'fx_gate', 'gate_sidechain', 'gr'), ('click',)),
 ]
 
-IN_BLOCK2 = ('fx_gate', 'gate_sidechain')        # their DSP code goes to Block 2 on a base with a block2 room
-
 PLANNED = {           # HX Stomp feature -> Block 3 words on the Stomp (Featureliste Floor, measured on the Stomp)
     'auto_gain (Stomp way)': 144,
     'usb_monitor': 414,
@@ -117,24 +113,15 @@ def free(l6ia_bytes, base):
     db = kp.get_entry_swapped(l6ia_bytes, dev['DB'])
     b0 = patch_dist.eb.blob(struct.unpack('<%dI' % (len(db) // 4), db), 0)
     return dict(entry2=e[2], meta=e[dev['META']], db=e[dev['DB']], blob0=dev['BLOB0_MAX'] - len(b0),
-                block3=base['block3'], block2=base.get('block2', 0), m4=base['m4'], mirror=base['mirror'],
-                strings_moved=base.get('strings_moved', False))
+                block3=base['block3'], m4=base['m4'], mirror=base['mirror'])
 
 
-def shared(resource, names, moved=False):
+def shared(resource, names):
     """What NEEDS counts too much of resource for names: each SHARED copy but the first, and that one too with a feature that
-    spares it or on a base that has moved Entry 4's strings itself (moved, BASES strings_moved)."""
+    spares it."""
     names = set(names)
-    return sum(amount * max(0, len(names & set(group)) - (not moved and not names & set(without)))
+    return sum(amount * max(0, len(names & set(group)) - (not names & set(without)))
                for r, amount, group, without in SHARED if r == resource)
-
-
-def need(room, name, resource, needs):
-    """What feature name takes of resource on a base with room."""
-    n = needs.get(name, {})
-    if room.get('block2') and name in IN_BLOCK2 and resource in ('block3', 'block2'):
-        return n.get('block3', 0) if resource == 'block2' else 0
-    return n.get(resource, 0)
 
 
 def check(room, names, needs=None):
@@ -142,8 +129,8 @@ def check(room, names, needs=None):
     needs = NEEDS if needs is None else needs
     bad = []
     for r, unit in UNITS.items():
-        want = {n: need(room, n, r, needs) for n in names}
-        total = sum(want.values()) - shared(r, names, room.get('strings_moved'))
+        want = {n: needs.get(n, {}).get(r, 0) for n in names}
+        total = sum(want.values()) - shared(r, names)
         if total > room[r]:
             who = ', '.join(f'{n} {v}' for n, v in want.items() if v)
             bad.append(f'{r}: {total} {unit} wanted ({who}), {room[r]} {unit} free')
@@ -155,7 +142,7 @@ def report(room, names, needs=None):
     needs = NEEDS if needs is None else needs
     out = []
     for r, unit in UNITS.items():
-        total = sum(need(room, n, r, needs) for n in names) - shared(r, names, room.get('strings_moved'))
+        total = sum(needs.get(n, {}).get(r, 0) for n in names) - shared(r, names)
         out.append(f'  {r:7s} {room[r]:>9} {unit} free, {total:>7} {unit} for the features, '
                    f'{room[r] - total:>9} {unit} left' + ('  [!]' if total > room[r] else ''))
     return out

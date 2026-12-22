@@ -5,7 +5,6 @@ Two builds: fx_gate alone (floor_overlay.overlay, for what it changes) and click
 The DSP: the built image's own Entry 2 runs in ssim, our code and the stock reader (and DI Blend's wrapper around it) it hands on
 to; the stock image's reader is the Gegenprobe. Stubbed: the reader's stock control function (VISA code ssim doesn't run), which
 only notes what reached it. The gate's algorithm itself is tests/test_gate.py's (the same source).
-The DSP tests run on both gates over the Unbound base too (on_unbound); where they go there: tests/test_floor_dsp_room.py.
 Not covered: the UI (the knobs on the Floor's screen), saving, Snapshots, the unit (Prüfliste F).
 Checked 2026-12-17."""
 import math
@@ -90,15 +89,6 @@ def images(tmp_path_factory):
     finally:
         sys.argv = argv
     return Image(base), Image(alone), Image(kp.load_l6ia_from_any(out)[0])
-
-
-@pytest.fixture(scope='module')
-def on_unbound():
-    """fx_gate + gate_sidechain over the Unbound base (HXTRA_FLOOR_BASE), whose NAM has Block 3: in the dead run of Block 2."""
-    base = os.environ.get('HXTRA_FLOOR_BASE')
-    if not base or not os.path.exists(base):
-        pytest.skip('HXTRA_FLOOR_BASE not set')
-    return Image(fo.overlay(kp.load_l6ia_from_any(base)[0], ['fx_gate', 'gate_sidechain']))
 
 
 # ------------------------------------------------------------------ the image
@@ -215,6 +205,20 @@ def test_refuses_a_second_run(images):
         fg.patch(images[1].data, **QUIET)
 
 
+def test_refused_on_unbound():
+    """The Unbound base keeps its NAM in Block 3: refused by the budget, before a byte is changed."""
+    base = os.environ.get('HXTRA_FLOOR_BASE')
+    if not base or not os.path.exists(base):
+        pytest.skip('HXTRA_FLOOR_BASE not set')
+    argv, sys.argv = sys.argv, ['floor_overlay.py', base, '-o', '/dev/null', '--features', 'fx_gate']
+    try:
+        with pytest.raises(SystemExit) as e:
+            fo.main()
+    finally:
+        sys.argv = argv
+    assert 'block3' in str(e.value).lower(), e.value
+
+
 # ------------------------------------------------------------------ the DSP
 INST, STATE, OUT, HOST, STACK, VAL = 0xd0000, 0xd0010, 0xd0200, 0xa0000, 0xd0800, 0xd0100
 SEEN = 0xd0400                          # the stub control function's calls, pid, value word
@@ -299,9 +303,9 @@ def tone(k, level=0.3):
     return [level * math.sin(2 * math.pi * 110 * (16 * k + n) / 48000) for n in range(16)]
 
 
-@pytest.fixture(params=[1, 2, None], ids=['alone', 'with_di_blend', 'on_unbound'])
+@pytest.fixture(params=[1, 2], ids=['alone', 'with_di_blend'])
 def dsp(images, request):
-    return Dsp(images[request.param] if request.param else request.getfixturevalue('on_unbound'))
+    return Dsp(images[request.param])
 
 
 def test_the_gate_wraps_what_the_row_entered(images):
