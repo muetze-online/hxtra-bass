@@ -7,6 +7,7 @@ wrappers around DI Blend's). The graph: what floor_gate_sc.asm counts on in both
 image's own Entry 2 in ssim, our code and DI Blend's; stubbed at their stock addresses: the gate core (it hands back the key it was
 given), its control function (VISA code ssim doesn't run), the bus writer and the meter (they note their call). The core's algorithm
 is the stock one; tests/test_gate_sc.py runs the Stomp's wrapper.
+The DSP tests run on both gates over the Unbound base too (on_unbound); where they go there: tests/test_floor_dsp_room.py.
 Not covered: the UI (the knob on the Floor's screen), saving, Snapshots, the unit (Prüfliste F).
 Checked 2026-12-17."""
 import os
@@ -94,6 +95,15 @@ def images(tmp_path_factory):
     return Image(base), Image(alone), Image(kp.load_l6ia_from_any(out)[0])
 
 
+@pytest.fixture(scope='module')
+def on_unbound():
+    """fx_gate + gate_sidechain over the Unbound base (HXTRA_FLOOR_BASE), whose NAM has Block 3: in the dead run of Block 2."""
+    base = os.environ.get('HXTRA_FLOOR_BASE')
+    if not base or not os.path.exists(base):
+        pytest.skip('HXTRA_FLOOR_BASE not set')
+    return Image(fo.overlay(kp.load_l6ia_from_any(base)[0], ['fx_gate', 'gate_sidechain']))
+
+
 # ------------------------------------------------------------------ the image
 def test_only_its_entries_change(images):
     a, b = (i.entries for i in images[:2])
@@ -121,7 +131,7 @@ def test_block3_order(images):
     s_dm, s_pm = fs.place()
     n_dm, n_pm = fs.dsp_size()
     assert s_pm % 2 == 0 and s_pm + n_pm <= block3.pm_at(g_dm) and block3.nw(s_pm + n_pm) <= g_dm
-    assert s_dm + n_dm == block3.nw(s_pm) and s_dm >= fs.BLOCK3[0]
+    assert s_dm + n_dm == block3.nw(s_pm) and s_dm >= fs.floor_dsp_room.Block3.lo
     assert fs.cost() == g_dm - s_dm == 366
 
 
@@ -205,20 +215,6 @@ def test_other_models_unchanged(images):
 def test_refuses_a_second_run(images):
     with pytest.raises(SystemExit, match='overlaps|word'):
         fs.patch(images[1].data, **QUIET)
-
-
-def test_refused_on_unbound():
-    """The Unbound base keeps its NAM in Block 3: refused by the budget, before a byte is changed."""
-    base = os.environ.get('HXTRA_FLOOR_BASE')
-    if not base or not os.path.exists(base):
-        pytest.skip('HXTRA_FLOOR_BASE not set')
-    argv, sys.argv = sys.argv, ['floor_overlay.py', base, '-o', '/dev/null', '--features', 'gate_sidechain']
-    try:
-        with pytest.raises(SystemExit) as e:
-            fo.main()
-    finally:
-        sys.argv = argv
-    assert 'block3' in str(e.value).lower(), e.value
 
 
 # ------------------------------------------------------------------ the graph
@@ -430,9 +426,9 @@ def half_sum(*sides):
     return [round(sum(v) / 2, 6) for v in zip(*sides)]
 
 
-@pytest.fixture(params=[1, 2], ids=['alone', 'full'])
+@pytest.fixture(params=[1, 2, None], ids=['alone', 'full', 'on_unbound'])
 def dsp(images, request):
-    return Dsp(images[request.param])
+    return Dsp(images[request.param] if request.param else request.getfixturevalue('on_unbound'))
 
 
 def test_the_rows_enter_it_and_hand_on(images):
