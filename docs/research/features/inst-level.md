@@ -40,7 +40,7 @@ A level for each of seven instruments, picked in Global Settings, and a preset's
 | the same with Input Sidechain On | no change | -29.2 / -29.2 dB, within 0.5 dB; a Gain block at +12 dB before the gate instead of the pad: -29.2 dB |
 | change of instrument by 6 dB, sine of 100 Hz at -26 / -20 dBFS | no step | nothing above -75 dBFS over 1 kHz, for 19 to 28 ms, six changes |
 
-The DSP reads the I/O Meters' input before Instr. Level and Guitar Pad, the output after them. The row above is from before the M4 added the level to the input side: `il_send` writes path A's gain into `io_level` of `io_meter.s`, see [io-meters.md](io-meters.md). DI Blend and the Noise Gate's Input Sidechain take the signal before the level, too: a change of the level changes DI Blend's share of the sound, and not the sidechain's threshold.
+The DSP reads the I/O Meters' input before Instr. Level and Guitar Pad, the output after them. The row above is from before the M4 added the level to the input side: `il_send` writes path A's gain into `io_level` of `io_meter.s`, see [io-meters.md](io-meters.md). With it, the same noise reads -29.9 / -23.9 / -17.9 LUFS on both sides at -6 / 0 / +6 dB (within 0.1), and a sine at full scale fills the input bar to red at -6 dB while the output bar stays two segments short; 3 dB lower both bars are equal. DI Blend and the Noise Gate's Input Sidechain take the signal before the level, too: a change of the level changes DI Blend's share of the sound, and not the sidechain's threshold.
 
 The names were changed, kept and cancelled on the unit with an image whose save does nothing.
 
