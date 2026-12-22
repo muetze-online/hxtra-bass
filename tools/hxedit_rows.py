@@ -1,27 +1,39 @@
 """Both block rows of the HX Stomp in HX Edit's program, for builds with More Blocks (hxedit_patch.py calls this).
 
 HX Edit 3.82 reads a Stomp preset's 16 cells but takes 8 as the Stomp's blocks a DSP and allows one block a column. This
-changes instructions in the program's arm64 code, in place (no bytes added), found by the function's symbol and the
-instructions around them, not by address. All are found, as often as expected, or nothing is changed:
+changes instructions in the program's arm64 code (Apple silicon) and x86_64 code (Intel Macs, Rosetta), in place (no
+bytes added), found by the function's symbol and the instructions around them, not by address. In each code all are
+found, as often as expected, or that code is not changed:
 
-  eight    the Stomp's blocks a DSP (mov #8 next to mov #6, which older firmware has, and a csel hi; the other units' branch
-           has 16 or 8): 16, as on the Helix
+  eight    the Stomp's blocks a DSP (arm64: mov #8 next to mov #6, which older firmware has, and a csel hi; x86_64: seta
+           and lea 6(r,r), 6 or 8; the other units' branch has 16 or 8): 16, as on the Helix
   flow     the test for units with one block a column (device id - 0x210005 in the bit mask 0x43) without the Stomp (0x41)
            where blocks are added, moved and shown. It stays where the Split and the Merge follow a move, at the cursor, in
            the context menu, and wherever a preset is read or written: those know the Stomp's layout by it
-  free id  where a new block gets its number (block0 ...), the Stomp's 8 kept in a register for the loop: 16, so a
-           block pasted into an empty place, or a model the unit sets in an empty place while HX Edit is open, finds a
-           free number while 8 or more blocks are in the preset
+  free id  where a new block gets its number (block0 ...), the Stomp's 8 kept in a register for the loop (x86_64: the
+           same shape as eight): 16, so a block pasted into an empty place, or a model the unit sets in an empty place
+           while HX Edit is open, finds a free number while 8 or more blocks are in the preset
   ordinal  the block ordinal table counts to 16 for the Stomp
   routing  a serial preset (routing 0x11, which HX Edit takes for one row) is read as one with a Split and a Merge. The
            unit's More Blocks puts the flag back when HX Edit writes the preset
 
-The x86_64 code (Intel Macs, Rosetta) stays as it is and shows row A, as stock does.
+On x86_64 eight's lea becomes lea 14(r,r): 16 for the firmware More Blocks needs, 14 for one before 2.9 (arm64 keeps 6
+there); a copy is made only for an image with More Blocks.
+
+HX Edit for Windows (HX Edit.exe, 32-bit, no symbols): the same places in HX Edit 3.82's, known by its SHA-256 and kept
+by address (found once by what each function does). Its places of a chain of tests take 0x21ff06, no unit, for the
+Stomp's 0x210006; calls of a shared test the Mac keeps elsewhere go to a copy of it without the Stomp, and the routing
+goes through a few instructions of our own, both in padding between functions. Line 6's signature is taken off (the
+change breaks it). Any other HX Edit.exe is not changed.
 """
 import bisect
+import hashlib
+import re
 import struct
 
-ARM64 = 0x0100000c
+ARM64, X86_64 = 0x0100000c, 0x01000007
+ARCH = {ARM64: 'arm64', X86_64: 'x86_64'}
+WHERE = {'arm64': 'Apple silicon', 'x86_64': 'Intel Mac, Rosetta', 'win32': 'Windows'}
 EDIT, FLOW, VIEW, PRESET = ('22HelixEditBufferContext', '16HXSignalFlowData', '16HXSignalFlowView', '13L6HelixPreset')
 
 
@@ -73,30 +85,45 @@ class RowsError(Exception):
     """This program is not one whose rows can be patched; nothing was changed."""
 
 
-class Code:
-    """The arm64 code of a Mach-O program (thin or universal): its instructions and its functions by symbol."""
+def arches(data):
+    """The cpu types of the Mach-O program DATA (thin or universal), in file order; [] for anything else."""
+    try:
+        if data[:4] == b'\xca\xfe\xba\xbe':
+            return [struct.unpack_from('>I', data, 8 + 20 * i)[0] for i in range(struct.unpack_from('>I', data, 4)[0])]
+        if data[:4] == b'\xcf\xfa\xed\xfe':
+            return [struct.unpack_from('<I', data, 4)[0]]
+    except struct.error:
+        pass
+    return []
 
-    def __init__(self, data):
-        self.data, self.base = data, 0
+
+class Code:
+    """The code of one cpu (arm64 or x86_64) in a Mach-O program (thin or universal), and its functions by symbol.
+
+    arm64: words, the instructions, and functions as indices into them; x86_64: text, the bytes, and functions as
+    offsets into it."""
+
+    def __init__(self, data, cpu=ARM64):
+        self.data, self.base, self.cpu, self.name = data, 0, cpu, ARCH[cpu]
         try:
             self._load()
-        except (struct.error, IndexError) as e:
+        except (struct.error, IndexError, ValueError) as e:
             raise RowsError(f'the program does not read as a Mach-O file ({e})')
 
     def _load(self):
-        d = self.data
+        d, unit = self.data, 4 if self.cpu == ARM64 else 1
         if d[:4] == b'\xca\xfe\xba\xbe':
             for i in range(struct.unpack_from('>I', d, 4)[0]):
                 cpu, _, off, _, _ = struct.unpack_from('>5I', d, 8 + 20 * i)
-                if cpu == ARM64:
+                if cpu == self.cpu:
                     self.base = off
                     break
             else:
-                raise RowsError('the program has no arm64 code')
+                raise RowsError(f'the program has no {self.name} code')
         b = self.base
         magic, cpu = struct.unpack_from('<II', d, b)
-        if magic != 0xfeedfacf or cpu != ARM64:
-            raise RowsError('the program has no arm64 code')
+        if magic != 0xfeedfacf or cpu != self.cpu:
+            raise RowsError(f'the program has no {self.name} code')
         p, text, symtab = b + 32, None, None
         for _ in range(struct.unpack_from('<I', d, b + 16)[0]):
             cmd, size = struct.unpack_from('<II', d, p)
@@ -111,23 +138,30 @@ class Code:
             raise RowsError('the program has no code or no symbols')
         self.va, size, self.off = text
         self.off += b
-        self.words = list(struct.unpack_from(f'<{size // 4}I', d, self.off))
+        if self.off + size > len(d):
+            raise RowsError(f'the program\'s {self.name} code is cut short')
+        if unit == 4:
+            self.words = list(struct.unpack_from(f'<{size // 4}I', d, self.off))
+        else:
+            self.text = bytes(d[self.off:self.off + size])
+        self.size = size // unit
         symoff, count, stroff, _ = symtab
         self.names = {}
         for n, kind, _, _, value in struct.iter_unpack('<IBBHQ', d[b + symoff:b + symoff + 16 * count]):
             if kind & 0xee == 0x0e and self.va <= value < self.va + size:       # defined in a section, no debug entry
                 at = b + stroff + n
-                self.names[bytes(d[at:d.index(b'\0', at)]).decode('utf-8', 'replace')] = (value - self.va) // 4
+                self.names[bytes(d[at:d.index(b'\0', at)]).decode('utf-8', 'replace')] = (value - self.va) // unit
         self.starts = sorted(set(self.names.values()))
 
     def function(self, prefix):
-        """(first, end) of the one function whose symbol starts with PREFIX, as indices into words."""
+        """(first, end) of the one function whose symbol starts with PREFIX, as indices into words (arm64) or offsets
+        into text (x86_64)."""
         at = {i for n, i in self.names.items() if n.startswith(prefix) and '.cold.' not in n}
         if len(at) != 1:
             raise RowsError(f'{prefix}: {len(at)} functions')
         i = at.pop()
         k = bisect.bisect_right(self.starts, i)
-        return i, self.starts[k] if k < len(self.starts) else len(self.words)
+        return i, self.starts[k] if k < len(self.starts) else self.size
 
 
 def _mov(w, value):
@@ -202,9 +236,9 @@ def _routing(W, a, b, done):
     return [i for i in range(a, b - 9) if all(W[i + k] & m == v for k, (_, m, v) in enumerate(n))]
 
 
-def sites(code, done=False, free=True):
-    """[(index, new word)] of every instruction to change. DONE: the places in a program that has the change already.
-    FREE False: without the free block numbers (copies made before 2026-12-21 have the rest only)."""
+def _sites_arm64(code, done=False, free=True):
+    """[(index, new word)] of every arm64 instruction to change. DONE: the places in a program that has the change
+    already. FREE False: without the free block numbers (copies made before 2026-12-21 have the rest only)."""
     W, out = code.words, []
 
     def only(prefix, found, want):
@@ -240,19 +274,268 @@ def sites(code, done=False, free=True):
     return out + [(i + k, x) for k, x in enumerate(new)]
 
 
+# ---- x86_64 (clang): the same places, as bytes
+
+# cmp $0x210006 (the Stomp), jne: the Stomp's value follows, the jne goes to the other units'
+_STOMP_ID = re.compile(rb'\x06\x00\x21\x00')
+# seta r8; lea d8(r,r), r: 6 or 8 with d8 6
+_SETA_LEA = re.compile(rb'([\x40-\x4f]?)\x0f\x97([\xc0-\xc7])([\x40-\x4f]?)\x8d([\x44\x4c\x54\x5c\x64\x6c\x74\x7c])(.)(.)',
+                       re.S)
+# lea 8(,r,8), r: 8 or 16, the other units' blocks a DSP (after cmp $0x21000b, setne)
+_LEA_8_16 = re.compile(rb'[\x40-\x4f]?\x8d[\x04\x0c\x14\x1c\x24\x2c\x34\x3c][\xc5\xcd\xd5\xdd\xe5\xed\xf5\xfd]\x08\x00\x00\x00')
+_MOV_43 = re.compile(rb'[\xb8-\xbf]([\x41\x43])\x00\x00\x00')
+# w = routing - 1, over 3 one row, else a table's name; DONE: and $0xf, test $0xc, jne (0x11 goes as 1), no cltq needed
+_ROUTE = (rb'\xff\xc8\x83\xf8\x03\x77\x0f\x48\x98', rb'\xff\xc8\x83\xe0\x0f\xa8\x0c\x75\x0d')
+_ROUTE_REST = rb'\x48\x8d\x0d.{4}\x4c\x8b\x34\xc1\xeb\x07\x4c\x8d\x35'
+_ROUTE_NEW = (b'\x83\xe0\x0f', b'\xa8\x0c', b'\x75\x0d')
+
+
+def _seta_lea(C, m, disp):
+    """Offset of the d8 of the seta/lea match M when the lea adds the seta's register to itself and D8 is DISP."""
+    rex1, modrm, rex2, _, sib, d8 = (x[0] if x else 0 for x in m.groups())
+    r = (rex1 & 1) << 3 | modrm & 7
+    base, index = (rex2 & 1) << 3 | sib & 7, (rex2 >> 1 & 1) << 3 | sib >> 3 & 7
+    return m.end() - 1 if sib < 0x40 and base == index == r and d8 == disp else None
+
+
+def _jne(C, j):
+    """(target, end) of a jne at J, else None."""
+    if C[j:j + 1] == b'\x75':
+        return j + 2 + (C[j + 1] ^ 0x80) - 0x80, j + 2
+    if C[j:j + 2] == b'\x0f\x85':
+        return j + 6 + struct.unpack_from('<i', C, j + 2)[0], j + 6
+    return None
+
+
+def _blocks86(C, a, b, disp):
+    """Offsets of the d8 of the Stomp's lea DISP(r,r) whose other branch is the units' blocks a DSP (0x21000b: 8, else
+    16). The same shape whose other branch is a mov $8 counts the places of a row and stays."""
+    out = []
+    for m in _STOMP_ID.finditer(C, a, b):
+        j = _jne(C, m.end())
+        if not j or not a <= j[0] < b:
+            continue
+        s = _SETA_LEA.search(C, j[1], min(j[1] + 24, b))
+        at = s and _seta_lea(C, s, disp)
+        other = C[j[0]:min(j[0] + 32, b)]
+        k = other.find(b'\x0b\x00\x21\x00')
+        if at and k >= 0 and _LEA_8_16.search(other, k):
+            out.append(at)
+    return out
+
+
+def _ordinal86(C, a, b, disp):
+    """Offsets of the d8 of a lea DISP(r,r) after seta whose lea 8(,r,8) follows within 16 bytes (the ordinal table)."""
+    return [at for m in _SETA_LEA.finditer(C, a, b) if (at := _seta_lea(C, m, disp)) and _LEA_8_16.search(C, at, at + 16)]
+
+
+def _sites_x86_64(code, done=False, free=True):
+    """[(offset into text, new bytes)] of every x86_64 instruction to change; DONE as in _sites_arm64 (FREE: all of
+    them, the x86_64 code was never patched without the free block numbers)."""
+    C, out = code.text, []
+    disp, new = (14, b'\x0e') if done else (6, b'\x0e')
+
+    def only(prefix, found, want):
+        if len(found) != want:
+            raise RowsError(f'{prefix}: {len(found)} places, expected {want} (x86_64)')
+        return found
+    for prefix in dict.fromkeys(EIGHT + FREE_ID):
+        want = (prefix in EIGHT) + (prefix in FREE_ID)
+        out += [(at, new) for at in only(prefix, _blocks86(C, *code.function(prefix), disp), want)]
+    for prefix, which, count in ONE_A_COLUMN:
+        a, b = code.function(prefix)
+        found = [m for m in _MOV_43.finditer(C, a, b) if m[1] == b'\x43' or done]
+        for k, m in enumerate(only(prefix, found, count)):
+            if k in which:
+                if done and m[1] != b'\x41':
+                    raise RowsError(f'{prefix}: not changed (x86_64)')
+                out.append((m.start(1), b'\x41'))
+    out += [(at, new) for at in only(ORDINALS, _ordinal86(C, *code.function(ORDINALS), disp), 1)]
+    a, b = code.function(ROUTING)
+    found = [m.start() for m in re.finditer(_ROUTE[done] + _ROUTE_REST, C[a:b], re.S)]
+    at, = only(ROUTING, found, 1)
+    at += a + 2
+    return out + [(at, _ROUTE_NEW[0]), (at + 3, _ROUTE_NEW[1]), (at + 5, _ROUTE_NEW[2])]
+
+
+def sites(code, done=False, free=True):
+    """[(offset into the code, new bytes)] of every instruction to change in CODE (arm64 or x86_64). DONE: the places
+    in a program that has the change already. FREE False: arm64 without the free block numbers (copies made before
+    2026-12-21 have the rest only)."""
+    if code.cpu == ARM64:
+        return [(4 * i, struct.pack('<I', w)) for i, w in _sites_arm64(code, done, free)]
+    return _sites_x86_64(code, done, free)
+
+
+# ---- Windows: HX Edit 3.82's HX Edit.exe (PE32, i386, MSVC, no symbols). The same places as on the Mac, found once by
+# what each function does (strings, callers, callees, the shapes above) and kept here by address for this one file,
+# known by its SHA-256. The function names are those of the Mac's program; Windows has some of them inlined.
+
+WIN = 'win32'
+WIN_STOCK = 'f7faac4996164f9039c9ae3ca8d85cd135c5bceae8a511c8921a1244046cab66'   # HX Edit.exe 3.82 as Line 6 ships it
+WIN_DONE = '349b1b7bf757b3ea0a9b61ecff2cb25532c58a8ce84403124dfa54a570503972'    # the same after patch()
+# eight and free id: cmp fw, 0x2990000; sbb r, r; and r, -2; add r, 8 is the Stomp's 6 or 8 (the other units' branch:
+# 0x21000b ? 8 : 16); the add's 8 becomes 16 (14 before firmware 2.9, as the Mac's lea 14). Address of the add.
+_WIN_EIGHT = [
+    (0x6f092b, 'WriteHelixCoreSignalFlow_P33'), (0x6e0451, 'HCGridPosFromDspAndGroup'),
+    (0x6e129b, 'HCGridPosToDspAndGroup'), (0x6a8f24, 'ReadBypassAndControllerAssignsFromDevice'),
+    (0x6df428, 'WriteDeviceZones'), (0x6d4712, 'WriteDeviceSnapshotBlocks_HelixCore'),
+    (0x6a437d, 'GetFsCtrlLocationAssign(_HelixCore)'), (0x6a57ec, 'GetFsCtrlLocationAssign(_HelixCore)'),
+    (0x898d2d, 'handleDeviceBlockClear'), (0x8f51e8, 'updateFavoriteReferencesForAdd'),
+    (0x8f5cb7, 'updateFavoriteReferencesForReplace'), (0x8f74c5, 'updateReturnPathFlags'),
+    (0x8f86c6, 'updateSendPathFlags'), (0x88eeb6, 'clearAllParamGroups'), (0x8b3eb0, 'initBlockIDMapForDevicePreset'),
+    (0x8c3e8c, 'moveBlock'), (0x8c140d, 'moveAndShiftBlocks_StompTypeFlow'), (0x8bf04b, 'moveAndShiftBlocks'),
+    (0x882925, 'addBlock'), (0x8d3d7f, 'removeBlock'), (0x8ca4c3, 'pasteAmpFXBlockInto'),
+    (0x8d021f, 'pasteOverAmpFXBlock'), (0x8ebd15, 'shiftBlocksForPasteInsert(_StompTypeFlow)'),
+    (0x8ee0c5, 'shiftBlocksForPasteInsert(_StompTypeFlow)'), (0x8d7469, 'restoreBlockStateForUndoRedo'),
+    (0x8b781e, 'isTopologyChangeForBlockMove/Remove'), (0x8b7f5e, 'isTopologyChangeForBlockMove/Remove'),
+    (0x889196, 'blockAtMoveTargetLocation'), (0x8f6323, 'updateFavoriteReferencesForClear'),
+    (0x8f687a, 'updateFavoriteReferencesForMove'), (0x97f806, 'SyncCurrentSnapshotBlocks'), (0x95e3d0, 'ClearParamGroup'),
+    (0x99fdb6, 'validateCursorForTopology'), (0x992a05, 'CalculateDSPLoad(int, HELIX_DSP_LOAD&)'),
+    (0x995c69, 'pasteHostClipboardParameters'), (0x97e3a6, 'SetDspState'), (0x9807f9, 'SyncIrUuids'),
+    (0x668938, 'syncAllObjsToEdLib'),                                   # DebugIrs, never called, is not on Windows
+    (0x8cae62, 'pasteAmpFXBlockInto (free id)'), (0x8a9f16, 'handleDeviceModelLoad (free id)'),
+    (0x8b703f, 'initBlockOrdinalTableForPreset (ordinal)'),
+]
+# flow: the tests for 0x210005, 0x210006, 0x21000b (one block a column). In a chain of cmp the Stomp's 0x210006 becomes
+# 0x21ff06, no unit (address of the cmp); the helper at 0x665e70 is called by the Mac's patched places only (11 calls:
+# OnDrop, diffWith with generateMoveForAmpFxObject, moveObjTo and isEmptySlotForMove inlined, moveObjTo,
+# syncAllObjsToEdLib, generateDropZonesForAmpFx, generateDropZonesForRemoteObj), the one at 0x87b7d0 by others too:
+# the patched calls go to a function of our own in padding (_WIN_CAVE, the same without 0x210006).
+_WIN_CHAIN = [(0x665e79, 'the helper of 11 places'), (0x66456f, 'diffWith (isEmptySlotForMove)'),
+              (0x665e00, 'insertRemoteObjAt'), (0x8c455a, 'moveBlock'), (0x893524, 'findEmptyLocationOnPath'),
+              (0x889691, 'blockAtMoveTargetLocation')]
+_WIN_HELPER = 0x87b7d0
+_WIN_CALL = [(0x8c75b1, 'moveBlock'), (0x8c7658, 'moveBlock'), (0x88168f, 'addBlock')]   # stay: moveBlock's Split and
+#                                                                     Merge after the move (0x8c4dc6, 0x8c6687) and the rest
+_WIN_CAVE = 0x450fd0                       # 58 bytes of int3 after a ret, up to 0x451000; no relocation, no jump there
+# routing (ReadHelixCoreSignalFlow_P33): mov eax, [eax]; cmp eax, 4; ja one row; jmp [table + 4 * eax] becomes a jmp to
+# _WIN_ROUTE: (routing - 1) & 0xf over 3 is one row, else the table's entry routing - 1 + 1, so 0x11 goes as 1
+_WIN_ROUTING, _WIN_ONE_ROW, _WIN_TABLE_JMP, _WIN_ROUTE = 0x6e47b6, 0x6e47de, 0x6e47bb, 0x450fe8
+
+
+def _rel(at, size, to):
+    return struct.pack('<i', to - (at + size))
+
+
+def _win_sites():
+    """[(address, old bytes, new bytes, what)] of the change in HX Edit.exe 3.82."""
+    out = [(a + 2, b'\x08', b'\x10', 'eight ' + f) for a, f in _WIN_EIGHT]
+    out += [(a + 2, b'\x00', b'\xff', 'flow ' + f) for a, f in _WIN_CHAIN]
+    out += [(a + 1, _rel(a, 5, _WIN_HELPER), _rel(a, 5, _WIN_CAVE), 'flow call ' + f) for a, f in _WIN_CALL]
+    # cdecl as the helper: mov eax, [esp + 4]; cmp eax, 0x210005; je; cmp eax, 0x21000b; sete al; ret
+    cave = b'\x8b\x44\x24\x04\x3d\x05\x00\x21\x00\x74\x05\x3d\x0b\x00\x21\x00\x0f\x94\xc0\xc3'
+    # dec eax; and eax, 0xf; cmp eax, 3; ja one row; inc eax; jmp table
+    r = _WIN_ROUTE
+    route = (b'\x48\x83\xe0\x0f\x83\xf8\x03\x0f\x87' + _rel(r + 7, 6, _WIN_ONE_ROW) + b'\x40\xe9'
+             + _rel(r + 14, 5, _WIN_TABLE_JMP))
+    out += [(_WIN_CAVE, b'\xcc' * len(cave), cave, 'flow: the helper without 0x210006'),
+            (_WIN_ROUTE, b'\xcc' * len(route), route, 'routing: 0x11 as 1'),
+            (_WIN_ROUTING, b'\x83\xf8\x04\x77\x23', b'\xe9' + _rel(_WIN_ROUTING, 5, _WIN_ROUTE), 'routing')]
+    return out
+
+
+def _pe(data):
+    """(image base, [(va, size, file offset)] of the sections, offset of the PE header) of a PE32 program, else None."""
+    try:
+        if data[:2] != b'MZ':
+            return None
+        pe = struct.unpack_from('<I', data, 0x3c)[0]
+        if data[pe:pe + 4] != b'PE\0\0' or struct.unpack_from('<H', data, pe + 24)[0] != 0x10b:
+            return None
+        n, size = struct.unpack_from('<H', data, pe + 6)[0], struct.unpack_from('<H', data, pe + 20)[0]
+        base = struct.unpack_from('<I', data, pe + 52)[0]
+        secs = [struct.unpack_from('<III', data, pe + 24 + size + 40 * i + 12)[:1] + struct.unpack_from(
+            '<II', data, pe + 24 + size + 40 * i + 16)[::-1] for i in range(n)]
+        return base, [(base + va, raw, off) for va, off, raw in secs], pe
+    except struct.error:
+        return None
+
+
+def _pe_checksum(data, at):
+    """The PE checksum of DATA, whose own field is at AT."""
+    b = bytes(data[:at]) + b'\0\0\0\0' + bytes(data[at + 4:])
+    s = sum(memoryview(b + b'\0' * (len(b) & 1)).cast('H'))
+    while s >> 16:
+        s = (s & 0xffff) + (s >> 16)
+    return s + len(data)
+
+
+def _win_patch(data):
+    """HX Edit.exe 3.82 DATA with both rows: the places changed, Line 6's signature (broken by the change) taken off, the
+    checksum set. RowsError for any other file."""
+    h = hashlib.sha256(data).hexdigest()
+    if h != WIN_STOCK:
+        raise RowsError('has the change already' if h == WIN_DONE else
+                        'not HX Edit.exe 3.82 as Line 6 ships it (its SHA-256 differs)')
+    base, secs, pe = _pe(data)
+    out = bytearray(data)
+    for va, old, new, what in _win_sites():
+        at = next(off + va - s for s, size, off in secs if s <= va < s + size)
+        if out[at:at + len(old)] != old:
+            raise RowsError(f'{what}: not the bytes expected at 0x{va:x}')
+        out[at:at + len(new)] = new
+    sec = pe + 24 + 96 + 8 * 4                                       # the certificate table (offset, size)
+    cert, size = struct.unpack_from('<II', out, sec)
+    if cert + size != len(out):
+        raise RowsError('the signature is not at the end of the file')
+    del out[cert:]
+    struct.pack_into('<II', out, sec, 0, 0)
+    struct.pack_into('<I', out, pe + 24 + 64, _pe_checksum(out, pe + 24 + 64))
+    return bytes(out)
+
+
+def _win_state(data):
+    """True (has the change), False (HX Edit.exe 3.82 as shipped) or why neither."""
+    h = hashlib.sha256(data).hexdigest()
+    if h == WIN_STOCK:
+        return False
+    if h == WIN_DONE:
+        return True
+    return 'not HX Edit.exe 3.82, as Line 6 ships it or with this change (its SHA-256 differs)'
+
+
+def _codes(data):
+    """{name: Code or why there is none} for each arm64 and x86_64 code of the program DATA."""
+    out = {}
+    for cpu in arches(data):
+        if cpu in ARCH:
+            try:
+                out[ARCH[cpu]] = Code(data, cpu)
+            except RowsError as e:
+                out[ARCH[cpu]] = str(e)
+    if not out:
+        raise RowsError('the program has no arm64 or x86_64 code' if data[:4] in (b'\xca\xfe\xba\xbe', b'\xcf\xfa\xed\xfe')
+                        else 'the program does not read as a Mach-O or PE32 file')
+    return out
+
+
 def patch(data):
-    """The program DATA with both rows, and how many instructions that changed. RowsError when a place is missing."""
-    code = Code(data)
-    out, n = bytearray(data), 0
-    for i, new in sites(code):
-        n += code.words[i] != new
-        struct.pack_into('<I', out, code.off + 4 * i, new)
-    return bytes(out), n
+    """The program DATA with both rows in every code it has whose places are all found, how many instructions that
+    changed, and {arch: None (changed) or why that code stays as it is}. RowsError when no code is changed.
+    HX Edit.exe (Windows): its one code, 'win32', changed or refused as a whole."""
+    if _pe(data):
+        return _win_patch(data), sum(old != b'\xcc' * len(old) for _, old, _, _ in _win_sites()), {WIN: None}
+    out, n, why = bytearray(data), 0, {}
+    for name, code in _codes(data).items():
+        try:
+            if isinstance(code, str):
+                raise RowsError(code)
+            changes = sites(code)
+        except RowsError as e:
+            why[name] = str(e)
+            continue
+        why[name] = None
+        for at, new in changes:
+            at += code.off
+            n += data[at:at + len(new)] != new
+            out[at:at + len(new)] = new
+    if all(why.values()):
+        raise RowsError('; '.join(f'{a}: {w}' for a, w in why.items()))
+    return bytes(out), n, why
 
 
-def has_both(data):
-    """Does the program DATA have the change? False for HX Edit as it is; RowsError for any other."""
-    code = Code(data)
+def _state(code):
     try:
         sites(code)
         return False
@@ -262,9 +545,19 @@ def has_both(data):
             return True
         except RowsError:
             pass
+        if code.cpu != ARM64:
+            return str(e)
         try:
             sites(code, done=True, free=False)
         except RowsError:
-            raise e from None
-        raise RowsError('patched before every new block in an empty place found a free number (paste and a model '
-                        'set at the unit, 2026-12-21): make a new copy') from None
+            return str(e)
+        return ('patched before every new block in an empty place found a free number (paste and a model set at the '
+                'unit, 2026-12-21): make a new copy')
+
+
+def has_both(data):
+    """{arch: True (has the change), False (HX Edit as it is) or why neither} for each arm64 and x86_64 code of the
+    program DATA ({'win32': ...} for HX Edit.exe). RowsError for a program without either."""
+    if _pe(data):
+        return {WIN: _win_state(data)}
+    return {name: code if isinstance(code, str) else _state(code) for name, code in _codes(data).items()}
