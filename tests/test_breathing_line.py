@@ -882,7 +882,7 @@ def test_line_hides_for_a_middle_gr_meter(line_gr):
 
 @pytest.mark.parametrize('view', ['home', 'edit'])
 def test_line_hides_for_gr_show_db_and_number_at_any_position(line_gr, view):
-    """Show dB's number (bit 4, and Number, which sets it too) sits on the middle line whatever the meter's Position: the line hides
+    """Show dB's number (bit 4, and Number, which sets it too) shows whatever the meter's Position: the line hides
     while it shows and comes back once it is off."""
     line_gr.m.u32(GR_SHOWN, 1)
     layout = 0x8a000000 | 1 << 8 | 0x10                     # Top, Show dB

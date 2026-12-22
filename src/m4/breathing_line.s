@@ -189,7 +189,7 @@ bl_check_home_gr:
 .if GR_EDIT_DRAWN
 bl_check_gr_position:
 .endif
-    tst r1, #0x10                   @ Show dB or Number: their number sits on the middle line at every Position
+    tst r1, #0x10                   @ Show dB or Number: the line hides while a number shows, at every Position
     bne bl_gr_yield
     ubfx r1, r1, #8, #8
     cmp r1, #0
