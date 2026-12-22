@@ -70,7 +70,7 @@ NEEDS = {
     # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2026-12-22 on both bases
     'inst_level': dict(m4=1_204),
     # DSP costs in the model browser (patch_floor_dsp_browser): its code and its list's widgets behind segment 0 of Entry 0
-    'dsp_browser': dict(m4=1_408),
+    'dsp_browser': dict(m4=1_472),
     # the FX Loop gate (patch_floor_gate): DSP code in Block 3 and its LDR blocks, three knobs on twelve models in Entry 4
     # (alone with the string section's copy, SHARED), their blobs rewritten in Entry 5; measured 2026-12-17 on the stock base
     # (Entry 4 after di_blend +4 736 B, after click +4 584 B); Entry 2 since the sync with bass 2026-12-17: its zeroed data

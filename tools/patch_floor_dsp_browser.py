@@ -33,6 +33,7 @@ STOCK = (                                       # what the module calls, by its 
     (0x2808e390, 'b0b170b503688b42', "a list row's text"),
     (0x2808e360, 'a8b170b503688b42', "a list row's visibility"),
     (0x2808e3c4, 'a8b170b503688b42', "a list row's colour"),
+    (0x2808de24, 'c36a8bb110b50446', "a label's mark for repainting"),
     (0x2808e22c, '2de9f8431646156a', "a list's erase"),
     (0x2808e27c, '2de9d04316468046', "a list's paint"),
     (0x2808ee38, '0148c7f0', 'the widget lock'),

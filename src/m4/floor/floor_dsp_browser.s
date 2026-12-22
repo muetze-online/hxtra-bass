@@ -21,6 +21,7 @@
 .equ LIST_TEXT, 0x2808e391          @ (list, row, text): copies it, marks the row
 .equ LIST_SHOW, 0x2808e361          @ (list, row, on)
 .equ LIST_COLOUR, 0x2808e3c5        @ (list, row, 0xRRGGBB)
+.equ LABEL_MARK, 0x2808de25         @ (label): marks it for repainting, when visible
 .equ LIST_ERASE, 0x2808e22d         @ (frame, frame, list): the marked rows' old places
 .equ LIST_PAINT, 0x2808e27d         @ (frame, frame, list)
 .equ WLOCK, 0x2808ee39              @ the widget lock (nests)
@@ -36,6 +37,8 @@
 .equ L_TEXT, 0x24                   @ a label (0x30 B): its text buffer, colour, visible flag
 .equ L_COLOUR, 0x1c
 .equ L_SHOWN, 0x2a
+.equ L_NODE, 0x2c                   @ its node in the draw list
+.equ N_DIRTY, 0x24                  @ a node: 1 = to be painted
 
 .thumb_func
 .global db_paint
@@ -44,6 +47,33 @@ db_paint:                           @ r0 the frame, r1 the browser
     sub sp, #48                     @ 0 the level, 4 an item / a cost, 8 the 8 costs (-1 none), 40 the setting's out
     mov r4, r0
     mov r5, r1
+    ldr r3, =WLOCK                  @ rows the stock paint is about to draw again (the browser opened on the same list, after
+    blx r3                          @ another view had the screen): ours beside them too, or they stay off the screen
+    bl ensure
+    movs r7, #0
+mark_row:
+    movs r1, #0x30
+    movw r0, #MODELS
+    add r0, r5
+    ldr r0, [r0, #0x20]
+    mla r0, r7, r1, r0
+    ldr r0, [r0, #L_NODE]
+    cbz r0, mark_next
+    ldrb.w r0, [r0, #N_DIRTY]
+    cmp r0, #1
+    bne mark_next
+    ldr r0, [r6, #0x20]
+    mla r0, r7, r1, r0
+    ldr r3, =LABEL_MARK
+    blx r3
+mark_next:
+    adds r7, #1
+    cmp r7, #ROWS
+    bne mark_row
+    ldr r3, =WUNLOCK
+    blx r3
+    mov r0, r4
+    mov r1, r5
     ldr r3, =STOCK_PAINT
     blx r3
     movs r6, #0

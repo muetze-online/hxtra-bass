@@ -70,8 +70,12 @@ class Browser:
         self.va = (self.paint & ~1) - self.sym['db_paint']
         self.count, self.first, self.level, self.setting, self.mode = 20, 5, 1, 1, 2
         self.cost = lambda i: 150 * i + 49
-        for fn in (STOCK_PAINT, WLOCK, WUNLOCK, ERASE, PAINT):
+        for fn in (WLOCK, WUNLOCK, ERASE, PAINT):
             m.stub(fn)
+
+        def stock_paint(m):                                             # its frame and browser, as the display task passes them
+            assert (m.reg('r0'), m.reg('r1')) == (FRAME, BROWSER)
+        m.stub(STOCK_PAINT, stock_paint)
         m.stub(LEVEL, lambda m: m.u8(m.reg('r0'), self.level))
         m.stub(COUNT, lambda m: m.reg('r0', self.count if (m.reg('r0'), m.reg('r1')) == (7, 2) else -44))
 
@@ -150,6 +154,23 @@ def test_only_changes_mark_rows(browser):
     browser.model_row(3, True, 0x808080)                                # a model that cannot load: its grey, row 3 alone
     browser.run()
     assert browser.marked() == [3] and browser.rows()[3][1] == 0x808080
+
+
+def test_reopened_on_the_same_list(browser):
+    """Opened again on the same models, the stock marks its rows and nothing of ours changed: our rows beside the marked
+    ones are painted too (found on the device 2026-12-22: the costs stayed away)."""
+    nodes = 0x29f39000
+    for i in range(8):
+        browser.m.write(nodes + 0x28 * i, bytes(0x28))
+        browser.m.u32(MODEL_LABELS + 0x30 * i + 0x2c, nodes + 0x28 * i)
+    browser.run()
+    browser.marked()
+    browser.run()
+    assert browser.marked() == []
+    for i in (0, 1, 7):
+        browser.m.u8(nodes + 0x28 * i + 0x24, 1)
+    browser.run()
+    assert browser.marked() == [0, 1, 7]
 
 
 def test_hidden_rows(browser):
