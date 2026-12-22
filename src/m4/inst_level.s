@@ -141,13 +141,36 @@ il_send:                            @ (steps, path): its inputGain, 0 dB unless 
     mov r5, r1
     adr r6, il_ctx
     ldrd r0, r1, [r6]
-    cbz r0, 3f                      @ no app yet: il_select sends when it has one
+    cmp r0, #0
+    beq 3f                          @ no app yet: il_select sends when it has one
     adr r2, il_source
     ldrb r2, [r2, r5]
     mov r7, r4
     cmp r2, #INSTRUMENT
     it ne
     movne r7, #0
+.if IO_LEVEL
+    cbnz r5, 5f                     @ the I/O Meters' input is path A's
+    ldr r12, =IO_LEVEL              @ io_meter.s's gain (float bits) and tenths of a dB: it reads the input before inputGain
+    add r3, r7, r7, lsl #2
+    str r3, [r12, #4]
+    vmov.f32 s0, #1.0
+    cmp r7, #0
+    ite ge
+    ldrge r3, =STEP_UP
+    ldrlt r3, =STEP_DOWN
+    vmov s1, r3
+    it lt
+    neglt r3, r7
+    it ge
+    movge r3, r7
+    cbz r3, 7f
+6:  vmul.f32 s0, s0, s1             @ 0.5 dB a step
+    subs r3, #1
+    bne 6b
+7:  vstr s0, [r12]
+5:
+.endif
     ldr r6, [r0, #0xc]
     adds r6, #4                     @ the parameter context, as 0x28df56c8 takes it
     ldr.w r1, [r1, #0xac8]          @ the app's instance

@@ -10,7 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2026-12-22
 
-- **Instrument Level** ([web/features.html](web/features.html#instrument-level), `HX_INST_LEVEL=1`): Global Settings > Instrument holds seven instruments with a name and a level from −15 to +15 dB each, and a preset's Guitar Pad also takes a level from −12 to +12 dB. Both set the stock app's own input gain at the instrument input, so there is no new DSP code. Ran from RAM on an HX Stomp with a test build that takes USB 5/6 as the instrument: the levels are within 0.1 dB of the setting. Not checked yet: the instrument jack with a cable, the values across a power cycle, and HX Edit saving a preset with a Guitar Pad level.
+- **Instrument Level** ([web/features.html](web/features.html#instrument-level), `HX_INST_LEVEL=1`): Global Settings > Instrument holds seven instruments with a name and a level from −15 to +15 dB each, and a preset's Guitar Pad also takes a level from −12 to +12 dB. Both set the stock app's own input gain at the instrument input, so there is no new DSP code. The I/O Meters show the input with the level. Ran from RAM on an HX Stomp with a test build that takes USB 5/6 as the instrument: the levels are within 0.1 dB of the setting; flashed, the values and names stay across a power cycle. Not checked yet: the instrument jack with a cable, and HX Edit saving a preset with a Guitar Pad level.
 
 ## 2026-12-21
 

@@ -499,6 +499,7 @@
   <li data-i18n="instrument-level.li2"><strong>Per preset:</strong> Guitar Pad on the Input block takes a level from −12 to +12 dB after Global, Off and On. With a level the pad itself is off, even if the global Guitar Pad is on.</li>
   <li data-i18n="instrument-level.li3"><strong>Both add up,</strong> to at most +20 dB, before the first block. A high level can overload blocks that clip, as a loud instrument does. It doesn't help when the instrument already overloads the input: use the pad for that.</li>
   <li data-i18n="instrument-level.li4"><strong>Only the instrument input</strong> is changed. Return and USB inputs, and the dry signal on USB 5/6, stay as they are.</li>
+  <li data-i18n="instrument-level.li5"><strong>The I/O Meters</strong> show the input with this level: its bar and its number are what the preset gets. Red still shows a clipped input, at any level.</li>
   </ul>
       <div class="settings">
         <h3 data-i18n="settings">Settings</h3>
@@ -2056,6 +2057,7 @@ var LANGS = {
     "instrument-level.li2": "<strong>Por preset:</strong> Guitar Pad, en el bloque Input, admite un nivel de −12 a +12 dB después de Global, Off y On. Con un nivel, el pad queda desactivado, aunque el Guitar Pad global esté activado.",
     "instrument-level.li3": "<strong>Los dos se suman,</strong> hasta +20 dB como máximo, antes del primer bloque. Un nivel alto puede saturar los bloques que recortan, igual que un instrumento fuerte. No ayuda si el instrumento ya satura la entrada: para eso está el pad.",
     "instrument-level.li4": "<strong>Solo cambia la entrada de instrumento.</strong> Las entradas Return y USB, y la señal seca de USB 5/6, quedan como están.",
+    "instrument-level.li5": "<strong>Los I/O Meters</strong> muestran la entrada con este nivel: la barra y el número son lo que recibe el preset. El rojo sigue indicando una entrada saturada, con cualquier nivel.",
     "instrument-level.what1": "El instrumento que estás tocando. Su nivel se aplica al momento, en todos los presets.",
     "instrument-level.what2": "El nivel del instrumento activo, en pasos de 0,5 dB. Al pulsar el control vuelve a 0 dB.",
     "instrument-level.what3": "Abre el editor de nombres para el instrumento activo.",
@@ -2512,6 +2514,7 @@ var LANGS = {
     "instrument-level.li2": "<strong>Por preset:</strong> o Guitar Pad, no bloco Input, aceita um nível de −12 a +12 dB depois de Global, Off e On. Com um nível, o pad fica desligado, mesmo com o Guitar Pad global ligado.",
     "instrument-level.li3": "<strong>Os dois se somam,</strong> até no máximo +20 dB, antes do primeiro bloco. Um nível alto pode saturar blocos que clipam, como um instrumento forte faz. Não ajuda quando o instrumento já satura a entrada: para isso use o pad.",
     "instrument-level.li4": "<strong>Só a entrada de instrumento</strong> muda. As entradas Return e USB, e o sinal seco em USB 5/6, ficam como estão.",
+    "instrument-level.li5": "<strong>Os I/O Meters</strong> mostram a entrada com este nível: a barra e o número são o que o preset recebe. O vermelho continua indicando uma entrada saturada, com qualquer nível.",
     "instrument-level.what1": "O instrumento que você está tocando. O nível dele vale na hora, em todos os presets.",
     "instrument-level.what2": "O nível do instrumento ativo, em passos de 0,5 dB. Pressionar o knob volta a 0 dB.",
     "instrument-level.what3": "Abre o editor de nomes para o instrumento ativo.",
@@ -2968,6 +2971,7 @@ var LANGS = {
     "instrument-level.li2": "<strong>Par preset :</strong> Guitar Pad, sur le bloc Input, accepte un niveau de −12 à +12 dB après Global, Off et On. Avec un niveau, le pad est désactivé, même si le Guitar Pad global est activé.",
     "instrument-level.li3": "<strong>Les deux s'additionnent,</strong> jusqu'à +20 dB au plus, avant le premier bloc. Un niveau élevé peut saturer les blocs qui écrêtent, comme le fait un instrument fort. Il n'aide pas quand l'instrument sature déjà l'entrée : utilisez le pad pour cela.",
     "instrument-level.li4": "<strong>Seule l'entrée instrument</strong> change. Les entrées Return et USB, et le signal sec sur USB 5/6, restent tels quels.",
+    "instrument-level.li5": "<strong>Les I/O Meters</strong> montrent l'entrée avec ce niveau : la barre et le nombre sont ce que reçoit le preset. Le rouge signale toujours une entrée saturée, quel que soit le niveau.",
     "instrument-level.what1": "L'instrument que vous jouez. Son niveau s'applique aussitôt, à tous les presets.",
     "instrument-level.what2": "Le niveau de l'instrument actif, par pas de 0,5 dB. Une pression sur le bouton remet 0 dB.",
     "instrument-level.what3": "Ouvre l'éditeur de noms pour l'instrument actif.",
@@ -3424,6 +3428,7 @@ var LANGS = {
     "instrument-level.li2": "<strong>Pro Preset:</strong> Guitar Pad am Input-Block nimmt nach Global, Off und On auch einen Pegel von −12 bis +12 dB. Mit einem Pegel ist das Pad selbst aus, auch wenn das globale Guitar Pad an ist.",
     "instrument-level.li3": "<strong>Beide addieren sich,</strong> bis höchstens +20 dB, vor dem ersten Block. Ein hoher Pegel kann Blöcke übersteuern, die clippen, wie ein lautes Instrument es tut. Er hilft nicht, wenn das Instrument schon den Eingang übersteuert: Dafür ist das Pad da.",
     "instrument-level.li4": "<strong>Nur der Instrumenteneingang</strong> ändert sich. Return- und USB-Eingänge und das trockene Signal auf USB 5/6 bleiben, wie sie sind.",
+    "instrument-level.li5": "<strong>Die I/O Meters</strong> zeigen den Eingang mit diesem Pegel: Balken und Zahl sind das, was das Preset bekommt. Rot zeigt weiterhin einen übersteuerten Eingang, bei jedem Pegel.",
     "instrument-level.what1": "Welches Instrument du spielst. Sein Pegel gilt sofort, für jedes Preset.",
     "instrument-level.what2": "Der Pegel des aktiven Instruments, in Schritten von 0,5 dB. Ein Druck auf den Regler setzt 0 dB.",
     "instrument-level.what3": "Öffnet den Namenseditor für das aktive Instrument.",
@@ -3880,6 +3885,7 @@ var LANGS = {
     "instrument-level.li2": "<strong>Per preset:</strong> Guitar Pad, sul blocco Input, accetta un livello da −12 a +12 dB dopo Global, Off e On. Con un livello il pad è disattivato, anche se il Guitar Pad globale è attivo.",
     "instrument-level.li3": "<strong>I due si sommano,</strong> fino a un massimo di +20 dB, prima del primo blocco. Un livello alto può saturare i blocchi che clippano, come fa uno strumento forte. Non aiuta se lo strumento satura già l'ingresso: per quello usa il pad.",
     "instrument-level.li4": "<strong>Cambia solo l'ingresso strumento.</strong> Gli ingressi Return e USB, e il segnale dry su USB 5/6, restano come sono.",
+    "instrument-level.li5": "<strong>Gli I/O Meters</strong> mostrano l'ingresso con questo livello: la barra e il numero sono ciò che riceve il preset. Il rosso indica sempre un ingresso saturo, a qualsiasi livello.",
     "instrument-level.what1": "Lo strumento che stai suonando. Il suo livello vale subito, per ogni preset.",
     "instrument-level.what2": "Il livello dello strumento attivo, a passi di 0,5 dB. Premendo la manopola torna a 0 dB.",
     "instrument-level.what3": "Apre l'editor dei nomi per lo strumento attivo.",
@@ -4336,6 +4342,7 @@ var LANGS = {
     "instrument-level.li2": "<strong>プリセットごと：</strong>Input ブロックの Guitar Pad では、Global、Off、On に続けて −12～+12 dB のレベルを選べます。レベルを選ぶと、グローバルの Guitar Pad がオンでもパッド自体はオフになります。",
     "instrument-level.li3": "<strong>両方は加算され、</strong>最初のブロックの前で最大 +20 dB になります。レベルが高いと、出力の大きい楽器と同じように、クリップするブロックが歪むことがあります。楽器がすでに入力を歪ませている場合には効果がないので、パッドを使ってください。",
     "instrument-level.li4": "<strong>変わるのは楽器入力だけです。</strong>Return と USB の入力、USB 5/6 のドライ信号はそのままです。",
+    "instrument-level.li5": "<strong>I/O Meters</strong> はこのレベルを加えた入力を表示します。バーと数値はプリセットが受け取る信号です。入力のクリップは、どのレベルでも赤で示されます。",
     "instrument-level.what1": "弾いている楽器。そのレベルがすぐに、すべてのプリセットに適用されます。",
     "instrument-level.what2": "選択中の楽器のレベル（0.5 dB 刻み）。ノブを押すと 0 dB に戻ります。",
     "instrument-level.what3": "選択中の楽器の名前エディターを開きます。",
@@ -4792,6 +4799,7 @@ var LANGS = {
     "instrument-level.li2": "<strong>按预设：</strong>Input 模块的 Guitar Pad 在 Global、Off、On 之后还可选择 −12 到 +12 dB 的电平。选择电平时衰减垫本身关闭，即使全局 Guitar Pad 已打开。",
     "instrument-level.li3": "<strong>两者相加，</strong>最多 +20 dB，位于第一个模块之前。电平过高会像输出很大的乐器一样，使会削波的模块过载。如果乐器已经使输入过载，它帮不上忙：请使用衰减垫。",
     "instrument-level.li4": "<strong>只改变乐器输入。</strong>Return 和 USB 输入以及 USB 5/6 上的干信号保持不变。",
+    "instrument-level.li5": "<strong>I/O Meters</strong> 显示加上此电平后的输入：电平条和数字就是预设收到的信号。无论电平如何，输入削波仍显示红色。",
     "instrument-level.what1": "你正在弹的乐器。它的电平立即对所有预设生效。",
     "instrument-level.what2": "当前乐器的电平，步进 0.5 dB。按下旋钮回到 0 dB。",
     "instrument-level.what3": "为当前乐器打开名称编辑器。",
@@ -5248,6 +5256,7 @@ var LANGS = {
     "instrument-level.li2": "<strong>프리셋별:</strong> Input 블록의 Guitar Pad에는 Global, Off, On 다음에 −12~+12 dB 레벨이 있습니다. 레벨을 고르면 글로벌 Guitar Pad가 켜져 있어도 패드 자체는 꺼집니다.",
     "instrument-level.li3": "<strong>둘은 더해지며</strong> 첫 블록 앞에서 최대 +20 dB입니다. 레벨이 높으면 출력이 큰 악기처럼 클리핑하는 블록을 과부하시킬 수 있습니다. 악기가 이미 입력을 과부하시키고 있다면 도움이 되지 않으니 패드를 쓰세요.",
     "instrument-level.li4": "<strong>악기 입력만</strong> 바뀝니다. Return과 USB 입력, USB 5/6의 드라이 신호는 그대로입니다.",
+    "instrument-level.li5": "<strong>I/O Meters</strong>는 이 레벨이 적용된 입력을 표시합니다. 막대와 숫자는 프리셋이 받는 신호입니다. 입력이 클리핑되면 레벨과 관계없이 빨간색으로 표시됩니다.",
     "instrument-level.what1": "지금 연주하는 악기. 그 레벨이 모든 프리셋에 바로 적용됩니다.",
     "instrument-level.what2": "선택한 악기의 레벨, 0.5 dB 단위. 노브를 누르면 0 dB가 됩니다.",
     "instrument-level.what3": "선택한 악기의 이름 편집기를 엽니다.",
@@ -5704,6 +5713,7 @@ var LANGS = {
     "instrument-level.li2": "<strong>Для пресета:</strong> Guitar Pad в блоке Input после Global, Off и On принимает уровень от −12 до +12 dB. Когда выбран уровень, сам пад выключен, даже если глобальный Guitar Pad включён.",
     "instrument-level.li3": "<strong>Оба значения складываются,</strong> не более чем до +20 dB, перед первым блоком. Высокий уровень может перегрузить блоки, которые клиппируют, как это делает громкий инструмент. Он не поможет, если инструмент уже перегружает вход: для этого есть пад.",
     "instrument-level.li4": "<strong>Меняется только инструментальный вход.</strong> Входы Return и USB и сухой сигнал на USB 5/6 остаются прежними.",
+    "instrument-level.li5": "<strong>I/O Meters</strong> показывают вход с этим уровнем: полоса и число — это то, что получает пресет. Красный по-прежнему означает перегруженный вход при любом уровне.",
     "instrument-level.what1": "Инструмент, на котором вы играете. Его уровень сразу действует для всех пресетов.",
     "instrument-level.what2": "Уровень активного инструмента с шагом 0,5 dB. Нажатие на ручку возвращает 0 dB.",
     "instrument-level.what3": "Открывает редактор имён для активного инструмента.",

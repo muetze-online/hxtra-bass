@@ -20,7 +20,7 @@ MOD, ENGINE = 0x28e60000, 0x28e64000
 RECORDS, MUTEX_LOCK, MUTEX_UNLOCK = 0x2845ee9c, 0x28e24c00, 0x28e24bb0
 STOCKS = {'get': 0x28701000, 'limits': 0x28701100, 'label': 0x28701200, 'globals': 0x28701300}
 CTX, APP, INSTANCE, PARAMS = 0x28710000, 0x28711000, 0x28712000, 0x28713000
-VIEW = 0x28714000
+VIEW, IO_LEVEL = 0x28714000, 0x28715000
 MAIN, RETURN_LR, USB56 = 1, 2, 6
 ZERO = il.LEVEL_DB.index(0)
 _code = {}
@@ -35,7 +35,7 @@ class Unit:
             _code['engine'] = m4emu.assemble(il.VIRTUAL_MODULE, MODS, IDS, inc={
                 'virtual.inc': pm.virtual_inc(virt, setting_ids.packing(), STOCKS)})
             table = ENGINE + _code['engine'][1]['table']
-            _code['module'] = m4emu.assemble(il.MODULE, MODS, IDS, inc={'inst_level.inc': il.inst_inc(table + 8)})
+            _code['module'] = m4emu.assemble(il.MODULE, MODS, IDS, inc={'inst_level.inc': il.inst_inc(table + 8, IO_LEVEL)})
         (engine, self.esym), (code, self.sym) = _code['engine'], _code['module']
         self.m = m4emu.M4(code, MOD)
         self.m.load(ENGINE, engine)
@@ -185,6 +185,22 @@ def test_a_presets_guitar_pad_level(unit, pad, db):
     unit.level(1.0)
     unit.pad = pad
     assert unit.call('il_stored', PAD, pad) == ([(0, 1.0 + db), (1, 0.0)] if db else [])
+
+
+def test_the_io_meters_get_path_as_gain(unit):
+    """Float gain and tenths of a dB, for path A alone: the I/O Meters read the input before the level."""
+    def shown():
+        return struct.unpack('<fi', unit.m.read(IO_LEVEL, 8))
+    unit.select(0, MAIN)
+    unit.select(1, USB56)
+    assert shown() == (1.0, 0)
+    for db in (-15.0, -0.5, 0.0, 0.5, 6.0, 15.0):
+        unit.level(db)
+        gain, tenths = shown()
+        assert gain == pytest.approx(10 ** (db / 20), rel=1e-5) and tenths == round(10 * db)
+    unit.select(1, MAIN)
+    unit.select(0, USB56)
+    assert shown() == (1.0, 0), 'USB takes no level, whatever path B does'
 
 
 def test_the_sum_stops_at_20_db(unit):

@@ -9,13 +9,15 @@ Active Instr. and kept in records of the main settings store (setting_ids.INST_N
 
 One virtual ID serves the seven levels: its table entry in src/m4/virtual_settings.s names a container and a first bit, and
 inst_level.s points it at the picked instrument's field. tools/setting_ids.py holds the seven fields (FIELDS)."""
+import struct
+
 import patch_menu as pm
 import setting_ids
-from features import Setting
+from features import Setting, io_meter
 
 FLAG = 'HX_INST_LEVEL'
 TITLE = 'Instrument'
-ORDER = 120
+ORDER = 120                         # after io_meter, whose input side takes the level
 MODULE = 'src/m4/inst_level.s'
 NAMES_MODULE = 'src/m4/inst_names.s'
 VIRTUAL_MODULE = 'src/m4/virtual_settings.s'
@@ -64,9 +66,15 @@ def level_fields():
     return [(cid, bit)] + [(c, b) for c, b, _, name, _ in setting_ids.FIELDS if name.startswith('inst_level.level')]
 
 
-def inst_inc(level_entry):
+def f32(x):
+    return struct.unpack('<I', struct.pack('<f', x))[0]
+
+
+def inst_inc(level_entry, io_level=0):
+    """level_entry: Instr. Level's table entry; io_level: the I/O Meters' two words for the input's gain, 0 without them."""
     words = {'PARAM_FIND': PARAM_FIND | 1, 'PARAM_SEND': PARAM_SEND | 1, 'GET_VALUE': pm.GET_VALUE | 1, 'CHANGED': CHANGED | 1,
              'SETTINGS_CTX': SETTINGS_CTX | 1, 'SETTER': SETTER | 1, 'LEVEL_ENTRY': level_entry,
+             'IO_LEVEL': io_level, 'STEP_UP': f32(10 ** (0.5 / 20)), 'STEP_DOWN': f32(10 ** (-0.5 / 20)),
              'PAD_VALUE': pm.VIRTUAL_ADDRESSES['RECORDS'] + 40 * PAD_ID + 8}
     return ''.join(f'.equ {name}, {value:#x}\n' for name, value in words.items()) + \
         '.macro IL_FIELDS\n' + ''.join(f'    .byte {c}, {b}\n' for c, b in level_fields()) + '.endm\n'
@@ -81,7 +89,8 @@ def names_inc(names, char_set, key_stock, cursor_stock):
 
 
 def apply(p):
-    m = p.module(MODULE, inc={'inst_level.inc': inst_inc(p.virt_entries[p.id('inst_level.level')])})
+    io = p.modules.get(io_meter.MODULE)
+    m = p.module(MODULE, inc={'inst_level.inc': inst_inc(p.virt_entries[p.id('inst_level.level')], io['io_level'] if io else 0)})
     p.chain_entry(SELECT, SELECT_STOCK, after=m['il_select'])
     p.chain_entry(STORE, STORE_STOCK, after=m['il_stored'])
     p.chain_entry(CHANGED, CHANGED_STOCK, after=m['il_changed'])

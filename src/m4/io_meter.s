@@ -120,6 +120,29 @@ io_tick:                            @ after the LED task's 1 ms sleep: its stack
     ldr r0, [r4, #MS]
     ldr r1, [r4, #HEARD]
     subs r7, r0, r1                 @ ms since the last window
+.if LEVEL_BUILT                     @ the input peak times Instrument Level's gain, in integers: the LED task's stack has no room for
+    cmp r5, #0x3f800000             @ the FPU's registers. A peak at full scale stays: converter clipping shows red at any level
+    bhs 3f
+    cmp r5, #0x20000000             @ nothing to show, and no room for the exponent to fall
+    blo 3f
+    adr.w r2, io_level
+    ldr r2, [r2]
+    lsrs r0, r5, #23
+    add r0, r0, r2, lsr #23
+    subs r0, #127
+    lsls r1, r5, #8
+    orr r1, r1, #0x80000000
+    lsls r2, r2, #8
+    orr r2, r2, #0x80000000
+    umull r3, r1, r1, r2            @ both mantissas in [2^31, 2^32), so r1 in [2^30, 2^32)
+    cmp r1, #0
+    ite mi
+    addmi r0, #1
+    lslpl r1, r1, #1
+    ubfx r1, r1, #8, #23
+    orr r5, r1, r0, lsl #23
+3:
+.endif
     mov r0, r5
     movs r1, #0
     bl meter
@@ -431,6 +454,22 @@ number:                             @ r10 io_data, from the paint: the loudness 
     str r4, [r10, #KW]
     movs r0, #0
     bl loud
+.if LEVEL_BUILT
+    cmn r0, #32768
+    beq 8f                          @ silence stays silence
+    adr.w r1, io_level
+    ldr r1, [r1, #4]
+    add r0, r1
+    cmn r0, #700
+    itt lt
+    movwlt r0, #0x8000              @ below -70 LUFS after the level, as before it
+    sxthlt r0, r0
+    movw r1, #999
+    cmp r0, r1
+    it gt
+    movgt r0, r1
+8:
+.endif
     str r0, [r10, #LIVE]
     movs r0, #1
     bl loud
@@ -708,6 +747,10 @@ colours:
 .balign 4
 lg:                                 @ log2(1 + t) ~ LG0 + LG1 t + LG2 t^2 + LG3 t^3; 100 log10(2), tenths of a LU an octave;
     .word LG0, LG1, LG2, LG3, TENTHS, OFFSET    @ 10 (10 log10(b0^2 / 19200) - 0.691): the shelf's b0, 400 ms at 48 kHz, BS.1770's offset
+.if LEVEL_BUILT
+io_level:                           @ path A's Instrument Level and Guitar Pad, which act after the point the input is read at: the
+    .word 0x3f800000, 0             @ gain's float bits, and tenths of a dB (inst_level.s writes both with each send)
+.endif
 io_data:
     .space 104
 ksum:                               @ 16 windows' K-weighted sums: input, output (float bits)

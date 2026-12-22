@@ -50,11 +50,15 @@ def bars(peak):
 
 
 class IO:
-    def __init__(self, m4emu, mode=BOTH, number=OFF):
-        if 'io' not in _code:
-            _code['io'] = m4emu.assemble(io.MODULE, MODS, IDS, inc=io.inc({'data': GRDATA}, True, {'numbox_give': GIVE, 'numbox_draw': DRAW}))
-        code, self.sym = _code['io']
+    def __init__(self, m4emu, mode=BOTH, number=OFF, level=None):
+        key = 'io' if level is None else 'level'        # level: Instrument Level built, its dB as inst_level.s writes it
+        if key not in _code:
+            _code[key] = m4emu.assemble(io.MODULE, MODS, IDS, inc=io.inc({'data': GRDATA}, True, {'numbox_give': GIVE, 'numbox_draw': DRAW},
+                                                             level=level is not None))
+        code, self.sym = _code[key]
         self.m = m4emu.M4(code, MODULE)
+        if level is not None:
+            self.m.write(MODULE + self.sym['io_level'], struct.pack('<fi', 10 ** (level / 20), round(10 * level)))
         self.mode, self.number, self.seq, self.preset, self.exp = mode, number, 0, (0, 2), [0, 0]
         self.m.stub(pm.STOMP_MENU.get, self.get_value)
         self.m.stub(REDRAW)
@@ -763,3 +767,57 @@ def test_a_number_gives_way_to_grs_lights_up_its_edge(m4emu, view, position, sid
     gr_drew(u, 1)
     u.paint(view)
     assert ('draw', side, u.text(side)) in u.boxes(), 'back once GR moves away'
+
+
+# ---- with Instrument Level built: the input side shows what the preset gets
+
+@pytest.mark.parametrize('level', [-27.0, -15.0, -0.5, 0.0, 0.5, 6.0, 20.0])
+def test_the_input_bar_takes_instrument_level(m4emu, level):
+    for db in (-140.0, -98.3, -74.0, -51.3, -33.7, -12.2, -6.1, -0.01):
+        u, peak = IO(m4emu, level=level), 10 ** (db / 20)
+        u.frame(peak, peak)
+        u.request()
+        assert u.want() == [bars(peak * 10 ** (level / 20)), bars(peak)], db
+
+
+def test_at_0_db_the_input_bar_is_the_peaks_own(m4emu):
+    """Each threshold's own float and the one below it: the gain of 1 changes no bit."""
+    for db in io.DB:
+        for bits in (io.threshold(db), io.threshold(db) - 1):
+            u, peak = IO(m4emu, level=0.0), struct.unpack('<f', struct.pack('<I', bits))[0]
+            u.frame(peak, 0.0)
+            u.request()
+            assert u.want() == [bars(peak), 0]
+
+
+@pytest.mark.parametrize('peak', [0.0, 1.0, 1.5])
+def test_silence_and_a_clipped_input_show_at_any_level(m4emu, peak):
+    u = IO(m4emu, level=-15.0)
+    u.frame(peak, 0.0)
+    u.request()
+    assert u.want() == [16 if peak else 0, 0]
+
+
+def test_the_level_takes_no_stack_in_the_led_task(m4emu):
+    u = IO(m4emu, level=6.0)
+    u.data(MS, u.data(LASTREQ) + io.REQUEST_MS - 1)
+    u.frame(0.3, 0.3)
+    assert u.tick_stack() <= TICK_STACK
+
+
+@pytest.mark.parametrize('level', [-15.0, -0.5, 0.0, 6.0, 20.0])
+@pytest.mark.parametrize('number', [LIVE_N, MAX_N])
+def test_the_input_number_takes_instrument_level(m4emu, level, number):
+    u = IO(m4emu, number=number, level=level)
+    first(u)
+    total = 10 ** ((-23.0 + 0.691) / 10) * 16 * io.WINDOW / io.SHELF[0] ** 2
+    windows(u, (total / 16, total / 16), 16)
+    assert shown(u) == (fmt(round(10 * (level - 23.0))), '-23.0')
+
+
+def test_an_input_the_level_takes_below_minus_70_reads_dashes(m4emu):
+    u = IO(m4emu, number=LIVE_N, level=-15.0)
+    first(u)
+    total = 10 ** ((-60.0 + 0.691) / 10) * 16 * io.WINDOW / io.SHELF[0] ** 2
+    windows(u, (total / 16, total / 16), 16)
+    assert shown(u) == ('--.-', '-60.0')
