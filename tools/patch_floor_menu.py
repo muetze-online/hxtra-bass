@@ -10,7 +10,7 @@ presses, the redraw after a change. The icon is our own drawing (icon()), writte
 stock screen shows, at their sizes. The store, the knobs' steps, saving and Restore Global Settings stay the firmware's.
 
 Settings with values of their own (INTS: Breathing Line's and the GR Meter's) get their range, default and value texts from the
-module's table (jumps at the limits function and at the value-text function); RANGES (Long Press's) only their range and default,
+module's table (jumps at the limits function and at the value-text function); RANGES (Long Press's, Instrument Level's) only their range and default,
 their value texts are their feature's (text offset 0 in the table); the others keep the limits cases and value texts
 of their features, whose jump at the value-text function the module goes on to. So the feature goes after all of those and
 before label_color. An image tells which settings it has by their labels: the stock ones of the spare IDs are empty. A setting
@@ -33,6 +33,7 @@ import patch_floor_bpm as bpm
 import patch_floor_breathing_line as bl
 import patch_floor_dsp_meter as dm
 import patch_floor_gr as gr
+import patch_floor_inst_level as il
 import patch_floor_long_press as lp
 import patch_floor_preset_color as pc
 import patch_floor_tap_color as tc
@@ -43,11 +44,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_menu.s')
 
 INTS = {sid: (choices, default) for sid, _, choices, default in bl.SETTINGS + gr.SETTINGS + pc.SETTINGS}     # range, default and texts from here
-RANGES = {sid: (top, default) for sid, _, top, default in lp.SETTINGS}     # range and default from here, the texts the feature's
+RANGES = {sid: (top, default) for sid, _, top, default in lp.SETTINGS + il.SETTINGS}     # range and default from here, the texts the feature's
+RANGES[il.PAD] = (il.PAD_TOP, 0)                # the stock's own setting, wider with inst_level (table)
 PAGES = (                                       # title, IDs (at most six)
     (b'HXtra: Breathing Line', tuple(s[0] for s in bl.SETTINGS)),
     (b'HXtra: Meters', tuple(s[0] for s in gr.SETTINGS) + tuple(s[0] for s in dm.SETTINGS)),
     (b'HXtra: General', (ag.ID, tc.ID, bpm.ID, tu.ACTIVATE, tu.LOCK)),
+    (b'HXtra: Instrument', (il.ACTIVE, il.LEVEL)),
     (b'HXtra: Preset LEDs', tuple(s[0] for s in pc.SETTINGS)),
     (b'HXtra: Long Press', (lp.SLOT1, lp.SLOT2)),
 )
@@ -157,7 +160,7 @@ def pages(ids):
 def table(ids):
     """What goes at mn_tab: the INTS among ids, with their texts, and the RANGES, with offset 0 (texts the feature's). A setting
     whose texts run on inside another's (This Preset's None, Red .. White holds Preset LED Color's) shares them: longest first."""
-    ids = [sid for sid in ids if sid in INTS or sid in RANGES]
+    ids = [sid for sid in ids if sid in INTS or sid in RANGES] + ([il.PAD] if il.ACTIVE in ids else [])
     at, texts, where = 4 + 12 * len(ids), b'', {}
     for sid in sorted((sid for sid in ids if sid in INTS), key=lambda sid: -len(INTS[sid][0])):
         choices, default = INTS[sid]
@@ -245,7 +248,7 @@ def patch(l6ia_bytes, log=print):
     show = pages(set(ids) - placed(rd))
     if not show:
         raise SystemExit('patch_floor_menu.py: the image has no setting for the category (menu goes with auto_gain, dsp_meter, '
-                         'tap_color, bpm, tuner, gr, breathing_line, preset_color or long_press)')
+                         'tap_color, bpm, tuner, gr, breathing_line, preset_color, long_press or inst_level)')
 
     code, va, sym = build(ids, show, before_text)
     put(va, code)

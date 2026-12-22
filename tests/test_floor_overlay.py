@@ -225,7 +225,7 @@ def test_m4_needs(feature):
     assert grown <= counted, f"{feature}: segment 0 +{grown} B, NEEDS {counted} B"
 
 
-HOLE_FEATURES = ["dist_mix", "auto_gain", "dsp_meter", "dsp_browser"]          # those with M4 code by add_code
+HOLE_FEATURES = ["dist_mix", "auto_gain", "dsp_meter", "dsp_browser", "inst_level"]          # those with M4 code by add_code
 
 
 def test_unbound_hole():

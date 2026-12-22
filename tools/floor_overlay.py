@@ -72,6 +72,10 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              bindings, each Off or a footswitch FS1..FS5, FS7..FS11 with an action (Tuner, SnpshtUp, SnpshtDn, PresetUp,
              PresetDn); the bound Stomp footswitch toggles on its release when tapped and runs the action when held. After the
              features with value texts (its value texts go before theirs) and before menu, which gives its two IDs their range.
+  inst_level  Global Settings > HXtra > Instrument (tools/patch_floor_inst_level.py; the Stomp's HX_INST_LEVEL): Active Instr. picks one
+             of seven instruments, Instr. Level is its own level (-15..+15 dB), and a preset's Guitar Pad takes -12..+12 dB too;
+             the sum goes to the input gain of every path whose source is Guitar or Multi. After auto_gain (setter, reset) and the
+             features with value texts, before menu, which gives its settings their range.
   menu       Global Settings > HXtra (tools/patch_floor_menu.py): a category of its own, the seventh icon, with the settings of
              the features above on pages. Added by itself with any of them (WITH_SETTINGS).
   label_color  the labels of those settings and of the block parameters HXtra adds in Teal, the stock ones white (the Stomp's
@@ -111,6 +115,7 @@ import patch_floor_dsp_browser  # noqa: E402
 import patch_floor_dsp_meter  # noqa: E402
 import patch_floor_gate  # noqa: E402
 import patch_floor_gr  # noqa: E402
+import patch_floor_inst_level  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_long_press  # noqa: E402
 import patch_floor_menu  # noqa: E402
@@ -177,6 +182,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'breathing_line': patch_floor_breathing_line.patch,   # after bpm (tick) and gr, whose shown word it reads
     'preset_color': patch_floor_preset_color.patch,   # its setting's label before menu reads it; Home paint after any
     'long_press': patch_floor_long_press.patch,       # after every feature with value texts: its value texts go before theirs
+    'inst_level': patch_floor_inst_level.patch,       # after auto_gain (setter, reset) and long_press: its value texts go before theirs
     'menu': patch_floor_menu.patch,                   # after every feature with settings: their category; its value texts go before theirs
     'label_color': patch_floor_label_color.patch,     # after every feature with settings or parameters
     # after every feature that adds a model (click, dist_mix): it moves the two Dynamics lists into the tables' home
@@ -186,7 +192,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
 }
 
 
-WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'bpm', 'tuner', 'gr', 'breathing_line', 'preset_color', 'long_press')      # these bring menu with them
+WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'bpm', 'tuner', 'gr', 'breathing_line', 'preset_color', 'long_press', 'inst_level')      # these bring menu with them
 
 
 def with_menu(names):
