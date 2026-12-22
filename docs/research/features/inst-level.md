@@ -32,6 +32,8 @@ A level for each of seven instruments, picked in Global Settings, and a preset's
 | preset at +12 dB, against Off | +12 dB | +11.99 dB |
 | preset at -6 dB, against Off | -6 dB | -6.05 dB |
 | dry USB pair, USB as the source | no change | no change |
+| Instr. Level +6 dB through snapshots 2, 3 and 1 | stays | -34.04 dBFS each, as before the change |
+| presets sent over USB, Guitar Pad Off / +12 / Off / +12 / +12 / Off | at once | -40.05 / -28.05 / -40.05 / -28.05 / -28.05 / -40.05 dBFS, the same over 6 s |
 
 The names were changed, kept and cancelled on the unit with an image whose save does nothing.
 
