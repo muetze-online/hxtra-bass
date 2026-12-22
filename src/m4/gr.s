@@ -251,6 +251,18 @@ segment:
     pop {r4-r6, pc}
 
 repaint:
+.if !GR_XL
+    ldr r0, [r4, #24]               @ a view opened a moment ago (claim): one repaint more
+    cbz r0, noagain
+    ldr r1, [r4, #28]
+    subs r1, r1, r0
+    bmi noagain
+    movs r0, #0
+    str r0, [r4, #24]
+    movs r0, #1
+    str r0, [r4, #16]
+noagain:
+.endif
     ldr r0, [r4, #16]               @ the setters only mark the canvas: ask the UI to repaint, at most every 16 frames
     cbz r0, leave
 .if !GR_XL
@@ -769,6 +781,10 @@ claim:                              @ r0 the view painting, 1 Edit or 2 Home; r1
     it eq
     bxeq lr
     str r0, [r10, #56]
+    ldr r1, [r10, #28]              @ the stock Home paint can draw the snapshot icon after ours, over a number at Top, and nothing
+    adds r1, #128                   @ paints again while the reduction stays: ask for one repaint 128 frames on
+    orr r1, r1, #1                  @ never 0, which is none
+    str r1, [r10, #24]
     b.w forget
 
 settings:                           @ GR Meter's settings into data + 52 for the frame: bit 0 Small, bit 1 Show dB On, bit 2 Number
@@ -1156,7 +1172,7 @@ events:                             @ the events' names, from gr.inc
     EVENTS
 .balign 4
 data:                               @ 0 shown reduction (Q16), 4 a slot gone silent (bars -> sync), 8 spare, 12 a paint has run, 16 repaint,
-    .space 52                       @ 20 ours shown, 24 spare, 28 frames, 32 the shown compressor's knobs (sync), 36 relayout at frame, 40 layout,
+    .space 52                       @ 20 ours shown, 24 repaint at frame, 28 frames, 32 the shown compressor's knobs (sync), 36 relayout at frame, 40 layout,
                                     @ 44 the selected divider segment, 48 the layout drawn on the screen (compose), 52 GR Meter's settings,
 .if !GR_XL                          @ 56 the view that drew it (1 Edit, 2 Home), 60 the Home widgets shown, 64 held by Footswitch View,
     .space 20                       @ 68 the middle line taken off
