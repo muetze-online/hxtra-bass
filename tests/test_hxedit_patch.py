@@ -65,7 +65,7 @@ SYM = [('HD2_FooMono', ['Gain', 'Level']), ('HD2_FooStereo', ['Gain', 'Level']),
        ('HD2_BazMono', ['Gain']), ('HD2_BazStereo', ['Gain']), ('HD2_QuxMono', ['Gain_X']), ('HD2_Other', ['A'])]
 
 
-PAD_LABELS = hp.pad_labels           # fake_firmware replaces it
+PAD_LABELS, REQUIRE_STOCK = hp.pad_labels, hp.require_stock           # fake_firmware replaces them
 
 
 def z(s):
@@ -158,6 +158,7 @@ def fake_firmware(monkeypatch):
     monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: pids[m['name']] for m in models})
     monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: {})          # no DSP costs: loads stay (test_dsp_load sets them)
     monkeypatch.setattr(hp, 'device_name', lambda hxf: 'HX Stomp')     # the stub images are no firmware
+    monkeypatch.setattr(hp, 'require_stock', lambda hxf: None)
     monkeypatch.setattr(hp, 'browser_pids', lambda hxf: set())    # no browser lists: nothing to show (test_unhide sets them)
     monkeypatch.setattr(hp, 'pad_labels', lambda hxf: None)       # no Instrument Level (test_guitar_pad sets it)
     monkeypatch.setattr(hp, 'takes_rows', lambda hxf: False)      # no More Blocks (tests/test_hxedit_rows.py)
@@ -241,7 +242,8 @@ def test_patch(app):
     assert 'HD2_QuxMono' in plan['skipped'] and plan['new_models'] == ['HD2_NewOne']
     assert cat.sym['HD2_QuxMono'] == ['Gain_X']
     bad = hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'))
-    assert len(bad) == 1 and bad[0].startswith('HD2_QuxMono')        # the skipped model stays a misfit
+    assert len(bad) == 2 and bad[0].startswith('HD2_QuxMono')        # the skipped model stays a misfit, and so does the
+    assert bad[1].startswith('HD2_NewOne: the image has it at preset id 6') and 'HD2_Other' in bad[1]     # unknown one
 
 
 def test_check_finds_unpatched(app):
@@ -465,6 +467,48 @@ def test_new_model_bare_name_gets_mono(new_app, monkeypatch):
     assert 'HD2_NewOne' not in cat.sym and cat.defs_id('HD2_NewOneMono') == 'HD2_NewOne'
     bad = hp.check(str(new_app), str(new_app.parent / 'image.hxf'), str(new_app.parent / 'stock.hxf'))
     assert not any(b.startswith('HD2_NewOne') for b in bad), bad
+
+
+def test_new_amp(app, monkeypatch):
+    """An amp only the image has (the Floor's NAM A2 Lite): as HX Edit's amps, the bare symbol, no mono or stereo flag, both
+    @ params, its own knob labels, and a browser list Amp > NAM made with the next id in both catalog files."""
+    r = app / 'Contents' / 'Resources'
+    amp = {'id': 'HD2_AmpOld', 'name': 'Old', 'image': 'old.png', 'params': [{'Drive': None}, {'ChVol': 'Ch Vol'}]}
+    cat = json.loads(json.dumps(CAT))
+    cat['categories'].append({'name': 'Amp', 'subcategories': [{'name': 'Guitar', 'id': 1, 'models': [amp]},
+                                                               {'name': 'Bass', 'id': 2, 'models': [amp | {'id': 'HD2_AmpLow'}]}]})
+    (r / 'HX_ModelCatalog.json').write_text(cat_json_text(cat))
+    (r / 'HX_ModelCatalog.bin').write_bytes(hp.pack(zcat(cat)))
+    bypass = pdef('@bypassvolume', 'Bypass Volume', 'generic_knob', de=1.0)
+    old = zd({'name': 'Old', 'symbolicID': 'HD2_AmpOld', 'category': 1, 'load': 27.5, 'cablink': 'HD2_Cab'}) | {
+        z('params'): [pdef('Drive', 'Drive', 'generic_knob'), pdef('ChVol', 'Ch Vol', 'generic_knob'), EN, bypass]}
+    (r / 'HelixModelDefs.bin').write_bytes(hp.pack(DEFS + [old]))
+    knobs = [knob('Index', t=2, lo=1, hi=128, de=1, displayType='dynamicList', displayName='Model'),
+             knob('Drive', displayType='knob', displayName='Input'), knob('ChVol', displayType='knob', displayName='Ch Vol')]
+    image = [m for m in IMAGE if m['name'] != 'HD2_NewOne'] + [model('HD2_AmpNew', knobs)]
+    monkeypatch.setattr(hp, 'e3_models', lambda p: {'stock.hxf': STOCK}.get(os.path.basename(str(p)), image))
+    pids = {m['name']: i for i, m in enumerate(STOCK)} | {'HD2_AmpNew': 6}
+    monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: pids[m['name']] for m in models})
+    monkeypatch.setattr(hp, 'NEW_MODEL_PLACES', {'HD2_AmpNew': ('Amp', 'NAM', 'HD2_AmpOld')})
+    monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: {} if os.path.basename(str(hxf)) == 'stock.hxf' else {6: 3250})
+    before = (r / 'HX_ModelCatalog.json').read_text()
+    assert patch(app)['add']['HD2_AmpNew']['sid'] == 3
+    cat = hp.Catalog(str(r))
+    assert json.loads(cat.sym_text)[6] == {'symbol': 'HD2_AmpNew', 'parameters': ['Index', 'Drive', 'ChVol']}
+    d = {hp.s_(k): hp.s_(v) for k, v in cat.defs_by_id['HD2_AmpNew'].items() if k != z('params')}
+    assert d == {'name': 'HD2_AmpNew', 'symbolicID': 'HD2_AmpNew', 'category': 1, 'load': 32.5}
+    assert cat.def_names('HD2_AmpNew') == ['Index', 'Drive', 'ChVol', '@enabled', '@bypassvolume']
+    q = {hp.s_(p[z('symbolicID')]): {hp.s_(k): hp.s_(v) for k, v in p.items()} for p in cat.def_params('HD2_AmpNew')}
+    assert (q['Index']['name'], q['Index']['displayType'], q['Index']['min'], q['Index']['max']) == ('Model', hp.INDEX_TYPE, 1, 128)
+    assert q['Drive']['name'] == 'Input'
+    want = {'name': 'NAM', 'id': 3, 'models': [{'id': 'HD2_AmpNew', 'name': 'HD2_AmpNew', 'image': 'old.png',
+            'params': [{'Index': 'Model'}, {'Drive': 'Input'}, {'ChVol': 'Ch Vol'}]}]}
+    assert cat.cat_json['categories'][1]['subcategories'][2] == want
+    assert cat.cat_bin[z('categories')][1][z('subcategories')][2] == zcat(want)
+    assert cat_json_text(cat.cat_json) == cat.cat_text != before                      # laid out as the rest
+    bad = hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'))
+    assert bad and all(b.startswith('HD2_QuxMono') for b in bad), bad
+
 
 def test_new_model_on_stock_id_refused(new_app, monkeypatch):
     monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: (5 if m['name'] == 'HD2_NewOneMono' else i)
@@ -738,7 +782,8 @@ def test_dsp_load(load_app):
     assert any(b.startswith('HD2_FooStereo: HX Edit counts 2.00 %') for b in bad), bad
     plan = patch(load_app)
     assert plan['load'] == {'HD2_Foo': {'load': [1.5, 2.5], 'load_stereo': [2.0, 2.4]}}
-    assert plan['load_skipped'] == {'HD2_BarMono': 'HX Edit counts no DSP for it', 'HD2_Other': 'HX Edit does not know the model'}
+    assert plan['load_skipped'] == {'HD2_BarMono': 'HX Edit counts no DSP for it',     # and nothing on HD2_Other's load
+                                    'HD2_NewOne': 'HX Edit has no entry for it (it takes preset id 6 for HD2_Other)'}
     foo = hp.Catalog(str(load_app / 'Contents' / 'Resources')).defs_by_id['HD2_Foo']
     assert (foo[z('load')], foo[z('load_stereo')]) == (2.5, f32(2.4))
     assert not any('DSP' in b for b in hp.check(str(load_app), str(d / 'image.hxf'), str(d / 'stock.hxf')))
@@ -752,6 +797,22 @@ def test_dsp_load_moves_by_the_difference(load_app, monkeypatch):
     defs = [LOAD_DEFS[0] | {z('load'): 1.54}] + LOAD_DEFS[1:]
     (load_app / 'Contents' / 'Resources' / 'HelixModelDefs.bin').write_bytes(hp.pack(defs))
     assert patch(load_app)['load']['HD2_Foo']['load'] == [round(f32(1.54), 4), 2.54]
+
+
+def test_unknown_model_named(app, capsys):
+    """A model only the image has, without a place in the browser: check fails and says which (the Floor's NAM, 2026-12-23)."""
+    d = app.parent
+    hp.main(['--stock', str(d / 'stock.hxf'), 'patch', '--no-sign', str(app), str(d / 'image.hxf')])
+    capsys.readouterr()
+    assert hp.main(['--stock', str(d / 'stock.hxf'), 'check', str(app), str(d / 'image.hxf')]) == 1
+    assert 'HD2_NewOne: the image has it at preset id 6, HX Edit has no entry for it' in capsys.readouterr().out
+
+
+def test_only_line_6s_file_is_stock(tmp_path):
+    p = tmp_path / 'base.hxf'
+    p.write_bytes(b'a base with changes of its own')
+    with pytest.raises(hp.PatchError, match='base.hxf is not a 3.80.0 file from Line 6'):
+        REQUIRE_STOCK(str(p))
 
 
 def test_dsp_load_of_new_model(new_app, monkeypatch):
@@ -965,7 +1026,7 @@ def test_win_on_the_setup_page(app):
 models = {{'stock.hxf': {STOCK!r}, 'image.hxf': {IMAGE!r}}}
 H.e3_models = lambda p: models[os.path.basename(p)]
 H.model_pids = lambda hxf, ms: {{m['name']: {pids!r}[m['name']] for m in ms}}
-H.device_name = lambda hxf: 'HX Stomp'
+H.device_name, H.require_stock = lambda hxf: 'HX Stomp', lambda hxf: None
 H.dsp_costs, H.browser_pids, H.pad_labels = lambda hxf: {{}}, lambda hxf: set(), lambda hxf: None
 H.takes_rows = lambda hxf: True
 print(hxedit({str(win_copy(app))!r}, {str(d / 'image.hxf')!r}, {str(d / 'stock.hxf')!r}, 'model'))
@@ -1122,6 +1183,7 @@ def test_rows_noted(app, monkeypatch):
 FAKE_CTL = '''
 import json, os, shutil, sys
 a, unit = sys.argv[1:], os.environ['FAKE_UNIT']
+open(unit + '.pid', 'w').write(a[a.index('--pid') + 1] if '--pid' in a else 'a Stomp')
 if 'get-preset' in a:
     shutil.copy(unit, a[a.index('-o') + 1])
 else:
@@ -1147,8 +1209,9 @@ def _output_models():
     return stock, image
 
 
-def _probe_output(monkeypatch, tmp_path, defaults, **env):
+def _probe_output(monkeypatch, tmp_path, defaults, device='HX Stomp', **env):
     stock, image = _output_models()
+    monkeypatch.setattr(hp, 'device_name', lambda p: device)
     monkeypatch.setattr(hp, 'e3_models', lambda p: [image if p == 'image' else stock])
     monkeypatch.setattr(hp, 'preset_ids', lambda p: {1: 517})
     monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})
@@ -1181,8 +1244,16 @@ def test_probe_output_on_stock_firmware_is_refused(monkeypatch, tmp_path):
     assert sent[1][9]['20']['7'] == {'2': 2, '3': 2, '4': [0.5, 0.0]}
 
 
+@pytest.mark.parametrize('device, unit', [('HX Stomp', 'a Stomp'), ('Helix Floor', '0x4248')])
+def test_probe_writes_to_the_images_own_unit(monkeypatch, tmp_path, device, unit):
+    """With both units on USB hx_ctl takes the Stomp: a Floor image's probe has to name the Floor."""
+    _probe_output(monkeypatch, tmp_path, [0.5, 0.0, 0, -120.0, 0.0], device=device)
+    assert (tmp_path / 'unit.json.pid').read_text() == unit
+
+
 def test_probe_refuses_a_preset_with_path_b(monkeypatch, tmp_path):
     stock, image = _output_models()
+    monkeypatch.setattr(hp, 'device_name', lambda p: 'HX Stomp')
     monkeypatch.setattr(hp, 'e3_models', lambda p: [image if p == 'image' else stock])
     monkeypatch.setattr(hp, 'preset_ids', lambda p: {1: 517})
     monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})

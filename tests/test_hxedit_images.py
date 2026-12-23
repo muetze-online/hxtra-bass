@@ -176,25 +176,72 @@ def test_keep_xenomorph(copy, image, stock, hxedit):
 
 # ---------------------------------------------------------------- Helix Floor (floor_overlay builds)
 
-def test_floor_copy_holds_only_the_builds_features(copy):
-    """A Floor build (HXTRA_FLOOR_HXF, floor_overlay) patched against the base it was built on (HXTRA_FLOOR_BASE_HXF,
-    stock or Unbound base): the copy gets the build's knobs and DSP loads and nothing of the Stomp, no Metronome on
-    preset ID 181 (the Floor's output block), no donor relabel on 555. A Stomp stock against a Floor build is refused:
-    a copy patched for the Stomp drops every block the Floor is sent (HX Edit bass.5 on the Floor, 2026-12-11)."""
-    image, base = _need('HXTRA_FLOOR_HXF'), _need('HXTRA_FLOOR_BASE_HXF')
-    assert hp.device_name(image) == hp.device_name(base) == 'Helix Floor'
+FLOOR_NEW = {'HD2_AmpNAMLite': 380, 'HD2_ClickMetronomeMono': 381}        # preset ids of the models a Floor build may add
+
+
+def test_floor_copy_holds_the_builds_features(copy):
+    """A Floor build (HXTRA_FLOOR_HXF, floor_overlay) patched from the stock Floor (HELIX_FLOOR_HXF): the copy gets the
+    build's knobs, models and DSP loads and nothing of the Stomp, no Metronome on preset ID 181 (the Floor's output
+    block), no donor relabel on 555. A Stomp stock against a Floor build is refused: a copy patched for the Stomp drops
+    every block the Floor is sent (HX Edit bass.5 on the Floor, 2026-12-11)."""
+    image, stock = _need('HXTRA_FLOOR_HXF'), _need('HELIX_FLOOR_HXF')
+    assert hp.device_name(image) == hp.device_name(stock) == 'Helix Floor'
     before = symbols(copy)
-    plan = patched(copy, image, base)
-    assert not plan['add'] and not plan['relabel'], (plan['add'], plan['relabel'])
-    assert plan['models'] and all(n.startswith(('HD2_Dist', 'HD2_DM4', 'KillerZ', 'Line6Bronze')) or n == 'HD2_AppDSPFlowOutput'
-                                  for n in plan['models'])
-    assert not plan['skipped'], plan['skipped']
-    assert symbols(copy) == before
-    assert hp.check(str(copy), image, base) == []
+    plan = patched(copy, image, stock)
+    assert not plan['relabel'] and not plan['new_models'] and not plan['skipped'], plan
+    names = {m['name'] for m in hp.e3_models(image)}
+    assert {n: a['pid'] for n, a in plan['add'].items()} == {n: p for n, p in FLOOR_NEW.items() if n in names}
+    assert all(p in {a['pid'] for a in plan['add'].values()} for p, (a, b) in enumerate(zip(before, symbols(copy))) if a != b)
+    assert hp.check(str(copy), image, stock) == []
     stomp = os.environ.get('HX_STOMP_HXF')
     if stomp:
         with pytest.raises(hp.PatchError):
             hp.plan_inputs(stomp, image)
+
+
+def test_floor_nam_as_an_amp(copy):
+    """The Floor's NAM A2 Lite in the copy has the form of HX Edit's own amps, not the mono form of the effects."""
+    image, stock = _need('HXTRA_FLOOR_HXF'), _need('HELIX_FLOOR_HXF')
+    if 'HD2_AmpNAMLite' not in {m['name'] for m in hp.e3_models(image)}:
+        pytest.skip('this build has no NAM')
+    patched(copy, image, stock)
+    cat = hp.Catalog(hp.resources(str(copy)))
+    s, z = hp.s_, hp.z
+    d, like = cat.defs_by_id['HD2_AmpNAMLite'], cat.defs_by_id['HD2_AmpBritPlexiBrt']
+    assert set(map(s, d)) == set(map(s, like)) - {'cablink', 'ircablink'} and d[z('category')] == like[z('category')]
+    assert cat.def_names('HD2_AmpNAMLite') == cat.sym['HD2_AmpNAMLite'] + ['@enabled', '@bypassvolume']
+    q = {s(p[z('symbolicID')]): p for p in d[z('params')]}
+    assert (q['Index'][z('min')], q['Index'][z('max')], q['Index'][z('default')], q['Index'][z('valueType')]) == (1, 128, 1, 0)
+    assert s(q['Drive'][z('name')]) == 'Input' and s(q['Polarity'][z('displayType')]) == 'polarity'
+    assert abs(d[z('load')] - hp.dsp_costs(image)[380] / 100) < 1e-4
+    for o, binary in ((cat.cat_json, False), (cat.cat_bin, True)):
+        amp = hp._subcategories(o, 'Amp', binary)
+        K = z if binary else (lambda k: k)
+        assert [(s(x[K('name')]), x[K('id')]) for x in amp] == [('Guitar', 1), ('Bass', 2), ('NAM', 3)]
+        assert [s(m[K('id')]) for m in amp[2][K('models')]] == ['HD2_AmpNAMLite']
+
+
+def test_floor_guitar_pad(copy):
+    """The Guitar Pad's levels found in a Floor build with Instrument Level are the module's own, one text a value."""
+    import patch_floor_inst_level as il
+    image, stock = _need('HXTRA_FLOOR_HXF'), _need('HELIX_FLOOR_HXF')
+    assert hp.pad_labels(stock) is None
+    sites = {va: entry for va, _, entry, _, _ in il.JUMPS}
+    assert [sites[va] for va in hp.FLOOR_PAD_JUMPS] == ['il_select', 'il_text']
+    labels = hp.pad_labels(image)
+    if labels is None:
+        pytest.skip('this build has no Instrument Level')
+    assert len(labels) == il.PAD_TOP + 1 and labels[:4] == ['Global', 'Off', 'On', '-12.0 dB'] and labels[-1] == '+12.0 dB'
+    assert patched(copy, image, stock)['pad'] == labels
+
+
+def test_changed_base_as_stock_refused(copy):
+    """A Floor build measured against the changed base it sits on (HXTRA_FLOOR_BASE_HXF, Unbound's) hid the base's NAM."""
+    image, base = _need('HXTRA_FLOOR_HXF'), _need('HXTRA_FLOOR_BASE_HXF')
+    with pytest.raises(hp.PatchError, match='not a 3.80.0 file from Line 6'):
+        hp.patch_app(str(copy), image, base, sign=False, log=lambda *a: None)
+    with pytest.raises(hp.PatchError, match='not a 3.80.0 file from Line 6'):
+        hp.check(str(copy), image, base)
 
 
 @pytest.mark.parametrize('crlf', [False, True], ids=['lf', 'crlf'])
@@ -215,3 +262,11 @@ def test_windows_copy_patched_as_the_mac_copy(copy, image, stock, tmp_path, crlf
         mac = (copy / 'Contents' / 'Resources' / n).read_bytes()
         assert (win / 'res' / n).read_bytes() == (mac.replace(b'\n', b'\r\n') if crlf and n in text else mac), n
     assert hp.check(str(win), image, stock) == []
+
+
+def test_floor_factory_blocks():
+    """The Floor's factory presets give the probe its block kinds (their entry is not the Stomp's)."""
+    image, stock = _need('HXTRA_FLOOR_HXF'), _need('HELIX_FLOOR_HXF')
+    pid = hp.model_pids(image, hp.e3_models(image))
+    got = hp.factory_blocks(stock, {pid['HD2_AmpBritPlexiBrt'], pid['HD2_CompressorDeluxeCompMono']})
+    assert {k for k, _ in got.values()} <= {1, 17, 18} and len(got) == 2
