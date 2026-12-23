@@ -21,8 +21,8 @@
 @   mn_title sets the knob panel's title for each HXtra page, else the stock title.
 @ The 7-entry arrays the stock code reads through re-pointed literals (page counts, titles, icons) are here too.
 @
-@ Position independent. The patch appends the table at mn_tab: u32 count, then per ID 12 bytes {u16 id, u16 max, u16 default,
-@ u16 0, u32 offset of its first string from mn_tab, or 0: its texts are its feature's}, then the strings (16 bytes per choice), the page table and the titles.
+@ Position independent. The patch puts the table in a place of its own (its address at mn_tab): u32 count, then per ID 12 bytes {u16 id, u16 max, u16 default,
+@ u16 0, u32 offset of its first string from the table, or 0: its texts are its feature's}, then the strings (16 bytes per choice), the page table and the titles.
 .syntax unified
 .thumb
 .fpu fpv4-sp-d16                    @ (the replayed vpush {d8})
@@ -107,7 +107,7 @@ lim_err:
     ldr pc, =LIMITS_ERR
 
 find:                               @ r3 an ID -> r1 its entry, or 0; uses r2, r12
-    adr.w r1, tab
+    ldr r1, tab_at
     ldr r2, [r1], #4
 find_next:
     cbz r2, find_none
@@ -149,7 +149,7 @@ text_ours:                          @ the stack: r1 (+0), r2 out (+4), r3 size (
     it hi
     ldrhhi r0, [r1, #4]
     ldr r2, [r1, #8]
-    adr.w r12, tab
+    ldr r12, tab_at
     add r12, r2
     add.w r12, r12, r0, lsl #4
     ldr r2, [sp, #4]
@@ -534,5 +534,6 @@ mn_next:                            @ where other IDs' value text goes (| 1), or
 next:
     .word 0
 .global mn_tab
-mn_tab:                             @ the patch appends the table here
-tab:
+mn_tab:                             @ the patch: the table's address
+tab_at:
+    .word 0

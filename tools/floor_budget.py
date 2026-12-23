@@ -70,6 +70,9 @@ NEEDS = {
     'dsp_meter': dict(m4=1_988),
     # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2026-12-23 on both bases
     'inst_level': dict(m4=2_124),
+    # HXtra's category (patch_floor_menu): its texts, tables and titles behind segment 0 of Entry 0, 16 B a choice: every setting
+    # of 2026-12-23 makes 1 352 B, the rest is for more
+    'menu': dict(m4=3_000),
     # virtual settings (patch_floor_virtual): the engine and 40 B a setting, for up to 24 of them; measured 2026-12-23 on both bases
     'virtual': dict(m4=1_900),
     # DSP costs in the model browser (patch_floor_dsp_browser): its code and its list's widgets behind segment 0 of Entry 0

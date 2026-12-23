@@ -225,7 +225,7 @@ def test_m4_needs(feature):
     assert grown <= counted, f"{feature}: segment 0 +{grown} B, NEEDS {counted} B"
 
 
-HOLE_FEATURES = ["dist_mix", "auto_gain", "dsp_meter", "dsp_browser", "inst_level", "virtual_test", "virtual"]          # those with M4 code by add_code
+HOLE_FEATURES = ["dist_mix", "auto_gain", "dsp_meter", "dsp_browser", "inst_level", "virtual_test"]          # those with M4 code by add_code (and menu, virtual with them)
 
 
 def test_unbound_hole():
@@ -237,7 +237,7 @@ def test_unbound_hole():
     assert pm.hole(a) == (lo, hi) and hi - lo == fo.BASES["unbound"]["m4"] and len(a) == len(b)
     at, end = pm.offset(b, lo, hi - lo), 0x34 + 12 + kp._parse_e0_segments(a)[0][2]
     taken = hi - pm.hole(b)[1]
-    assert 0 < taken <= sum(fb.NEEDS[n].get("m4", 0) for n in HOLE_FEATURES)
+    assert 0 < taken <= sum(fb.NEEDS.get(n, {}).get("m4", 0) for n in fo.with_menu(HOLE_FEATURES))
     assert a[0x40:at + hi - lo - taken] == b[0x40:at + hi - lo - taken] and a[at + hi - lo:end] == b[at + hi - lo:end]
     assert pm.hole(kp.get_entry_swapped(kp.load_l6ia_from_any(need("stock"))[0], 0)) is None
 
