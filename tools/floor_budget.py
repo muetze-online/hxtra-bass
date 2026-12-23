@@ -70,6 +70,8 @@ NEEDS = {
     'dsp_meter': dict(m4=1_988),
     # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2026-12-23 on both bases
     'inst_level': dict(m4=2_124),
+    # the preset store's repair (patch_floor_store_repair): its code behind segment 0 of Entry 0; measured 2026-12-23
+    'store_repair': dict(m4=72),
     # DSP costs in the model browser (patch_floor_dsp_browser): its code and its list's widgets behind segment 0 of Entry 0
     'dsp_browser': dict(m4=1_472),
     # the FX Loop gate (patch_floor_gate): DSP code in Block 3 and its LDR blocks, three knobs on twelve models in Entry 4

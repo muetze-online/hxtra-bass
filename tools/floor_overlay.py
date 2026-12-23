@@ -86,6 +86,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   splash     the boot screen (tools/patch_floor_splash.py; the Stomp's tools/features/splash.py): the stock picture relabelled
              "HXtra" and our line of text under it in place of "Version 3.80.0" (HX_FLOOR_SPLASH_TEXT, default "Version 3.80.0
              HXtra"). Both bases.
+  store_repair   presets from HX Edit's Import and Paste arrive whole (tools/patch_floor_store_repair.py): the stock's repair of a
+             store file no longer writes over one that is just being written, and takes the file's own good copy. Both bases.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON); on the Unbound base the base's own
@@ -123,6 +125,7 @@ import patch_floor_mirror  # noqa: E402
 import patch_floor_preset_color  # noqa: E402
 import patch_floor_sidechain  # noqa: E402
 import patch_floor_splash  # noqa: E402
+import patch_floor_store_repair  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
 import patch_floor_tuner  # noqa: E402
 import patch_transient_shaper  # noqa: E402
@@ -184,6 +187,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     # after every feature that adds a model (click, dist_mix): it moves the two Dynamics lists into the tables' home
     'transient_shaper': lambda d: patch_transient_shaper.patch(d, amp=kp),
     'splash': patch_floor_splash.patch,               # Entries 0 (the boot text) and 9 (the picture), no other feature's bytes
+    'store_repair': patch_floor_store_repair.patch,   # the preset store's open, no other feature's bytes
     'screen_mirror': screen_mirror,
 }
 
