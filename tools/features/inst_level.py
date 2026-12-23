@@ -4,8 +4,8 @@ from each. A preset's Guitar Pad (Input block) can hold a level too, -12..+12 dB
 sends the sum (at most +20 dB) to the app's inputGain.0 and .1, which the stock firmware has and never sets, for each path whose
 source is the instrument input; Return and USB stay at 0 dB (docs/research/features/inst-level.md).
 
-Rename opens the stock name editor for the picked instrument (src/m4/inst_names.s): eight characters, shown as the choices of
-Active Instr. and kept in records of the main settings store (setting_ids.INST_NAMES).
+A press on Active Instr. opens the stock name editor for the picked instrument (src/m4/inst_names.s): eight characters, shown as
+its choices and kept in records of the main settings store (setting_ids.INST_NAMES).
 
 One virtual ID serves the seven levels: its table entry in src/m4/virtual_settings.s names a container and a first bit, and
 inst_level.s points it at the picked instrument's field. tools/setting_ids.py holds the seven fields (FIELDS)."""
@@ -32,7 +32,6 @@ def db_text(db):
 SETTINGS = (
     Setting('instrument', b'Instr.\nActive', tuple(b'Inst %d' % (i + 1) for i in range(INSTRUMENTS))),
     Setting('level', b'Level\nInstr.', tuple(db_text(db) for db in LEVEL_DB), default=LEVEL_DB.index(0), from_default=True),
-    Setting('rename', b'Rename\nInstr.', (b'Press',)),
 )
 
 PAD_ID = 0x86                       # a preset's Guitar Pad
@@ -80,10 +79,10 @@ def inst_inc(level_entry, io_level=0):
         '.macro IL_FIELDS\n' + ''.join(f'    .byte {c}, {b}\n' for c, b in level_fields()) + '.endm\n'
 
 
-def names_inc(names, char_set, key_stock, cursor_stock):
+def names_inc(names, char_set, click_stock, key_stock, cursor_stock):
     words = {'SLOT_ID': SLOT_ID | 1, 'EDITOR': EDITOR | 1, 'SET_TEXT': SET_TEXT | 1, 'SHOW_VIEW': SHOW_VIEW | 1,
-             'SHOW_PANEL': SHOW_PANEL | 1, 'KEY_STOCK': key_stock | 1, 'CURSOR_STOCK': cursor_stock | 1, 'GET_VALUE': pm.GET_VALUE | 1,
-             'NAMES': names, 'CHAR_SET': char_set, 'UNSAVED': pm.VIRTUAL_ADDRESSES['DIRTY'],
+             'SHOW_PANEL': SHOW_PANEL | 1, 'CLICK_STOCK': click_stock | 1, 'KEY_STOCK': key_stock | 1,
+             'CURSOR_STOCK': cursor_stock | 1, 'GET_VALUE': pm.GET_VALUE | 1, 'NAMES': names, 'CHAR_SET': char_set, 'UNSAVED': pm.VIRTUAL_ADDRESSES['DIRTY'],
              'RECORDS_FIRST': pm.VIRTUAL_ADDRESSES['RECORDS'] + 40 * setting_ids.INST_NAMES.start + 8}
     return ''.join(f'.equ {name}, {value:#x}\n' for name, value in words.items())
 
@@ -99,13 +98,14 @@ def apply(p):
     p.chain_bl(EDIT_LOAD_CALL, EDIT_LOAD, after=m['il_loaded'])
     char_set = p.u32(CHAR_SET_LIT)
     p.expect(char_set, CHAR_SET, "the name editor's characters")
+    click = p.own_entry(CLICK, CLICK_STOCK, "a knob's press in Global Settings")
     key = p.own_entry(KEY, KEY_STOCK, "the name editor's buttons")
     cursor = p.own_entry(CURSOR, CURSOR_STOCK, "the name editor's cursor")
     n = p.module(NAMES_MODULE, inc={'inst_names.inc': names_inc(p.value_texts[p.id('inst_level.instrument')], char_set,
-                                                                 key.stock, cursor.stock)})
+                                                                 click.stock, key.stock, cursor.stock)})
+    click.to(n['in_click'])
     key.to(n['in_key'])
     cursor.to(n['in_cursor'])
-    p.chain_entry(CLICK, CLICK_STOCK, before=n['in_click'])
     p.chain_bl(SAVE_CALL, SAVE, before=n['in_save'])
     p.chain_bl(LOAD_CALL, LOAD, after=n['in_loaded'])
     p.chain_bl(RESET_CALL, RESET, after=n['in_reset'])

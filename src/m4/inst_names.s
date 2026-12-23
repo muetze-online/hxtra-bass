@@ -1,5 +1,5 @@
-@ inst_names.s - Instrument Level's names (tools/features/inst_level.py): a press on Rename opens the stock name editor (the one
-@ of presets, favorites, switches and snapshots) in a mode of its own, 4, for the picked instrument. The names are the texts of
+@ inst_names.s - Instrument Level's names (tools/features/inst_level.py): a press on Active Instr. opens the stock name editor (the
+@ one of presets, favorites, switches and snapshots) in a mode of its own, 4, for the picked instrument, as on the Floor. The names are the texts of
 @ Active Instr. itself, written in place. They are kept in the main settings store, in the records of twelve IDs which the stock
 @ store write refuses and the HX Stomp neither uses nor saves in a preset (setting_ids.INST_NAMES), so the stock Globals file
 @ holds them: 60 characters in base 81, five to a record, the last four a check. in_save writes them right before each save of
@@ -35,13 +35,17 @@
 .equ EDITOR_PANEL, 6
 
 .thumb_func
-in_click:                           @ before a knob's press in Global Settings (view, slot): Rename opens the editor
-    push {r4-r7, lr}
-    sub sp, #4
+in_click:                           @ owns a knob's press in Global Settings (view, slot): Active Instr. opens the editor, with no reset
+    push {r0, r1, r4, lr}
     ldr r3, =SLOT_ID
     blx r3
-    cmp r0, #SETTING_INST_LEVEL_RENAME
-    bne 9f
+    cmp r0, #SETTING_INST_LEVEL_INSTRUMENT
+    pop {r0, r1, r4, lr}
+    beq 1f
+    ldr r12, =CLICK_STOCK
+    bx r12
+1:  push {r4-r7, lr}
+    sub sp, #4
     movs r0, #SETTING_INST_LEVEL_INSTRUMENT
     movs r1, #SETTING_INST_LEVEL_INSTRUMENT_MAX
     movs r2, #SETTING_INST_LEVEL_INSTRUMENT_DEFAULT
@@ -101,7 +105,7 @@ in_click:                           @ before a knob's press in Global Settings (
     movs r0, #EDITOR_VIEW
     movs r1, #EDITOR_PANEL
     bl show
-9:  add sp, #4
+    add sp, #4
     pop {r4-r7, pc}
 
 .thumb_func

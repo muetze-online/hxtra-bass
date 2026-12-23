@@ -99,7 +99,6 @@ VIRTUAL = (   # (virtual ID, container ID, first bit, bits, the '<feature>.<key>
     (0xfe, 113, 18, 2, 'io_meter.number', "past io_meter.show; units read 0 here, Off, the default"),
     (0xec, 114, 2, 4, 'inst_level.instrument', "beside more_snapshots.bank_switch's bits 0..1; units read 0 here, Inst 1, the default"),
     (0xf8, 114, 6, 6, 'inst_level.level', "instrument 1's level; inst_level.s moves the entry to the others' FIELDS; from_default"),
-    (0xf9, 105, 20, 2, 'inst_level.rename', "a press opens the name editor; its one value holds nothing"),
 )
 
 FIELDS = (   # (container ID, first bit, bits, name, notes): bits a feature keeps values in with no ID of their own

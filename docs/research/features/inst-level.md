@@ -4,7 +4,7 @@ A level for each of seven instruments, picked in Global Settings, and a preset's
 
 ## What it does
 
-- **Global Settings > Instrument**: Active Instr. (seven names, `Inst 1`..`Inst 7` at first), Instr. Level (-15..+15 dB in 0.5 dB steps, a press sets 0 dB), Rename Instr. (a press opens the stock name editor, eight characters).
+- **Global Settings > Instrument**: Active Instr. (seven names, `Inst 1`..`Inst 7` at first; a press opens the stock name editor, eight characters), Instr. Level (-15..+15 dB in 0.5 dB steps, a press sets 0 dB). The Helix Floor has the same two knobs.
 - **Guitar Pad of a preset** (Input block, setting `0x86`): Global, Off, On as in the stock firmware, then -12..-0.5 and +0.5..+12 dB. With a dB value the analog pad is off, even while the global one is on.
 - **The sum** of both goes to the DSP, at most +20 dB. Return and USB as a path's source get 0 dB, and the dry USB pair (5/6) stays as it comes from the converter.
 - Everything at its default sends 0 dB, the value the stock app has.
@@ -19,7 +19,7 @@ A level for each of seven instruments, picked in Global Settings, and a preset's
 
 ## The names
 
-- Rename opens the stock name editor in a mode of its own (4), which only `inst_names.s` answers. OK writes the texts of Active Instr. in place, Cancel leaves them.
+- A press on Active Instr. opens the stock name editor in a mode of its own (4), which only `inst_names.s` answers. `in_click` owns the press (`0x28dcee60`), as the stock one would go back to Inst 1. OK writes the texts of Active Instr. in place, Cancel leaves them.
 - They are kept in the main store's records of IDs 33..44 (Variax settings, which the store write refuses and no preset takes): 60 characters in base 81, five to a record, the last four a check. The stock Globals file holds them, so there is no second file, and a backup of the Global Settings from HX Edit brings them back.
 - Restore Global Settings puts the first names back.
 

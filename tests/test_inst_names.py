@@ -1,5 +1,5 @@
-"""src/m4/inst_names.s: the names of Instrument Level's instruments, run in unicorn with a fake editor and settings store: Rename
-opens the stock editor with the picked name, Save and Cancel, the empty name, and the records the Globals file keeps them in."""
+"""src/m4/inst_names.s: the names of Instrument Level's instruments, run in unicorn with a fake editor and settings store: a press on
+Active Instr. opens the stock editor with the picked name, Save and Cancel, the empty name, and the records the Globals file keeps them in."""
 import struct
 
 import pytest
@@ -11,9 +11,9 @@ from features import inst_level as il
 
 MODS = features.load()
 IDS = setting_ids.by_name()
-INST, LEVEL, RENAME = (IDS[f'inst_level.{k}'] for k in ('instrument', 'level', 'rename'))
+INST, LEVEL, NONE = IDS['inst_level.instrument'], IDS['inst_level.level'], 0x17e       # NONE: an empty slot
 MOD, NAMES, CHAR_SET = 0x28e60000, 0x28710000, 0x28711000
-KEY_STOCK, CURSOR_STOCK = 0x28701000, 0x28701100
+KEY_STOCK, CURSOR_STOCK, CLICK_STOCK = 0x28701000, 0x28701100, 0x28701200
 VIEW, EDITOR, PANEL, EVENT = 0x28714000, 0x28715000, 0x28716000, 0x28717000
 FIRST = pm.VIRTUAL_ADDRESSES['RECORDS'] + 40 * setting_ids.INST_NAMES.start + 8
 SAVE, CANCEL, PRESS = 2, 0, 1
@@ -23,9 +23,9 @@ STOCK_FLOAT = struct.pack('<If', 3, 1.0)
 class Unit:
     def __init__(self, m4emu):
         code, self.sym = m4emu.assemble(il.NAMES_MODULE, MODS, IDS, inc={
-            'inst_names.inc': il.names_inc(NAMES, CHAR_SET, KEY_STOCK, CURSOR_STOCK)})
+            'inst_names.inc': il.names_inc(NAMES, CHAR_SET, CLICK_STOCK, KEY_STOCK, CURSOR_STOCK)})
         self.m = m4emu.M4(code, MOD)
-        self.slots, self.picked, self.shown, self.texts, self.stock = [INST, LEVEL, RENAME], 0, [], {}, []
+        self.slots, self.picked, self.shown, self.texts, self.stock = [INST, LEVEL, NONE], 0, [], {}, []
         self.m.write(CHAR_SET, il.CHAR_SET)
         self.m.write(NAMES, b''.join(pm.padded(v) for v in il.SETTINGS[0].values))
         self.m.stub(il.SLOT_ID, lambda m: m.reg('r0', self.slots[m.reg('r1')]))
@@ -36,6 +36,7 @@ class Unit:
         self.m.stub(pm.GET_VALUE, self.get)
         self.m.stub(KEY_STOCK, lambda m: self.stock.append(('key', m.reg('r0'), m.reg('r1'))))
         self.m.stub(CURSOR_STOCK, lambda m: self.stock.append(('cursor', m.reg('r1'))))
+        self.m.stub(CLICK_STOCK, lambda m: self.stock.append(('click', m.reg('r0'), m.reg('r1'))))
         self.m.write(PANEL, struct.pack('<I', EDITOR))
         self.stock_records()
 
@@ -70,7 +71,7 @@ class Unit:
 
     def rename(self, n, name):
         self.picked = n
-        self.call('in_click', VIEW, 2)
+        self.call('in_click', VIEW, 0)
         self.m.write(EDITOR + 0x624, name.encode().ljust(16, b'\0'))
         self.key(SAVE)
 
@@ -87,20 +88,21 @@ def unit(m4emu):
     return Unit(m4emu)
 
 
-def test_rename_opens_the_editor_with_the_picked_name(unit):
+def test_a_press_on_active_instr_opens_the_editor_with_the_picked_name(unit):
     unit.picked = 3
-    unit.call('in_click', VIEW, 2)
+    unit.call('in_click', VIEW, 0)
     assert unit.shown == [('view', 4), ('panel', 6)]
     assert unit.m.read(EDITOR + 0x24, 1)[0] == 4 and unit.m.read(EDITOR + 0x28, 4) == struct.pack('<I', 3)
     assert unit.m.read(EDITOR + 0x624, 16) == b'Inst 4  ' + bytes(8) == unit.m.read(EDITOR + 0x38, 16)
     assert unit.texts[0x4c] == 'Rename Instrument'
     assert ''.join(unit.texts[0xa4 + 0x30 * i] for i in range(16)) == 'Inst 4  '
+    assert not unit.stock, 'the stock press would go back to Inst 1'
 
 
-@pytest.mark.parametrize('slot', (0, 1))
-def test_the_other_slots_open_nothing(unit, slot):
+@pytest.mark.parametrize('slot', (1, 2))
+def test_the_other_slots_keep_the_stock_press(unit, slot):
     unit.call('in_click', VIEW, slot)
-    assert not unit.shown and not unit.texts
+    assert not unit.shown and not unit.texts and unit.stock == [('click', VIEW, slot)]
 
 
 def test_save_takes_the_name_and_goes_back(unit):
@@ -121,7 +123,7 @@ def test_an_empty_name_is_the_default_again(unit):
 
 
 def test_cancel_keeps_the_name(unit):
-    unit.call('in_click', VIEW, 2)
+    unit.call('in_click', VIEW, 0)
     unit.m.write(EDITOR + 0x624, b'X')
     unit.key(CANCEL)
     assert unit.names() == DEFAULTS and unit.shown[2:] == [('view', 3), ('panel', 9)] and unit.unsaved() == 0
