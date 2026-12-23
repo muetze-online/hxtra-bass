@@ -20,7 +20,8 @@ menu, label_color, click's and gr's jumps). Each has a fixed window at the copy'
 take 0x28001000..0x2800e810 of the copy, the rest is stock, checked 2026-12-22), above the relocated tables' room (kit_patch_amp
 FLOOR_E0.TABLES_TOP; tests/test_floor_transient_shaper.py checks every window lies above it).
 
-NEEDS are measured on builds, the larger value of the two bases; PLANNED are the HX Stomp features not ported yet,
+NEEDS are measured on builds, the larger value of the two bases (di_blend, fx_gate, gate_sidechain and gr: Entry 4 after
+dist_mix, 320 B more than alone; every pair built 2026-12-23, Werkzeuge/Firmware/floor_paare.py in the workshop repository); PLANNED are the HX Stomp features not ported yet,
 with the Block 3 words they take on the Stomp, shown by the command below so the choice can be planned (they cannot be
 built). Not checked here: a need that grows past its NEEDS value (partition_guard and patch_dist's Blob 0 limit still
 refuse the finished image).
@@ -58,7 +59,7 @@ NEEDS = {
     # section is copied to its end once (105 KB, patch_comp.e3_add_strings): a later feature's strings only add to it.
     # With DI Delay (2026-12-18): Block 3 414 -> 495 W, Entry 2 +336 B (the ring's zero fill among them), Entry 4 +424 B (its
     # record, meta and strings), M4 980 -> 1 196 B
-    'di_blend': dict(entry2=2_228, meta=105_856, block3=495, m4=1_196),
+    'di_blend': dict(entry2=2_228, meta=106_176, block3=495, m4=1_196),
     # the Metronome (patch_floor_click): kernel in Block 3 and its LDR blocks, the model in Entry 4 (string section moved back
     # home), its blob and composite in Entry 5; measured 2026-12-15 on the stock base, alone and with every other feature
     # (Entry 5 +14 496 / +14 524 B, Blob 0 +3 274 / +3 281 W: the larger). Entry 0's tables go to SDRAM, not the M4 cave
@@ -76,11 +77,11 @@ NEEDS = {
     # (alone with the string section's copy, SHARED), their blobs rewritten in Entry 5; measured 2026-12-17 on the stock base
     # (Entry 4 after di_blend +4 736 B, after click +4 584 B); Entry 2 since the sync with bass 2026-12-17: its zeroed data
     # as a zero-fill LDR block (patch_amp.pack_init_l32), 252 B less
-    'fx_gate': dict(entry2=980, meta=109_840, db=46_392, block3=291),
+    'fx_gate': dict(entry2=980, meta=110_160, db=46_392, block3=291),
     # Input Sidechain (patch_floor_sidechain): DSP code in Block 3 and its LDR blocks, one knob on two models in Entry 4 (alone with
     # the string section's copy, SHARED), their blobs rewritten in Entry 5; measured 2026-12-17 on the stock base (Entry 4 after
     # di_blend +620 B); Entry 2 since the sync with bass 2026-12-17: zeroed data as a zero-fill LDR block, 396 B less
-    'gate_sidechain': dict(entry2=1_224, meta=105_720, db=4_576, block3=366),
+    'gate_sidechain': dict(entry2=1_224, meta=106_040, db=4_576, block3=366),
     # the GR Meter (patch_floor_gr): its code behind segment 0 of Entry 0, three knobs on fourteen models in Entry 4 (alone with the
     # string section's copy, SHARED) and their blobs rewritten in Entry 5; measured 2026-12-20 on the stock base (Entry 4 alone
     # +115 876 B, after dist_mix +116 196 B, after di_blend, fx_gate or gate_sidechain +10 776 B). No DSP code;
