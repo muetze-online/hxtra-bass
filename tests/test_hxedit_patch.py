@@ -1,7 +1,13 @@
 """Tests of hxedit_patch on a small made-up catalog in HX Edit's file formats (no Line 6 data)."""
+import ast
 import json
 import os
+import re
+import shutil
 import struct
+import subprocess
+import sys
+from pathlib import Path
 
 import msgpack
 import pytest
@@ -57,6 +63,9 @@ IMAGE = [
 
 SYM = [('HD2_FooMono', ['Gain', 'Level']), ('HD2_FooStereo', ['Gain', 'Level']), ('HD2_BarMono', ['Gain', 'Smart']),
        ('HD2_BazMono', ['Gain']), ('HD2_BazStereo', ['Gain']), ('HD2_QuxMono', ['Gain_X']), ('HD2_Other', ['A'])]
+
+
+PAD_LABELS = hp.pad_labels           # fake_firmware replaces it
 
 
 def z(s):
@@ -150,6 +159,8 @@ def fake_firmware(monkeypatch):
     monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: {})          # no DSP costs: loads stay (test_dsp_load sets them)
     monkeypatch.setattr(hp, 'device_name', lambda hxf: 'HX Stomp')     # the stub images are no firmware
     monkeypatch.setattr(hp, 'browser_pids', lambda hxf: set())    # no browser lists: nothing to show (test_unhide sets them)
+    monkeypatch.setattr(hp, 'pad_labels', lambda hxf: None)       # no Instrument Level (test_guitar_pad sets it)
+    monkeypatch.setattr(hp, 'takes_rows', lambda hxf: False)      # no More Blocks (tests/test_hxedit_rows.py)
 
 
 def files(app):
@@ -932,11 +943,38 @@ def test_win_patch_equals_mac(app):
     patch(w)
     mac = {n: b for n, b in files(app).items() if n != hp.MARKER}
     assert res_files(w) == mac
-    assert (w / 'HX Edit.exe').read_bytes() == b'MZ exe'                     # Line 6 signs it: never touched
+    assert (w / 'HX Edit.exe').read_bytes() == b'MZ exe'                     # no More Blocks: never touched
     d = app.parent
     same = lambda a: [b.replace(str(a), '<app>') for b in hp.check(str(a), str(d / 'image.hxf'), str(d / 'stock.hxf'))]
     assert same(w) == same(app)                                              # check finds on Windows what it finds on the Mac
     assert patch(w) is None                                                  # idempotent as on the Mac
+
+
+def test_win_on_the_setup_page(app):
+    """The setup page's patch and check of a Windows copy, HX Edit.exe in it, with only the files the page loads (SOURCES)."""
+    root, d = Path(hp.__file__).resolve().parent.parent, app.parent
+    worker = (root / 'web' / 'firmware-worker.js').read_text()
+    page = d / 'repo'
+    for p in re.findall(r'"([^"]+)"', worker.split('var SOURCES')[1].split('];')[0]):
+        (page / p).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(root / p, page / p)
+    lines = worker.split('var HXEDIT = [')[1].split('].join("\\n");')[0]
+    code = '\n'.join(ast.literal_eval('[' + lines + ']')).replace('/repo', page.as_posix())
+    pids = {m['name']: i for i, m in enumerate(STOCK)} | {'HD2_NewOne': 6}
+    code += f"""
+models = {{'stock.hxf': {STOCK!r}, 'image.hxf': {IMAGE!r}}}
+H.e3_models = lambda p: models[os.path.basename(p)]
+H.model_pids = lambda hxf, ms: {{m['name']: {pids!r}[m['name']] for m in ms}}
+H.device_name = lambda hxf: 'HX Stomp'
+H.dsp_costs, H.browser_pids, H.pad_labels = lambda hxf: {{}}, lambda hxf: set(), lambda hxf: None
+H.takes_rows = lambda hxf: True
+print(hxedit({str(win_copy(app))!r}, {str(d / 'image.hxf')!r}, {str(d / 'stock.hxf')!r}, 'model'))
+"""
+    r = subprocess.run([sys.executable, '-I', '-c', code], cwd=d, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    res = json.loads(r.stdout)
+    assert res['layout'] == 'win' and 'res/HelixModelDefs.bin' in res['changed']
+    assert 'HX Edit.exe' not in res['changed'] and 'not a program this knows' in res['report'] + str(res['problems'])
 
 
 def test_win_crlf_kept(app):
@@ -1063,3 +1101,171 @@ def test_unhide(app, monkeypatch):
 def test_unhide_leaves_models_stock_lists(app, monkeypatch):
     monkeypatch.setattr(hp, 'browser_pids', lambda hxf: {3, 4})       # listed by stock as well: HX Edit's choice stays
     assert patch(app)['unhide'] == {}
+
+
+def test_rows_noted(app, monkeypatch):
+    """An image that takes both block rows: the state is noted, and a copy from before that is told to be made anew."""
+    monkeypatch.setattr(hp, 'takes_rows', lambda hxf: True)
+    plan = patch(app)
+    marker = app / 'Contents' / 'Resources' / hp.MARKER
+    old = json.loads(marker.read_text())
+    assert old['rows'] == plan['rows'] and 'the program is not here' in plan['rows']
+    del old['rows']
+    marker.write_text(json.dumps(old))
+    log = []
+    assert hp.patch_app(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=False, log=log.append) is None
+    assert any('make a new copy' in l for l in log)
+
+
+# a unit for probe(): hx_ctl's get-preset and load-preset on a JSON file. `knows` values at most in the Output
+# entry (more: the whole preset is dropped); a stored entry is filled up with the unit's defaults.
+FAKE_CTL = '''
+import json, os, shutil, sys
+a, unit = sys.argv[1:], os.environ['FAKE_UNIT']
+if 'get-preset' in a:
+    shutil.copy(unit, a[a.index('-o') + 1])
+else:
+    d, full = json.load(open(a[-1])), json.loads(os.environ['FAKE_DEFAULTS'])
+    open(os.environ['FAKE_LOG'], 'a').write(json.dumps(d['preset']['0']['22']) + '\\n')
+    e = d['preset']['0']['22'][9]['20']['7']
+    if len(e['4']) > len(full):
+        d['preset']['0']['22'] = json.load(open(os.environ['FAKE_EMPTY']))['preset']['0']['22']
+        e = d['preset']['0']['22'][9]['20']['7']
+    keep = [] if os.environ.get('FAKE_IGNORE') else e['4']
+    e['4'] = keep + full[len(keep):]
+    e['2'] = e['3'] = len(full)
+    json.dump(d, open(unit, 'w'))
+'''
+
+
+def _output_models():
+    stock = {'name': hp.OUTPUT_MODEL, 'words': [0, 0, 1], 'meta': {'presetParamCount': '2'},
+             'params': [knob('pan', lo=0, hi=1, de=0.5), knob('gain', lo=-120, hi=20, de=0),
+                        knob('select', 2, 0, 9, 0)]}
+    image = dict(stock, meta={'presetParamCount': '5'},
+                 params=stock['params'] + [knob('DIBlend', lo=-120, hi=12, de=-120), knob('DIDelay', lo=0, hi=20, de=0)])
+    return stock, image
+
+
+def _probe_output(monkeypatch, tmp_path, defaults, **env):
+    stock, image = _output_models()
+    monkeypatch.setattr(hp, 'e3_models', lambda p: [image if p == 'image' else stock])
+    monkeypatch.setattr(hp, 'preset_ids', lambda p: {1: 517})
+    monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})
+    bl = [{'19': 8, '20': None} for _ in range(20)]
+    bl[9] = {'19': 1, '20': {'6': 1, '7': {'2': 2, '3': 2, '4': [0.5, 0.0]}}}
+    (tmp_path / 'empty.json').write_text(json.dumps({'magic': 'l6-helix\0', 'preset': {'0': {'22': bl}}}))
+    bl[3] = {'19': 6, '20': {'24': {'23': False, '25': 260, '26': -1}, '9': 1, '10': True,
+                             '11': {'2': 1, '3': 1, '4': [0.0]}, '12': {'2': 0, '3': 0, '4': []}}}
+    (tmp_path / 'unit.json').write_text(json.dumps({'magic': 'l6-helix\0', 'preset': {'0': {'22': bl}}}))
+    (tmp_path / 'ctl.py').write_text(FAKE_CTL)
+    for k, v in dict(UNIT=tmp_path / 'unit.json', EMPTY=tmp_path / 'empty.json', LOG=tmp_path / 'log',
+                     DEFAULTS=json.dumps(defaults), **env).items():
+        monkeypatch.setenv('FAKE_' + k, str(v))
+    lines = []
+    res = hp.probe('image', 'stock', log=lines.append, hx_ctl=str(tmp_path / 'ctl.py'))
+    return res, lines, [json.loads(s) for s in (tmp_path / 'log').read_text().splitlines()], bl
+
+
+def test_probe_writes_the_output_in_its_own_place(monkeypatch, tmp_path):
+    res, lines, sent, before = _probe_output(monkeypatch, tmp_path, [0.5, 0.0, 0, -120.0, 0.0])
+    assert res == [(hp.OUTPUT_MODEL, 517, 5, True)] and 'accepted' in lines[0]
+    assert len(sent) == 1
+    assert sent[0][9] == {'19': 1, '20': {'6': 1, '7': {'2': 5, '3': 5, '4': [0.5, 0.0, 0, -87.0, 5.0]}}}
+    assert [e for i, e in enumerate(sent[0]) if i != 9] == [e for i, e in enumerate(before) if i != 9]
+
+
+def test_probe_output_on_stock_firmware_is_refused(monkeypatch, tmp_path):
+    res, lines, sent, _ = _probe_output(monkeypatch, tmp_path, [0.5, 0.0])
+    assert res[0][3] is False and 'without these knobs' in lines[0]
+    assert sent[1][9]['20']['7'] == {'2': 2, '3': 2, '4': [0.5, 0.0]}
+
+
+def test_probe_refuses_a_preset_with_path_b(monkeypatch, tmp_path):
+    stock, image = _output_models()
+    monkeypatch.setattr(hp, 'e3_models', lambda p: [image if p == 'image' else stock])
+    monkeypatch.setattr(hp, 'preset_ids', lambda p: {1: 517})
+    monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})
+    bl = [{'19': 8, '20': None} for _ in range(20)]
+    bl[11] = {'19': 6, '20': {'24': {'23': False, '25': 260, '26': -1}, '9': 1, '10': True,
+                              '11': {'2': 1, '3': 1, '4': [0.0]}, '12': {'2': 0, '3': 0, '4': []}}}
+    (tmp_path / 'unit.json').write_text(json.dumps({'magic': 'l6-helix\0', 'preset': {'0': {'21': 1, '22': bl}}}))
+    (tmp_path / 'ctl.py').write_text(FAKE_CTL)
+    monkeypatch.setenv('FAKE_UNIT', str(tmp_path / 'unit.json'))
+    monkeypatch.setenv('FAKE_LOG', str(tmp_path / 'log'))
+    with pytest.raises(hp.PatchError, match='select an empty preset'):
+        hp.probe('image', 'stock', log=print, hx_ctl=str(tmp_path / 'ctl.py'))
+    assert not (tmp_path / 'log').exists()          # nothing written
+
+
+def test_probe_output_defaults_do_not_pass_for_an_ignored_entry(monkeypatch, tmp_path):
+    res, _, _, _ = _probe_output(monkeypatch, tmp_path, [0.5, 0.0, 0, -120.0, 0.0], IGNORE='1')
+    assert res[0][3] is False
+
+
+# ---------------------------------------------------------------- a preset's Guitar Pad in dB (Instrument Level)
+
+PAD = ['Global', 'Off', 'On', '-12.0 dB', '-11.5 dB', '+12.0 dB']
+
+
+@pytest.fixture
+def pad_app(app):
+    r = app / 'Contents' / 'Resources'
+    (r / 'HelixModelDefs.bin').write_bytes(hp.pack(DEFS + [zd({'name': 'Global', 'symbolicID': '@global_params'}) | {
+        z('params'): [pdef('@guitarinputZ', 'Guitar In-Z', 'guitar_input_z', 0, 8, 0, 0),
+                      pdef('@guitarpad', 'Guitar Pad', 'guitar_pad', 0, 2, 0, 0)]}]))
+    (r / 'HelixControls.json').write_text(json.dumps(
+        {'guitar_pad': {'isDiscrete': True, 'controlType': 'segmented', 'format': PAD[:3]}} | CONTROLS, indent=2) + '\n')
+    return app
+
+
+def test_guitar_pad(pad_app, monkeypatch):
+    stock_pad = {'max': 2, 'format': PAD[:3]}
+
+    def pad():
+        cat = hp.Catalog(str(pad_app / 'Contents' / 'Resources'))
+        return {'max': hp.pad_def(cat)[z('max')], 'format': cat.controls['guitar_pad']['format']}
+    image, stock = str(pad_app.parent / 'image.hxf'), str(pad_app.parent / 'stock.hxf')
+    monkeypatch.setattr(hp, 'pad_labels', lambda hxf: PAD if hxf == image else None)
+    assert pad() == stock_pad
+    assert any(b.startswith('Guitar Pad') for b in hp.check(str(pad_app), image, stock))
+    before = files(pad_app)
+    plan = patch(pad_app)
+    assert plan['pad'] == PAD and pad() == {'max': 5, 'format': PAD}
+    assert not any(b.startswith('Guitar Pad') for b in hp.check(str(pad_app), image, stock))
+    hc = json.loads(files(pad_app)['HelixControls.json'])
+    assert hc['guitar_pad'] == {'isDiscrete': True, 'format': PAD}              # a list: six segments do not fit
+    assert {k: hc[k] for k in CONTROLS} == CONTROLS and 'hxtra_full_xover' in hc
+    old = hp.unpack(before['HelixModelDefs.bin'])[-1][z('params')]
+    new = hp.unpack(files(pad_app)['HelixModelDefs.bin'])[-1][z('params')]
+    assert new == [old[0], old[1] | {z('max'): 5}]
+
+
+def test_guitar_pad_stays_stock(pad_app):
+    plan = patch(pad_app)
+    assert 'pad' not in plan
+    assert json.loads(files(pad_app)['HelixControls.json'])['guitar_pad']['format'] == PAD[:3]
+
+
+def test_guitar_pad_in_another_form_skipped(pad_app, monkeypatch):
+    r = pad_app / 'Contents' / 'Resources' / 'HelixControls.json'
+    r.write_text(r.read_text().replace('"On"', '"Yes"', 1))
+    monkeypatch.setattr(hp, 'pad_labels', lambda hxf: PAD)
+    assert 'Guitar Pad' in patch(pad_app)['skipped']
+
+
+def test_pad_labels(monkeypatch):
+    """Read from the value texts an image keeps, up to the end of the rising levels."""
+    import types
+    inst_level = pytest.importorskip('features.inst_level', reason='this branch has no Instrument Level for the Stomp yet')
+    texts = inst_level.WIDENS[0][1].values
+    table = b''.join(t.ljust(hp.PAD_TEXT_LEN, b'\0') for t in texts)
+    head = b''.join(t.ljust(hp.PAD_TEXT_LEN, b'\0') for t in texts[:3])
+    after = b''.join(inst_level.db_text(db).ljust(hp.PAD_TEXT_LEN, b'\0') for db in inst_level.LEVEL_DB)
+    e0 = {'with': b'\1' * 7 + after + head + b'\1' + table + after, 'stock': b'\1' + head + b'\1' * 99}
+    monkeypatch.setattr(hp, '_fw', lambda: types.SimpleNamespace(load_l6ia_from_any=lambda p: (p, None),
+                                                                 get_entry_swapped=lambda l6, n: e0[l6]))
+    monkeypatch.setattr(hp, 'pad_labels', PAD_LABELS)
+    got = hp.pad_labels('with')
+    assert len(got) == 51 and got[:4] == PAD[:4] and got[-1] == '+12.0 dB' and '+0.0 dB' not in got
+    assert hp.pad_labels('stock') is None
