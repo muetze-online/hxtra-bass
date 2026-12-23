@@ -268,6 +268,11 @@ def test_all_on_unbound(monkeypatch, tmp_path):
         assert len(kp.get_entry_swapped(b, i)) - len(kp.get_entry_swapped(a, i)) <= counted, r
 
 
+def test_all_on_stock(monkeypatch, tmp_path):
+    """Every feature together on the stock base: no two take the same place (edit_keep and di_blend share a function's entry)."""
+    run(monkeypatch, need("stock"), tmp_path / "out.hxf", list(fo.FEATURES))
+
+
 def test_strings_back():
     """The bytes the first feature with strings gives back in Entry 4: none on the stock base (it copies the section), on the
     Unbound base what gr's build shrinks by but for its own growth; a second one gives nothing more, and dist_mix, which adds
