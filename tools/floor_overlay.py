@@ -86,8 +86,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   splash     the boot screen (tools/patch_floor_splash.py; the Stomp's tools/features/splash.py): the stock picture relabelled
              "HXtra" and our line of text under it in place of "Version 3.80.0" (HX_FLOOR_SPLASH_TEXT, default "Version 3.80.0
              HXtra"). Both bases.
-  store_repair   presets from HX Edit's Import and Paste arrive whole (tools/patch_floor_store_repair.py): the stock's repair of a
-             store file no longer writes over one that is just being written, and takes the file's own good copy. Both bases.
+  store_repair   presets from HX Edit's Import and Paste arrive whole (tools/patch_floor_store_repair.py): each open store
+             file has a buffer of its own instead of the store's one, and the stock's repair of a store file no longer writes
+             over one that is just being written and takes the file's own good copy. Both bases.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON); on the Unbound base the base's own
