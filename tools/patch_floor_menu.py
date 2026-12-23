@@ -13,7 +13,8 @@ Settings with values of their own (INTS: Breathing Line's and the GR Meter's) ge
 module's table (jumps at the limits function and at the value-text function); RANGES (Long Press's, Instrument Level's) only their range and default,
 their value texts are their feature's (text offset 0 in the table); the others keep the limits cases and value texts
 of their features, whose jump at the value-text function the module goes on to. So the feature goes after all of those and
-before label_color. An image tells which settings it has by their labels: the stock ones of the spare IDs are empty. A setting
+before label_color. An image tells which settings it has by their labels: the stock ones of the spare IDs are empty; the
+virtual ones by the table of patch_floor_virtual. A setting
 that already has a place on a stock page (the Unbound base's DSP meter) stays there.
 
 The category half of the module, the addresses, the stock bytes and the grid's numbers are HX Unbound Floor's helix-floor/floor/
@@ -38,6 +39,7 @@ import patch_floor_long_press as lp
 import patch_floor_preset_color as pc
 import patch_floor_tap_color as tc
 import patch_floor_tuner as tu
+import patch_floor_virtual as vs
 from patch_floor_mirror import jump, offset
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -45,6 +47,8 @@ SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_menu.s')
 
 INTS = {sid: (choices, default) for sid, _, choices, default in bl.SETTINGS + gr.SETTINGS + pc.SETTINGS}     # range, default and texts from here
 RANGES = {sid: (top, default) for sid, _, top, default in lp.SETTINGS + il.SETTINGS}     # range and default from here, the texts the feature's
+for sid, _, choices, default in vs.settings(vs.SETTINGS):     # the virtual settings: either
+    (RANGES if isinstance(choices, int) else INTS)[sid] = choices, default
 RANGES[il.PAD] = (il.PAD_TOP, 0)                # the stock's own setting, wider with inst_level (table)
 PAGES = (                                       # title, IDs (at most six)
     (b'HXtra: Breathing Line', tuple(s[0] for s in bl.SETTINGS)),
@@ -53,6 +57,7 @@ PAGES = (                                       # title, IDs (at most six)
     (b'HXtra: Instrument', (il.ACTIVE, il.LEVEL)),
     (b'HXtra: Preset LEDs', tuple(s[0] for s in pc.SETTINGS)),
     (b'HXtra: Long Press', (lp.SLOT1, lp.SLOT2)),
+    (b'HXtra: Virtual Test', tuple(s[0] for s in vs.TEST_SETTINGS)),
 )
 PER_PAGE, TITLE_MAX, CHOICE = 6, 63, 16         # knobs a page; the title's buffer less its NUL; a value text's field with its NUL
 
@@ -142,8 +147,8 @@ def draw_icon(index, pixels):
 
 
 def own(rd):
-    """The IDs of the settings the image has beyond the stock's, ascending: the spare ones with a label."""
-    return [sid for sid in SPARE if any(rd(table + LABEL_LEN * sid, 1) != b'\0' for table in LABELS)]
+    """The IDs of the settings the image has beyond the stock's, ascending: the spare ones with a label, then the virtual ones."""
+    return [sid for sid in SPARE if any(rd(table + LABEL_LEN * sid, 1) != b'\0' for table in LABELS)] + sorted(vs.installed(rd))
 
 
 def placed(rd):

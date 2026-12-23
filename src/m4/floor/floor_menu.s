@@ -72,6 +72,8 @@
 .equ PICTURES, 0xfc                 @ (0x30 apart: +8 x, +0xc y), by category
 .equ LABELS, 0x2c4
 .equ DIM_ICON, 690
+.equ VIRTUAL, 0xcc                  @ floor_setting_ids.VIRTUAL_IDS: a change of one is told as its container's
+.equ VIRTUAL_COUNT, 0xfa - VIRTUAL
 
 
 .thumb_func
@@ -434,13 +436,17 @@ rep_none:
 rep_hx:
     push {r6, lr}
     movs r6, #0
-rep_slot:                           @ every slot showing the ID: repainted as the stock cases do
+rep_slot:                           @ every slot showing the ID, or a virtual setting (its container changed, or not): repainted as the stock cases do
     mov r0, r4
     mov r1, r6
     movs r3, #HX
     bl slot_id
     cmp r0, r5
-    bne rep_next
+    beq rep_paint
+    subs r0, #VIRTUAL
+    cmp r0, #VIRTUAL_COUNT
+    bhs rep_next
+rep_paint:
     ldr r3, =LOCK
     blx r3
     mov r0, r4

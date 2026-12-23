@@ -209,7 +209,7 @@ def test_dist_mix(monkeypatch, tmp_path, base):
     assert len(kp.get_entry_swapped(b, 5)) - len(kp.get_entry_swapped(a, 5)) <= nd["db"]
 
 
-WITH = {"auto_gain": ["dist_mix"], "menu": ["tuner"], "label_color": ["tuner"]}     # what a feature needs before it
+WITH = {"auto_gain": ["dist_mix"], "menu": ["tuner"], "label_color": ["tuner"], "virtual": ["virtual_test"]}     # what a feature needs before it
 
 
 @pytest.mark.parametrize("feature", [n for n in fo.FEATURES])
@@ -225,7 +225,7 @@ def test_m4_needs(feature):
     assert grown <= counted, f"{feature}: segment 0 +{grown} B, NEEDS {counted} B"
 
 
-HOLE_FEATURES = ["dist_mix", "auto_gain", "dsp_meter", "dsp_browser", "inst_level"]          # those with M4 code by add_code
+HOLE_FEATURES = ["dist_mix", "auto_gain", "dsp_meter", "dsp_browser", "inst_level", "virtual_test", "virtual"]          # those with M4 code by add_code
 
 
 def test_unbound_hole():
