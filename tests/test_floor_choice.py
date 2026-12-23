@@ -1,6 +1,6 @@
 """tools/floor_choice.py: the choice of Floor features, the base it leads to, and what is said when it cannot be built.
-Without firmware: every feature alone, every pair and every selection of the features that take room (2 ** n of them) is resolved, and
-checked against a budget worked out here on its own; the conflicts named are real and as small as they get; no text names a
+Without firmware: every feature alone, every pair and every selection of the features that take room (2 ** n of them) is resolved;
+the conflicts named are real and as small as they get; no text names a
 base. Gegenproben with made-up data: a feature with a need, a clash, too much room, freed room (what a new feature enters).
 With the base images (HELIX_FLOOR_HXF, HXTRA_FLOOR_BASE): ROOM is what the images have, and each base's largest choice is
 built through the command line. Every pair as a real build: Werkzeuge/Firmware/floor_paare.py (workshop repository), 2026-12-23.
@@ -68,22 +68,13 @@ def test_singles_and_pairs(ids):
 
 
 def test_every_selection_that_takes_room():
-    """All selections of NAM and the features with NEEDS: a plan's features are within each resource by a sum made here, a
-    refused one overdraws one on every base that could build it. (The other features take nothing, so they change no answer.)"""
+    """All selections of NAM and the features with NEEDS: built on the stock base where they fit without NAM, else on the Unbound
+    one where they fit, else refused, by floor_budget.check on the features written out here. (The other features take nothing,
+    so they change no answer.)"""
     ids = [c for c in fc.CHOICES if c == "nam" or c in fb.NEEDS]
-    strings = {"di_blend", "fx_gate", "gate_sidechain", "gr"}
 
     def over(names, base):
-        room = fc.room(base)
-        for r in fb.UNITS:
-            total = sum(needs(base).get(n, {}).get(r, 0) for n in names)
-            if r == "meta" and (strings | {"click"}) & set(names):         # the string section's copy, 105 104 B, is made once
-                k = len(strings & set(names))
-                total -= 105_104 * (k if base == "unbound" or "click" in names else k - 1)
-                total -= 105_472 if base == "unbound" else 0
-            if total > room[r]:
-                return True
-        return False
+        return bool(fb.check(fc.room(base), sorted(names)))
     seen = {True: 0, False: 0}
     for n in range(len(ids) + 1):
         for sel in itertools.combinations(ids, n):
