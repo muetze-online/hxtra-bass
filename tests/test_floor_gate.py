@@ -205,20 +205,6 @@ def test_refuses_a_second_run(images):
         fg.patch(images[1].data, **QUIET)
 
 
-def test_refused_on_unbound():
-    """The Unbound base keeps its NAM in Block 3: refused by the budget, before a byte is changed."""
-    base = os.environ.get('HXTRA_FLOOR_BASE')
-    if not base or not os.path.exists(base):
-        pytest.skip('HXTRA_FLOOR_BASE not set')
-    argv, sys.argv = sys.argv, ['floor_overlay.py', base, '-o', '/dev/null', '--features', 'fx_gate']
-    try:
-        with pytest.raises(SystemExit) as e:
-            fo.main()
-    finally:
-        sys.argv = argv
-    assert 'block3' in str(e.value).lower(), e.value
-
-
 # ------------------------------------------------------------------ the DSP
 INST, STATE, OUT, HOST, STACK, VAL = 0xd0000, 0xd0010, 0xd0200, 0xa0000, 0xd0800, 0xd0100
 SEEN = 0xd0400                          # the stub control function's calls, pid, value word

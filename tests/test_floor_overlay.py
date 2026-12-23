@@ -256,7 +256,7 @@ def test_hole_refusals():
 
 def test_all_on_unbound(monkeypatch, tmp_path):
     """Every feature the Unbound base has room for, together, through main: budget, integrity check, partition guard."""
-    names = [n for n in fo.FEATURES if n not in ("click", "di_blend", "fx_gate", "gate_sidechain", "screen_mirror")]
+    names = [n for n in fo.FEATURES if n != "screen_mirror"]      # the base has its own mirror
     out = tmp_path / "out.hxf"
     run(monkeypatch, need("unbound"), out, names)
     a, b = kp.load_l6ia_from_any(need("unbound"))[0], kp.load_l6ia_from_any(str(out))[0]

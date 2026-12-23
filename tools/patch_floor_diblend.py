@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_floor_diblend.py - DI Blend on the Helix Floor (floor_overlay feature di_blend; stock base only): a DI Blend knob on each
+"""patch_floor_diblend.py - DI Blend on the Helix Floor (floor_overlay feature di_blend): a DI Blend knob on each
 of the four Output blocks (path 1A, 1B, 2A, 2B), as the HX Stomp's on its one (tools/patch_diblend.py; -120..+12 dB, Off at the
 bottom, the default). It adds the unprocessed Input 1A, (L + R) / 2 before the input's gate, to what that block sends on, at the
 knob plus Output Level, wherever the block sends to (Multi, path 2, XLR, 1/4", Send, Digital, USB).
@@ -29,6 +29,7 @@ import struct
 
 import block3
 import e2_compact
+import floor_sharc
 import kit_patch_amp as kp
 import l6ia
 import m4asm
@@ -106,6 +107,12 @@ def dsp_asm(dm, pm, nexts=None):
     return src
 
 
+def nam_asm(dm, pm, nexts=None):
+    """dsp_asm() with its guards beside NAM (floor_sharc.py): on while an Output block has a DI gain."""
+    any_on = '    R0 = DM(DB_OUT);\n' + ''.join(f'    R1 = DM(DB_OUT + {k});\n    R0 = R0 OR R1;\n' for k in (2, 4, 6))
+    return floor_sharc.guarded('di_blend', dsp_asm(dm, pm, nexts), [(r[4], r[3]) for r in ROWS if r[1] == 5], 'c_ret:\n', any_on)
+
+
 def dsp_size():
     """(data words, instructions) of floor_di_blend.asm."""
     secs, _ = pa.sasm.assemble(dsp_asm(BLOCK3[0], block3.pm_at(BLOCK3[0])), 'floor_di_blend.asm')
@@ -128,26 +135,25 @@ def patch_dsp(l6ia_bytes, log=print):
     """Entry 2 with the DSP code and the five registry rows entering it."""
     e = l6ia.parse(l6ia_bytes)[2]
     e2 = l6ia_bytes[e['payload_off']: e['payload_off'] + e['payload_len']]
-    dm, pm = place()
-    assert dm >= BLOCK3[0]
+    nam = floor_sharc.nam(e2)
+    dm, pm = floor_sharc.place('di_blend') if nam else place()
+    assert nam or dm >= BLOCK3[0]
     for tag, cnt, addr, _ in e2_compact.blocks(e2)[1]:
         lo, hi = (block3.nw(addr & ~1), block3.nw((addr + cnt + 1) & ~1)) if tag in (2, 5) else (addr, addr + cnt)
-        if 0xe0000 <= addr < BLOCK3[1] and hi > dm:
+        if not nam and 0xe0000 <= addr < BLOCK3[1] and hi > dm:
             raise SystemExit(f'patch_floor_diblend.py: Block 3 is taken up to {hi:#x} (LDR tag {tag}), {dm:#x} is needed')
     rows = {rid: registry_row(e2, rid) for rid, *_ in ROWS}
     for rid, k, stock, *_ in ROWS:
         if rows[rid][1][k] != stock:
             raise SystemExit(f'patch_floor_diblend.py: {rid:#x} enters {rows[rid][1][k]:#x}, not {stock:#x}')
-    secs, syms = pa.sasm.assemble(dsp_asm(dm, pm), 'floor_di_blend.asm')
-    ldr = []
-    for sec in secs:
-        ldr += (pa.pack_init_l48 if sec.kind == 'pm' else pa.pack_init_l32)(sec.addr, sec.words)
+    secs, syms = pa.sasm.assemble((nam_asm if nam else dsp_asm)(dm, pm), 'floor_di_blend.asm')
+    e2, ldr = floor_sharc.install(e2, 'di_blend', secs) if nam else (e2, [x for sec in secs for x in floor_sharc.pack(sec)])
     at, n = patch_diblend.ring()
     ldr += pa.pack_init_l32(at, [0] * n)
     for rid, k, _, _, entry in ROWS:
         addr, row = rows[rid]
-        ldr += pa.pack_init_l32(addr, row[:k] + [syms[entry]] + row[k + 1:])
-    log(f'[+] Helix Floor: DI Blend, DSP code at PM {pm:#x}, data at DM {dm:#x}: {BLOCK3[1] - dm} words of Block 3; '
+        ldr += pa.pack_init_l32(addr, row[:k] + [syms.get('G_' + entry, syms[entry])] + row[k + 1:])
+    log(f'[+] Helix Floor: DI Blend, DSP code at PM {pm:#x}, data at DM {dm:#x}: {'in DDR2' if nam else f'{BLOCK3[1] - dm} words of Block 3'}; '
         f'{", ".join(f"{r[0]:#x}" for r in ROWS)} enter it; DI Delay ring, {n} words zero-filled @ DDR2 {at:#x}')
     return l6ia.rebuild_archive(l6ia_bytes, {2: l6ia.swap32(pa.inject_sharc_ldr_blocks(e2, ldr))})[0]
 

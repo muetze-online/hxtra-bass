@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""patch_floor_sidechain.py - Input Sidechain on the Helix Floor's Noise Gate block (floor_overlay feature gate_sidechain; stock base
-only), as the HX Stomp's (tools/patch_sidechain.py, HX_GATE_SC): one knob after the block's own, Input Sidechain (Off by default,
+"""patch_floor_sidechain.py - Input Sidechain on the Helix Floor's Noise Gate block (floor_overlay feature gate_sidechain;
+beside the Unbound base's NAM as tools/floor_sharc.py says), as the HX Stomp's (tools/patch_sidechain.py, HX_GATE_SC): one knob after the block's own, Input Sidechain (Off by default,
 the Floor Input block's noiseGate record with the Stomp's names). On, the gate opens and closes on what the Input block's gate gets
 while it still gates the signal reaching it, so a gate after drive follows the clean input.
 
@@ -29,6 +29,7 @@ import struct
 
 import block3
 import e2_compact
+import floor_sharc
 import kit_patch_amp as kp
 import l6ia
 import patch_amp as pa
@@ -69,6 +70,22 @@ def dsp_asm(dm, pm, nexts=None):
     return src
 
 
+def nam_asm(dm, pm, nexts=None):
+    """dsp_asm() with its guards beside NAM (floor_sharc.py): on while a tracked core's Input Sidechain is."""
+    any_on = """    R0 = 0;
+    I4 = SC_TAB + 1;
+    R2 = N_INST;
+sc_any:
+    R1 = DM(0, I4);
+    R0 = R0 OR R1;
+    MODIFY(I4, ENT);
+    R2 = R2 - 1;
+    IF NE JUMP sc_any;
+"""
+    return floor_sharc.guarded('gate_sidechain', dsp_asm(dm, pm, nexts), [(r[4], r[3]) for r in ROWS if r[1] == 5],
+                               'sc_set:\n    DM(1, I4) = R8;\n', any_on)
+
+
 def dsp_size():
     """(data words, instructions) of floor_gate_sc.asm."""
     secs, _ = pa.sasm.assemble(dsp_asm(BLOCK3[0], block3.pm_at(BLOCK3[0])), 'floor_gate_sc.asm')
@@ -91,9 +108,10 @@ def patch_dsp(l6ia_bytes, log=print):
     """Entry 2 with the code in Block 3 and the four rows entering it."""
     e = l6ia.parse(l6ia_bytes)[2]
     e2 = l6ia_bytes[e['payload_off']: e['payload_off'] + e['payload_len']]
-    dm, pm = place()
-    lo, hi = dm, patch_floor_gate.place()[0]
-    assert lo >= BLOCK3[0]
+    nam = floor_sharc.nam(e2)
+    dm, pm = floor_sharc.place('gate_sidechain') if nam else place()
+    lo, hi = (0, 0) if nam else (dm, patch_floor_gate.place()[0])
+    assert nam or lo >= BLOCK3[0]
     for tag, cnt, addr, _ in e2_compact.blocks(e2)[1]:
         a, b = (block3.nw(addr & ~1), block3.nw((addr + cnt + 1) & ~1)) if tag in (2, 5) else (addr, addr + cnt)
         if 0xe0000 <= addr < BLOCK3[1] and a < hi and b > lo:
@@ -102,21 +120,20 @@ def patch_dsp(l6ia_bytes, log=print):
     nexts, w3 = {}, (block3.pm_at(BLOCK3[0]), block3.pm_at(BLOCK3[1]))
     for rid, k, stock, name, _ in ROWS:
         got = rows[rid][1][k]
-        if got != stock and not (k == 5 and rid != CORE and w3[0] <= got < w3[1]):
-            raise SystemExit(f'patch_floor_sidechain.py: {rid:#x} word {k} is {got:#x}, neither {stock:#x} nor a Block 3 wrapper')
+        ours = floor_sharc.is_code(got) if nam else w3[0] <= got < w3[1]
+        if got != stock and not (k == 5 and rid != CORE and ours):
+            raise SystemExit(f'patch_floor_sidechain.py: {rid:#x} word {k} is {got:#x}, neither {stock:#x} nor a wrapper of ours')
         nexts[name] = got
-    secs, syms = pa.sasm.assemble(dsp_asm(dm, pm, nexts), 'floor_gate_sc.asm')
-    ldr = []
-    for sec in secs:
-        ldr += (pa.pack_init_l48 if sec.kind == 'pm' else pa.pack_init_l32)(sec.addr, sec.words)
+    secs, syms = pa.sasm.assemble((nam_asm if nam else dsp_asm)(dm, pm, nexts), 'floor_gate_sc.asm')
+    e2, ldr = floor_sharc.install(e2, 'gate_sidechain', secs) if nam else (e2, [x for sec in secs for x in floor_sharc.pack(sec)])
     for rid in rows:
         addr, row = rows[rid]
         row = list(row)
         for r, k, _, _, entry in ROWS:
             if r == rid:
-                row[k] = syms[entry]
+                row[k] = syms.get('G_' + entry, syms[entry])
         ldr += pa.pack_init_l32(addr, row)
-    log(f'[+] Helix Floor: Input Sidechain, DSP code at PM {pm:#x}, data at DM {dm:#x}: {hi - lo} words of Block 3; '
+    log(f'[+] Helix Floor: Input Sidechain, DSP code at PM {pm:#x}, data at DM {dm:#x}: {'in DDR2' if nam else f'{hi - lo} words of Block 3'}; '
         + ', '.join(f'{n[5:].lower()} -> {v:#x}' for n, v in nexts.items()))
     return l6ia.rebuild_archive(l6ia_bytes, {2: l6ia.swap32(pa.inject_sharc_ldr_blocks(e2, ldr))})[0]
 

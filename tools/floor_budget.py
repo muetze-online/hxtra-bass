@@ -27,7 +27,7 @@ refuse the finished image).
 
   floor_budget.py <base.hxf>     the base's free room and, per feature, whether it fits alone
 Checked 2026-12-11: stock base and Unbound base read; tests/test_floor_overlay.py refuses a feature that overdraws
-Block 3 on the Unbound base and builds it on the stock base. 2026-12-21 (every feature built alone on both bases without
+Block 3 (on the Unbound base until 2026-12-23, when the features with DSP code went beside its NAM, NAM_NEEDS). 2026-12-21 (every feature built alone on both bases without
 the budget, Featureliste Floor § NAM-Option): dsp_meter's M4 code added (was not counted), auto_gain's M4 456 -> 472 B,
 the mirror resource added; tests/test_floor_overlay.py test_m4_needs builds each feature and checks its segment 0 growth.
 """
@@ -37,6 +37,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import floor_sharc  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
 import patch_comp  # noqa: E402
@@ -88,6 +89,15 @@ NEEDS = {
     'gr': dict(m4=4_996, meta=116_196, db=119_832),
 }
 
+# Beside the Unbound base's NAM (tools/floor_sharc.py): the DSP code in DDR2 instead of Block 3, with an on-chip guard's flag and
+# LDR block; measured 2026-12-23
+NAM_NEEDS = {
+    'di_blend': dict(entry2=2_300, block3=0),
+    'click': dict(entry2=908, block3=0),
+    'fx_gate': dict(entry2=1_036, block3=0),
+    'gate_sidechain': dict(entry2=1_284, block3=0),
+}
+
 SHARED = [            # (resource, amount, features, without): a copy each of the features makes when it is the first, so counted once,
                       # and not at all with one of `without`, after which none of them makes it
     # Entry 4's string section, copied to its end by the first feature adding strings (patch_comp.e3_add_strings): fx_gate
@@ -117,6 +127,7 @@ def free(l6ia_bytes, base):
     b0 = patch_dist.eb.blob(struct.unpack('<%dI' % (len(db) // 4), db), 0)
     return dict(entry2=e[2], meta=e[dev['META']], db=e[dev['DB']], blob0=dev['BLOB0_MAX'] - len(b0),
                 block3=base['block3'], m4=base['m4'], mirror=base['mirror'],
+                nam=floor_sharc.nam(floor_sharc.entry2(l6ia_bytes)),
                 strings_back=strings_back(kp.get_entry_swapped(l6ia_bytes, dev['META'])))
 
 
@@ -140,9 +151,14 @@ def shared(resource, names, back=0):
     return out
 
 
+def needs_on(room):
+    """NEEDS on the base with room (free())."""
+    return {n: {**need, **NAM_NEEDS.get(n, {})} for n, need in NEEDS.items()} if room.get('nam') else NEEDS
+
+
 def check(room, names, needs=None):
     """The problems of building names on a base with room (free()): one line per overdrawn resource."""
-    needs = NEEDS if needs is None else needs
+    needs = needs_on(room) if needs is None else needs
     bad = []
     for r, unit in UNITS.items():
         want = {n: needs.get(n, {}).get(r, 0) for n in names}
@@ -155,7 +171,7 @@ def check(room, names, needs=None):
 
 def report(room, names, needs=None):
     """Lines: per resource what is free, what the choice takes and what is left."""
-    needs = NEEDS if needs is None else needs
+    needs = needs_on(room) if needs is None else needs
     out = []
     for r, unit in UNITS.items():
         total = sum(needs.get(n, {}).get(r, 0) for n in names) - shared(r, names, room.get('strings_back', 0))

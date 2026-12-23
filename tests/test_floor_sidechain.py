@@ -207,20 +207,6 @@ def test_refuses_a_second_run(images):
         fs.patch(images[1].data, **QUIET)
 
 
-def test_refused_on_unbound():
-    """The Unbound base keeps its NAM in Block 3: refused by the budget, before a byte is changed."""
-    base = os.environ.get('HXTRA_FLOOR_BASE')
-    if not base or not os.path.exists(base):
-        pytest.skip('HXTRA_FLOOR_BASE not set')
-    argv, sys.argv = sys.argv, ['floor_overlay.py', base, '-o', '/dev/null', '--features', 'gate_sidechain']
-    try:
-        with pytest.raises(SystemExit) as e:
-            fo.main()
-    finally:
-        sys.argv = argv
-    assert 'block3' in str(e.value).lower(), e.value
-
-
 # ------------------------------------------------------------------ the graph
 def flat_root(b0, at):
     """A root graph's primitives in record order: (top-level record, its type), primitive, init values."""
