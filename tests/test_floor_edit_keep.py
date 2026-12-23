@@ -1,0 +1,207 @@
+"""floor_overlay feature edit_keep (tools/patch_floor_edit_keep.py, src/m4/floor/floor_edit_keep.s) on both Floor bases, as
+tests/test_edit_keep.py on the Stomp: what it notes of the edit buffer's blocks before HX Edit's whole-preset write, and what it
+puts into a block's record as the loader applies it.
+The built image's own Entry 0 runs in the emulator, entered at the stock's call of the rebuild's function: its jump, the module, the
+stock function's rest. In place of the parse that runs inside it (0x28106a24), a small loop calls the record's apply for each
+record, through its jump and the module, to the stock function's ninth byte, where it returns. The block model is stubbed.
+Gegenproben: without the rebuild a record stays as it is; the stock images apply a short record short.
+Not covered: HX Edit's write on the unit (muetze's test). Checked 2026-12-23."""
+import re
+import struct
+
+import pytest
+
+import floor_images as fi
+import m4asm
+import patch_floor_edit_keep as ek
+from test_floor_mirror import machine
+
+pytestmark = pytest.mark.firmware
+CASES = [('stock', 'edit_keep'), ('stock', 'click,dsp_meter,inst_level,long_press,save_fix,blocks_off,edit_keep'),
+         ('unbound', 'edit_keep'), ('unbound', 'dsp_meter,inst_level,long_press,save_fix,edit_keep')]
+CONTEXT, BLOCK_INFO, PARAM_READ, MEMSET = 0x28114a1c, 0x28148ccc, 0x2814a834, 0x28155f34
+PARSE, LOCK, UNLOCK, MODEL_GET = 0x28106a24, 0x2813e63c, 0x281474dc, 0x281474c0
+LOOP_AT, RECORDS, KINDPATH, COUNT, MODEL = 0x29f00000, 0x29f10000, 0x29f08000, 0x29f08010, 0x29f09000
+SIZE = 0x122
+FLOAT, BOOL = 3, 1
+FX_LOOP, NOISE_GATE = 141, 123
+EQU = dict(re.findall(r'^\.equ (\w+), (\d+)', open(ek.SRC).read(), re.M))
+FIRST, MOST, NOTES = int(EQU['FIRST']), int(EQU['MOST']), int(EQU['NOTES'])
+LOOP_SRC = f'''.syntax unified
+.thumb
+.thumb_func
+loop:
+    push {{r4-r6, lr}}
+    ldr r4, ={RECORDS:#x}
+    ldr r5, ={COUNT:#x}
+    ldr r5, [r5]
+1:  cbz r5, 2f
+    ldr r0, ={MODEL:#x}
+    ldr r1, ={KINDPATH:#x}
+    mov r2, r4
+    ldr r3, ={ek.APPLY | 1:#x}
+    blx r3
+    add r4, r4, #{SIZE:#x}
+    subs r5, #1
+    b 1b
+2:  movs r0, #0x55
+    pop {{r4-r6, pc}}
+.ltorg
+'''
+
+
+def value(v):
+    """A record's value: {u8 type, u32 value}."""
+    return bytes([BOOL]) + struct.pack('<I', v) if isinstance(v, bool) else bytes([FLOAT]) + struct.pack('<f', v)
+
+
+def values(*vs):
+    return [value(v) for v in vs]
+
+
+def record(pid, first, vals, kind=6):
+    body = b''.join(vals)
+    raw = bytes([kind]) + bytes(5) + struct.pack('<I', pid & 0xffffffff) + bytes(6) + bytes([len(vals), first]) + body
+    return raw + b'\xee' * (SIZE - len(raw))
+
+
+class Unit:
+    """The emulated M4; blocks: {position: (preset ID, its first list's values)}, the edit buffer before the write."""
+
+    def __init__(self, m4emu, e0, tmp_path, blocks):
+        self.m, self.blocks, self.seen = machine(m4emu, e0), blocks, []
+        m = self.m
+        src = tmp_path / 'loop.s'
+        src.write_text(LOOP_SRC)
+        m.load(LOOP_AT, m4asm.assemble_module(str(src))[0])
+        m.stub(CONTEXT, lambda m: m.reg('r0', 0x1234))
+        m.stub(BLOCK_INFO, self.info)
+        m.stub(PARAM_READ, self.param)
+        for fn in (LOCK, UNLOCK, MODEL_GET):
+            m.stub(fn)
+        m.stub(PARSE, code=bytes.fromhex('5ff800f0') + struct.pack('<I', LOOP_AT | 1))
+        # the apply's rest: vpop {d8}; pop.w {r4-r11, pc}
+        m.stub(ek.APPLY + 8, self.applied, code=bytes.fromhex('bdec028b bde8f08f'))
+
+    def info(self, m):
+        block = self.blocks.get(m.reg('r1'))
+        if block is None:
+            return m.reg('r0', -1)
+        m.write(m.reg('r2') + 1, struct.pack('<I', block[0]))
+        m.reg('r0', 0)
+
+    def param(self, m):
+        request = m.reg('r2')
+        assert m.u32(request) == 0xfffffffe and m.read(request + 8, 1) == b'\0', 'a parameter by its index, in the first list'
+        assert m.stack_args(2) == [0, 0]
+        vals, index = self.blocks[m.reg('r1')][1], m.u32(request + 4)
+        if index >= len(vals):
+            return m.reg('r0', -3)
+        m.write(m.reg('r3'), vals[index])
+        m.reg('r0', 0)
+
+    def applied(self, m):
+        assert (m.reg('r0'), m.reg('r1')) == (MODEL, KINDPATH), "the stock function gets its caller's arguments"
+        self.seen.append(m.read(m.reg('r2'), SIZE))
+
+    def write(self, *records, armed=True):
+        """HX Edit's write of a preset with these records -> [(count, first list's count, values)] as the stock applies them."""
+        m = self.m
+        m.write(RECORDS, b''.join(records))
+        m.u32(COUNT, len(records))
+        self.seen.clear()
+        assert m.call(ek.REBUILD if armed else LOOP_AT, 0x111, 0x222) == 0x55, "the stock function's result comes back"
+        assert len(self.seen) == len(records)
+        out = []
+        for raw, was in zip(self.seen, records):
+            n = raw[0x10]
+            assert raw[:0x10] == was[:0x10], "the record's head is kept"
+            assert raw[0x12 + 5 * n:] == was[0x12 + 5 * n:], 'nothing past the values is written'
+            out.append((n, raw[0x11], [raw[0x12 + 5 * i: 0x17 + 5 * i] for i in range(n)]))
+        return out
+
+
+LOOP = values(0.0, 0.0, 1.0, True, -37.0, 0.3)          # Send, Return, Mix, Gate, Thresh, Decay; Trails is its second list
+GATE = values(-41.0, 0.25, 0.0, True)                   # Threshold, Decay, Level, Input SC
+TRAILS = values(False)
+SHORT = values(-41.0, 0.25, 0.0)
+BLOCKS = {1: (FX_LOOP, LOOP), 2: (NOISE_GATE, GATE)}
+
+
+@pytest.fixture(params=CASES, ids=lambda c: f'{c[0]}-{c[1].count(",") + 1}')
+def unit(request, m4emu, tmp_path):
+    return lambda blocks: Unit(m4emu, fi.entry0(*request.param), tmp_path, blocks)
+
+
+def test_the_added_knobs_come_back(unit):
+    """FX Loop: the gate's knobs go before its second list; Noise Gate: Input SC. A record with every knob stays as it is."""
+    u = unit(BLOCKS)
+    assert u.write(record(NOISE_GATE, 3, SHORT), record(FX_LOOP, 3, values(0.0, 0.0, 1.0) + values(True))) == [
+        (4, 4, GATE), (7, 6, LOOP + values(True))]
+    full = values(-6.0, 0.5, 1.0, False)
+    assert u.write(record(NOISE_GATE, 4, full)) == [(4, 4, full)]
+
+
+@pytest.mark.parametrize('name', ['stock', 'unbound'])
+def test_the_stock_applies_the_short_record(m4emu, tmp_path, name):
+    e0 = fi.entry0(name)
+    m = machine(m4emu, e0)
+    assert m.read(ek.APPLY, 8) == ek.JUMPS[1][1] and m.read(ek.REBUILD, 8) == ek.JUMPS[0][1]
+    u = Unit(m4emu, e0, tmp_path, BLOCKS)
+    assert u.write(record(NOISE_GATE, 3, SHORT)) == [(3, 3, SHORT)]
+
+
+def test_a_record_no_note_holds_is_left_alone(unit):
+    u = unit(BLOCKS)
+    other, wrong = values(-12.0, 0.25, 0.0), values(-6.0, 0.0, 1.0) + TRAILS
+    assert u.write(record(NOISE_GATE, 3, other), record(FX_LOOP, 3, wrong), record(NOISE_GATE, 3, SHORT, kind=1),
+                   record(122, 3, SHORT), record(-1, 3, SHORT), record(0x10000 + NOISE_GATE, 3, SHORT),
+                   record(NOISE_GATE, 3, SHORT), record(NOISE_GATE, 3, SHORT)) == [
+        (3, 3, other), (4, 3, wrong)] + [(3, 3, SHORT)] * 4 + [(4, 4, GATE), (3, 3, SHORT)], 'a noted block serves one record'
+
+
+def test_nothing_without_the_whole_preset_write(unit):
+    """A preset load applies its records through the same function: before a write and after one they stay as they are."""
+    u = unit(BLOCKS)
+    assert u.write(record(NOISE_GATE, 3, SHORT), armed=False) == [(3, 3, SHORT)]
+    assert u.write(record(FX_LOOP, 3, values(0.0, 0.0, 1.0) + TRAILS)) == [(7, 6, LOOP + TRAILS)]
+    assert u.write(record(NOISE_GATE, 3, SHORT), armed=False) == [(3, 3, SHORT)]
+
+
+def test_every_position_of_both_paths_is_noted(unit):
+    """32 blocks of one model, each with its own values, written back in the other order: each keeps its own added knob."""
+    positions = [p + 10 * row for row in range(4) for p in range(1, 9)]
+    blocks = {p: (NOISE_GATE, values(-float(p), 0.25, 0.0, p % 2 == 1) + values(float(p))) for p in positions}
+    u = unit(blocks)
+    got = u.write(*(record(NOISE_GATE, 3, blocks[p][1][:3]) for p in reversed(positions)))
+    assert [r[1] for r in u.m.calls(BLOCK_INFO)] == positions and len(positions) == NOTES
+    assert got == [(5, 5, blocks[p][1]) for p in reversed(positions)]
+
+
+def test_a_second_write_notes_the_blocks_again(unit):
+    u = unit(BLOCKS)
+    u.write(record(NOISE_GATE, 3, SHORT))
+    u.blocks = {35: (NOISE_GATE, values(-9.0, 0.1, 0.0, False))}
+    theirs = values(0.0, 0.0, 1.0) + TRAILS
+    assert u.write(record(NOISE_GATE, 3, values(-9.0, 0.1, 0.0)), record(FX_LOOP, 3, theirs)) == [
+        (4, 4, values(-9.0, 0.1, 0.0, False)), (4, 3, theirs)]
+
+
+@pytest.mark.parametrize('extra, grows', [(MOST - FIRST, True), (MOST - FIRST + 1, False)])
+def test_a_record_grows_to_its_most_values_and_no_further(unit, extra, grows):
+    """The note holds FIRST values of a longer list; the record's values end where its second model's begin."""
+    assert 0x12 + 5 * MOST == 0x99
+    long = values(*[float(i) for i in range(FIRST + 6)])
+    u = unit({38: (NOISE_GATE, long)})
+    second = values(*[100.0 + i for i in range(extra)])
+    want = (MOST, FIRST, long[:FIRST] + second) if grows else (3 + extra, 3, long[:3] + second)
+    assert u.write(record(NOISE_GATE, 3, long[:3] + second)) == [want]
+    assert len(u.m.calls(PARAM_READ)) == FIRST
+
+
+@pytest.mark.parametrize('name', ['stock', 'unbound'])
+def test_only_the_two_entries_change(name):
+    a, b = fi.entry0(name), fi.entry0(name, 'edit_keep')
+    runs = fi.changed(a, b)
+    assert len(runs) == 2 and all(any(fn <= lo and hi <= fn + 8 for fn, _, _ in ek.JUMPS) for lo, hi in runs), runs
+    assert fi.target(b, ek.REBUILD_CALL) == ek.REBUILD

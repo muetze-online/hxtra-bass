@@ -58,8 +58,9 @@ def test_modules_above_the_tables():
     """Every M4 module in the Entry 2 copy has its window above TABLES_TOP, where the tables' check ends."""
     import patch_floor_breathing_line, patch_floor_bpm, patch_floor_gr, patch_floor_label_color, patch_floor_long_press
     import patch_floor_menu, patch_floor_preset_color, patch_floor_tap_color, patch_floor_tuner
+    import patch_floor_blocks_off, patch_floor_save_fix
     top = kp.FLOOR_E0.TABLES_TOP[0]
     for m in (patch_floor_breathing_line, patch_floor_bpm, patch_floor_label_color, patch_floor_long_press, patch_floor_menu,
-              patch_floor_preset_color, patch_floor_tap_color, patch_floor_tuner):
+              patch_floor_preset_color, patch_floor_tap_color, patch_floor_tuner, patch_floor_save_fix, patch_floor_blocks_off):
         assert m.CODE_TOP - m.ROOM >= top, m.__name__
     assert patch_floor_gr.ENTRIES >= top

@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+"""patch_floor_edit_keep.py - Edit Keep on the Helix Floor (floor_overlay feature edit_keep), as the HX Stomp's
+tools/features/edit_keep.py: the knobs HXtra adds to stock models (Distortion Mix's, the FX Loop gate's, the Noise Gate's Input
+Sidechain, the GR Meter's) keep their values when HX Edit writes the whole preset. HX Edit does that when a drag makes another
+block change places, from its own copy, which has only its own model list's knobs, and the unit then leaves the added ones at
+their defaults. No setting. Both bases; it does nothing where no model has an added knob.
+
+src/m4/floor/floor_edit_keep.s notes each block's first list of values before that write (editor command 0x15, parsed by
+0x28104584) rebuilds the preset, and puts the missing ones into the record of the block whose values it holds. Unlike the Stomp's
+it notes 32 blocks (the Floor's two paths of two rows of eight, positions 1..8, 11..18, 21..28, 31..38), and a record grows to 27
+values, not 48: past them, at +0x99, the record has its second model's values (an Amp+Cab's cab).
+
+The module goes behind segment 0 (patch_floor_mirror.add_code), which is SRAM and takes the notes with it (3 968 B of its size). A bl from the
+app does not reach there, so the two functions it runs before, REBUILD (its one caller is command 0x15's parse) and APPLY, get an
+8-byte jump at their entry; the module has the bytes it replaces.
+Sites found 2026-12-23 (Ghidra). Checked 2026-12-23: tests/test_floor_edit_keep.py (emulator, on the built images of both bases).
+Not yet run on a unit."""
+import os
+
+import kit_patch_amp as kp
+import l6ia
+import m4asm
+import patch_floor_tap_color as tc
+from patch_floor_mirror import add_code, jump, offset
+
+SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'm4', 'floor', 'floor_edit_keep.s')
+
+# Device block: Helix Floor 3.80.0, Entry 0
+REBUILD_CALL, REBUILD = 0x28104598, 0x28106acc  # in 0x28104584 (editor command 0x15's parse): its call of the rebuild
+APPLY = 0x28144f50                              # (model, &{kind, path}, record)
+JUMPS = (                                       # (function, its first 8 bytes, the module's entry)
+    (REBUILD, bytes.fromhex('10b5 82b0 0446 0191'), 'ek_rebuild'),     # push {r4, lr}; sub sp, #8; mov r4, r0; str r1, [sp, #4]
+    (APPLY, bytes.fromhex('2de9 f04f 2ded 028b'), 'ek_record'),        # push.w {r4-r11, lr}; vpush {d8}
+)
+STOCK = (                                       # what the module calls, by its first bytes
+    (REBUILD_CALL, tc.bl(REBUILD_CALL, REBUILD), "command 0x15's call of the rebuild"),
+    (0x28114a1c, bytes.fromhex('32f0 50bd'), "the block model's context: b.w 0x281474c0"),
+    (0x28148ccc, bytes.fromhex('f0b5 0646 97b0'), "a block's info by its position: push {r4-r7, lr}; mov r6, r0; sub sp, #0x5c"),
+    (0x2814a834, bytes.fromhex('2de9 f043 85b0'), "a block's parameter by its position and index: push.w {r4-r9, lr}; sub sp, #0x14"),
+    (0x28155f34, bytes.fromhex('8307 30b5 48d0'), 'memset: lsls r3, r0, #30; push {r4, r5, lr}; beq'),
+)
+
+
+def patch(l6ia_bytes, log=print):
+    """The image with the module behind segment 0 and the two jumps (Entry 0, nothing else)."""
+    e0 = kp.get_entry_swapped(l6ia_bytes, 0)
+    for va, want, what in STOCK + JUMPS:
+        at = offset(e0, va, len(want))
+        if e0[at:at + len(want)] != want:
+            raise SystemExit(f'patch_floor_edit_keep.py: {va:#x} ({what}) is not stock: {e0[at:at + len(want)].hex()}')
+    code, sym = m4asm.assemble_module(SRC)
+    e0, va = add_code(bytes(e0), bytes(code))
+    e0 = bytearray(e0)
+    for fn, _, entry in JUMPS:
+        at = offset(e0, fn, 8)
+        e0[at:at + 8] = jump(va + sym[entry])
+    log(f'[+] Helix Floor: Edit Keep, {len(code)} B (its notes among them) at {va:#x}')
+    return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0)})[0]

@@ -9,8 +9,8 @@ The Floor build is a layer of features on a base, chosen by the file passed (BAS
            repository's build_floor2.py with the options listed at BASES and pass the file (the setup page's own images
            carry its metronome and browsing settings, whose settings menu takes the places and store IDs of ours: refused)
 Any other base is refused, so the addresses each feature checks hold.
-On the Unbound base (NAM) every feature builds but click, di_blend, fx_gate and gate_sidechain (Block 3) and screen_mirror (it has
-its own), all together
+On the Unbound base (NAM) every feature builds but click, di_blend, fx_gate and gate_sidechain (Block 3), blocks_off (needs click)
+and screen_mirror (it has its own), all together
 too but gr: beside dist_mix and auto_gain it runs past Entry 4's partition (2026-12-22; not yet run on a unit).
 
   floor_overlay.py <base.hxf> -o <out.hxf> [--features a,b]   (HX_FLOOR_FEATURES: the same list)
@@ -83,6 +83,12 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   transient_shaper   the stock firmware's hidden Transient Shaper (preset IDs 586 mono, 587 stereo) in the browser,
              Dynamics > Mono and Stereo after Autoswell, as the HX Stomp's HX_TRANSIENT_SHAPER (tools/patch_transient_shaper.py
              on kit_patch_amp's Floor branch: the two lists go into the tables' home, A.TABLE_HOME). Entry 0 data only; both bases.
+  save_fix   a preset saved on the unit or from HX Edit no longer comes back one byte short and unreadable (the Stomp's save_fix;
+             tools/patch_floor_save_fix.py). No setting; both bases.
+  blocks_off  the Metronome loads off and snapshots leave it alone (the Stomp's blocks_off; tools/patch_floor_blocks_off.py). No
+             setting. Needs click, so stock base only.
+  edit_keep  the knobs HXtra adds to stock models keep their values when HX Edit writes the whole preset, as it does when a drag makes
+             another block change places (the Stomp's edit_keep; tools/patch_floor_edit_keep.py). No setting; both bases.
   splash     the boot screen (tools/patch_floor_splash.py; the Stomp's tools/features/splash.py): the stock picture relabelled
              "HXtra" and our line of text under it in place of "Version 3.80.0" (HX_FLOOR_SPLASH_TEXT, default "Version 3.80.0
              HXtra"). Both bases.
@@ -108,11 +114,13 @@ import partition_guard  # noqa: E402
 import patch_dist  # noqa: E402
 import patch_floor_auto_gain  # noqa: E402
 import patch_floor_breathing_line  # noqa: E402
+import patch_floor_blocks_off  # noqa: E402
 import patch_floor_bpm  # noqa: E402
 import patch_floor_click  # noqa: E402
 import patch_floor_diblend  # noqa: E402
 import patch_floor_dsp_browser  # noqa: E402
 import patch_floor_dsp_meter  # noqa: E402
+import patch_floor_edit_keep  # noqa: E402
 import patch_floor_gate  # noqa: E402
 import patch_floor_gr  # noqa: E402
 import patch_floor_inst_level  # noqa: E402
@@ -121,6 +129,7 @@ import patch_floor_long_press  # noqa: E402
 import patch_floor_menu  # noqa: E402
 import patch_floor_mirror  # noqa: E402
 import patch_floor_preset_color  # noqa: E402
+import patch_floor_save_fix  # noqa: E402
 import patch_floor_sidechain  # noqa: E402
 import patch_floor_splash  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
@@ -183,6 +192,9 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'label_color': patch_floor_label_color.patch,     # after every feature with settings or parameters
     # after every feature that adds a model (click, dist_mix): it moves the two Dynamics lists into the tables' home
     'transient_shaper': lambda d: patch_transient_shaper.patch(d, amp=kp),
+    'save_fix': patch_floor_save_fix.patch,           # the save's two reads, no other feature's
+    'blocks_off': patch_floor_blocks_off.patch,       # after click, whose block it is for
+    'edit_keep': patch_floor_edit_keep.patch,         # two functions' entries, no other feature's
     'splash': patch_floor_splash.patch,               # Entries 0 (the boot text) and 9 (the picture), no other feature's bytes
     'screen_mirror': screen_mirror,
 }
