@@ -39,6 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import kit_patch_amp as kp  # noqa: E402
 import partition_guard  # noqa: E402
+import patch_comp  # noqa: E402
 import patch_dist  # noqa: E402
 
 UNITS = dict(entry2='B', meta='B', db='B', blob0='W', block3='W', m4='B', mirror='x')
@@ -116,15 +117,27 @@ def free(l6ia_bytes, base):
     b0 = patch_dist.eb.blob(struct.unpack('<%dI' % (len(db) // 4), db), 0)
     return dict(entry2=e[2], meta=e[dev['META']], db=e[dev['DB']], blob0=dev['BLOB0_MAX'] - len(b0),
                 block3=base['block3'], m4=base['m4'], mirror=base['mirror'],
-                strings_moved=base.get('strings_moved', False))
+                strings_back=strings_back(kp.get_entry_swapped(l6ia_bytes, dev['META'])))
 
 
-def shared(resource, names, moved=False):
+def strings_back(e4):
+    """The bytes Entry 4 shrinks by when a feature adds its first string: 0 on the stock base. The Unbound base has the string
+    section and the model table past the stock end already (its add-model), so patch_comp.e3_add_strings puts the section back
+    over its dead stock copy and moves the model table and all after it down to the section's place: 105 472 B on d2aa6b1."""
+    h = struct.unpack_from('<10I', e4, 0)                    # h[3] the string section's offset, h[6] the model table's
+    return h[6] - h[3] if patch_comp.STOCK_E3_END <= h[3] <= h[6] else 0
+
+
+def shared(resource, names, back=0):
     """What NEEDS counts too much of resource for names: each SHARED copy but the first, and that one too with a feature that
-    spares it or on a base that has moved Entry 4's strings itself (moved, BASES strings_moved)."""
-    names = set(names)
-    return sum(amount * max(0, len(names & set(group)) - (not moved and not names & set(without)))
-               for r, amount, group, without in SHARED if r == resource)
+    spares it. On a base that has moved Entry 4's strings itself (back, strings_back()) none of them makes a copy, and the
+    first one gives back bytes besides."""
+    names, out = set(names), 0
+    for r, amount, group, without in SHARED:
+        n = len(names & set(group))
+        if r == resource and n:
+            out += amount * (n - (not back and not names & set(without))) + back
+    return out
 
 
 def check(room, names, needs=None):
@@ -133,7 +146,7 @@ def check(room, names, needs=None):
     bad = []
     for r, unit in UNITS.items():
         want = {n: needs.get(n, {}).get(r, 0) for n in names}
-        total = sum(want.values()) - shared(r, names, room.get('strings_moved'))
+        total = sum(want.values()) - shared(r, names, room.get('strings_back', 0))
         if total > room[r]:
             who = ', '.join(f'{n} {v}' for n, v in want.items() if v)
             bad.append(f'{r}: {total} {unit} wanted ({who}), {room[r]} {unit} free')
@@ -145,7 +158,7 @@ def report(room, names, needs=None):
     needs = NEEDS if needs is None else needs
     out = []
     for r, unit in UNITS.items():
-        total = sum(needs.get(n, {}).get(r, 0) for n in names) - shared(r, names, room.get('strings_moved'))
+        total = sum(needs.get(n, {}).get(r, 0) for n in names) - shared(r, names, room.get('strings_back', 0))
         out.append(f'  {r:7s} {room[r]:>9} {unit} free, {total:>7} {unit} for the features, '
                    f'{room[r] - total:>9} {unit} left' + ('  [!]' if total > room[r] else ''))
     return out
