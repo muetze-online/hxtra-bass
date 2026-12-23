@@ -1336,7 +1336,7 @@ def patch_rows(app, image, write=True):
     path = program(app)
     if not os.path.isfile(path):
         return 'the program is not here (the setup page patches the catalog only); hxedit_patch.py patch does both'
-    import hxedit_rows                                # here: the setup page has no program and does not load it
+    import hxedit_rows                                # here: only a copy with HX Edit's program needs it
     with open(path, 'rb') as f:
         data = f.read()
     try:

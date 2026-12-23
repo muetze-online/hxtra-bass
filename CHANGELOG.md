@@ -10,6 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2026-12-23
 
+- **Fix: the setup page's HXtra bass Edit step stopped on Windows** ([docs/hx-edit.md](docs/hx-edit.md)): it reads `HX Edit.exe` for the block rows since 2026-12-21, but did not load `tools/hxedit_rows.py` ("No module named 'hxedit_rows'"). The page on the site is older than that and was not affected.
 - **Upstream's Overload Guard, Hang Guard and Edit Keep are in HXtra bass** ([docs/research/features/overload-guard.md](docs/research/features/overload-guard.md), [hang-guard.md](docs/research/features/hang-guard.md), [edit-keep.md](docs/research/features/edit-keep.md)), merged from `next` 34153d42, in every build of the setup page and without a setting. Past 100% DSP load the unit keeps answering and the screen says "DSP Overload!". The knobs HXtra adds keep their values when HX Edit writes the whole preset, Distortion Mix's and the GR meter's included; on Killer Z and Bronze Master the Distortion Mix knobs go back to their defaults. Ran from RAM on an HX Stomp: the unit answered after every preset write past the limit, and the added knobs came back after the write HX Edit sends, here sent by a script. The sound during an overload was not recorded, and HX Edit itself was not run.
 
 ## 2026-12-22

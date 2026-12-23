@@ -1,7 +1,13 @@
 """Tests of hxedit_patch on a small made-up catalog in HX Edit's file formats (no Line 6 data)."""
+import ast
 import json
 import os
+import re
+import shutil
 import struct
+import subprocess
+import sys
+from pathlib import Path
 
 import msgpack
 import pytest
@@ -890,6 +896,32 @@ def test_win_patch_equals_mac(app):
     same = lambda a: [b.replace(str(a), '<app>') for b in hp.check(str(a), str(d / 'image.hxf'), str(d / 'stock.hxf'))]
     assert same(w) == same(app)                                              # check finds on Windows what it finds on the Mac
     assert patch(w) is None                                                  # idempotent as on the Mac
+
+
+def test_win_on_the_setup_page(app):
+    """The setup page's patch and check of a Windows copy, HX Edit.exe in it, with only the files the page loads (SOURCES)."""
+    root, d = Path(hp.__file__).resolve().parent.parent, app.parent
+    worker = (root / 'web' / 'firmware-worker.js').read_text()
+    page = d / 'repo'
+    for p in re.findall(r'"([^"]+)"', worker.split('var SOURCES')[1].split('];')[0]):
+        (page / p).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(root / p, page / p)
+    lines = worker.split('var HXEDIT = [')[1].split('].join("\\n");')[0]
+    code = '\n'.join(ast.literal_eval('[' + lines + ']')).replace('/repo', page.as_posix())
+    pids = {m['name']: i for i, m in enumerate(STOCK)} | {'HD2_NewOne': 6}
+    code += f"""
+models = {{'stock.hxf': {STOCK!r}, 'image.hxf': {IMAGE!r}}}
+H.e3_models = lambda p: models[os.path.basename(p)]
+H.model_pids = lambda hxf, ms: {{m['name']: {pids!r}[m['name']] for m in ms}}
+H.dsp_costs, H.browser_pids, H.pad_labels = lambda hxf: {{}}, lambda hxf: set(), lambda hxf: None
+H.takes_rows = lambda hxf: True
+print(hxedit({str(win_copy(app))!r}, {str(d / 'image.hxf')!r}, {str(d / 'stock.hxf')!r}, 'model'))
+"""
+    r = subprocess.run([sys.executable, '-I', '-c', code], cwd=d, capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    res = json.loads(r.stdout)
+    assert res['layout'] == 'win' and 'res/HelixModelDefs.bin' in res['changed']
+    assert 'HX Edit.exe' not in res['changed'] and 'not a program this knows' in res['report'] + str(res['problems'])
 
 
 def test_win_crlf_kept(app):
