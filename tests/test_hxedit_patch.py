@@ -499,7 +499,7 @@ def test_new_amp(app, monkeypatch):
     assert d == {'name': 'HD2_AmpNew', 'symbolicID': 'HD2_AmpNew', 'category': 1, 'load': 32.5}
     assert cat.def_names('HD2_AmpNew') == ['Index', 'Drive', 'ChVol', '@enabled', '@bypassvolume']
     q = {hp.s_(p[z('symbolicID')]): {hp.s_(k): hp.s_(v) for k, v in p.items()} for p in cat.def_params('HD2_AmpNew')}
-    assert (q['Index']['name'], q['Index']['displayType'], q['Index']['min'], q['Index']['max']) == ('Model', hp.INDEX_TYPE, 1, 128)
+    assert (q['Index']['name'], q['Index']['displayType'], q['Index']['min'], q['Index']['max']) == ('Model', 'integer_slider', 1, 128)
     assert q['Drive']['name'] == 'Input'
     want = {'name': 'NAM', 'id': 3, 'models': [{'id': 'HD2_AmpNew', 'name': 'HD2_AmpNew', 'image': 'old.png',
             'params': [{'Index': 'Model'}, {'Drive': 'Input'}, {'ChVol': 'Ch Vol'}]}]}

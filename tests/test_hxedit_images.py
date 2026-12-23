@@ -212,6 +212,8 @@ def test_floor_nam_as_an_amp(copy):
     assert cat.def_names('HD2_AmpNAMLite') == cat.sym['HD2_AmpNAMLite'] + ['@enabled', '@bypassvolume']
     q = {s(p[z('symbolicID')]): p for p in d[z('params')]}
     assert (q['Index'][z('min')], q['Index'][z('max')], q['Index'][z('default')], q['Index'][z('valueType')]) == (1, 128, 1, 0)
+    kind = s(q['Index'][z('displayType')])
+    assert cat.controls[kind].get('isDiscrete'), 'HX Edit leaves out an int knob whose type is not discrete'
     assert s(q['Drive'][z('name')]) == 'Input' and s(q['Polarity'][z('displayType')]) == 'polarity'
     assert abs(d[z('load')] - hp.dsp_costs(image)[380] / 100) < 1e-4
     for o, binary in ((cat.cat_json, False), (cat.cat_bin, True)):

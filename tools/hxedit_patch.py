@@ -472,8 +472,7 @@ def display_type(p, learned, cat, labels_mode, new_types):
         return 'off_on' if len(lab) == 2 and 'off_on' in cat.controls else (n[0] if n else None)
     m = p['meta']
     if p['type'] == 2 and m.get('displayType') == 'dynamicList' and labels_mode == 'own':
-        new_types[INDEX_TYPE] = {'format': '%.0f', 'step': {'fine': 1, 'coarse': 10}}     # the Floor's NAM: an int
-        return INDEX_TYPE
+        return 'integer_slider'      # the Floor's NAM: an int; HX Edit draws no int knob whose type is not isDiscrete
     if p['type'] == 3 and m.get('displayType') == 'tenths' and m.get('units') == MS_UNITS:
         new_types[TENTHS_MS_TYPE] = {'dspToDisplayScale': 1, 'displayToWidgetScale': 10, 'format': '%.1f',
                                      'formatUnits': '%.1f ms', 'step': {'fine': 0.1, 'coarse': 1.0}}
