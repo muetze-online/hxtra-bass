@@ -34,4 +34,4 @@ On the unit (`HX_EDIT_KEEP=1 HX_FX_GATE=1 HX_GATE_SC=1`, in a test build that al
 
 ## In HXtra bass
 
-Distortion Mix's knobs are kept the same way: they follow the stock knobs on every model but Killer Z and Bronze Master, whose hidden Smart stays last in the list, so their records match no note and their added knobs come back at their defaults [verified offline: `tests/test_edit_keep.py`]. DI Delay sits on path A's Output, which is not one of the 16 block positions a note covers. Not tried on a unit with these knobs.
+Distortion Mix's knobs are kept the same way: they follow the stock knobs on every model but Killer Z and Bronze Master, whose hidden Smart stays last in the list, so their records match no note and their added knobs come back at their defaults [verified offline: `tests/test_edit_keep.py`]. DI Delay sits on path A's Output, which is not one of the 16 block positions a note covers. On an HX Stomp (run from RAM, 2026-12-23) Teemah!'s Distortion Mix knobs and the 3-Band Comp's GR knobs kept their values when a `0x15` write with the blocks in another order carried only the stock knobs; the write came from a script, not from HX Edit.
