@@ -132,11 +132,11 @@ def strings_back(e4):
 def shared(resource, names, back=0):
     """What NEEDS counts too much of resource for names: each SHARED copy but the first, and that one too with a feature that
     spares it. On a base that has moved Entry 4's strings itself (back, strings_back()) none of them makes a copy, and the
-    first one gives back bytes besides."""
+    first one gives back bytes besides, click (without) too: beside dist_mix it shrinks Entry 4 by 78 088 B (built 2026-12-23)."""
     names, out = set(names), 0
     for r, amount, group, without in SHARED:
         n = len(names & set(group))
-        if r == resource and n:
+        if r == resource and (n or back and names & set(without)):
             out += amount * (n - (not back and not names & set(without))) + back
     return out
 

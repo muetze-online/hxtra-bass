@@ -20,7 +20,14 @@ import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 
 VARS = {"stock": "HELIX_FLOOR_HXF", "unbound": "HXTRA_FLOOR_BASE"}
-BLOCK3 = {"di_blend", "fx_gate", "gate_sidechain", "click"}           # what NAM leaves no room for, until strand D changes that
+
+
+def needs(base):
+    """What the features take on base: floor_budget.NEEDS, or its own table for the base with NAM once there is one."""
+    return fb.needs_on(fc.room(base)) if hasattr(fb, "needs_on") else fb.NEEDS
+
+
+BLOCK3 = {n for n, need in needs("unbound").items() if need.get("block3", 0) > fo.BASES["unbound"]["block3"]}    # not beside NAM
 PAIRS = [c for n in (1, 2) for c in itertools.combinations(fc.CHOICES, n)]
 
 
@@ -69,8 +76,9 @@ def test_every_selection_that_takes_room():
     def over(names, base):
         room = fc.room(base)
         for r in fb.UNITS:
-            total = sum(fb.NEEDS.get(n, {}).get(r, 0) for n in names)
-            if r == "meta" and (k := len(strings & set(names))):          # the string section's copy, 105 104 B, is made once
+            total = sum(needs(base).get(n, {}).get(r, 0) for n in names)
+            if r == "meta" and (strings | {"click"}) & set(names):         # the string section's copy, 105 104 B, is made once
+                k = len(strings & set(names))
                 total -= 105_104 * (k if base == "unbound" or "click" in names else k - 1)
                 total -= 105_472 if base == "unbound" else 0
             if total > room[r]:
@@ -85,26 +93,31 @@ def test_every_selection_that_takes_room():
             stock_ok = "nam" not in closed and not over(closed, "stock")
             unbound_ok = not over(closed - {"nam", "screen_mirror"}, "unbound")
             assert base == ("stock" if stock_ok else "unbound" if unbound_ok else None), sel
-    assert seen == {True: 2 ** (len(ids) - 1) + 2 ** (len(ids) - 5), False: 2 ** (len(ids) - 1) - 2 ** (len(ids) - 5)}
+    beside_nam = len(ids) - 1 - len(BLOCK3)
+    assert seen == {True: 2 ** (len(ids) - 1) + 2 ** beside_nam, False: 2 ** (len(ids) - 1) - 2 ** beside_nam}
 
 
-def test_conflicts_are_all_named():
+def test_conflicts_are_all_named(new):
     """Everything chosen: one line for each feature that has to go beside NAM; without them the choice is built."""
-    plan = fc.resolve(list(fc.CHOICES))
-    assert not plan.ok and {tuple(sorted(c)) for c in plan.conflicts} == {tuple(sorted(("nam", c))) for c in BLOCK3}
-    assert fc.resolve([c for c in fc.CHOICES if c not in BLOCK3]).base == "unbound"
+    new("big", dict(block3=100))
+    new("other", dict(block3=100))
+    plan, out = fc.resolve(list(fc.CHOICES)), BLOCK3 | {"big", "other"}
+    assert not plan.ok and {tuple(sorted(c)) for c in plan.conflicts} == {tuple(sorted(("nam", c))) for c in out}
+    assert fc.resolve([c for c in fc.CHOICES if c not in out]).base == "unbound"
     assert fc.resolve([c for c in fc.CHOICES if c != "nam"]).base == "stock"
 
 
-def test_blocked():
-    """What a page greys out: with NAM the four features, with one of them NAM, else nothing."""
-    assert fc.blocked(["nam", "gr"]) == {c: ["nam", c] for c in fc.CHOICES if c in BLOCK3}
-    assert fc.blocked(["click", "gr"]) == {"nam": ["nam", "click"]}
+def test_blocked(new):
+    """What a page greys out: with NAM the features it leaves no room, with one of them NAM, else nothing."""
+    new("big", dict(block3=100))
+    assert fc.blocked(["nam", "gr"]) == {c: ["nam", c] for c in fc.CHOICES if c in BLOCK3 | {"big"}}
+    assert fc.blocked(["big", "gr"]) == {"nam": ["nam", "big"]}
     assert fc.blocked(["gr"]) == {} == fc.blocked([])
 
 
-def test_messages(monkeypatch):
-    assert fc.resolve(["nam", "click"]).messages("de") == ["NAM A2 Lite passt nicht zusammen mit Metronome block."]
+def test_messages(new):
+    new("big", dict(block3=100))
+    assert fc.resolve(["nam", "big"]).messages("de") == ["NAM A2 Lite passt nicht zusammen mit BIG."]
     assert fc.message(["nam", "click"], about="click") == "Metronome block does not go together with NAM A2 Lite."
     assert fc.message(["nam", "click", "gr"]) == "NAM A2 Lite does not go together with Metronome block and GR Meter."
     assert fc.message(["gr"], "de") == "GR Meter ist auf dem Helix Floor nicht möglich."
@@ -136,11 +149,12 @@ def new(monkeypatch):
 
 
 def test_new_feature_needs_another(new):
-    """blocks_off, which needs click: it brings it, and beside NAM the message names what was chosen, not what it brings."""
-    new("blocks_off", {}, needs=("click",))
-    plan = fc.resolve(["blocks_off"])
-    assert plan.added == ["click"] and plan.features[0] == "click" and plan.features[-1] == "blocks_off"
-    assert fc.resolve(["nam", "blocks_off"]).conflicts == [["nam", "blocks_off"]]
+    """A feature that needs another brings it, and beside NAM the message names what was chosen, not what it brings."""
+    new("big", dict(block3=100))
+    new("small", {}, needs=("big",))
+    plan = fc.resolve(["small"])
+    assert plan.added == ["big"] and plan.features[-2:] == ["big", "small"]
+    assert fc.resolve(["nam", "small"]).conflicts == [["nam", "small"]]
 
 
 def test_new_feature_too_large(new):
@@ -178,23 +192,25 @@ def test_clash(new, monkeypatch):
 
 
 def test_freed_room(new):
-    """A patch that frees Block 3 beside NAM (strand D), negative NEEDS under AUTO: click then goes with NAM, both gates still
-    do not."""
+    """A patch that frees Block 3 beside NAM, negative NEEDS under AUTO: one feature then goes with NAM, two still do not."""
     new("freed", dict(block3=-400), auto=lambda base, names: base == "unbound")
-    assert "freed" in fc.resolve(["nam", "click"]).features and "freed" not in fc.resolve(["click"]).features
-    assert fc.resolve(["nam", "fx_gate", "gate_sidechain"]).conflicts == [["nam", "fx_gate", "gate_sidechain"]]
+    new("a", dict(block3=300))
+    new("b", dict(block3=300))
+    assert "freed" in fc.resolve(["nam", "a"]).features and "freed" not in fc.resolve(["a"]).features
+    assert fc.resolve(["nam", "a", "b"]).conflicts == [["nam", "a", "b"]]
 
 
 @pytest.mark.firmware
 @pytest.mark.parametrize("base", VARS)
 def test_room_is_the_images(base):
     """ROOM and the pins against the base image: after a new base pin this says what to enter."""
-    assert fc.room(base) == fb.free(kp.load_l6ia_from_any(image(base))[0], fo.BASES[base])
+    free = fb.free(kp.load_l6ia_from_any(image(base))[0], fo.BASES[base])
+    assert {r: fc.room(base)[r] for r in free} == free
 
 
 @pytest.mark.firmware
 @pytest.mark.parametrize("base", VARS)
-def test_largest_choice_builds(monkeypatch, tmp_path, capsys, base):
+def test_largest_choice_builds(new, monkeypatch, tmp_path, capsys, base):
     """The largest choice of each base through the command line: floor_overlay's budget, integrity check and partition guard
     pass, and what is printed names no base."""
     image("stock"), image("unbound")
@@ -204,7 +220,8 @@ def test_largest_choice_builds(monkeypatch, tmp_path, capsys, base):
     fc.main()
     text = capsys.readouterr().out
     assert f"MD5 {fo.md5(out)}" in text and "unbound" not in text.lower() and "stock" not in text.lower()
-    monkeypatch.setattr(sys, "argv", ["floor_choice.py", "nam,click", "-o", str(tmp_path / "no.hxf")])
-    with pytest.raises(SystemExit, match="^NAM A2 Lite does not go together with Metronome block.$"):
+    new("big", dict(block3=100))
+    monkeypatch.setattr(sys, "argv", ["floor_choice.py", "nam,big", "-o", str(tmp_path / "no.hxf")])
+    with pytest.raises(SystemExit, match="^NAM A2 Lite does not go together with BIG.$"):
         fc.main()
     assert not (tmp_path / "no.hxf").exists()

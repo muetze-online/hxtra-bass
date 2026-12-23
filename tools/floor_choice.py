@@ -76,9 +76,10 @@ AUTO = {                    # floor_overlay feature -> whether a build of these 
 
 CLASHES = []                # ({ids}, bases it holds on, or None for every one): not together for another reason than room
 
-ROOM = {                    # floor_budget.free() of each base, less what floor_overlay.BASES pins (block3, m4, mirror)
-    'stock': dict(entry2=16_960, meta=211_980, db=3_513_292, blob0=99_124, strings_back=0),
-    'unbound': dict(entry2=5_820, meta=55_672, db=1_475_116, blob0=93_042, strings_back=105_472),
+ROOM = {                    # floor_budget.free() of each base, less what floor_overlay.BASES pins (block3, m4, mirror); nam: the base has
+                            # NAM's kernel, where a feature's DSP code may take other room (floor_budget.needs_on, once it is there)
+    'stock': dict(entry2=16_960, meta=211_980, db=3_513_292, blob0=99_124, strings_back=0, nam=False),
+    'unbound': dict(entry2=5_820, meta=55_672, db=1_475_116, blob0=93_042, strings_back=105_472, nam=True),
 }
 
 TEXT = {
