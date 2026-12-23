@@ -1181,6 +1181,8 @@ data:                               @ 0 shown reduction (Q16), 4 a slot gone sil
 .balign 4
 gr_line_middle:
     .word 0
+gr_drawn_lift:                      @ Middle's lift the drawn lights were placed with, for their erase
+    .word 0
 
 .thumb_func
 gr_play:
@@ -1200,19 +1202,37 @@ gr_xl_paint:
     ldr r0, [r5, #48]
     cbz r0, gr_xl_current
     movs r1, #0
+    adr.w r3, gr_drawn_lift
+    ldr r3, [r3]
     movs r2, #0
-    movs r3, #0
     bl slots
     movs r0, #0
     str r0, [r5, #48]
 gr_xl_current:
     ldr r7, [r5, #40]
+    ldr r0, =GR_PANEL
+    ldrb r0, [r0]
+    cbnz r6, gr_xl_edit_panel
+    cbz r0, gr_xl_play
+    cmp r0, #GR_PEDAL_PANEL
+    bne gr_xl_hidden
+gr_xl_play:                         @ Play's middle line sits higher, and its gap above the tiles fits no more than GR_PLAY_MAX
+    ubfx r0, r7, #8, #8
+    cbnz r0, gr_xl_line
+    ubfx r0, r7, #24, #7
+    cmp r0, #GR_PLAY_MAX
+    bls gr_xl_line
+    bic r7, r7, #0x7f000000
+    orr r7, r7, #(GR_PLAY_MAX << 24)
+    b gr_xl_line
+gr_xl_edit_panel:
+    cmp r0, #GR_EDIT_PANEL
+    bne gr_xl_hidden
     cbz r7, gr_xl_line
-    cbz r6, gr_xl_line
     bl selected
-    cmp r0, #0
-    it eq
-    moveq r7, #0
+    cbnz r0, gr_xl_line
+gr_xl_hidden:
+    movs r7, #0
 gr_xl_line:
     adr.w r3, gr_line_middle
     movs r2, #0
@@ -1225,15 +1245,23 @@ gr_xl_line:
 gr_xl_line_store:
     str r2, [r3]
     cbz r7, gr_xl_out
+    movs r3, #0                     @ slots moves a bar by r3 at any Position: Middle alone is lifted
+    cbnz r6, gr_xl_lift
+    ubfx r2, r7, #8, #8
+    cbnz r2, gr_xl_lift
+    movs r3, #GR_PLAY_LIFT
+gr_xl_lift:
+    adr.w r2, gr_drawn_lift
+    str r3, [r2]
     mov r0, r7
     movs r1, #1
     movs r2, #0
-    movs r3, #0
     bl slots
     str r7, [r5, #48]
 gr_xl_out:
     mov r0, r4
     pop {r4-r8, r11, pc}
+.ltorg
 .endif
 want:                               @ colour, x, y, w, h
     .space 20

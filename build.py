@@ -35,6 +35,7 @@ Steps:
        Global Setting Auto-Gain's DSP code;
      with HX_DI_BLEND=1, tools/patch_diblend.py: the DI Blend and DI Delay knobs on the Output block and their DSP code;
      with HX_IO_METER=1 (HX Stomp only), tools/patch_iometer.py: the I/O meters' DSP code;
+     with HX_OVERLOAD_GUARD=1 (HX Stomp only), tools/patch_overload.py: Overload Guard's DSP code;
      then tools/e2_compact.py: Entry 2 in fewer words, loading the same memory (room in its partition);
      and always tools/patch_comp.py: the GR meter's compressor knobs;
      last, tools/e4_compact.py: Entry 4 without the dead copies those steps leave, and the space each limited part uses)
@@ -192,6 +193,11 @@ def main():
     if os.environ.get("HX_IO_METER"):
         # after patch_diblend: its wrappers hand on to what DI Blend's leave in the registry
         run(py, "tools/patch_iometer.py", image, titled)
+        os.replace(titled, image)
+    if os.environ.get("HX_OVERLOAD_GUARD"):
+        if unit != "HX_Stomp":
+            sys.exit("build.py: HX_OVERLOAD_GUARD is not ported to the HX Stomp XL")
+        run(py, "tools/patch_overload.py", image, titled)
         os.replace(titled, image)
     # after every step that writes Entry 2: the steps' blocks in fewer words
     run(py, "tools/e2_compact.py", image, titled)
