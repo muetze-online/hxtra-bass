@@ -6,7 +6,8 @@
 @ ek_rebuild, at the entry of 0x15's rebuild of the preset (0x28106acc, its only caller): ek_arm, the stock function, ek_disarm.
 @ ek_arm: for each block position of the two paths' two rows it notes the block's model and the values of its first list, read one
 @ by one until a read fails.
-@ ek_record, at the entry of 0x28144f50(model, &{kind, path}, record), which applies one block's record: ek_apply, then the stock.
+@ ek_record, at the entry of 0x28144f50(model, &{kind, path}, record), which applies one block's record: ek_apply, then the stock, or
+@ the feature's entry whose jump was there before (NEXT, set by the patch tool).
 @ ek_apply: while armed, an effect's record (type 6: the model's preset ID at +6, its values' count at +0x10, its first list's at
 @ +0x11, the values as {u8 type, u32 value} from +0x12) whose first list is shorter than the one noted for the same model gets
 @ the noted values past its own put in, its second list moved up, and both counts raised. Each noted block serves one record: the
@@ -49,9 +50,13 @@ ek_record:                          @ (model, &{kind, path}, record) as the stoc
     push {r0-r3, r12, lr}
     bl ek_apply
     pop.w {r0-r3, r12, lr}
+.ifdef NEXT                         @ another feature's jump was there (DI Blend's): its target
+    ldr pc, =NEXT
+.else
     push.w {r4-r11, lr}             @ the function's first 8 bytes
     vpush {d8}
     ldr pc, =APPLY_REST
+.endif
 
 .macro CALL fn
     ldr r12, =\fn

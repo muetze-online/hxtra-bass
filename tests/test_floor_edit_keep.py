@@ -18,6 +18,7 @@ from test_floor_mirror import machine
 
 pytestmark = pytest.mark.firmware
 CASES = [('stock', 'edit_keep'), ('stock', 'click,dsp_meter,inst_level,long_press,save_fix,blocks_off,edit_keep'),
+         ('stock', 'di_blend,fx_gate,gate_sidechain,gr,edit_keep'),       # DI Blend's jump at the record's apply before ours
          ('unbound', 'edit_keep'), ('unbound', 'dsp_meter,inst_level,long_press,save_fix,edit_keep')]
 CONTEXT, BLOCK_INFO, PARAM_READ, MEMSET = 0x28114a1c, 0x28148ccc, 0x2814a834, 0x28155f34
 PARSE, LOCK, UNLOCK, MODEL_GET = 0x28106a24, 0x2813e63c, 0x281474dc, 0x281474c0
@@ -197,6 +198,15 @@ def test_a_record_grows_to_its_most_values_and_no_further(unit, extra, grows):
     want = (MOST, FIRST, long[:FIRST] + second) if grows else (3 + extra, 3, long[:3] + second)
     assert u.write(record(NOISE_GATE, 3, long[:3] + second)) == [want]
     assert len(u.m.calls(PARAM_READ)) == FIRST
+
+
+def test_di_blend_still_gets_every_record():
+    """Both features jump at the record's apply: ours is the function's, and it goes on to DI Blend's entry."""
+    alone, both = fi.entry0('stock', 'di_blend'), fi.entry0('stock', 'di_blend,edit_keep')
+    theirs, ours = fi.read(alone, ek.APPLY, 8), fi.read(both, ek.APPLY, 8)
+    assert theirs[:4] == ours[:4] == bytes.fromhex('5ff800f0') and theirs[4:] != ours[4:]
+    start = struct.unpack('<I', ours[4:])[0] & ~1
+    assert theirs[4:] in fi.read(both, start, 0x400)
 
 
 @pytest.mark.parametrize('name', ['stock', 'unbound'])

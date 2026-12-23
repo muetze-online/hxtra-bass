@@ -12,16 +12,18 @@ values, not 48: past them, at +0x99, the record has its second model's values (a
 
 The module goes behind segment 0 (patch_floor_mirror.add_code), which is SRAM and takes the notes with it (3 968 B of its size). A bl from the
 app does not reach there, so the two functions it runs before, REBUILD (its one caller is command 0x15's parse) and APPLY, get an
-8-byte jump at their entry; the module has the bytes it replaces.
+8-byte jump at their entry; the module has the bytes it replaces. DI Blend jumps at APPLY too (tools/patch_floor_diblend.py
+db_entry): where its jump is, the module goes on to that one's target, so the features are laid over in the order DI Blend, Edit Keep.
 Sites found 2026-12-23 (Ghidra). Checked 2026-12-23: tests/test_floor_edit_keep.py (emulator, on the built images of both bases).
 Not yet run on a unit."""
 import os
+import struct
 
 import kit_patch_amp as kp
 import l6ia
 import m4asm
 import patch_floor_tap_color as tc
-from patch_floor_mirror import add_code, jump, offset
+from patch_floor_mirror import add_code, assemble, jump, offset
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'm4', 'floor', 'floor_edit_keep.s')
 
@@ -44,15 +46,20 @@ STOCK = (                                       # what the module calls, by its 
 def patch(l6ia_bytes, log=print):
     """The image with the module behind segment 0 and the two jumps (Entry 0, nothing else)."""
     e0 = kp.get_entry_swapped(l6ia_bytes, 0)
+    at = offset(e0, APPLY, 8)
+    before = struct.unpack_from('<I', e0, at + 4)[0] if e0[at:at + 4] == jump(0)[:4] else None      # DI Blend's entry
     for va, want, what in STOCK + JUMPS:
+        if va == APPLY and before:
+            continue
         at = offset(e0, va, len(want))
         if e0[at:at + len(want)] != want:
             raise SystemExit(f'patch_floor_edit_keep.py: {va:#x} ({what}) is not stock: {e0[at:at + len(want)].hex()}')
-    code, sym = m4asm.assemble_module(SRC)
+    code, sym = assemble(SRC, f'.equ NEXT, {before:#x}\n') if before else m4asm.assemble_module(SRC)
     e0, va = add_code(bytes(e0), bytes(code))
     e0 = bytearray(e0)
     for fn, _, entry in JUMPS:
         at = offset(e0, fn, 8)
         e0[at:at + 8] = jump(va + sym[entry])
-    log(f'[+] Helix Floor: Edit Keep, {len(code)} B (its notes among them) at {va:#x}')
+    log(f'[+] Helix Floor: Edit Keep, {len(code)} B (its notes among them) at {va:#x}'
+        + (f'; then DI Blend at {before:#x}' if before else ''))
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0)})[0]
