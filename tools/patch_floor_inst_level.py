@@ -15,7 +15,9 @@ for names (the Stomp keeps them in IDs that are the Variax's here), so they are 
 them, its restore leaves them, a reset to factory settings clears them.
 After auto_gain (setter, reset) and every feature with value texts, before menu, which gives the IDs their ranges and page.
 Checked 2026-12-23: tests/test_floor_inst_level.py (emulator, on the built image). On a Helix Floor from RAM 2026-12-22: the
-levels and the Guitar Pad's on both paths within 0.02 dB, USB as the source unchanged; the names not yet."""
+levels and the Guitar Pad's on both paths within 0.02 dB, USB as the source unchanged.
+2026-12-23: the name editor (save, cancel, Home), the name on the page and both files written and read back; not yet over a real
+power-cycle (from RAM nothing reaches the flash). Eight of the widest letters (WMWMWMWM) lose the edge of the first on the page."""
 import os
 import struct
 
