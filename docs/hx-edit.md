@@ -4,7 +4,7 @@ HX Edit knows each block's knobs from its own catalog. Knobs HXtra bass adds (Di
 
 `tools/hxedit_patch.py` adds the knobs your build has to a **copy** of HX Edit, called **HXtra bass Edit**. The copy shows them, exports them and imports them again, and it counts DSP as your build does. The installed HX Edit stays as it is.
 
-**Status:** ran on an HX Stomp with HX Edit 3.82 on macOS. With v1.2.1-bass.2 (every feature ticked, run from RAM): the probe accepted every block, and HX Edit showed the new knobs with the values set on the unit. With a development build that has Distortion Mix's Mix knob: the same, plus a preset exported, changed, imported and read back on the unit, exported again with the same values, and a setlist export (`.hls`) with the knobs. With v1.2.1-bass.2 from RAM, the copy's name, NAM A2 Lite under Amp > NAM and NAM's values ran on the unit too, and a copy patched with `--keep-xenomorph` showed NAM A2 Lite and Xenomorph Fuzz Stereo blocks both as Xenomorph Fuzz with Xenomorph's values. With v1.2.1-bass.2 and with an upstream HXtra build from RAM: a preset with two NAM A2 Lite blocks, the FX Loop gate, the GR meter, Input Sidechain and the Metronome exported, changed, imported and read back on the unit; a NAM A2 Lite block moved in HX Edit kept both blocks and their values. The icon shows in the Dock, and the DSP count holds: the copy greyed out a block that the unit refused when stock HX Edit sent it. With v1.2.1-bass.3 installed (not from RAM): HXtra bass Edit patched for it ran on the unit, and presets built on the unit or imported with HX Edit kept every block and the crossover knobs through saving, reloading and a power-cycle. With v1.2.1-bass.6 installed: the probe accepted every block it can test (all but the Output block), and a preset with the MIDI, Phones and Hold Sustain blocks exported, imported and changed knob by knob in HXtra bass Edit read back on the unit with every block and value.
+**Status:** ran on an HX Stomp with HX Edit 3.82 on macOS. With v1.2.1-bass.2 (every feature ticked, run from RAM): the probe accepted every block, and HX Edit showed the new knobs with the values set on the unit. With a development build that has Distortion Mix's Mix knob: the same, plus a preset exported, changed, imported and read back on the unit, exported again with the same values, and a setlist export (`.hls`) with the knobs. With v1.2.1-bass.2 from RAM, the copy's name, NAM A2 Lite under Amp > NAM and NAM's values ran on the unit too, and a copy patched with `--keep-xenomorph` showed NAM A2 Lite and Xenomorph Fuzz Stereo blocks both as Xenomorph Fuzz with Xenomorph's values. With v1.2.1-bass.2 and with an upstream HXtra build from RAM: a preset with two NAM A2 Lite blocks, the FX Loop gate, the GR meter, Input Sidechain and the Metronome exported, changed, imported and read back on the unit; a NAM A2 Lite block moved in HX Edit kept both blocks and their values. The icon shows in the Dock, and the DSP count holds: the copy greyed out a block that the unit refused when stock HX Edit sent it. With v1.2.1-bass.3 installed (not from RAM): HXtra bass Edit patched for it ran on the unit, and presets built on the unit or imported with HX Edit kept every block and the crossover knobs through saving, reloading and a power-cycle. With v1.2.1-bass.6 installed: the probe accepted every block it can test (all but the Output block), and a preset with the MIDI, Phones and Hold Sustain blocks exported, imported and changed knob by knob in HXtra bass Edit read back on the unit with every block and value. With v1.2.1-bass.7 from RAM: the probe accepted all 11 blocks it tests, the Output block (DI Blend, DI Delay) among them, and both block rows of More Blocks ran with parallel and serial presets (section below). On a Helix Floor with a development build: see [Helix Floor](#helix-floor). Not tried on an HX Stomp XL.
 
 ## On the setup page (no command line)
 
@@ -22,7 +22,7 @@ The rest of this page is the same patch from the command line, plus the check on
 - HX Edit for firmware 3.80 (tested with HX Edit 3.82). After an HX Edit update, patch a new copy of it.
 - Python 3.10 or newer with `msgpack`, and for the check on the unit `pyusb`: `pip install msgpack pyusb`.
 - This repository (`git clone -b bass https://github.com/muetze-online/hxtra-bass.git`).
-- Line 6's stock firmware `HX_Stomp_v3.80.0_0x103966115.hxf` (see [Building](building.md#requirements)).
+- Line 6's stock firmware `HX_Stomp_v3.80.0_0x103966115.hxf` (see [Building](building.md#requirements)); for a Helix Floor build `Helix_Floor_v3.80.0_0x7d01f5efb.hxf`. Give Line 6's own file, not another project's build: the patcher refuses anything else, because knobs that file already has would be missing in the copy.
 - **The `.hxf` you installed** (from the setup page or `build.py`). The patch must fit that build exactly, so keep that file.
 
 ## Patch a copy
@@ -80,7 +80,7 @@ A patched HX Edit sends every block of a patched model with the patched number o
 python3 tools/hxedit_patch.py probe path/to/HXtra_v1.2.1-bass.3.hxf
 ```
 
-It writes one block for each kind of change and reads it back. "N of N accepted" means the copy fits. Any block dropped: don't use the copy, and check that the `.hxf` is the one installed.
+It writes one block for each kind of change and reads it back. The knobs on path A's Output block (DI Blend, DI Delay) are tested in that block, with values other than the defaults; the preset's other blocks stay. "N of N accepted" means the copy fits. Any block dropped: don't use the copy, and check that the `.hxf` is the one installed.
 
 ## What it changes
 
@@ -92,7 +92,39 @@ NAM A2 Lite sits on Xenomorph Fuzz Mono's preset ID with Xenomorph's value types
 
 HX Edit adds up each block's DSP load from its own table and greys out what doesn't fit. Your build reserves more for some blocks than stock: NAM A2 Lite 22.75 % (Xenomorph Fuzz 10 %), Distortion Mix 1 % more on each distortion, the FX Loop gate 0.2 % (stereo 0.4 %), Input Sidechain on the Noise Gate 0.1 % (stereo 0.2 %). The copy takes each block's cost from your `.hxf` and raises HX Edit's figure by the difference, so it never lets through a preset the unit would refuse. `plan` lists every change.
 
-Only data files of the copy change: in `Contents/Resources` `Helix.sym`, `HelixModelDefs.bin`, `HX_ModelCatalog.bin`, `HX_ModelCatalog.json` and `HelixControls.json`, for the name `Contents/Info.plist` and `Base.lproj/MainMenu.nib`, and a new icon file `HXtraBassEdit.icns`. The program itself stays Line 6's. Every value comes from your own files when you patch: the knobs are the ones your `.hxf` has beyond stock 3.80 (Entry 3 of both images), and each new knob gets the display type that stock knobs with the same range use (dB, Hz with Off, percent, on/off). List knobs whose labels no stock knob has, such as Mode (Full/Xover), get a display type of their own. With `--labels stock` they take a stock type with as many labels instead (Off/On for Full/Xover).
+Apart from the two block rows (next section) only data files of the copy change: in `Contents/Resources` `Helix.sym`, `HelixModelDefs.bin`, `HX_ModelCatalog.bin`, `HX_ModelCatalog.json` and `HelixControls.json`, for the name `Contents/Info.plist` and `Base.lproj/MainMenu.nib`, and a new icon file `HXtraBassEdit.icns`. The program itself stays Line 6's. Every value comes from your own files when you patch: the knobs are the ones your `.hxf` has beyond stock 3.80 (Entry 3 of both images), and each new knob gets the display type that stock knobs with the same range use (dB, Hz with Off, percent, on/off). List knobs whose labels no stock knob has, such as Mode (Full/Xover), get a display type of their own. With `--labels stock` they take a stock type with as many labels instead (Off/On for Full/Xover).
+
+## More Blocks: both rows
+
+Stock HX Edit shows the 8 blocks of the top row. If your build's More Blocks takes both rows from HX Edit (v1.2.1-bass.7 does; the tests below ran on an HX Stomp from RAM with that build), `patch` also changes the copy's program: the Edit view then shows up to 16 blocks on both rows, and you can add, delete and move blocks on the bottom row. `plan` and `patch` say so (`both block rows shown and edited`), `check` finds a copy that doesn't fit the build.
+
+- **Parallel presets** are tested on an HX Stomp with HX Edit 3.82: add, delete, move, change the row, drag a block between two others, undo and redo.
+- **Serial presets** show as two rows with a Split and a Merge, as HX Edit has no serial view. They stay serial. Tested on an HX Stomp: add, delete, move, change the row, drag a block between two others, undo and redo.
+- **Copy and paste** a block into an empty place works with up to 16 blocks: the pasted block gets a free number from all 16. Copies made before 2026-12-21 refuse the paste once 15 blocks are in the preset; `check` says so, make a new copy. Tested on an HX Stomp: with 15 blocks, a block pasted into the empty place on either row arrives as HX Edit shows it.
+- **A model set at the unit** in an empty place shows in HX Edit with up to 16 blocks, as with a paste. Copies made before (also those with the paste fix) left the place empty in HX Edit once 8 blocks were in the preset; `check` says so, make a new copy. Tested on an HX Stomp: with 15 blocks, a model set in the empty place of the bottom row showed at once.
+- A preset with blocks on both rows of a column, sent to the unit while a serial preset is selected, becomes serial. Select another preset first.
+- **Export and import** (`.hlx`) keep all 16 blocks and their values. A serial preset comes back parallel: the file has no place for it (`@topology0` is `SABJ`, as for a parallel preset with a Split and a Merge), so the unit can't tell them apart. After importing a serial preset, select its Output block at the unit and turn the Lower Knob right (Serial Main L/R). A tail preset loses its tail the same way (not tested). Tested on an HX Stomp: a serial preset with 15 blocks came back with every block and value but parallel; a parallel one with 16 blocks came back unchanged.
+- On a Mac it needs the `patch` command: the copy shows both rows on Apple silicon and on an Intel Mac (also under Rosetta); the setup page's Mac copy shows the top row only, as before. On Windows `patch` and the setup page both change the copy's `HX Edit.exe` of HX Edit 3.82 the same way (not yet run on a Windows PC). That takes Line 6's signature off the copy's `HX Edit.exe`, since the change breaks it; the installed HX Edit keeps it. `check` says which of the program's codes (arm64, x86_64, win32) show both rows; a copy made before 2026-12-21 shows them on Apple silicon only, make it anew for an Intel Mac. So does a copy of an HX Edit version the patcher doesn't know; `patch` then says why.
+- Use the copy only with the build it was made for: older More Blocks builds and firmware without More Blocks can't take both rows.
+
+`tools/hxedit_rows.py` finds the places by function names and the instructions around them, in the arm64 and the x86_64 code, and in each code changes all of them or none. `HX Edit.exe` has no function names: the patcher knows HX Edit 3.82's by its SHA-256 and changes the same places by address, all of them or none; any other `HX Edit.exe` stays as it is. No code of Line 6 is in this repository.
+
+## Helix Floor
+
+HXtra bass has no release for the Helix Floor yet; this describes the patcher with development builds. It works as for the HX Stomp, with the Floor's own stock file:
+
+```sh
+python3 tools/hxedit_patch.py --stock path/to/Helix_Floor_v3.80.0_0x7d01f5efb.hxf patch "$HOME/Applications/HXtra bass Edit Floor.app" path/to/your-floor-build.hxf --from "/Applications/HX Edit.app"
+```
+
+- **One copy per unit and build.** The HX Stomp and the Floor use some preset IDs for different blocks (380 is the MIDI block on the HX Stomp and NAM A2 Lite on the Floor), so a copy made for one doesn't fit the other. `check` and `patch` refuse the mix.
+- **NAM A2 Lite** is a block of its own on the Floor (preset ID 380), listed under **Amp > NAM** with its eight knobs. Model reads as a number from 1 to 128; HX Edit doesn't know the captures' names.
+- **Guitar Pad** shows a preset's level in dB when the build has Instrument Level.
+- **Both block rows** and eight snapshots are stock on the Floor and need no patch.
+- **`probe`** talks to the Floor when it gets a Floor build. It doesn't test NAM A2 Lite.
+- **Don't import or paste presets in HX Edit on the Floor with the current development build:** the target preset ends up empty, only its name arrives. Stock HX Edit does the same with that build, so the copy isn't the cause; it is being looked into. Save, load, export and moving blocks work.
+
+Ran on a Helix Floor with HX Edit 3.82 on macOS and a development build installed (NAM A2 Lite, Distortion Mix, GR meter, Instrument Level): `probe` accepted all 7 blocks it tests; NAM, Distortion Mix, the GR meter's knobs and Guitar Pad at -3 dB showed the values set on the unit; saving, reloading and export kept them; moving a NAM and a distortion block kept every value; and with two NAM blocks on a path the copy greyed out a third, which the Floor refuses too. Import couldn't be tested (see above).
 
 ## Limits
 

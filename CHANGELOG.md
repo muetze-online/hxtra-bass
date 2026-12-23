@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-23
+
+- **HXtra bass Edit for the Helix Floor** (development builds only, [docs/hx-edit.md](docs/hx-edit.md#helix-floor)): `tools/hxedit_patch.py` now patches HX Edit for the HX Stomp and for the Floor. The Floor copy gets NAM A2 Lite under Amp > NAM and Guitar Pad in dB; HX Stomp copies come out the same as before. `check` now reports a block the copy lacks, and `--stock` takes Line 6's own file only. Ran on a Helix Floor: showing, saving, loading, exporting and moving blocks. Importing or pasting a preset leaves the target empty with the current Floor build, with stock HX Edit too; not fixed yet.
+
 ## 2026-12-20
 
 - **GR meter for several compressors, in every build** ([web/features.html](web/features.html#gr-meter)): the meter now reads the gain reduction each compressor already reports (its stock `GainEvent` events) instead of measuring it with code of its own on the DSP. Each compressor with Mtr Size on gets its own bar, at its own position, direction and size; the 3-Band Comp is new and has a bar for each band. Six bars at most, from the first three compressors in the preset. No switch any more (`HX_GR` does nothing), no DSP code: 732 words of Block 3 and 3,300 bytes of Entry 2 are free again, so NAM A2 Lite keeps all its blocks beside it. Off by default, as before. On the HX Stomp XL only the first bar shows, not verified on a unit. Also open upstream as [#352](https://github.com/wisemandenny/hxtra/pull/352).
