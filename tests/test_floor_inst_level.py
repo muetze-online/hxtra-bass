@@ -5,8 +5,10 @@ The built image's own Entry 0 runs in the emulator. Real code: the Global Settin
 text, labels, page function and the function that sends a path's source. Stubbed: the parameter functions (they record what goes
 to the DSP), locks, log, the setter's notices, the knobs' widgets.
 Gegenproben: the stock image sends no gain; other settings turn, press and read as in the stock image; other sources get 0 dB.
-Not covered: the DSPs themselves, a preset load on the unit, saving, the screen (muetze's test).
-Checked 2026-12-22."""
+The names: real are also the editor's page and buttons, the settings' save task and the whole file code down to its sector reads and
+writes, which go to a dict here (Flash).
+Not covered: the DSPs themselves, a preset load on the unit, the flash itself, the screen (muetze's test).
+Checked 2026-12-23."""
 import os
 import struct
 import sys
@@ -29,7 +31,7 @@ pytestmark = pytest.mark.firmware
 ALL = 'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,gr,breathing_line,preset_color,long_press,inst_level'
 CASES = ('inst_level', ALL)
 STOCK = (100, 1)                    # the stock's defaults of ACTIVE and LEVEL
-SELECT, SETTER, RESET, TURN, CLICK, PAINT, TEXT = (va for va, *_ in il.JUMPS)
+SELECT, SETTER, RESET, TURN, CLICK, PAINT, TEXT, DRAW, KEY, _, LOAD = (va for va, *_ in il.JUMPS)
 STORE, CTX_PTR = 0x284e80ac, 0x282c69b0
 CTX, PCTX, VALUE, OUT, PANEL, APPS = 0x29f00000, 0x29f01000, 0x29f02000, 0x29f03000, 0x29f04000, 0x29e00000
 APP_SIZE, PATH_SIZE, INSTANCE, N_APPS = 0xb424, 0x150, 0xac8, 0x16878
@@ -38,6 +40,13 @@ PAD_SWITCH = 0x2808c0a4                         # (setting, on): the input pad i
 SLOT_TEXT, SLOT_RING = 0x280cde30, 0x280cd8c4
 GUITAR, MULTI, USB, RETURN1 = 2, 1, 14, 7
 GLOBAL_PAD, NUMBERING = 0x1f, 27
+# the name editor and the settings' partition
+EDITOR, EVENT, HOLDER, VIEW, SHOWN_PANEL = 0x2818a380, 0x29f05000, 0x29f05100, 0x2818a32f, 0x2818a32e
+CANCEL, DELETE, INSERT, SAVE, PRESS, RELEASE = 0xc, 0xd, 0xe, 0x11, 1, 2
+SAVE_TASK, SAVE_DUE, UNSAVED, NO_COPY = 0x2814f14c, 0x284e9650, 0x284e80a5, 0x284e9644
+MAIN_SAVE, APPLY, FACTORY_CALL = 0x280fa4cc, 0x28150914, 0x280c394e
+SECTOR_OPEN, SECTOR_CLOSE, FILES, FILE_SECTORS = 0x1000446c, 0x10004510, 0x1ec82, 0x14
+WIDGETS = (0x2808de24, 0x2808e4c4, 0x2808ee38, 0x2808ee44, 0x280cf450, 0x2808a060, 0x2808a0e0, 0x2808c1a4, 0x2808c248)
 
 
 @pytest.fixture(scope='module')
@@ -202,7 +211,7 @@ def test_each_instrument_keeps_its_own(unit):
     assert u.sent == every(0.0) and u.text(il.LEVEL) == '0.0dB'
     u.turn(il.ACTIVE, 8)
     assert u.text(il.ACTIVE) == 'Inst 3' and u.text(il.LEVEL) == '+15.0dB'
-    u.m.call(CLICK, CTX, il.ACTIVE, 1)
+    u.m.call(CLICK, CTX, il.ACTIVE, 8)                          # not from the unit's own knob, which opens the name editor
     assert u.sent == every(0.0) and u.text(il.ACTIVE) == 'Inst 1'
     for i in range(1, 7):
         assert u.turn(il.ACTIVE, 4) == (1, every(steps[i] / 2))
@@ -283,3 +292,256 @@ def test_others_as_stock(m4emu, images):
         seen.append((out, u.slots))
     assert seen[0] == seen[1] and seen[0][1]
     assert value_text(machine(m4emu, images['inst_level']), NUMBERING, 0)
+
+
+class Flash:
+    """The sectors behind the partition's file code, as the driver's handles read and write them; .written: the sectors a
+    write went to. cut: writes that still get through, for a power cut."""
+
+    def __init__(self, fill=0xff):
+        self.bytes, self.fill, self.written, self.cut, self.pos = {}, fill, set(), None, {}
+
+    def on(self, m):
+        table, at = 0x29f06000, {}
+        for i, fn in enumerate((self.read, self.write, self.seek, self.sync)):
+            stub = 0x29f06100 + 16 * i
+            m.u32(table + 4 * i, stub | 1)
+            m.stub(stub, lambda m, fn=fn: fn(m, at))
+
+        def start(m):
+            at[m.reg('r0')] = m.reg('r3') * 0x200
+            self.pos[m.reg('r0')] = 0
+            m.u32(m.reg('r0'), table)
+            m.reg('r0', 0)
+        m.stub(SECTOR_OPEN, start)
+        m.stub(SECTOR_CLOSE, lambda m: m.reg('r0', 0))
+
+    def read(self, m, at):
+        h, to, n = m.reg('r0'), m.reg('r1'), m.reg('r2')
+        m.write(to, bytes(self.bytes.get(at[h] + self.pos[h] + i, self.fill) for i in range(n)))
+        self.pos[h] += n
+        m.reg('r0', n)
+
+    def write(self, m, at):
+        h, data = m.reg('r0'), m.read(m.reg('r1'), m.reg('r2'))
+        if self.cut is None or self.cut > 0:
+            for i, b in enumerate(data):
+                self.bytes[at[h] + self.pos[h] + i] = b
+                self.written.add((at[h] + self.pos[h] + i) // 0x200)
+            self.cut = self.cut and self.cut - 1
+        self.pos[h] += len(data)
+        m.reg('r0', len(data))
+
+    def seek(self, m, at):
+        assert m.reg('r2') == 0
+        self.pos[m.reg('r0')] = m.reg('r1')
+        m.reg('r0', 0)
+
+    def sync(self, m, at):
+        m.reg('r0', 0)
+
+
+class Named(Unit):
+    """A Unit with a flash, its name editor and its save task, booted."""
+
+    def __init__(self, m4emu, e0, flash):
+        super().__init__(m4emu, e0)
+        m, self.titles, self.saves = self.m, [], 0
+        flash.on(m)
+        for fn in WIDGETS + (0x1008910c, 0x100891b8, 0x100891c8, 0x28107ba8, 0x10089390, 0x280ea374):
+            m.stub(fn, lambda m: m.reg('r0', 0))
+        m.stub(0x2808df40, lambda m: self.titles.append((m.reg('r0') - EDITOR, m.read(m.reg('r1'), max(m.reg('r2') & 31, 1)))))
+
+        def save(m):
+            self.saves += 1
+            m.reg('r0', 0)
+        m.stub(MAIN_SAVE, save)
+        m.write(NO_COPY, b'\1')
+        m.u32(HOLDER, EDITOR)
+        m.stub(APPLY, lambda m: m.reg('r0', 0))
+        assert m.call(LOAD) == 0 and [r[1] for r in m.calls(APPLY)] == [i for i in range(0x89) if i not in (0x22, 0x2d)]
+
+    def view(self, view=None, panel=None):
+        if view is not None:
+            self.m.write(SHOWN_PANEL, bytes([panel, view]))
+        return tuple(self.m.read(SHOWN_PANEL, 2)[::-1])
+
+    def key(self, key, kind):
+        self.m.write(EVENT, struct.pack('<BBHI', 0, key, 0, kind))
+        self.m.call(KEY, EVENT, HOLDER)
+
+    def tap(self, key):
+        self.key(key, PRESS)
+        self.key(key, RELEASE)
+
+    def open(self):
+        """A press on Active Instr., as the unit sends it: the release comes when the editor is up."""
+        self.view(3, 4)
+        self.m.call(CLICK, CTX, il.ACTIVE, 1)
+        assert self.view() == (5, 3)
+        self.m.write(EDITOR, b'\0')
+        self.titles.clear()
+        self.m.call(DRAW, 0, 1, EDITOR)
+        self.key(CANCEL, RELEASE)
+        assert self.view() == (5, 3)
+        return self.m.read(EDITOR + 0x48, 17)
+
+    def rename(self, name):
+        self.open()
+        self.m.write(EDITOR + 0x48, name.encode().ljust(8, b' ')[:8])
+        self.tap(SAVE)
+        assert self.view() == (3, 4)
+
+    def save(self):
+        self.m.u32(SAVE_DUE, 1)
+        self.m.call(SAVE_TASK)
+
+    def names(self):
+        self.setting(il.ACTIVE, STOCK[0])
+        out = [self.text(il.ACTIVE)]
+        while self.turn(il.ACTIVE, 4)[0]:
+            out.append(self.text(il.ACTIVE))
+        self.setting(il.ACTIVE, STOCK[0])
+        return out
+
+
+DEFAULTS = [f'Inst {i + 1}' for i in range(7)]
+SEVEN = ['P-Bass', 'Jazz 5', 'Preci 62', 'x', 'A B  C', '/', 'Upright']
+
+
+@pytest.fixture(params=CASES)
+def entry(request, images):
+    return images[request.param]
+
+
+def test_editor(m4emu, entry):
+    """A press opens it on the picked name; the page has our title and the characters; Save, Cancel, the opening press's release."""
+    u = Named(m4emu, entry, Flash())
+    u.turn(il.ACTIVE, 8)
+    raw = u.raw(il.ACTIVE)
+    u.m.write(UNSAVED, b'\0')
+    assert u.open() == b'Inst 3  ' + bytes(9)
+    assert (0x5c, b'Rename Instrument') in u.titles
+    cells = [t[:1] for at, t in u.titles if at >= 0xb4][-16:]
+    assert b''.join(cells) == b'Inst 3  ' + bytes(8)
+    assert u.m.read(EDITOR + 0x3c, 2) == b'\x08\x08'
+    u.m.write(EDITOR + 0x48, b'Fretless')
+    u.tap(CANCEL)
+    assert u.view() == (3, 4) and u.text(il.ACTIVE) == 'Inst 3' and u.m.read(UNSAVED, 1) == b'\0'
+    u.rename('Fretless')
+    assert u.text(il.ACTIVE) == 'Fretless' and u.m.read(UNSAVED, 1) == b'\1' and u.raw(il.ACTIVE) == raw
+    assert u.open()[:9] == b'Fretless\0'
+    u.m.write(EDITOR + 0x48, b'  a\0b \0 ')
+    u.tap(SAVE)
+    assert u.text(il.ACTIVE) == '  a b'
+    u.rename('')
+    assert u.text(il.ACTIVE) == 'Inst 3'
+    u.open()
+    u.tap(DELETE)
+    assert u.view() == (5, 3) and u.m.read(EDITOR + 0x48, 9) == b'nst 3  \0\0'
+    u.tap(INSERT)
+    u.tap(SAVE)
+    assert u.text(il.ACTIVE) == ' nst 3'
+    u.rename('')
+    assert u.text(il.ACTIVE, size=5) == 'Inst'
+
+
+def test_editor_keeps_the_stocks_names(m4emu, images):
+    """The other names' pages and buttons run as in the stock image: a preset's name, Cancel."""
+    seen = []
+    for names in ('', 'inst_level'):
+        u = Unit(m4emu, images[names])
+        m, log = u.m, []
+        for fn in WIDGETS + (0x100891b8, 0x100891c8, 0x28107ba8, 0x10089390):
+            m.stub(fn, lambda m, fn=fn: log.append((hex(fn), m.reg('r0'))))
+        m.stub(0x2808df40, lambda m: log.append((m.reg('r0') - EDITOR, m.reg('r1'))))
+        for fn in (0x281043c0, 0x281043d4):
+            m.stub(fn, lambda m: m.reg('r0', 0))
+        m.stub(0x281064a4, lambda m: m.reg('r0', VALUE))
+        m.write(VALUE, b'My preset\0')
+        m.u32(HOLDER, EDITOR)
+        m.write(EDITOR, bytes(0x60))
+        m.write(EDITOR + 0x3c, b'\x10\x03')
+        for shown in (1, 1, 0):
+            m.call(DRAW, 0, shown, EDITOR)
+        for kind in (PRESS, RELEASE):
+            m.write(EVENT, struct.pack('<BBHI', 0, CANCEL, 0, kind))
+            m.call(KEY, EVENT, HOLDER)
+            log.append(m.read(SHOWN_PANEL, 2))
+        seen.append((log, m.read(EDITOR, 0x60)))
+    assert seen[0] == seen[1] and seen[0][0][-1] == b'\5\4'
+
+
+@pytest.mark.parametrize('fill', (0xff, 0))
+def test_names_survive(m4emu, entry, fill):
+    """Seven names over two power cycles, a changed one too; only the sectors of files 6 and 7 are written, and only when a name changed."""
+    flash = Flash(fill)
+    u = Named(m4emu, entry, flash)
+    assert u.names() == DEFAULTS
+    u.save()
+    flash.written.clear()
+    u.m.write(UNSAVED, b'\1')
+    u.save()
+    assert u.saves and not flash.written                        # a setting alone
+    u.setting(il.ACTIVE, STOCK[0])
+    for i, name in enumerate(SEVEN):
+        assert not i or u.turn(il.ACTIVE, 4)[0]
+        u.rename(name)
+    assert u.names() == SEVEN
+    u.save()
+    assert flash.written and flash.written <= set(range(FILES + 6 * FILE_SECTORS, FILES + 8 * FILE_SECTORS))
+    u = Named(m4emu, entry, flash)
+    assert u.names() == SEVEN and u.m.read(UNSAVED, 1) in b'\0\1'
+    u.rename('Other')
+    u.save()
+    assert Named(m4emu, entry, flash).names() == ['Other'] + SEVEN[1:]
+
+
+def test_power_cut(m4emu, images):
+    """A save cut off after any of its writes leaves the names before it or the new ones, never a mix."""
+    e0, old = images['inst_level'], ['Old'] + DEFAULTS[1:]
+    seen = set()
+    for cut in range(16):
+        flash = Flash()
+        u = Named(m4emu, e0, flash)
+        u.rename('Old')
+        u.save()
+        u.rename('New')
+        flash.cut = cut
+        u.save()
+        flash.cut = None
+        u = Named(m4emu, e0, flash)
+        got = u.names()
+        assert got in (old, ['New'] + DEFAULTS[1:]), cut
+        seen.add(got[0])
+        u.save()                                                # and what the cut broke is whole again
+        assert Named(m4emu, e0, flash).names() == got
+    assert seen == {'Old', 'New'}
+
+
+def test_foreign_file(m4emu, images):
+    """Files 6 and 7 that are not ours: the defaults."""
+    flash = Flash()
+    u = Named(m4emu, images['inst_level'], flash)
+    u.rename('Mine')
+    u.save()
+    for at in [a for a in flash.bytes if flash.bytes[a] == ord('M')]:
+        flash.bytes[at] = ord('N')
+    assert Named(m4emu, images['inst_level'], flash).names() == DEFAULTS
+
+
+def test_reset_and_restore(m4emu, entry):
+    """Global Settings' own reset clears the names, and in the file too; a backup's restore, the other caller, keeps them."""
+    import m4emu as emu
+    flash = Flash()
+    u = Named(m4emu, entry, flash)
+    u.rename('Mine')
+    u.save()
+    u.m.call(RESET)
+    assert u.names()[0] == 'Mine'
+    u.m.stub(FACTORY_CALL + 4, lambda m: m.reg('lr', emu.RETURN | 1))
+    u.m.call(FACTORY_CALL)
+    u.m.call(LOAD)                                              # as the reset goes on: not the file's names again
+    assert u.names() == DEFAULTS
+    u.save()
+    assert Named(m4emu, entry, flash).names() == DEFAULTS

@@ -73,7 +73,7 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              PresetDn); the bound Stomp footswitch toggles on its release when tapped and runs the action when held. After the
              features with value texts (its value texts go before theirs) and before menu, which gives its two IDs their range.
   inst_level  Global Settings > HXtra > Instrument (tools/patch_floor_inst_level.py; the Stomp's HX_INST_LEVEL): Active Instr. picks one
-             of seven instruments, Instr. Level is its own level (-15..+15 dB), and a preset's Guitar Pad takes -12..+12 dB too;
+             of seven instruments (pressed, it opens the name editor on its name), Instr. Level is its own level (-15..+15 dB), and a preset's Guitar Pad takes -12..+12 dB too;
              the sum goes to the input gain of every path whose source is Guitar or Multi. After auto_gain (setter, reset) and the
              features with value texts, before menu, which gives its settings their range.
   menu       Global Settings > HXtra (tools/patch_floor_menu.py): a category of its own, the seventh icon, with the settings of

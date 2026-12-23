@@ -8,12 +8,20 @@
 @   il_turn    a knob on one of the two settings; il_click: its press, back to the default
 @   il_paint   their slot in Global Settings: the text and the ring
 @   il_text    their value texts, and the Guitar Pad's past On
+@ and the instruments' names, eight characters each: a press on ACTIVE opens the stock's own name editor on the picked one's
+@   il_draw    the editor's page opens: our title and name (its MODE is none of the stock's)
+@   il_key     its buttons: Save and Cancel go back to where the press came from
+@   il_save    the store's save (its own task): the names' file behind it, when a name changed
+@   il_load    the boot, once: the names from the file
+@ The names are twice in files of their own, FILE and the one behind it, the two the stock has room for and never uses in the
+@ partition of its settings, one written after the other: a save cut off leaves one of them whole. (The partition's own two copies
+@ of a file are no help there: the stock's repair of a file fills it from file 0, whichever file it is.)
 @ The seven levels share two spare IDs, so their records hold packed values and every reader of a value is one of these:
 @   ACTIVE  bits 0..2 the picked instrument, then the levels of instruments 5..7, 6 bits each
 @   LEVEL   the levels of instruments 1..4, 6 bits each
 @ a level in steps of 0.5 dB, two's complement: all zero is instrument 1 and 0 dB everywhere. The records hold this XOR the
 @ stock's default of their ID (100 and 1), which every unit has in its saved settings before it first runs this.
-@ Each enters through an 8-byte jump over the firmware function's start, which is replayed here, or goes on to the feature that
+@ Each enters through an 8-byte jump over a firmware function's first instructions, which are replayed here, or goes on to the feature that
 @ had the place before (il_set_else, il_reset_else, il_text_else: the build writes them).
 .syntax unified
 .thumb
@@ -66,6 +74,44 @@
 .equ FLOAT, 3
 .equ UI, 1                          @ the setter's and the click's source: this unit's own knobs
 .equ SLOTS, 6
+.equ NAME, 8                        @ a name's characters, 0s behind a shorter one; all 0: its default, "Inst 1"..
+.equ NAMES, INSTRUMENTS * NAME
+.equ FILE, 6                        @ and 7
+.equ FILE_SEED, 0x494c4e31          @ of its check, the file's first word; the names behind it
+.equ FS, 0x281db6bc                 @ the settings' partition, set up by its first user
+.equ FS_INIT, 0x280fa035
+.equ FS_OPEN, 0x281121e9            @ (FS, file, 0 read or 1 write, handle), < 0 on error, as the next three
+.equ FS_READ, 0x28112339            @ (handle, to, size) -> bytes
+.equ FS_WRITE, 0x28112499           @ (handle, from, size)
+.equ FS_CLOSE, 0x28112291           @ (handle): a written one counts from here
+.equ HANDLE, 0x60
+.equ SAVE_REST, 0x280fa4cd          @ (1): the main store to its file
+.equ LOAD_CALL, 0x28125f99          @ the first call of the saved settings' way to the setter
+.equ LOAD_REST, 0x280faa55
+.equ UNSAVED, 0x284e80a5            @ 1: the main store is to be saved
+.equ FACTORY, 0x280c3953            @ where Global Settings' own reset to factory settings returns to
+.equ EDITOR, 0x2809286d             @ () -> the name editor
+.equ ED_LEN, 0x3c                   @ in it: the name's length, whose name (0..7 the stock's), its index, the name, the title
+.equ ED_MODE, 0x3d
+.equ ED_INDEX, 0x44
+.equ ED_NAME, 0x48
+.equ ED_TITLE, 0x5c
+.equ MODE, 8
+.equ SET_TEXT, 0x2808df41           @ (text widget, text, length)
+.equ SHOW_VIEW, 0x28092b55          @ (view); the one that is on: VIEW
+.equ SHOW_PANEL, 0x28092bad
+.equ VIEW, 0x2818a32f
+.equ PANEL, 0x2818a32e
+.equ TITLE_LEN, 17                 @ il_title's
+.equ REDRAW, 0x2808a061
+.equ EDITOR_VIEW, 5
+.equ EDITOR_PANEL, 3
+.equ DRAW_REST, 0x280cfc6d          @ (0, 1 shown or 0 gone, editor)
+.equ KEY_REST, 0x280cf02d           @ (event, &editor), event[4] == RELEASE only
+.equ PRESS, 1
+.equ RELEASE, 2
+.equ KEY_CANCEL, 0xc
+.equ KEY_SAVE, 0x11
 
 .macro PLAIN value, id               @ a record's value <-> the packed one
     cmp \id, #LEVEL
@@ -129,6 +175,10 @@ set_before:
 .thumb_func
 il_reset:
     push {r4, lr}
+    ldr r1, =FACTORY                @ a backup's restore comes here too: it holds no names, so they stay
+    cmp lr, r1
+    it eq
+    bleq clear_names
     bl reset_before
     mov r4, r0
     bl apply
@@ -394,9 +444,347 @@ il_click:                           @ (ctx, ID, source)
     mov r3, r2
     ldr r12, =CLICK_REST
     bx r12
-1:  mov r0, r1                      @ only its own field: the record holds other instruments' levels
+1:  cmp r1, #ACTIVE
+    it eq
+    cmpeq r2, #UI
+    beq rename
+    mov r0, r1                      @ only its own field: the record holds other instruments' levels
     movs r1, #0
     b put
+
+rename:                             @ the picked instrument's name in the editor
+    push {r4, lr}
+    ldr r3, =EDITOR
+    blx r3
+    mov r4, r0
+    bl active
+    strb.w r0, [r4, #ED_INDEX]
+    movw r0, #MODE << 8 | NAME
+    strh r0, [r4, #ED_LEN]
+    ldr r4, =VIEW
+    ldrb r0, [r4]
+    ldrb r1, [r4, #PANEL - VIEW]
+    adr r2, il_back
+    strb r0, [r2]
+    strb r1, [r2, #1]
+    movs r0, #1                     @ the press that opens it is still down
+    strb r0, [r2, #2]
+    movs r0, #EDITOR_VIEW
+    movs r1, #EDITOR_PANEL
+    pop.w {r4, lr}
+
+show:                               @ (view, panel)
+    push {r4, lr}
+    mov r4, r1
+    ldr r3, =SHOW_VIEW
+    blx r3
+    mov r0, r4
+    pop.w {r4, lr}
+    ldr r3, =SHOW_PANEL
+    bx r3
+
+.thumb_func
+il_draw:                            @ (0, shown, editor)
+    push {r0-r2, r4, r5, lr}
+    mov r4, r2
+    ldrb r5, [r2]                   @ 1: it is up already
+    bl draw_stock
+    ldr r1, [sp, #4]
+    cbz r1, 1f
+    cbnz r5, 1f
+    ldrb.w r1, [r4, #ED_MODE]
+    cmp r1, #MODE
+    bne 1f
+    add r0, r4, #ED_TITLE
+    adr r1, il_title
+    movs r2, #TITLE_LEN
+    ldr r3, =SET_TEXT
+    blx r3
+    ldrb.w r0, [r4, #ED_INDEX]
+    add r1, r4, #ED_NAME
+    bl name
+    ldr r0, [r4, #ED_NAME]          @ spaces behind it: the cursor can go past its end
+    ldr r1, [r4, #ED_NAME + 4]
+    bl spaces
+    str r0, [r4, #ED_NAME]
+    mov r0, r1
+    bl spaces
+    str r0, [r4, #ED_NAME + 4]
+    pop {r0-r2}                     @ again, now that it is up: the name's characters
+    pop.w {r4, r5, lr}
+    b draw_stock
+1:  add sp, #12
+    pop {r4, r5, pc}
+
+draw_stock:
+    push.w {r3-r9, lr}
+    mov r6, r1
+    mov r5, r2
+    ldr r12, =DRAW_REST
+    bx r12
+
+spaces:                             @ (4 characters) -> the same with ' ' for 0
+    mvn r2, #0
+    uadd8 r2, r0, r2                @ GE per byte that is not 0
+    ldr r2, =0x20202020
+    sel r0, r0, r2
+    bx lr
+
+.thumb_func
+il_key:                             @ (event, &editor)
+    ldr r2, [r1]
+    ldrb.w r2, [r2, #ED_MODE]
+    ldr r3, [r0, #4]
+    cmp r2, #MODE
+    bne 2f
+    adr r2, il_back
+    cmp r3, #PRESS
+    itt eq
+    moveq r12, #0
+    strbeq r12, [r2, #2]
+    ldrb r12, [r2, #2]
+    cmp.w r12, #0
+    it ne
+    bxne lr                         @ the release of the press that opened it is not its Cancel
+2:  cmp r3, #RELEASE
+    it ne
+    bxne lr
+    push {r4, lr}
+    ldr r4, [r1]
+    ldrb.w r2, [r4, #ED_MODE]
+    ldrb r3, [r0, #1]
+    cmp r2, #MODE
+    bne 1f
+    cmp r3, #KEY_SAVE
+    it eq
+    bleq take
+    cmp r3, #KEY_SAVE
+    it ne
+    cmpne r3, #KEY_CANCEL
+    bne 1f
+    adr r2, il_back
+    ldrb r0, [r2]
+    ldrb r1, [r2, #1]
+    bl show
+    movs r0, #1
+    movs r1, #1
+    pop.w {r4, lr}
+    ldr r3, =REDRAW
+    bx r3
+1:  pop.w {r4, lr}
+    ldr r12, =KEY_REST
+    bx r12
+
+take:                               @ r4 the editor: its name to the instrument's; keeps r3
+    push {r3, r5, lr}
+    ldrb.w r0, [r4, #ED_INDEX]
+    cmp r0, #INSTRUMENTS
+    bhs 4f
+    adr r5, il_store
+    add r5, r5, r0, lsl #3
+    movs r2, #NAME - 1
+    movs r3, #0                     @ from its end: 0s until the first character
+    add r4, #ED_NAME
+1:  ldrb r1, [r4, r2]
+    cmp r1, #' '
+    it eq
+    moveq r1, #0
+    cbnz r1, 2f
+    cbz r3, 3f
+    movs r1, #' '
+2:  movs r3, #1
+3:  strb r1, [r5, r2]
+    subs r2, #1
+    bpl 1b
+    bl unsaved
+4:  pop {r3, r5, pc}
+
+unsaved:
+    adr r1, il_back
+    movs r0, #1
+    strb r0, [r1, #3]
+    ldr r1, =UNSAVED
+    strb r0, [r1]
+    bx lr
+
+clear_names:
+    push {r3, lr}
+    adr r0, il_store
+    movs r1, #NAMES / 4
+    movs r2, #0
+1:  str r2, [r0], #4
+    subs r1, #1
+    bne 1b
+    bl unsaved
+    pop {r3, pc}
+
+name:                               @ (instrument, out 9 bytes)
+    adr r2, il_store
+    add r2, r2, r0, lsl #3
+    ldrd r2, r3, [r2]
+    cbz r2, 1f                      @ the first characters are never 0 in a name
+    str r2, [r1]
+    str r3, [r1, #4]
+    movs r3, #0
+    strb r3, [r1, #NAME]
+    bx lr
+1:  ldr r2, =0x74736e49             @ "Inst"
+    str r2, [r1]
+    adds r0, #'1'
+    lsls r0, r0, #8
+    adds r0, #' '
+    str r0, [r1, #4]
+    movs r3, #0
+    strb r3, [r1, #NAME]
+    bx lr
+
+.thumb_func
+il_save:                            @ the settings' task
+    push {r4, lr}
+    movs r0, #1
+    ldr r3, =SAVE_REST
+    blx r3
+    mov r4, r0
+    adr r1, il_back
+    ldrb r0, [r1, #3]
+    cbz r0, 1f
+    movs r0, #0                     @ before the names are read: a change from here on is the next save's
+    strb r0, [r1, #3]
+    movs r0, #1
+    movs r1, #FILE
+    bl file
+    cmp r0, #0
+    itt ge                          @ the second only behind a whole first
+    movge r0, #1
+    movge r1, #FILE + 1
+    it ge
+    blge file
+    cmp r0, #0
+    bge 1f
+    adr r1, il_back
+    movs r0, #1
+    strb r0, [r1, #3]
+1:  mov r0, r4                      @ the settings' own result
+    pop {r4, pc}
+
+.thumb_func
+il_load:                            @ the boot; Global Settings' own reset comes here too
+    push {r4, lr}
+    bl load_stock
+    mov r4, r0
+    adr r1, il_loaded
+    ldrb r0, [r1]
+    cbnz r0, 1f
+    movs r0, #1
+    strb r0, [r1]
+    movs r0, #0
+    movs r1, #FILE
+    bl file
+    cmp r0, #0
+    bge 1f
+    movs r0, #0
+    movs r1, #FILE + 1
+    bl file
+    cmp r0, #0
+    blt 1f
+    adr r1, il_back                 @ the first again with the next save of the settings
+    movs r0, #1
+    strb r0, [r1, #3]
+1:  mov r0, r4
+    pop {r4, pc}
+
+load_stock:
+    push {r4-r7, lr}
+    sub sp, #12
+    ldr r3, =LOAD_CALL
+    blx r3
+    ldr r3, =LOAD_REST
+    bx r3
+
+file:                               @ (0 read or 1 write the names, file) -> < 0 on error, or when it holds no names of ours
+    push.w {r4-r8, lr}
+    sub sp, #HANDLE + 4 + NAMES     @ the handle at sp, the file's words behind it
+    mov r4, r0
+    mov r8, r1
+    ldr r5, =FS
+    ldr r0, [r5]
+    cbz r0, 1f
+    ldr r0, [r5, #16]
+    cbnz r0, 2f
+1:  ldr r3, =FS_INIT
+    blx r3
+    cmp r0, #0
+    blt 9f
+2:  mov r0, r5
+    mov r1, r8
+    mov r2, r4
+    mov r3, sp
+    ldr r6, =FS_OPEN
+    blx r6
+    cmp r0, #0
+    blt 9f
+    add r5, sp, #HANDLE + 4
+    adr r6, il_store
+    cbz r4, 4f
+    movs r2, #NAMES
+3:  subs r2, #4
+    ldr r3, [r6, r2]
+    str r3, [r5, r2]
+    bne 3b
+    mov r0, r5
+    bl check
+    str r0, [sp, #HANDLE]
+    mov r0, sp
+    add r1, sp, #HANDLE
+    movs r2, #4 + NAMES
+    ldr r3, =FS_WRITE
+    blx r3
+    mov r7, r0
+    mov r0, sp
+    ldr r3, =FS_CLOSE
+    blx r3
+    cmp r7, #0
+    it lt
+    movlt r0, r7
+    b 9f
+4:  mov r0, sp
+    add r1, sp, #HANDLE
+    movs r2, #4 + NAMES
+    ldr r3, =FS_READ
+    blx r3
+    mov r7, r0
+    mov r0, sp
+    ldr r3, =FS_CLOSE
+    blx r3
+    mvn r4, #0
+    cmp r7, #4 + NAMES
+    bne 8f
+    mov r0, r5
+    bl check
+    ldr r1, [sp, #HANDLE]
+    cmp r0, r1
+    bne 8f
+    movs r4, #0
+    movs r2, #NAMES
+5:  subs r2, #4
+    ldr r3, [r5, r2]
+    str r3, [r6, r2]
+    bne 5b
+8:  mov r0, r4
+9:  add sp, #HANDLE + 4 + NAMES
+    pop.w {r4-r8, pc}
+
+check:                              @ (NAMES bytes) -> their check
+    ldr r1, =FILE_SEED
+    movs r2, #NAMES / 4
+    movs r3, #31
+    mov r12, r0
+1:  ldr r0, [r12], #4
+    mla r1, r1, r3, r0
+    subs r2, #1
+    bne 1b
+    mov r0, r1
+    bx lr
 
 .thumb_func
 il_paint:
@@ -513,13 +901,9 @@ text:                               @ (ID, out 16 bytes): what it shows
     pop.w {r4, lr}
     b db
 1:  bl active
-    adds r0, #'1'
-    ldr r1, =0x74736e49             @ "Inst"
-    str r1, [r4]
-    movs r1, #' '
-    strb r1, [r4, #4]
-    strh r0, [r4, #5]
-    pop {r4, pc}
+    mov r1, r4
+    pop.w {r4, lr}
+    b name
 
 db:                                 @ (steps, out): "0.0dB", "+6.5dB", "-12.0dB"
     push {r4, lr}
@@ -563,3 +947,12 @@ il_reset_else:
     .word 0
 il_text_else:
     .word 0
+il_store:                           @ the names
+    .space NAMES
+il_back:                            @ the view and the panel the editor was opened from, 1 until a button goes down in it, 1 a name to save
+    .byte 0, 0, 0, 0
+il_loaded:
+    .word 0
+il_title:
+    .asciz "Rename Instrument"
+.balign 4

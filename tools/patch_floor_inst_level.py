@@ -7,11 +7,15 @@ HX_INST_LEVEL (tools/features/inst_level.py): Global Settings > HXtra > Instrume
 
 M4 only: src/m4/floor/floor_inst_level.s, behind Entry 0's segment 0 (patch_floor_mirror.add_code). The settings are two spare IDs of
 the firmware's own store, 63 and 120, so the unit saves them with the others; seven levels do not fit in two plain values, so
-they are packed (each value XOR the stock's default, which every unit has saved), and the module turns, clears, paints and names them itself. The instruments have fixed names here (no Rename: the
-store has no room for them). The Guitar Pad's preset numbers are the Stomp's.
+they are packed (each value XOR the stock's default, which every unit has saved), and the module turns, clears, paints and names
+them itself. The Guitar Pad's preset numbers are the Stomp's.
+A press on "Active Instr." opens the stock's name editor on the picked instrument's name, eight characters. The store has no room
+for names (the Stomp keeps them in IDs that are the Variax's here), so they are in files of their own beside the settings', numbers
+6 and 7 of the partition's eight, which no stock code opens: the same in both, written with the settings and read once at the boot. A backup by HX Edit does not hold
+them, its restore leaves them, a reset to factory settings clears them.
 After auto_gain (setter, reset) and every feature with value texts, before menu, which gives the IDs their ranges and page.
-Checked 2026-12-22: tests/test_floor_inst_level.py (emulator, on the built image), and on a Helix Floor from RAM: the
-levels and the Guitar Pad's on both paths within 0.02 dB, USB as the source unchanged."""
+Checked 2026-12-23: tests/test_floor_inst_level.py (emulator, on the built image). On a Helix Floor from RAM 2026-12-22: the
+levels and the Guitar Pad's on both paths within 0.02 dB, USB as the source unchanged; the names not yet."""
 import os
 import struct
 
@@ -38,6 +42,10 @@ JUMPS = (                                       # a firmware function's start, i
     (0x28150930, '10b5882982b01346', 'il_click', None, 'a setting to its default'),
     (0x280c2da4, '30b5202293b00446', 'il_paint', None, "a knob's slot in Global Settings"),
     (0x280941c0, '2de9f0432ded028b', 'il_text', 'il_text_else', "a setting's value text"),
+    (0x280cfc64, '2de9f8430e461546', 'il_draw', None, "the name editor's page"),
+    (0x280cf024, '4368022b00d07047', 'il_key', None, "the name editor's buttons"),
+    (0x280fa738, '0120fff7c7be00bf', 'il_save', None, "the settings' save"),
+    (0x280faa4c, 'f0b583b02bf0a2fa', 'il_load', None, 'the saved settings at the boot'),
 )
 STOCK = (                                       # what the module calls or reads, by its first bytes
     (0x28150f04, '6dfc', "the reset's first call"),
@@ -46,6 +54,17 @@ STOCK = (                                       # what the module calls or reads
     (0x280cd8c4, '052800d97047034b', "a slot's ring"),
     (0x280cde30, '052800d97047044b', "a slot's text"),
     (0x281167bc, '084611461a4640f0edb9', 'a parameter to the DSP'),
+    (0x2809286c, '00487047', 'the name editor'),
+    (0x2808df40, '70b5044684b00d46', "a text widget's text"),
+    (0x28092b54, '104b10b51870c3f0', 'the view'),
+    (0x28092bac, '104b10b51870c3f0', 'the panel'),
+    (0x2808a060, '70b50e4e05463046', 'the redraw'),
+    (0x280fa034, '30b50a4d0a4b83b0', "the settings' partition"),
+    (0x281121e8, '10b582b001240094', "a file's opening"),
+    (0x28112338, '002847d02de9f041', "a file's reading"),
+    (0x28112498, 'f8b590f82030002b', "a file's writing"),
+    (0x28112290, '002843d070b590f8', "a file's closing"),
+    (0x280c394e, '8df0d5fa', "Global Settings' reset to factory settings"),
 )
 
 
