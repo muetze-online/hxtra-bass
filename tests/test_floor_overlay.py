@@ -256,12 +256,31 @@ def test_hole_refusals():
 
 def test_all_on_unbound(monkeypatch, tmp_path):
     """Every feature the Unbound base has room for, together, through main: budget, integrity check, partition guard."""
-    names = [n for n in fo.FEATURES if n not in ("click", "di_blend", "fx_gate", "gate_sidechain", "screen_mirror", "gr")]
+    names = [n for n in fo.FEATURES if n not in ("click", "di_blend", "fx_gate", "gate_sidechain", "screen_mirror")]
     out = tmp_path / "out.hxf"
     run(monkeypatch, need("unbound"), out, names)
-    assert out.exists()
-    room = fb.free(kp.load_l6ia_from_any(need("unbound"))[0], fo.BASES["unbound"])
-    assert not fb.check(room, ["gr"]) and [x[:4] for x in fb.check(room, names + ["gr"])] == ["meta"]
+    a, b = kp.load_l6ia_from_any(need("unbound"))[0], kp.load_l6ia_from_any(str(out))[0]
+    room = fb.free(a, fo.BASES["unbound"])
+    assert not fb.check(room, ["gr"]) and not fb.check(room, names)
+    names = fo.with_menu(names)
+    for r, i in (("meta", 4), ("db", 5)):
+        counted = sum(fb.NEEDS.get(n, {}).get(r, 0) for n in names) - fb.shared(r, names, room["strings_back"])
+        assert len(kp.get_entry_swapped(b, i)) - len(kp.get_entry_swapped(a, i)) <= counted, r
+
+
+def test_strings_back():
+    """The bytes the first feature with strings gives back in Entry 4: none on the stock base (it copies the section), on the
+    Unbound base what gr's build shrinks by but for its own growth; a second one gives nothing more, and dist_mix, which adds
+    no strings, gives none."""
+    stock, unbound = (kp.load_l6ia_from_any(need(n))[0] for n in ("stock", "unbound"))
+    back = fb.strings_back(kp.get_entry_swapped(unbound, 4))
+    assert fb.strings_back(kp.get_entry_swapped(stock, 4)) == 0 and back == 105_472
+    built = kp.get_entry_swapped(fo.overlay(unbound, ["gr"]), 4)
+    grown = len(built) - len(kp.get_entry_swapped(unbound, 4))
+    need_gr = fb.NEEDS["gr"]["meta"] - fb.shared("meta", ["gr"], back)
+    assert fb.strings_back(built) == 0 and need_gr - 1_024 < grown <= need_gr < 0
+    assert fb.shared("meta", ["gr"]) == 0 and fb.shared("meta", ["dist_mix"], back) == 0
+    assert fb.shared("meta", ["gr", "fx_gate"], back) == fb.shared("meta", ["gr"], back) + 105_104
 
 
 def test_budget_mirror(monkeypatch, tmp_path, base):

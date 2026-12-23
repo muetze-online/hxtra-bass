@@ -132,7 +132,6 @@ import patch_transient_shaper  # noqa: E402
 #           Floor's free Block 3 rest, Unbound FINDINGS "Floor SHARC memory map"), less the gaps the base's own code
 #           addresses (the Unbound kernel's run-time buffers). Measured 2026-12-07/10: stock 3 430 (0xd66, as FINDINGS),
 #           Unbound 36 (in four pieces: 2, 16, 17, 1, so no piece above 17)
-#   strings_moved  the base moved Entry 4's string section to its end already: a feature adding strings makes no copy of it
 #   m4      bytes of the M4's SRAM free for new code past segment 0 of Entry 0, up to 0x1001ff84: the end of code the
 #           Unbound base booted on a unit (FINDINGS v5). stock: segment 0 ends at 0x10011870, and the Unbound base
 #           runs with its tables in 0x10011870.. (so the stock M4 does not use that SRAM): 59 156 (inferred, not run
@@ -151,7 +150,6 @@ BASES = {
     'stock': dict(file="Helix_Floor_v3.80.0_0x7d01f5efb.hxf", md5="805caa03e8a30fd6ff7892f32ed5a9f4",
                   block3=3_430, m4=59_156, mirror=1),
     'unbound': dict(commit="d2aa6b1e19d3", md5="6f20f92115d3908f103d221ab5e06170", block3=36, m4=55_312, mirror=0,
-                    strings_moved=True,
                     live=dict(mirror=0x1001f208, fm_ptr=0x1001f5ec)),
 }
 
