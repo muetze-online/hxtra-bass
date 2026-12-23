@@ -32,6 +32,7 @@ import patch_floor_bpm as bp  # noqa: E402
 import patch_floor_breathing_line as bl  # noqa: E402
 import patch_floor_gate as fg  # noqa: E402
 import patch_floor_gr as g  # noqa: E402
+import patch_floor_menu as mn  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_preset_color as fpc  # noqa: E402
 from features import gr  # noqa: E402
@@ -139,7 +140,10 @@ def test_needs(images):
     """floor_budget's numbers cover the built image's, and every feature together fits as built."""
     a, b, need = images[''].entries, images['gr'].entries, bud.NEEDS['gr']
     grown = [len(y) - len(x) for x, y in zip(a, b)]
-    assert grown[0] == need['m4'] and grown[5] == need['db'] and need['meta'] - 400 < grown[4] <= need['meta'], grown
+    ids = mn.own(images['gr'].rd)              # the menu's table and texts come with the settings
+    menu = len(mn.data(ids, mn.pages(set(ids)), 0)[0])
+    assert menu <= bud.NEEDS['menu']['m4']
+    assert grown[0] == need['m4'] + menu and grown[5] == need['db'] and need['meta'] - 400 < grown[4] <= need['meta'], grown
     names = list(fo.FEATURES)
     room = bud.free(images[''].l6ia, fo.BASES['stock'])
     assert not bud.check(room, names)
