@@ -1,0 +1,297 @@
+"""floor_overlay feature phones (tools/patch_floor_phones.py, tools/floor_block.py) on both pinned Floor bases
+(HELIX_FLOOR_HXF stock, HXTRA_FLOOR_BASE Unbound): what the image changes, the model, its place in the browser and Entry 0's tables read
+by the firmware's own code (unicorn), the knobs' way through the parameter map to the gains, every bus user in every composite,
+Phones Monitor's values and texts, and the budget. test_floor_midi.py and test_floor_volume_off.py use its helpers.
+Gegenproben: the stock image's bus users, its Phones Monitor without the fourth value, a Blob 0 that is not stock is refused.
+Not covered: the DSPs themselves (that both primitives skip a bus above 15 is read from their code), the sound, the unit."""
+import os
+import struct
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+for d in ('tools', 'tools/sharc', 'tests'):
+    sys.path.insert(0, str(ROOT / d))
+import floor_block  # noqa: E402
+import floor_budget as bud  # noqa: E402
+import floor_overlay as fo  # noqa: E402
+import kit_patch_amp as kp  # noqa: E402
+import l6ia  # noqa: E402
+import patch_dist  # noqa: E402
+import patch_floor_phones as ph  # noqa: E402
+import test_click as tc  # noqa: E402
+import test_firmware_tables as ft  # noqa: E402
+from patch_floor_menu import TEXT_FN  # noqa: E402
+from test_floor_menu import OUT, VALUE  # noqa: E402
+from test_floor_mirror import machine  # noqa: E402
+
+pytestmark = pytest.mark.firmware
+DB = kp.FLOOR_DB
+VARS = {'stock': 'HELIX_FLOOR_HXF', 'unbound': 'HXTRA_FLOOR_BASE'}
+
+
+def base(name):
+    path = os.environ.get(VARS[name])
+    if not path or not os.path.exists(path):
+        pytest.skip(f'{VARS[name]} is not set')
+    return kp.load_l6ia_from_any(path)[0]
+
+
+class Image:
+    """An image and what the tests read of it."""
+
+    def __init__(self, data):
+        self.data = data
+        self.entries = [data[e['payload_off']:e['payload_off'] + e['payload_len']] for e in l6ia.parse(data)]
+        self.e0, self.e4, self.e5 = (kp.get_entry_swapped(data, k) for k in (0, DB.META, DB.DB))
+        self.info = kp.parse_entry3_full(self.e4)
+        self.b0 = floor_block.blob0(self.e5)
+
+    def model(self, name):
+        return kp.find_model(self.info, name)
+
+    def blob(self, name):
+        w = struct.unpack('<%dI' % (len(self.e5) // 4), self.e5)
+        return list(kp.entry4_blob.blob(w, self.model(name)['blob_index']))
+
+
+def changed(a, b):
+    return [k for k, (x, y) in enumerate(zip(a.entries, b.entries)) if x != y]
+
+
+def pair(name, features):
+    data = base(name)
+    return name, Image(data), Image(fo.overlay(data, features))
+
+
+@pytest.fixture(scope='module', params=VARS)
+def images(request):
+    """(base name, base, with the Phones block)"""
+    return pair(request.param, ['phones'])
+
+
+# ------------------------------------------------------------------ the model (test_floor_midi.py has its block checked by these too)
+def check_model(images, mod, but=()):
+    """The model and its knobs, every other model as it was (but those named), and its folder, the last of its category."""
+    _, a, b = images
+    m = b.model(mod.NAME)
+    assert m['model_id'] == len(a.info['models']) and m['displayName'] == mod.DISPLAY and m['meta']['subcategory'] == 'stereo'
+    assert [(p['name'], p['slot'], p['type']) for p in m['params']] == [(p['name'], p['slot'], p['type']) for p in mod.PARAMS]
+    words = lambda p: struct.unpack_from('<3I', b.e4, p['off'] + 20)  # noqa: E731 (min, max, default)
+    assert [words(p) for p in m['params']] == [tuple(p['raw'][5:8]) for p in mod.PARAMS]
+
+    def view(i):
+        return {x['name']: (x['words'][2], repr([{k: v for k, v in p.items() if k != 'off'} for p in x['params']]), x['meta'])
+                for x in i.info['models']}
+    va, vb = view(a), view(b)
+    assert list(vb) == list(va) + [mod.NAME] and [n for n in va if va[n] != vb[n]] == list(but)
+    category, folder = mod.FOLDER
+    before, after = tc.browser(a.data), tc.browser(b.data)
+    assert after[category][:-1] == before[category]
+    name, items = after[category][-1]
+    assert name == folder and [i[1:] for i in items] == [(m['words'][2], mod.DISPLAY)]
+    assert {c: f for c, f in after.items() if c != category} == {c: f for c, f in before.items() if c != category}
+
+
+def check_tables(images, mod):
+    """The firmware's own init, cost lookup and Table 2 reader: every row of the base as before, the block's ID and cost."""
+    pytest.importorskip('unicorn')
+    _, a, b = images
+    cs, ts = ft.emulate(a.e0, ft.FLOOR)
+    cb, tb = ft.emulate(b.e0, ft.FLOOR)
+    rows = ft.table1(b.e0, ft.FLOOR)
+    ni = b.model(mod.NAME)['words'][2]
+    assert {r[0] for r in rows} == set(cs) | {ni} and all(cb[k] == cs[k] and tb[k] == ts[k] for k in cs)
+    assert [r[1:] for r in rows if r[0] == ni] == [(mod.PRESET_ID, 0, mod.DSP_COST)] and cb[ni] == (0, mod.DSP_COST)
+    assert [r[1] for r in rows].count(mod.PRESET_ID) == 1
+
+
+def knob_ways(b):
+    """{slot: {(member, control)}} of the parameter map's writers; its header counts add up. (A path is [1, member + 1].)"""
+    pm, nodes, edges, slots = tc.pmap(b)
+    tc.check_counts(pm, nodes, edges)
+    out = {}
+    for slot, n in slots.items():
+        out[slot] = {(b[nodes[e[1]][3][0] + 1] - 1, nodes[e[1]][3][1]) for e in edges if e[0] == n}
+    return out
+
+
+def check_needs(images, feature):
+    """floor_budget's numbers cover the built image's, on either base."""
+    name, a, b = images
+    room, need = bud.free(a.data, fo.BASES[name]), bud.NEEDS[feature]
+    grown = [len(y) - len(x) for x, y in zip(a.entries, b.entries)]
+    counted = need['meta'] - bud.shared('meta', [feature], room['strings_back'])
+    assert grown[2] == 0 and counted - 1_024 < grown[DB.META] <= counted and grown[DB.DB] <= need['db'], (grown, counted)
+    assert len(b.b0) - len(a.b0) <= need.get('blob0', 0)
+    assert 'block3' not in need and not bud.check(room, [feature])
+
+
+def test_only_its_entries_change(images):
+    name, a, b = images
+    assert changed(a, b) == ([0, 2, 4, 5] if name == 'stock' else [0, 4, 5])
+    if name == 'stock':         # Blob 0's buffer enlarged as dist_mix does, no code
+        x, y = (struct.unpack('<%dI' % (len(i.entries[2]) // 4), i.entries[2]) for i in (a, b))
+        assert {i: v for i, (u, v) in enumerate(zip(x, y)) if u != v} == {i: v[1] for i, v in patch_dist.FLOOR_E2.items()}
+
+
+def test_the_model(images):
+    check_model(images, ph, but=[ph.APP])      # Phones Monitor's maximum: test_phones_monitor
+
+
+def test_firmware_reads_the_tables(images):
+    check_tables(images, ph)
+
+
+def test_needs(images):
+    check_needs(images, 'phones')
+
+
+# ------------------------------------------------------------------ the sound's way
+def bus_users(b0):
+    """{(composite, member): (primitive, bus)} of every bus user there is."""
+    out = {}
+    for c in range(0x600000, 0x600000 + b0[0xf]):
+        h = b0[b0[0x10] + 7 * (c - 0x600000):][:7]
+        for k in range(h[2]):
+            r = b0[h[3] + 20 * k:][:20]
+            if r[6] in (ph.BUS_ADD, ph.BUS_READ):
+                sets = dict(zip(*[iter(b0[r[12]:r[12] + 2 * r[11]])] * 2))
+                out[c, k] = (r[6], sets.get(1))
+    return out
+
+
+def test_only_the_headphones_buses_move(images):
+    """Every bus user but the seven named and the block's is as before. The headphones' reader and all that feeds it are on one bus,
+    which on DSP 1 gets nothing else but DSP 0's over the link; DSP 0 has no writer of it but the block's."""
+    _, a, b = images
+    x, y = bus_users(a.b0), bus_users(b.b0)
+    comp = kp.entry4_blob.top_type(b.blob(ph.NAME))
+    assert set(x) <= set(y) and {k: v for k, v in y.items() if x.get(k) != v} == {
+        **{(ph.DSP1, m): (prim, ph.FREE_BUS) for m, prim in ph.MOVED}, **{k: (ph.BUS_ADD, ph.NO_BUS) for k in ph.OUTPUTS},
+        (comp, 3): (ph.BUS_ADD, ph.FREE_BUS)}
+
+    def on(users, bus):
+        return {k for k, v in users.items() if v[1] == bus}
+    link = {(0x600000, 100), (ph.DSP1, 35)}         # DSP 0 reads its bus 6 for the link, DSP 1 adds it to its own
+    moved = {(ph.DSP1, m) for m, _ in ph.MOVED}
+    assert on(x, ph.PHONES_BUS) == moved and on(x, ph.FREE_BUS) == link | set(ph.OUTPUTS), 'the stock'
+    assert on(y, ph.PHONES_BUS) == set() and on(y, ph.FREE_BUS) == link | moved | {(comp, 3)}
+    assert {k for k in on(y, ph.FREE_BUS) if y[k][0] == ph.BUS_READ} == {(0x600000, 100), (ph.DSP1, 197)}
+    assert kp.sharc_blob0_check(list(b.b0), DB.BLOB0_MAX) is None
+
+
+def test_a_blob_0_that_is_not_stock_is_refused(images):
+    with pytest.raises(SystemExit, match='is on bus 6, not 10'):
+        ph.patch_blob0(images[2].b0)
+
+
+def test_the_composite(images):
+    """Level's gains go into the headphones' bus from two neighbouring buffers, Dry Thru's stay in the path; no buffer but its own."""
+    _, _, b = images
+    head, members = patch_dist._composite(b.b0, kp.entry4_blob.top_type(b.blob(ph.NAME)))
+    assert [m[0][6] for m in members][1:6] == [ph.GAIN, ph.GAIN, ph.BUS_ADD, ph.GAIN, ph.GAIN]
+    assert [(list(m[1]), list(m[2])) for m in members] == [
+        ([], [0, 1]), ([0], [2]), ([1], [3]), ([2, 3], []), ([0], [0]), ([1], [1]), ([0, 1], [])]
+    assert head[1] == 4, 'its buffers'
+
+
+def test_the_knobs_reach_their_gains(images):
+    assert knob_ways(images[2].blob(ph.NAME)) == {1: {(1, 1), (2, 1)}, 2: {(4, 1), (5, 1)}}
+
+
+def test_host_blob_is_the_kits():
+    """One writer of member 1 per parameter: word for word kit_patch_amp.nam_host_blob's, the layout every added effect has."""
+    writers = [(k, 1, p['pid']) for k, p in enumerate(ph.PARAMS)]
+    assert floor_block.host_blob(0x600123, ph.PARAMS, writers) == list(kp.nam_host_blob(0x600123, ph.PARAMS))
+
+
+# ------------------------------------------------------------------ Phones Monitor (test_floor_volume_off.py: Volume Knob Controls)
+def text_of(m, sid, value):
+    """The value text of an integer value (test_floor_menu.value_text for a stock setting, whose limits need the DSP's model)."""
+    m.write(VALUE, struct.pack('<2I', 2, value))
+    m.write(OUT, b'\xee' * 64)
+    assert m.call(TEXT_FN, sid, VALUE, OUT, 0x20) == 0
+    return m.read(OUT, 64).split(b'\0')[0]
+
+
+def check_setting(m4emu, images, sid, texts):
+    """Setting sid has the values 1.. with these texts, the stock ones before the last as they were."""
+    ma, mb = (machine(m4emu, i.e0) for i in images[1:])
+    n = len(texts)
+    assert [text_of(mb, sid, v) for v in range(1, n + 1)] == texts
+    assert [text_of(ma, sid, v) for v in range(1, n)] == texts[:-1]
+
+
+def params_changed(a, b):
+    """[(model, parameter, maximum before, after)] of every parameter with another record; nothing but the maximum differs."""
+    out = []
+    for x, y in zip(a.info['models'], b.info['models']):
+        for p, q in zip(x['params'], y['params'], strict=True):
+            u, v = (struct.unpack_from('<6I', i.e4, r['off'] + 8) for i, r in ((a, p), (b, q)))   # name, type, slot, min, max, default
+            assert u[:4] + u[5:] == v[:4] + v[5:] and repr(p['meta']) == repr(q['meta'])
+            if u != v:
+                out.append((x['name'], p['name'], u[4], v[4]))
+    return out
+
+
+def test_phones_monitor(m4emu, images):
+    check_setting(m4emu, images, ph.SETTING, [b'Multi', b'1/4"', b'XLR', b'HP Block'])
+    assert params_changed(*images[1:]) == [(ph.APP, ph.SETTING_NAME, 3, 4)]
+
+
+def writers_of(image, app, name):
+    """{(path word, control): f(value)}: the switches the DSP's parameter map drives from an integer parameter alone, through its
+    compares with a constant (0x43) and ors (0x58)."""
+    _, nodes, edges, slots = tc.pmap(image.blob(app))
+    root = slots[next(p['slot'] for p in image.model(app)['params'] if p['name'] == name)]
+
+    def into(n):
+        return [e[0] for e in edges if e[1] == n]
+
+    def value(n, v):
+        op, data = nodes[n][0], nodes[n][3]
+        if op == 0x43 and into(n) == [root]:
+            return v == data[0]
+        if op == 0x58:
+            return any([value(k, v) for k in into(n)])
+        raise KeyError(n)
+    out = {}
+    for op, _, _, data, src in ((*nodes[n][:4], into(n)) for n in nodes):
+        if op != 1:
+            continue
+        try:
+            value(src[0], 0)
+        except (KeyError, IndexError):
+            continue
+        out[data[:2]] = lambda v, n=src[0]: value(n, v)
+    return out
+
+
+def test_hp_block_switches_every_other_feed_off(images):
+    """The switches Phones Monitor drives, one per writer of the headphones' bus: each on for some stock value, none for HP Block."""
+    w = writers_of(images[2], ph.APP, ph.SETTING_NAME)
+    on = {v: {c for c, f in w.items() if f(v)} for v in range(1, 5)}
+    assert len(w) == 4 == len(ph.MOVED) - 1 and on[1] == set(w) and on[2] and on[3] and on[ph.HP_BLOCK] == set()
+
+
+def test_together(images):
+    """With midi_block, volume_off, dist_mix and (stock) click: every ID once, the block as alone, the whole as the budget counts it."""
+    name, a, alone = images
+    names = (['click'] if name == 'stock' else []) + ['phones', 'midi_block', 'volume_off', 'dist_mix']
+    b = Image(fo.overlay(a.data, names))
+    ids = [r[1] for r in ft.table1(b.e0, ft.FLOOR)]
+    assert [ids.count(i) for i in (517, 518)] == [1, 1], 'preset IDs'
+    room = bud.free(a.data, fo.BASES[name])
+    for r, k in (('meta', DB.META), ('db', DB.DB), ('entry2', 2)):
+        counted = sum(bud.NEEDS[n].get(r, 0) for n in names) - bud.shared(r, names, room['strings_back'])
+        assert len(b.entries[k]) - len(a.entries[k]) <= counted, r
+    assert len(b.b0) - len(a.b0) <= sum(bud.NEEDS[n].get('blob0', 0) for n in names)
+    assert not bud.check(room, names)
+
+    def view(i):
+        m = i.model(ph.NAME)
+        return repr([{k: v for k, v in p.items() if k != 'off'} for p in m['params']]), m['meta'], knob_ways(i.blob(ph.NAME))
+    assert view(b) == view(alone)

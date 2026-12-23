@@ -66,8 +66,9 @@ DB_WPOS:   .space 1                     // where the next capture goes in the ri
 DB_SAVE:   .space 11
 DB_OUT:    .space 8                     // Output blocks 1A 1B 2A 2B: {linear gain, the buses it feeds}
 DB_DLY:    .space 4                     // their delays, samples
-DB_TARGET:                              // select -> the buses it feeds
-    .word 0, 0xFC, 0x1, 0x2, 0x3, 0x4, 0x8, 0xC00, 0x3000, 0x70, 0x80, 0x100, 0x200, 0, 0, 0
+DB_TARGET:                              // select -> the buses it feeds (Multi and Digital without the stock's bus 6, which no
+                                        // output reads and tools/patch_floor_phones.py takes for the headphones)
+    .word 0, 0xBC, 0x1, 0x2, 0x3, 0x4, 0x8, 0xC00, 0x3000, 0x30, 0x80, 0x100, 0x200, 0, 0, 0
 DB_CAP:    .space 16
 
 .section pm DB_PM_BASE
