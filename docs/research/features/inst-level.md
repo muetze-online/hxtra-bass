@@ -46,9 +46,11 @@ The names were changed, kept and cancelled on the unit with an image whose save 
 
 On the flashed unit the levels, the active instrument, the names and the preset levels are kept across a power cycle.
 
-Not checked yet: the level from the instrument jack with a cable (Send to Input), and whether HX Edit keeps a Guitar Pad above 2 when it saves a preset.
+From the instrument jack [verified on unit, flashed `1387cccd`, 2026-12-23]: the wet USB track against the dry one of the same recording, 10 sections per step. Guitar Pad at -12 / -6 / -0.5 / +0.5 / +6 / +12 dB gives -12.000 / -6.000 / -0.500 / +0.500 / +6.000 / +12.000 dB (deviation under 0.001 dB). The input was quiet, dry peaks -72 to -33 dBFS.
 
-HX Edit 3.82 defines `@guitarpad` in `HelixModelDefs.bin` (`@global_params`, 0..2) and shows it with the type `guitar_pad` of `HelixControls.json` (three segments). `tools/hxedit_patch.py patch` gives its copy the image's values: the maximum from the value texts in Entry 0, the type as a list. Checked on the catalog files, not yet run.
+The installed HX Edit 3.82 [verified on unit, 2026-12-23]: it shows a Guitar Pad of +6 dB as On and writes `@guitarpad` 2 into the exported preset, so an import sets On. Opening the preset leaves the one on the unit as it is.
+
+HX Edit 3.82 defines `@guitarpad` in `HelixModelDefs.bin` (`@global_params`, 0..2) and shows it with the type `guitar_pad` of `HelixControls.json` (three segments). `tools/hxedit_patch.py patch` gives its copy the image's values: the maximum from the value texts in Entry 0, the type as a list. Run on macOS with the unit (2026-12-23): it shows +6 dB, a level picked in the list reaches the unit at once, and an export (`@guitarpad` 21 for -3 dB) and import keep it.
 
 ## Tests
 
