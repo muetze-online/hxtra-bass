@@ -32,6 +32,7 @@ import patch_floor_bpm as bp  # noqa: E402
 import patch_floor_breathing_line as bl  # noqa: E402
 import patch_floor_gate as fg  # noqa: E402
 import patch_floor_gr as g  # noqa: E402
+import patch_floor_iometer as io  # noqa: E402
 import patch_floor_menu as mn  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_preset_color as fpc  # noqa: E402
@@ -162,6 +163,9 @@ def test_image(images, names):
     assert img.rd(va, at) == code[:at] and img.rd(va + at + 12, len(code) - at - 12) == code[at + 12:]
     assert img.rd(g.ENTRIES, 20) == fm.jump(va + sym['gr_tick']) + fm.jump(va + sym['gr_panel']) + struct.pack('<I', va + sym['gr_covered'])
     first = img.words(g.PAINT_LIT)[0]
+    if 'io_meter' in names:             # I/O Meters' paint runs the ones before it first
+        _, io_sym = io.module()
+        first = img.words(first - 1 - io_sym['io_home'] + io_sym['io_next_home'])[0]
     if 'preset_color' in names:         # Preset LED Color's paint first, then ours
         _, pc_sym = m4asm.assemble_module(fpc.SRC)
         first = img.words(first - 1 - pc_sym['pc_paint'] + pc_sym['pc_else'])[0]
