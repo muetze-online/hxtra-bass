@@ -10,7 +10,7 @@ nothing: they carry the container's 32 bits, and the stock's default there reads
 For a feature with virtual settings:
 1. a line for each in floor_setting_ids.VIRTUAL;
 2. its settings as SETTINGS here: (ID, label, choices, default); choices a tuple of texts, or the highest value (then
-   the feature has the value texts, like patch_floor_long_press). patch_floor_menu takes range, default and texts from it;
+   the feature has the value texts, like patch_floor_inst_level). patch_floor_menu takes range, default and texts from it;
 3. a page or a place on one in patch_floor_menu.PAGES;
 4. to read one: head(name) before its module (patch_floor_mirror.assemble) and there VIRTUAL_GET rd, rt, NAME - no call, no lock - or
    the firmware's own accessor 0x28150828 (ID, {type, value}).
@@ -32,7 +32,18 @@ SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 # The test page's: every kind of field, for the emulator and a unit; no other use (feature virtual_test, not for a release)
 TEST_SETTINGS = ((ids.field('virtual_test.choice')[0], b'Virtual\nChoice', tuple(b'Choice %d' % i for i in range(8)), 5),
                  (ids.field('virtual_test.switch')[0], b'Virtual\nSwitch', (b'Off', b'On'), 0))
-SETTINGS = {'virtual_test': TEST_SETTINGS}      # feature -> ((virtual ID, label, choices or highest value, default), ...)
+BPM = ((ids.field('bpm.font')[0], b'Font Size', (b'XL', b'L', b'M', b'S', b'Off'), 1),
+       (ids.field('bpm.color')[0], b'Color', (b'White', b'Gray', b'Red', b'Orange', b'Yellow', b'Green', b'Cyan', b'Blue', b'Purple', b'Tempo'), 0),
+       (ids.field('bpm.dot')[0], b'Dot Position', (b'Left', b'Right', b'Off'), 0))
+HOLD = (b'Off', b'Tuner', b'FS13', b'FS14', b'FS15', b'FS16', b'FS17', b'PresetUp', b'PresetDn', b'SnpshtUp', b'SnpshtDn', b'FS Mode', b'GlobalEQ')
+FUNCTION = (b'Tuner', b'Stomp', b'Bank Up', b'Bank Dn', b'PresetUp', b'PresetDn', b'SnpshtUp', b'SnpshtDn', b'FS Mode', b'TogglEXP', b'GlobalEQ')
+HOLDS = tuple((ids.field(f'long_press.fs{n}')[0], b'Hold\nFS%d' % n, HOLD, 0) for n in (1, 2, 3, 4, 5, 7, 8, 9, 10, 11))
+FUNCTIONS = tuple((ids.field(f'long_press.fs{n}')[0], b'Function\nFS%d' % n, FUNCTION, 1) for n in range(13, 18))
+HOLD_TIME = ((ids.field('long_press.time')[0], b'Hold Time', tuple(b'%d.%d s' % divmod(t, 10) for t in range(4, 11)), 6),)
+LOOPER = ((ids.field('looper.stop_play')[0], b'Stop>Ply\nLooper', (b'Press', b'Release'), 0),
+          (ids.field('looper.dbl_press')[0], b'DblPress\nLooper', (b'Release', b'Stock'), 1))
+SETTINGS = {'bpm': BPM, 'long_press': HOLDS + FUNCTIONS + HOLD_TIME, 'looper': LOOPER,
+            'virtual_test': TEST_SETTINGS}      # feature -> ((virtual ID, label, choices or highest value, default), ...)
 
 # Device block: Helix Floor 3.80.0, Entry 0
 JUMPS = (                                       # a firmware function's start, its first bytes, our entry, where one before us goes

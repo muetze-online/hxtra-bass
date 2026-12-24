@@ -80,20 +80,76 @@ def blob0(e5):
     return list(entry4_blob.blob(struct.unpack('<%dI' % (len(e5) // 4), e5), 0))
 
 
-def add_blob(e5, words, b0=None):
-    """(Entry 5 with one more model blob, its index), written without gaps as patch_dist.e4_write does; b0: a new Blob 0."""
+def add_blob(e5, words=None, b0=None, new=None):
+    """(Entry 5 with one more model blob, its index), written without gaps as patch_dist.e4_write does; b0: a new Blob 0; new: {index: blob}
+    to replace."""
     w = struct.unpack('<%dI' % (len(e5) // 4), e5)
     assert w[0] == 0x28267e5e and w[1] == 4 and w[5] == len(w)
     blobs = [list(w[o:o + ln]) for ln, o in (w[w[3] + 2 * k:w[3] + 2 * k + 2] for k in range(w[2]))]
     if b0 is not None:
         blobs[0] = list(b0)
-    blobs.append(list(words))
+    for k, b in (new or {}).items():
+        blobs[k] = list(b)
+    if words is not None:
+        blobs.append(list(words))
     out = [0x28267e5e, 4, len(blobs), 6, 0, 0] + [0] * (2 * len(blobs))
     for k, b in enumerate(blobs):
         out[6 + 2 * k:8 + 2 * k] = [len(b), len(out)]
         out.extend(b)
     out[4], out[5] = out[7], len(out)
     return struct.pack('<%dI' % len(out), *out), len(blobs) - 1
+
+
+INT_INPUT, WRITE, EQUAL = 0xb, 1, 0x43          # parameter map nodes: an integer input, a writer, "is it this constant"
+TO_SWITCH = 0                                   # a writer's kind: a switch of the composite its path names (the switch is on for 1)
+
+
+def add_switches(b, slot, default, switches):
+    """An app's blob with one more integer parameter, slot, that sets switches [(path, control, value)]: control of the composite at
+    path, on while the parameter is value. The tables are written once more behind the parameter map's old ones, whose nested maps so
+    stay where they are, as patch_comp.blob_add_knobs does for an effect's."""
+    po, pl, pin, npin, ini, nini, sub, nsub = b[6], b[7], b[10], b[11], b[4], b[5], b[8], b[9]
+    assert b[0] == 3 and po + pl == pin < ini < sub and sub + 2 * nsub == len(b), 'unexpected blob layout'
+    pm = list(b[po:pin])
+    assert patch_comp.pmap_sizes(pm) == pm[12:18], "the parameter map's sizes do not follow its tables"
+    nodes, ct, dt, et = ([pm[pm[h] + w * k:pm[h] + w * (k + 1)] for k in range(pm[n])] for h, n, w in ((0, 18, 10), (4, 20, 4), (6, 21, 4), (8, 22, 4)))
+    assert slot > max(r[2] for r in dt), f'slot {slot} is not behind the others'
+    paths = {}
+    for r in (b[pin + 4 * k:pin + 4 * k + 4] for k in range(npin)):
+        paths[tuple(b[r[0] + 1:r[0] + 1 + b[r[0]]])] = r[0]
+    source, relocs = len(nodes), []
+    nodes.append([pm[0], 0, source, INT_INPUT, 1, 2, 0, 0, 1, 0])
+    dt.append([source, len(dt), slot, 0])
+    et.append([source, len(et), len(et), 0])
+    for path, control, value in switches:
+        k = len(nodes)
+        nodes += [[len(pm), 0, k, EQUAL, 1, 3, 1, 1, 0, 0], [len(pm) + 1, 0, k + 1, WRITE, 0, 3, 3, 3, 0, 0]]
+        relocs.append(po + len(pm) + 1)
+        pm += [value, paths[path], control, TO_SWITCH]
+        ct += [[source, k, 0, 0], [k, k + 1, 0, 0]]
+    for h, n, rows in ((0, 18, nodes), (4, 20, ct), (6, 21, dt), (8, 22, et)):
+        pm[h], pm[n] = len(pm), len(rows)
+        pm += [w for r in rows for w in r]
+    pm[12:18] = patch_comp.pmap_sizes(pm)
+    out = list(b[:po]) + pm
+    new_pin, n = len(out), 1 + len(switches)
+    moved = new_pin - pin
+    values = new_pin + 4 * (npin + n) + 2 * (nini + len(relocs) + n) + 2 * nsub
+    out += b[pin:ini] + [paths[(0,)], slot, values, 1]
+    for k, (path, control, value) in enumerate(switches, 1):
+        out += [paths[path], control, values + 2 * k, 2]
+    new_ini = len(out)
+    for t, at in (b[ini + 2 * k:ini + 2 * k + 2] for k in range(nini)):
+        assert at < ini, f'relocation at {at:#x} is in no table this moves'
+        out += [t, at + moved if at >= pin else at]
+    out += [w for at in relocs + [new_pin + 4 * (npin + k) for k in range(n)] for w in (1, at)]
+    new_sub = len(out)
+    assert all(w < po for w in b[sub:]), 'a sub-binding points past the node tree'
+    out += b[sub:]
+    assert len(out) == values
+    out += [1, default] + [w for _, _, value in switches for w in (1, int(value == default))]
+    out[4], out[5], out[7], out[8], out[10], out[11] = new_ini, nini + len(relocs) + n, len(pm), new_sub, new_pin, npin + n
+    return out
 
 
 def add_model(e4, src, name, display, blob, params):
@@ -115,9 +171,9 @@ def add_model(e4, src, name, display, blob, params):
     return e4, model_id
 
 
-def add_block(l6ia_bytes, name, display, folder, preset_id, cost, params, writers, comp, b0=None, log=print):
+def add_block(l6ia_bytes, name, display, folder, preset_id, cost, params, writers, comp, b0=None, log=print, blobs=None):
     """The image with the model: Entries 0, 4, 5, and with a new Blob 0 (b0) Entry 2, its buffer enlarged. folder: (browser category,
-    folder name). Returns (image, info)."""
+    folder name); blobs: {index: blob} of Entry 5 to replace. Returns (image, info)."""
     e0, e4, e5 = (kit.get_entry_swapped(l6ia_bytes, k) for k in (0, DB.META, DB.DB))
     info = kit.parse_entry3_full(e4)
     if any(m['name'] == name for m in info['models']):
@@ -129,7 +185,7 @@ def add_block(l6ia_bytes, name, display, folder, preset_id, cost, params, writer
         e = l6ia.parse(l6ia_bytes)[2]
         e2, _ = patch_dist.floor_expand_blob0(l6ia_bytes[e['payload_off']:e['payload_off'] + e['payload_len']])
         new[2] = l6ia.swap32(e2)
-    new[DB.DB], blob = add_blob(e5, host_blob(comp, params, writers), b0)
+    new[DB.DB], blob = add_blob(e5, host_blob(comp, params, writers), b0, blobs)
     new[DB.META], model_id = add_model(e4, src, name, display, blob, params)
     m = kit.parse_entry3_full(new[DB.META])['models'][model_id]
     assert [(p['name'], p['slot'], p['type']) for p in m['params']] == [(p['name'], p['slot'], p['type']) for p in params]

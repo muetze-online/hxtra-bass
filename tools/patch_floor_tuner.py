@@ -86,7 +86,7 @@ def patch(l6ia_bytes, log=print):
                            (PRESS_FN, PRESS_STOCK, "the tuner view's press handler")):
         if rd(va, len(want)) != want:
             raise SystemExit(f'patch_floor_tuner.py: {va:#x} ({what}) is not stock: {rd(va, len(want)).hex()}')
-    if rd(LIMIT_CASE, len(LIMIT_STOCK)) != LIMIT_STOCK or not {ACTIVATE, LOCK} <= set(bpm.limit_ids(rd, LIMIT_CASE)):
+    if rd(LIMIT_CASE, len(LIMIT_STOCK)) != LIMIT_STOCK or not {ACTIVATE, LOCK} <= set(tc.limit_ids(rd, LIMIT_CASE)):
         raise SystemExit(f'patch_floor_tuner.py: {LIMIT_CASE:#x} is not the bool limits case of {ACTIVATE} and {LOCK}')
     for sid, label, _ in SETTINGS:
         for table in LABELS:
@@ -95,7 +95,7 @@ def patch(l6ia_bytes, log=print):
     text = rd(TEXT_FN, 8)
     if text == TEXT_STOCK:
         before = 0
-    elif text[:4] == jump(0)[:4]:               # another feature's value texts (bpm_text, tc_text, ag_text, dm_text)
+    elif text[:4] == jump(0)[:4]:               # another feature's value texts (tc_text, ag_text, dm_text)
         before = struct.unpack('<I', text[4:])[0]
     else:
         raise SystemExit(f'patch_floor_tuner.py: the value-text function is neither stock nor a jump: {text.hex()}')

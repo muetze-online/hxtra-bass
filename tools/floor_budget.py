@@ -15,8 +15,8 @@ Resources (unit):
   m4       B  the M4's code cave in SRAM segment 0 for a feature's M4 code (patch_floor_mirror.add_code); pinned per base
   mirror   x  the editor's command registrations (patch_floor_mirror): 1 free, 0 where the base has its own screen mirror
 The first four are read from the image; block3, m4 and mirror come from the base's pin (floor_overlay.BASES), measured there.
-Not a resource here: the M4 modules in the unused Entry 2 copy (tap_color, bpm, tuner, breathing_line, preset_color, long_press,
-save_fix, blocks_off, menu, label_color, click's and gr's jumps). Each has a fixed window at the copy's top, the same on both bases (Unbound's tables
+Not a resource here: the M4 modules in the unused Entry 2 copy (tap_color, bpm, tuner, breathing_line, preset_color,
+save_fix, blocks_off, menu, label_color, long_press's, click's and gr's jumps). Each has a fixed window at the copy's top, the same on both bases (Unbound's tables
 take 0x28001000..0x2800e810 of the copy, the rest is stock, checked 2026-12-22), above the relocated tables' room (kit_patch_amp
 FLOOR_E0.TABLES_TOP; tests/test_floor_transient_shaper.py checks every window lies above it).
 
@@ -67,9 +67,9 @@ NEEDS = {
     # (Entry 5 +14 496 / +14 524 B, Blob 0 +3 274 / +3 281 W: the larger). Entry 0's tables go to SDRAM, not the M4 cave
     'click': dict(entry2=908, meta=50_444, db=14_524, blob0=3_281, block3=213),
     # the Phones and the MIDI block (patch_floor_phones, patch_floor_midi): no DSP code, so nothing in Block 3 or Entry 2; the model in
-    # Entry 4 (a copy of the model table, SHARED), its blob in Entry 5 with, for Phones, a composite in Blob 0; M4: a list of texts,
-    # the module. Measured 2026-12-23 on both bases, alone, together and with every other feature
-    'phones': dict(m4=100, meta=49_488, db=14_420, blob0=3_392),
+    # Entry 4 (a copy of the model table, SHARED), its blob in Entry 5 with, for Phones, two composites in Blob 0 and DSP 0's app
+    # blob 9 KB longer (Dry and Input, 2026-12-24); M4: a list of texts, the module. Measured 2026-12-23 on both bases, alone, together and with every other feature
+    'phones': dict(m4=208, meta=49_488, db=24_640, blob0=3_640),
     'midi_block': dict(m4=756, meta=49_860, db=1_260),
     # Off for the VOLUME knob (patch_floor_volume_off): a range and a text in place, nothing to count
     'volume_off': dict(),
@@ -78,10 +78,16 @@ NEEDS = {
     # DSP Usage (patch_floor_dsp_meter, Unbound's meter): its code behind segment 0 of Entry 0; measured 2026-12-21 on the
     # stock base
     'dsp_meter': dict(m4=1_988),
+    # BPM Display (patch_floor_bpm): its ring colours' table behind segment 0 of Entry 0; measured 2026-12-24 on both bases
+    'bpm': dict(m4=420),
+    # Long Press and the looper's footswitch (patch_floor_long_press, patch_floor_looper): their code behind segment 0 of Entry 0; measured
+    # 2026-12-24 on both bases
+    'long_press': dict(m4=1_620),
+    'looper': dict(m4=208),
     # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2026-12-23 on both bases
     'inst_level': dict(m4=2_124),
     # HXtra's category (patch_floor_menu): its texts, tables and titles behind segment 0 of Entry 0, 16 B a choice: every setting
-    # of 2026-12-23 makes 1 352 B, the rest is for more
+    # of 2026-12-24 makes 2 500 B, the rest is for more
     'menu': dict(m4=3_000),
     # virtual settings (patch_floor_virtual): the engine and 40 B a setting, for up to 24 of them; measured 2026-12-23 on both bases
     'virtual': dict(m4=1_900),

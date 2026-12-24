@@ -26,12 +26,14 @@ import patch_floor_breathing_line as bl  # noqa: E402
 import patch_floor_gr as gr  # noqa: E402
 import patch_floor_menu as mn  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
+import patch_floor_virtual as vs  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 ALL = 'click,dist_mix,auto_gain,di_blend,dsp_meter,tap_color,bpm,tuner,gr,breathing_line,label_color,screen_mirror'
-CASES = {'breathing_line': [[131, 58, 59, 60]], 'gr': [[132, 119]], 'tap_color,bpm': [[121, 130]],
-         ALL: [[131, 58, 59, 60], [132, 119, 74, 122], [118, 121, 130, 125, 129]]}
+BPM = [s[0] for s in vs.BPM]
+CASES = {'breathing_line': [[131, 58, 59, 60]], 'gr': [[132, 119]], 'tap_color,bpm': [[121], BPM],
+         ALL: [[131, 58, 59, 60], [132, 119, 74, 122], [118, 121, 125, 129], BPM]}
 PAGE_ID, LONG_LABEL, CHANGED = 0x280c2cd8, 0x28094020, 0x280c31f8
 MOVE, RETURN = 0x280c3ed4, 0x28ff0000
 OBJ, VALUE, OUT, DATA = 0x29f00000, 0x29f01000, 0x29f02000, 0x2818884c
@@ -72,7 +74,7 @@ def page_ids(m, cat, page):
 def hx_pages(m):
     """The IDs on each page of category 6, by the firmware's page function: [] on an image without it."""
     out = []
-    for page in range(8):
+    for page in range(16):
         ids = page_ids(m, 6, page)
         n = len([i for i in ids if i != mn.EMPTY])
         assert ids[n:] == [mn.EMPTY] * (6 - n)                          # no gap before the last
@@ -204,7 +206,7 @@ def test_limits_and_texts(m4emu, images):
         m.u32(OBJ + 4, sid)
         stock.u32(OBJ + 4, sid)
         assert m.call(mn.LIMITS, OBJ) == stock.call(mn.LIMITS, OBJ)
-    assert value_text(m, 122, 2) == b'Numbers' and value_text(m, 130, 2) == b'Large' and value_text(m, 125, 1) == b'Press'
+    assert value_text(m, 122, 2) == b'Numbers' and value_text(m, BPM[0], 1) == b'L' and value_text(m, 125, 1) == b'Press'
 
 
 @pytest.mark.parametrize('names', list(CASES))
@@ -225,7 +227,8 @@ def test_redraw(m4emu, images, names):
     m, stock = machines
     for page, ids in enumerate(CASES[names]):
         for sid in (*ids, 200, 25, 131 if names == 'gr' else 132 if names == 'breathing_line' else 99):
-            assert repainted(m, 6, page, sid) == ([ids.index(sid)] if sid in ids else []), (page, sid)
+            same = {sid} | set(BPM)         # the virtual settings with every change: it may be their container's
+            assert repainted(m, 6, page, sid) == [k for k, i in enumerate(ids) if i in same], (page, sid)
     for cat in range(6):
         for sid in (*(i for i in page_ids(stock, cat, 0) if i != mn.EMPTY), 121, 131, 200):
             assert repainted(m, cat, 0, sid) == repainted(stock, cat, 0, sid), (cat, sid)
@@ -287,8 +290,8 @@ def test_stock_switch_cases(images):
 def test_turn_and_press(m4emu, images):
     h = Hooks(m4emu, images[ALL])
     m = h.m
-    for page in range(4):
-        ids = (CASES[ALL][page] if page < 3 else []) + [mn.EMPTY] * 6
+    for page in range(5):
+        ids = (CASES[ALL][page] if page < 4 else []) + [mn.EMPTY] * 6
         m.write(OUT, bytes(10) + bytes([6, page]))                      # the panel's category and page
         for k in range(6):
             assert h.enter('mn_turn', r0=0x55, r1=OUT, r2=6, r3=k) == 0x280c3b48

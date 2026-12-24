@@ -10,7 +10,7 @@ presses, the redraw after a change. The icon is our own drawing (icon()), writte
 stock screen shows, at their sizes. The store, the knobs' steps, saving and Restore Global Settings stay the firmware's.
 
 Settings with values of their own (INTS: Breathing Line's and the GR Meter's) get their range, default and value texts from the
-module's table (jumps at the limits function and at the value-text function); RANGES (Long Press's, Instrument Level's) only their range and default,
+module's table (jumps at the limits function and at the value-text function); RANGES (Instrument Level's) only their range and default,
 their value texts are their feature's (text offset 0 in the table); the others keep the limits cases and value texts
 of their features, whose jump at the value-text function the module goes on to. So the feature goes after all of those and
 before label_color. An image tells which settings it has by their labels: the stock ones of the spare IDs are empty; the
@@ -31,12 +31,10 @@ import kit_patch_amp as kp
 import l6ia
 import m4asm
 import patch_floor_auto_gain as ag
-import patch_floor_bpm as bpm
 import patch_floor_breathing_line as bl
 import patch_floor_dsp_meter as dm
 import patch_floor_gr as gr
 import patch_floor_inst_level as il
-import patch_floor_long_press as lp
 import patch_floor_preset_color as pc
 import patch_floor_tap_color as tc
 import patch_floor_tuner as tu
@@ -47,17 +45,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_menu.s')
 
 INTS = {sid: (choices, default) for sid, _, choices, default in bl.SETTINGS + gr.SETTINGS + pc.SETTINGS}     # range, default and texts from here
-RANGES = {sid: (top, default) for sid, _, top, default in lp.SETTINGS + il.SETTINGS}     # range and default from here, the texts the feature's
+RANGES = {sid: (top, default) for sid, _, top, default in il.SETTINGS}     # range and default from here, the texts the feature's
 for sid, _, choices, default in vs.settings(vs.SETTINGS):     # the virtual settings: either
     (RANGES if isinstance(choices, int) else INTS)[sid] = choices, default
 RANGES[il.PAD] = (il.PAD_TOP, 0)                # the stock's own setting, wider with inst_level (table)
 PAGES = (                                       # title, IDs (at most six)
     (b'HXtra: Breathing Line', tuple(s[0] for s in bl.SETTINGS)),
     (b'HXtra: Meters', tuple(s[0] for s in gr.SETTINGS) + tuple(s[0] for s in dm.SETTINGS)),
-    (b'HXtra: General', (ag.ID, tc.ID, bpm.ID, tu.ACTIVATE, tu.LOCK)),
+    (b'HXtra: General', (ag.ID, tc.ID, tu.ACTIVATE, tu.LOCK, *(s[0] for s in vs.LOOPER))),
+    (b'HXtra: BPM Display', tuple(s[0] for s in vs.BPM)),
     (b'HXtra: Instrument', (il.ACTIVE, il.LEVEL)),
     (b'HXtra: Preset LEDs', tuple(s[0] for s in pc.SETTINGS)),
-    (b'HXtra: Long Press', (lp.SLOT1, lp.SLOT2)),
+    (b'HXtra: Long Press FS1-FS5', tuple(s[0] for s in vs.HOLDS[:5] + vs.HOLD_TIME)),
+    (b'HXtra: Long Press FS7-FS11', tuple(s[0] for s in vs.HOLDS[5:])),
+    (b'HXtra: Virtual FS13-FS17', tuple(s[0] for s in vs.FUNCTIONS)),
     (b'HXtra: Virtual Test', tuple(s[0] for s in vs.TEST_SETTINGS)),
 )
 PER_PAGE, TITLE_MAX, CHOICE = 6, 63, 16         # knobs a page; the title's buffer less its NUL; a value text's field with its NUL
@@ -65,7 +66,7 @@ PER_PAGE, TITLE_MAX, CHOICE = 6, 63, 16         # knobs a page; the title's buff
 # Device block: Helix Floor 3.80.0, Entry 0
 EMPTY = 0x17e
 LABELS, LABEL_LEN = tc.LABELS, tc.LABEL_LEN
-SPARE = (*range(58, 64), 74, *range(118, 126), *range(129, 133))     # main-store IDs with no stock label, reader or writer
+SPARE = (*range(58, 61), 63, 74, *range(118, 126), *range(129, 133))     # main-store IDs with no stock label, reader or writer
 TABLES = (0x280c3e2c, 0x280c3e8c, 0x280c3e5c, 0x280c3e20, 0x280c3e14, 0x280c3e08)   # the stock categories' page tables (u16, 6 a page)
 COUNTS, STOCK_COUNTS = 0x280c3e74, (4, 2, 2, 1, 1, 1)                # u32 pages by category
 TITLES, STOCK_TITLES = 0x280c3ebc, (0x280c3dbc, 0x280c3dc8, 0x280c3dd4, 0x280c3de0, 0x280c3df0, 0x280c3dfc)
@@ -246,7 +247,7 @@ def patch(l6ia_bytes, log=print):
     text = rd(TEXT_FN, 8)
     if text == TEXT_STOCK:
         before_text = 0
-    elif text[:4] == jump(0)[:4]:               # the features' value texts (tu_text, bpm_text, tc_text, ag_text, dm_text)
+    elif text[:4] == jump(0)[:4]:               # the features' value texts (tu_text, tc_text, ag_text, dm_text)
         before_text = struct.unpack('<I', text[4:])[0]
     else:
         raise SystemExit(f'patch_floor_menu.py: the value-text function is neither stock nor a jump: {text.hex()}')

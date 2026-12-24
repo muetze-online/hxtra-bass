@@ -44,7 +44,7 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              changes: its own block category and icon, LED, assign; added as a plain effect (not the EXP toe switch's).
   phones     the Phones block (the Stomp's HX_PHONES_BLOCK, tools/patch_floor_phones.py): Send/Return > Phones, preset ID 517, sends
              what it gets to the headphones and passes it on; Global Settings > Ins/Outs > Phones Monitor has HP Block too: the
-             blocks alone. Stock primitives, no DSP code, both bases.
+             blocks alone; and with them Dry (the guitar jack) or Input (path 1's Input block), fed by DSP 0. Stock primitives, no DSP code, both bases.
   midi_block  the MIDI block (the Stomp's HX_MIDI_BLOCK, tools/patch_floor_midi.py): Modulation > MIDI, preset ID 518, sends a CC or
              PC when it turns on or off and when a preset loads with it. No DSP code, both bases.
   volume_off  Global Settings > Ins/Outs > Volume Knob Controls has Off too (the Stomp's HX_VOLUME_OFF,
@@ -57,13 +57,13 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   tap_color  Global Settings > HXtra > Tap LED Color (tools/patch_floor_tap_color.py; the Stomp's HX_TAP_COLOR, its ring
              half): the TAP footswitch's ring in a palette colour (default Red, the stock one), Rainbow or Random. The stock
              Tap Tempo LED keeps its Off. After auto_gain and dsp_meter: its value text goes before theirs.
-  bpm        Global Settings > HXtra > Home Screen BPM (tools/patch_floor_bpm.py; the Stomp's HX_BPM, its Home half): the
-             tempo as a whole BPM under the preset number and a dot lit with the TAP ring, in the ring's colour; Off, Small,
-             Large. After dsp_meter (its paint runs the meter's first) and tap_color (its value text goes before theirs).
+  bpm        Global Settings > HXtra > BPM Display (tools/patch_floor_bpm.py; the Stomp's HX_BPM): the tempo as a whole BPM under
+             the preset number and a dot lit with the TAP ring; Font Size, Color and Dot Position as on the Stomp, virtual
+             settings. After dsp_meter (its paint runs the meter's first).
   tuner      Global Settings > HXtra > Tuner Activation (Hold, the stock, or Press: TAP opens the tuner at once) and
              Lock Tuner Settings (On: the tuner's knobs neither turn nor reset its settings; tools/patch_floor_tuner.py; the
              Stomp's HX_TUNER, there on a tuner page; the Floor's two tuner pages are full). After auto_gain, dsp_meter,
-             tap_color and bpm: its value texts go before theirs.
+             tap_color: its value texts go before theirs.
   gr         the GR Meter on the Home screen (tools/patch_floor_gr.py; the Stomp's tools/features/gr.py): ten lights on the line
              between the signal flow and the block panel for each compressor whose Mtr Size is on, several at once; its knobs
              Mtr Position, Mtr Direction and Mtr Size (Off by default) after the compressors' own. The
@@ -74,10 +74,12 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   preset_color  Global Settings > HXtra > Preset LED Color (tools/patch_floor_preset_color.py; the Stomp's HX_PRESET_COLOR, its
              global half): the current preset's ring in Preset footswitch mode in a palette colour (default Red, the stock one).
              Before menu (its label) and label_color.
-  long_press  Global Settings > HXtra > Long Press (tools/patch_floor_long_press.py; the Stomp's HX_LONG_PRESS, cut down): two
-             bindings, each Off or a footswitch FS1..FS5, FS7..FS11 with an action (Tuner, SnpshtUp, SnpshtDn, PresetUp,
-             PresetDn); the bound Stomp footswitch toggles on its release when tapped and runs the action when held. After the
-             features with value texts (its value texts go before theirs) and before menu, which gives its two IDs their range.
+  long_press  Global Settings > HXtra > Long Press (tools/patch_floor_long_press.py; the Stomp's HX_LONG_PRESS): a Hold action for each
+             of FS1..FS5 and FS7..FS11 (Off by default), Hold Time, and the virtual footswitches FS13..FS17 with a Function each, pressed
+             by a hold or by MIDI CC 20..24; a Stomp footswitch with a Hold toggles on its release when tapped. Virtual settings.
+  looper     Global Settings > HXtra > General (tools/patch_floor_looper.py; the Stomp's HX_LOOPER): Looper Stop>Ply and DblPress for the
+             1 Switch Looper's footswitch, both stock by default: a stopped loop plays on the release, so that a hold clears it unheard;
+             the double-press window lasts until the overdub starts. Virtual settings.
   inst_level  Global Settings > HXtra > Instrument (tools/patch_floor_inst_level.py; the Stomp's HX_INST_LEVEL): Active Instr. picks one
              of seven instruments (pressed, it opens the name editor on its name), Instr. Level is its own level (-15..+15 dB), and a preset's Guitar Pad takes -12..+12 dB too;
              the sum goes to the input gain of every path whose source is Guitar or Multi. After auto_gain (setter, reset) and the
@@ -140,6 +142,7 @@ import patch_floor_gr  # noqa: E402
 import patch_floor_inst_level  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_long_press  # noqa: E402
+import patch_floor_looper  # noqa: E402
 import patch_floor_menu  # noqa: E402
 import patch_floor_midi  # noqa: E402
 import patch_floor_mirror  # noqa: E402
@@ -203,13 +206,14 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
     'dsp_browser': patch_floor_dsp_browser.patch,     # the browser's paint literal, no other feature's
     'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
-    'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint) and tap_color (value text, Displays place)
-    'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color, bpm: its value texts go before theirs
+    'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint)
+    'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color: its value texts go before theirs
     'gr': patch_floor_gr.patch,                       # after every feature on the tick and the paints but breathing_line
     'breathing_line': patch_floor_breathing_line.patch,   # after bpm (tick) and gr, whose shown word it reads
     'preset_color': patch_floor_preset_color.patch,   # its setting's label before menu reads it; Home paint after any
-    'long_press': patch_floor_long_press.patch,       # after every feature with value texts: its value texts go before theirs
-    'inst_level': patch_floor_inst_level.patch,       # after auto_gain (setter, reset) and long_press: its value texts go before theirs
+    'long_press': patch_floor_long_press.patch,
+    'looper': patch_floor_looper.patch,               # the 1 Switch Looper's state machine, no other feature's
+    'inst_level': patch_floor_inst_level.patch,       # after auto_gain (setter, reset) and every feature with value texts: its value texts go before theirs
     'virtual_test': lambda d: d,                      # two virtual settings on a page of their own, nothing else
     'virtual': patch_floor_virtual.patch,             # (with the features' names) after inst_level: the setter, the knob
     'menu': patch_floor_menu.patch,                   # after every feature with settings: their category; its value texts go before theirs
@@ -225,7 +229,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
 }
 
 
-WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'bpm', 'tuner', 'gr', 'breathing_line', 'preset_color', 'long_press', 'inst_level')      # these bring menu with them
+WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'tuner', 'gr', 'breathing_line', 'preset_color', 'inst_level')      # these bring menu with them
 
 
 def with_menu(names):

@@ -20,16 +20,18 @@ import m4asm  # noqa: E402
 import patch_dist  # noqa: E402
 import patch_floor_label_color as lc  # noqa: E402
 import patch_floor_menu as menu  # noqa: E402
+import patch_floor_virtual as vs  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
+VIRTUAL = tuple(s[0] for s in vs.BPM)      # the module knows these by their range
 LABEL_COLOUR, WHITE, TEAL = 0x280cd88c, 0xffffff, 0x3cceb5
 PARAMS = 'click,dist_mix,di_blend,fx_gate,gate_sidechain,gr,label_color'
 CASES = {'dsp_meter,label_color': (74, 122), 'dist_mix,auto_gain,dsp_meter,label_color': (74, 118, 122),
-         'tap_color,label_color': (121,), 'bpm,label_color': (130,), 'tuner,label_color': (125, 129),
+         'tap_color,label_color': (121,), 'bpm,label_color': (), 'tuner,label_color': (125, 129),
          'breathing_line,label_color': (58, 59, 60, 131), PARAMS: (119, 132),
-         'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,breathing_line,label_color': (58, 59, 60, 74, 118, 121, 122, 125, 129, 130, 131)}
+         'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,breathing_line,label_color': (58, 59, 60, 74, 118, 121, 122, 125, 129, 131)}
 
 
 def build(stock, path, names):
@@ -111,6 +113,9 @@ def test_colours(m4emu, images, names):
         m.call(fn | 1, 3, WHITE, regs={'r5': sid})
         want = TEAL if sid in CASES[names] else WHITE
         assert m.calls(LABEL_COLOUR)[-1][:2] == (3, want), sid
+    for sid in VIRTUAL if 'bpm' in names else ():
+        m.call(fn | 1, 3, WHITE, regs={'r5': sid})
+        assert m.calls(LABEL_COLOUR)[-1][:2] == (3, TEAL), sid
 
 
 def ours(images, names):
