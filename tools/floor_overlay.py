@@ -76,6 +76,11 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              of seven instruments (pressed, it opens the name editor on its name), Instr. Level is its own level (-15..+15 dB), and a preset's Guitar Pad takes -12..+12 dB too;
              the sum goes to the input gain of every path whose source is Guitar or Multi. After auto_gain (setter, reset) and the
              features with value texts, before menu, which gives its settings their range.
+  virtual    virtual Global Settings (tools/patch_floor_virtual.py; the Stomp's engine): settings beyond the store's spare IDs, each a
+             few bits of a saved record (tools/floor_setting_ids.py). Added by itself with a feature that has some. After
+             inst_level and before menu.
+  virtual_test  Global Settings > HXtra > Virtual Test: two virtual settings that do nothing, to try the engine on a unit. Not for
+             a release.
   menu       Global Settings > HXtra (tools/patch_floor_menu.py): a category of its own, the seventh icon, with the settings of
              the features above on pages. Added by itself with any of them (WITH_SETTINGS).
   label_color  the labels of those settings and of the block parameters HXtra adds in Teal, the stock ones white (the Stomp's
@@ -125,6 +130,7 @@ import patch_floor_sidechain  # noqa: E402
 import patch_floor_splash  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
 import patch_floor_tuner  # noqa: E402
+import patch_floor_virtual  # noqa: E402
 import patch_transient_shaper  # noqa: E402
 
 # The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
@@ -179,6 +185,8 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'preset_color': patch_floor_preset_color.patch,   # its setting's label before menu reads it; Home paint after any
     'long_press': patch_floor_long_press.patch,       # after every feature with value texts: its value texts go before theirs
     'inst_level': patch_floor_inst_level.patch,       # after auto_gain (setter, reset) and long_press: its value texts go before theirs
+    'virtual_test': lambda d: d,                      # two virtual settings on a page of their own, nothing else
+    'virtual': patch_floor_virtual.patch,             # (with the features' names) after inst_level: the setter, the knob
     'menu': patch_floor_menu.patch,                   # after every feature with settings: their category; its value texts go before theirs
     'label_color': patch_floor_label_color.patch,     # after every feature with settings or parameters
     # after every feature that adds a model (click, dist_mix): it moves the two Dynamics lists into the tables' home
@@ -192,8 +200,10 @@ WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'bpm', 'tuner', 'gr', 'b
 
 
 def with_menu(names):
-    """names, and menu with a feature that has settings."""
-    return list(names) + (['menu'] if 'menu' not in names and set(names) & set(WITH_SETTINGS) else [])
+    """names, and menu with a feature that has settings, virtual with one that has virtual ones."""
+    virtual = set(names) & set(patch_floor_virtual.SETTINGS)
+    more = (['virtual'] if virtual else []) + (['menu'] if virtual or set(names) & set(WITH_SETTINGS) else [])
+    return list(names) + [n for n in more if n not in names]
 
 
 def md5(path):
@@ -218,7 +228,10 @@ def overlay(l6ia, names):
     names = with_menu(names)
     for name, fn in FEATURES.items():
         if name in names:
-            l6ia = fn(l6ia, hidden_ag=True) if name == 'dist_mix' and 'auto_gain' in names else fn(l6ia)
+            if name == 'virtual':
+                l6ia = fn(l6ia, names)
+            else:
+                l6ia = fn(l6ia, hidden_ag=True) if name == 'dist_mix' and 'auto_gain' in names else fn(l6ia)
     return l6ia
 
 

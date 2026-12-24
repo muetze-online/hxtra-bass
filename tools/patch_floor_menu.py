@@ -13,12 +13,14 @@ Settings with values of their own (INTS: Breathing Line's and the GR Meter's) ge
 module's table (jumps at the limits function and at the value-text function); RANGES (Long Press's, Instrument Level's) only their range and default,
 their value texts are their feature's (text offset 0 in the table); the others keep the limits cases and value texts
 of their features, whose jump at the value-text function the module goes on to. So the feature goes after all of those and
-before label_color. An image tells which settings it has by their labels: the stock ones of the spare IDs are empty. A setting
+before label_color. An image tells which settings it has by their labels: the stock ones of the spare IDs are empty; the
+virtual ones by the table of patch_floor_virtual. A setting
 that already has a place on a stock page (the Unbound base's DSP meter) stays there.
 
 The category half of the module, the addresses, the stock bytes and the grid's numbers are HX Unbound Floor's helix-floor/floor/
 settings.py and m4/settings.s at a8e57c1 (github.com/Suddl3/hx-unbound-floor, by headnoodle, GPL-3.0). The module sits in the unused
-Entry 2 copy right under the GR Meter's entries (patch_floor_gr.ENTRIES).
+Entry 2 copy right under the GR Meter's entries (patch_floor_gr.ENTRIES), its table, texts, pages and titles behind segment 0 or in the
+Unbound base's hole (patch_floor_mirror.add_code): they grow with every setting, the window does not.
 Checked 2026-12-20: tests/test_floor_menu.py (emulator, on the built image). Not yet run on a unit."""
 import hashlib
 import math
@@ -38,13 +40,16 @@ import patch_floor_long_press as lp
 import patch_floor_preset_color as pc
 import patch_floor_tap_color as tc
 import patch_floor_tuner as tu
-from patch_floor_mirror import jump, offset
+import patch_floor_virtual as vs
+from patch_floor_mirror import add_code, jump, offset
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_menu.s')
 
 INTS = {sid: (choices, default) for sid, _, choices, default in bl.SETTINGS + gr.SETTINGS + pc.SETTINGS}     # range, default and texts from here
 RANGES = {sid: (top, default) for sid, _, top, default in lp.SETTINGS + il.SETTINGS}     # range and default from here, the texts the feature's
+for sid, _, choices, default in vs.settings(vs.SETTINGS):     # the virtual settings: either
+    (RANGES if isinstance(choices, int) else INTS)[sid] = choices, default
 RANGES[il.PAD] = (il.PAD_TOP, 0)                # the stock's own setting, wider with inst_level (table)
 PAGES = (                                       # title, IDs (at most six)
     (b'HXtra: Breathing Line', tuple(s[0] for s in bl.SETTINGS)),
@@ -53,6 +58,7 @@ PAGES = (                                       # title, IDs (at most six)
     (b'HXtra: Instrument', (il.ACTIVE, il.LEVEL)),
     (b'HXtra: Preset LEDs', tuple(s[0] for s in pc.SETTINGS)),
     (b'HXtra: Long Press', (lp.SLOT1, lp.SLOT2)),
+    (b'HXtra: Virtual Test', tuple(s[0] for s in vs.TEST_SETTINGS)),
 )
 PER_PAGE, TITLE_MAX, CHOICE = 6, 63, 16         # knobs a page; the title's buffer less its NUL; a value text's field with its NUL
 
@@ -142,8 +148,8 @@ def draw_icon(index, pixels):
 
 
 def own(rd):
-    """The IDs of the settings the image has beyond the stock's, ascending: the spare ones with a label."""
-    return [sid for sid in SPARE if any(rd(table + LABEL_LEN * sid, 1) != b'\0' for table in LABELS)]
+    """The IDs of the settings the image has beyond the stock's, ascending: the spare ones with a label, then the virtual ones."""
+    return [sid for sid in SPARE if any(rd(table + LABEL_LEN * sid, 1) != b'\0' for table in LABELS)] + sorted(vs.installed(rd))
 
 
 def placed(rd):
@@ -158,7 +164,7 @@ def pages(ids):
 
 
 def table(ids):
-    """What goes at mn_tab: the INTS among ids, with their texts, and the RANGES, with offset 0 (texts the feature's). A setting
+    """The table (its address at mn_tab): the INTS among ids, with their texts, and the RANGES, with offset 0 (texts the feature's). A setting
     whose texts run on inside another's (This Preset's None, Red .. White holds Preset LED Color's) shares them: longest first."""
     ids = [sid for sid in ids if sid in INTS or sid in RANGES] + ([il.PAD] if il.ACTIVE in ids else [])
     at, texts, where = 4 + 12 * len(ids), b'', {}
@@ -182,29 +188,31 @@ def table(ids):
     return struct.pack('<I', len(ids)) + entries + texts
 
 
-def build(ids, show, before_text):
-    """(the module's bytes, its address, its symbols) for the settings ids, with show = pages(...)."""
-    code, sym = m4asm.assemble_module(SRC)
-    assert sym['mn_tab'] == len(code)
-    code = bytearray(code) + table(ids)
-    at_ids = len(code)
-    for _, page in show:
-        assert len(page) <= PER_PAGE
-        code += struct.pack('<6H', *page, *[EMPTY] * (PER_PAGE - len(page)))
-    at_titles = len(code)                       # pointers, then the strings
+def data(ids, show, va):
+    """(the bytes at va: the titles' pointers, the table, the pages' IDs, the titles; the addresses of the first three)"""
+    tab = table(ids)
+    at_tab = va + 4 * len(show)
+    at_ids = at_tab + len(tab)
     strings, where = b'', []
-    for title, _ in show:
-        assert 0 < len(title) <= TITLE_MAX
-        where.append(at_titles + 4 * len(show) + len(strings))
+    for title, page in show:
+        assert 0 < len(title) <= TITLE_MAX and len(page) <= PER_PAGE
+        where.append(at_ids + 2 * PER_PAGE * len(show) + len(strings))
         strings += title + b'\0'
-    code += bytes(4 * len(show)) + strings
-    code += bytes(-len(code) % 4)
+    pages_ = b''.join(struct.pack('<6H', *page, *[EMPTY] * (PER_PAGE - len(page))) for _, page in show)
+    out = struct.pack(f'<{len(show)}I', *where) + tab + pages_ + strings
+    return out + bytes(-len(out) % 4), va, at_tab, at_ids
+
+
+def build(show, before_text, at_titles, at_tab, at_ids):
+    """(the module's bytes, its address, its symbols) for show = pages(...), with data()'s addresses."""
+    code, sym = m4asm.assemble_module(SRC)
+    code = bytearray(code)
     va = (CODE_TOP - len(code)) & ~7
-    struct.pack_into(f'<{len(show)}I', code, at_titles, *(va + w for w in where))
-    struct.pack_into('<3I', code, sym['mn_hx_n'], len(show), va + at_ids, va + at_titles)
+    struct.pack_into('<3I', code, sym['mn_hx_n'], len(show), at_ids, at_titles)
     struct.pack_into('<7I', code, sym['mn_titles7'], *STOCK_TITLES, va + sym['mn_hx_name'])
     struct.pack_into('<7I', code, sym['mn_counts7'], *STOCK_COUNTS, len(show))
     struct.pack_into('<I', code, sym['mn_next'], before_text)
+    struct.pack_into('<I', code, sym['mn_tab'], at_tab)
     assert len(code) <= ROOM, len(code)
     return bytes(code), va, sym
 
@@ -250,7 +258,12 @@ def patch(l6ia_bytes, log=print):
         raise SystemExit('patch_floor_menu.py: the image has no setting for the category (menu goes with auto_gain, dsp_meter, '
                          'tap_color, bpm, tuner, gr, breathing_line, preset_color, long_press or inst_level)')
 
-    code, va, sym = build(ids, show, before_text)
+    size = len(data(ids, show, 0)[0])
+    out, at = add_code(bytes(e0), b'\xff' * size)     # its place, then what depends on it
+    e0 = bytearray(out)
+    more, *places = data(ids, show, at)
+    put(at, more)
+    code, va, sym = build(show, before_text, *places)
     put(va, code)
     put(LIMITS, jump(va + sym['mn_limits']))
     put(TEXT_FN, jump(va + sym['mn_text']))
@@ -263,7 +276,7 @@ def patch(l6ia_bytes, log=print):
     for site, (_, name) in LITERALS.items():
         put(site, struct.pack('<I', va + sym[name]))
     e9 = draw_icon(kp.get_entry_swapped(l6ia_bytes, E_INDEX), kp.get_entry_swapped(l6ia_bytes, E_PIXELS))
-    log(f'[+] Helix Floor: Global Settings > HXtra, {len(code)} B of M4 code at {va:#x}; '
+    log(f'[+] Helix Floor: Global Settings > HXtra, {len(code)} B of M4 code at {va:#x}, {size} B of texts and tables at {at:#x}; '
         + '; '.join(f'{t.decode()[7:]}: {", ".join(map(str, p))}' for t, p in show)
         + f'; value text {"before " + hex(before_text) if before_text else "jump"}')
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0), E_PIXELS: e9})[0]

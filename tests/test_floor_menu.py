@@ -130,10 +130,13 @@ def test_image(images):
         va, sym = module(e0)
         ids = sorted(i for p in want for i in p)
         assert mn.own(lambda a, n: rd(e0, a, n)) == ids
-        full, at, _ = mn.build(ids, mn.pages(ids), text_next(e0))
+        titles = struct.unpack('<I', rd(e0, va + sym['mn_hx_titles'], 4))[0]
+        more, *places = mn.data(ids, mn.pages(ids), titles)
+        assert rd(e0, titles, len(more)) == more
+        full, at, _ = mn.build(mn.pages(ids), text_next(e0), *places)
         assert at == va and va % 8 == 0 and mn.CODE_TOP - mn.ROOM <= va and rd(e0, va, len(full)) == full
         filled = {sym[n] + k for n, size in (('mn_next', 4), ('mn_titles7', 28), ('mn_counts7', 28), ('mn_hx_n', 4), ('mn_hx_ids', 4),
-                                             ('mn_hx_titles', 4)) for k in range(size)}
+                                             ('mn_hx_titles', 4), ('mn_tab', 4)) for k in range(size)}
         assert all(full[i] == b for i, b in enumerate(code) if i not in filled)
         for site, (_, name) in mn.HOOKS.items():
             assert site % 4 == 0 and rd(e0, site, 8) == fm.jump(va + sym[name])
