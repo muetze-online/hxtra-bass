@@ -44,6 +44,8 @@ tools/m4asm.py                assembles a feature's src/m4/*.s with clang, or ta
 tools/m4cache.py              a release's m4cache.json: the M4 code of the setup page's features
 tools/floor_cache.py          the same for the Helix Floor: m4cache-floor.json, all the page needs to offer it
 tools/floor_web.py            builds a Helix Floor choice in one process, for the page (web/floor.js, web/floor-worker.js)
+tools/floor_unbound.py        NAM on the Helix Floor: runs HX Unbound Floor's scripts (unbound/) on the stock file
+unbound/                      the files of HX Unbound Floor that takes, unchanged (unbound/README.md)
 tools/release.py              makes a release: its m4cache.json on a GitHub release, which publishes the setup page
 src/m4/                       the features' M4 code (tuner.s, bpm.s, breathing_line.s, dsp_meter.s, long_press.s, more_snapshots.s)
 tools/image_store.py          the image store (Entries 7 and 8): images, fonts, items

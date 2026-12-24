@@ -11,6 +11,7 @@ __pycache__/
 .pytest_cache/
 !tools/ramboot/*.bin
 !tests/data/*.bin
+!unbound/helix-floor/floor/m4/*.bin
 tools/*.hex
 /m4cache.json
 /m4cache-floor.json

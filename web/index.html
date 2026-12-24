@@ -4071,7 +4071,7 @@ var LANG_NAMES = {
         if (it.info.slimmable) meta.appendChild(el("span", "chip", t("conv.chipSlim")));
         if (it.info.exponent) meta.appendChild(el("span", "chip", t("conv.chipScaled", { k: Math.pow(2, it.info.exponent) })));
         if (it.info.inputDbu !== null) meta.appendChild(el("span", "chip", t("conv.chipTrim", { dbu: it.info.inputDbu })));
-        if (it.info.loudDb !== null) meta.appendChild(el("span", "chip", t("conv.chipLoud", { db: (it.info.loudDb > 0 ? "+" : "") + it.info.loudDb.toFixed(1) })));
+        if (it.info.loudDb !== null && !(device === Floor.UNIT)) meta.appendChild(el("span", "chip", t("conv.chipLoud", { db: (it.info.loudDb > 0 ? "+" : "") + it.info.loudDb.toFixed(1) })));
         if (it.info.modeledBy) meta.appendChild(el("span", "chip", t("conv.chipBy", { who: it.info.modeledBy })));
         if (it.info.gear) meta.appendChild(el("span", "chip", it.info.gear));
         it.info.warnings.forEach(function (w) { meta.appendChild(el("span", "chip warn", w)); });

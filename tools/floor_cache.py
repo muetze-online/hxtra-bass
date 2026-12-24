@@ -3,7 +3,7 @@
 release, as tools/m4cache.py makes the HX Stomp's. The page has no list of the Floor's features of its own: it shows what is in here.
 
   floor_cache.py <Helix_Floor_v3.80.0_0x7d01f5efb.hxf> [-o m4cache-floor.json] [--release v1.0.0] [--jobs N] [--quick]
-                 --quick   leave out the pairs (about 3 minutes, for trying the page; a release takes about half an hour)
+                 --quick   leave out the pairs (about 10 minutes, for trying the page; a release takes about three quarters of an hour)
 
 A new feature is data only: floor_choice.CHOICES (its title, `needs`; `web`, `ticked` for the page), and here ABOUT, its text on the page.
 
@@ -14,8 +14,8 @@ What is in it:
   text      floor_choice.TEXT, the sentences about them
   modules   what each M4 module assembles to (tools/m4asm.py HX_M4_CACHE): the page has no clang
   sources   the files the build reads, for the page to load
-  md5       the finished file's MD5 by choice: none, the ticked ones, all, each alone, all but each, and each pair. The page says whether its file is
-            the same; for another choice it can only check the checksums, as there are 2 ** n of them
+  md5       the finished file's MD5 by choice: none, the ticked ones, all, each alone and all but each, all this with and without NAM, and each pair.
+            The page says whether its file is the same; for another choice it can only check the checksums, as there are 2 ** n of them
 Every one of those files is built twice: the patches with clang, which gives the modules, then the whole file through them as the page
 does it (tools/floor_web.py). A module missing fails here. That the command floor_choice.py makes the same file: tests/test_floor_web.py.
 """
@@ -36,15 +36,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import floor_choice as fc  # noqa: E402
 import floor_overlay as fo  # noqa: E402
+import floor_unbound  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import m4cache  # noqa: E402
 import patch_floor_splash  # noqa: E402
 
 UNIT = 'Helix_Floor'
-BASES = ('stock',)                  # the bases the page can build on: what the user drops there is Line 6's file
+BASES = tuple(fo.BASES)             # the bases the page can build on, all made from Line 6's file, the one the user drops there
 
 ABOUT = {                           # id -> what it does, on the page: a sentence or two; a feature without shows its title alone
+    'nam': dict(en='Plays captures of real amps (Neural Amp Modeler) as a block under Amp. Up to two per path; each takes about a third of the path’s DSP.',
+                de='Spielt Captures echter Verstärker (Neural Amp Modeler) als Block unter Amp. Bis zu zwei je Pfad; jeder braucht etwa ein Drittel der DSP-Leistung des Pfads.'),
     'dist_mix': dict(en='Freq, Mode and Mix on every mono distortion block: distort only the highs, the lows or all of it, and blend in the clean signal.',
                      de='Freq, Mode und Mix an jedem Mono-Distortion-Block: nur die Höhen, nur die Tiefen oder alles verzerren und das saubere Signal zumischen.'),
     'auto_gain': dict(en='A switch in the Global Settings for the level match of Distortion Mix. Without it the match is always on.',
@@ -100,9 +103,11 @@ def key(ids):
 def pinned(quick=False):
     """The choices whose MD5 the page knows, each with what it needs, that can be built."""
     ids = offered()
-    some = [(), tuple(ids), tuple(c for c in ids if fc.CHOICES[c].ticked)]
-    some += itertools.combinations(ids, 1)
-    some += [tuple(c for c in ids if i not in fc.closure([c])) for i in ids]        # all but i and what needs it
+    bring = tuple(c for c in ids if not fc.CHOICES[c].build)        # NAM: it takes another base, where the modules differ
+    own = tuple(c for c in ids if c not in bring)
+    some = [(), own, tuple(c for c in own if fc.CHOICES[c].ticked), *itertools.combinations(own, 1)]
+    some += [tuple(c for c in own if i not in fc.closure([c])) for i in own]        # all but i and what needs it
+    some += [(b, *c) for b in bring for c in some]
     if not quick:
         some += itertools.combinations(ids, 2)
     closed = dict.fromkeys(tuple(fc.closure(c)) for c in some)
@@ -110,12 +115,12 @@ def pinned(quick=False):
 
 
 @functools.lru_cache(maxsize=1)
-def image(stock):
-    return kp.load_l6ia_from_any(stock)[0]
+def image(path):
+    return kp.load_l6ia_from_any(path)[0]
 
 
-def modules(stock, ids):
-    """{m4asm.key: {code, symbols}} of every module the patches of a choice assemble with clang."""
+def modules(files, ids):
+    """{m4asm.key: {code, symbols}} of every module the patches of a choice assemble with clang. files: {base: its file}."""
     out, assemble = {}, m4asm.assemble_module
 
     def keep(src, include=()):
@@ -128,17 +133,18 @@ def modules(stock, ids):
     m4asm.assemble_module = keep
     try:
         with contextlib.redirect_stdout(io.StringIO()):
-            fo.overlay(image(stock), fc.features(ids, BASES[0]))
+            base = fc.base_for(ids)
+            fo.overlay(image(files[base]), fc.features(ids, base))
     finally:
         m4asm.assemble_module = assemble
     return out
 
 
-def built(stock, ids, cache):
-    """(MD5, files read) of the finished file of a choice, built as the page does."""
+def built(stock, ids, cache, nam=None):
+    """(MD5, files read) of the finished file of a choice, built as the page does; nam: NAM's base, if made before."""
     with tempfile.TemporaryDirectory() as d:
         out, read = os.path.join(d, 'out.hxf'), os.path.join(d, 'sources.json')
-        r = subprocess.run([sys.executable, os.path.join(HERE, 'floor_web.py'), ','.join(ids), stock, out, cache, '--sources', read],
+        r = subprocess.run([sys.executable, os.path.join(HERE, 'floor_web.py'), ','.join(ids), stock, out, cache, '--sources', read, *(['--nam', nam] if nam else [])],
                            capture_output=True, text=True)
         if r.returncode:
             raise SystemExit(f'floor_cache: the build of {key(ids) or "no feature"} failed:\n{r.stdout}{r.stderr}')
@@ -153,24 +159,33 @@ def make(stock, release=None, n=None, quick=False, only=None, also=None):
     if os.environ.get(m4asm.CACHE):
         raise SystemExit(f'floor_cache: unset {m4asm.CACHE}: this assembles with clang')
     stock = os.path.abspath(stock)
-    if fo.md5(stock) != fo.BASES[BASES[0]]['md5']:
+    if fo.md5(stock) != fo.BASES['stock']['md5']:
         raise SystemExit(f'floor_cache: {stock} is not the stock Helix Floor 3.80.0 file')
     every, n = only or pinned(quick), n or m4cache.jobs()
+    every = sorted(every, key=lambda c: BASES.index(fc.base_for(c)))     # so a process reads each base's image once
     mods, sources = {}, set()
-    with cf.ProcessPoolExecutor(n) as pool:
-        for part in m4cache._all(pool, modules, [(stock, c) for c in dict.fromkeys([*every, *(pinned(True) if also is None else also)])], 'Floor modules'):
-            mods.update(part)
-    mods = dict(sorted(mods.items()))
     with tempfile.TemporaryDirectory() as d:
-        cache = os.path.join(d, 'm4cache-floor.json')
+        nam, cache = os.path.join(d, 'nam.hxf'), os.path.join(d, 'm4cache-floor.json')
+        floor_unbound.make(stock, nam)
+        with cf.ProcessPoolExecutor(n) as pool:
+            some = dict.fromkeys([*every, *(pinned(True) if also is None else also)])
+            for part in m4cache._all(pool, modules, [(dict(stock=stock, unbound=nam), c) for c in some], 'Floor modules'):
+                mods.update(part)
+        mods = dict(sorted(mods.items()))
         with open(cache, 'w') as f:
             json.dump({'modules': mods}, f)
         with cf.ThreadPoolExecutor(n) as pool:
-            files = m4cache._all(pool, built, [(stock, c, cache) for c in every], 'Floor builds')
+            files = m4cache._all(pool, built, [(stock, c, cache, nam) for c in every], 'Floor builds')
+        whole = [c for c in every if fc.base_for(c) == 'unbound'][:1]       # and one with its base made as the page does, for the files that reads
+        for c in whole:
+            md5, read = built(stock, c, cache)
+            if md5 != dict(zip(every, files))[c][0]:
+                raise SystemExit(f'floor_cache: {key(c)} differs with its base made in the same process')
+            sources.update(read)
     for _, read in files:
         sources.update(read)
     return {'unit': UNIT, 'release': release,
-            'stock': {'file': fo.BASES[BASES[0]]['file'], 'md5': fo.BASES[BASES[0]]['md5']},
+            'stock': {'file': fo.BASES['stock']['file'], 'md5': fo.BASES['stock']['md5']},
             'boot': patch_floor_splash.TEXT,
             'choices': [{'id': c, 'title': fc.CHOICES[c].title, 'needs': list(fc.CHOICES[c].needs),
                          'ticked': fc.CHOICES[c].ticked, 'about': ABOUT.get(c, {})} for c in offered()],

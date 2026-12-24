@@ -9,8 +9,9 @@ named by their titles. No message names a base or a resource.
 
   floor_choice.py --list                    every feature: its id, its title and what it does not go together with
   floor_choice.py nam,gr,bpm                whether the choice can be built; exit 1 with the conflicts if not
-  floor_choice.py nam,gr,bpm -o out.hxf     and build it (tools/floor_overlay.py). The base files: --stock or HELIX_FLOOR_HXF,
-                                            --nam or HXTRA_FLOOR_BASE
+  floor_choice.py nam,gr,bpm -o out.hxf     and build it (tools/floor_overlay.py) from Line 6's file, --stock or
+                                            HELIX_FLOOR_HXF. With NAM its base is made from that file first
+                                            (tools/floor_unbound.py), unless --nam or HXTRA_FLOOR_BASE names it
 
 Adding a feature is data only:
   1. floor_overlay.FEATURES: its patch; floor_budget.NEEDS: what it takes, measured on both bases, the larger value
@@ -29,6 +30,7 @@ import itertools
 import os
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,7 +51,7 @@ class Choice:
 
 
 CHOICES = {                 # id (floor_overlay's feature name, but nam) -> Choice, in the order they are shown and named
-    'nam': Choice('NAM A2 Lite', build=False, has=('unbound',), web=False),   # the page cannot make its base yet
+    'nam': Choice('NAM A2 Lite', build=False, has=('unbound',), ticked=False),
     'dist_mix': Choice('Distortion Mix'),
     'auto_gain': Choice('Distortion Mix: Auto-Gain switch', needs=('dist_mix',)),
     'di_blend': Choice('DI Blend'),
@@ -239,6 +241,12 @@ def listing(lang):
             print(' ' * 17 + message(group, lang, c if c in group else None))
 
 
+def run(script, *args):
+    r = subprocess.run([sys.executable, os.path.join(HERE, script), *args], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(r.stdout + r.stderr)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('features', nargs='?', default='', help='ids, separated by commas (--list shows them)')
@@ -262,13 +270,16 @@ def main():
             print(f"{what}: {', '.join(CHOICES[c].title for c in ids)}")
     if not a.out:
         return
-    path = dict(stock=a.stock, unbound=a.nam)[plan.base]
-    if not path:
-        sys.exit('floor_choice.py: base file missing: ' + dict(stock='--stock or HELIX_FLOOR_HXF', unbound='--nam or HXTRA_FLOOR_BASE')[plan.base])
-    r = subprocess.run([sys.executable, os.path.join(HERE, 'floor_overlay.py'), path, '-o', a.out,
-                        '--features', ','.join(plan.features)], capture_output=True, text=True)
-    if r.returncode:
-        sys.exit(r.stdout + r.stderr)
+    with tempfile.TemporaryDirectory() as d:
+        path = a.stock
+        if plan.base == 'unbound':
+            path = a.nam
+            if not path and a.stock:
+                path = os.path.join(d, 'nam.hxf')
+                run('floor_unbound.py', a.stock, '-o', path)
+        if not path:
+            sys.exit('floor_choice.py: no firmware file: --stock or HELIX_FLOOR_HXF')
+        run('floor_overlay.py', path, '-o', a.out, '--features', ','.join(plan.features))
     print(f'Done: {a.out}, MD5 {floor_overlay.md5(a.out)}')
 
 

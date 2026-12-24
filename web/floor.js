@@ -70,10 +70,20 @@ var Floor = (function () {
       "faq.a1": "The firmware is Line 6's, so this project can't hand it out. This page takes your copy, changes a few of its parts and fixes every checksum. The bootloader is never changed. Please don't share the file you build.",
       "faq.a3": "The build checks every checksum inside the firmware, then compares the result's fingerprint with the one the project made from the same features. When they match, the page says <b>Verified</b>: your file is byte for byte the same. There are too many combinations to have a fingerprint of each; for the others the page says so, and the checksums are the only check.",
       "faq.a8": "Yes, but it doesn't show the knobs HXtra bass adds, and its exports drop them. A patched copy, as the HX Stomp has, isn't on this page for the Helix Floor yet.",
-      "fw.p3": "Adding the features…",
+      "s4.sub": "Only if you ticked <b>NAM A2 Lite</b>. The Helix Floor loads NAM captures from its User IR slots. This turns each <b>.nam</b> into a <b>.wav</b> that HX Edit can import there.",
+      "s5.sub": "Only if you ticked <b>NAM A2 Lite</b>. Import the .wav files with HX Edit, then point the NAM A2 Lite block at them.",
+      "s5.li2": "Drag a <b>.wav</b> from step 5 onto a free slot. <b>Write down its number</b>, for example 5.",
+      "s5.li3": "<b>On the Helix Floor</b>, add a block and pick <span class=\"path\">Amp › NAM › NAM A2 Lite</span>.",
+      "s5.li4": "Turn <span class=\"knob\" translate=\"no\">Model</span>, the first knob, to that slot number. You hear the capture.",
+      "s5.kTone": "Tone controls after the capture, ±12 dB each. 5.0 is flat. Bass is a low shelf at 100 Hz, Mid a band at 650 Hz, Treble a high shelf at 2.5 kHz and Presence one at 5.5 kHz.",
+      "s5.n3": "<b>Up to two NAM A2 Lite blocks on path 1 and two on path 2, each with its own capture.</b> They count toward the limit of two amps on each path, parallel paths included.",
+      "s5.n4": "Each block uses about a third of its path's DSP, so a path with two has room for little else. Put the effects on the other path.",
+      "s5.n5": "<b>Build and edit presets with NAM on the Helix Floor itself.</b> HX Edit doesn't know the block and can drop it when it writes the preset or exports it.",
+      "fw.p3": "Adding NAM A2 Lite…",
+      "fw.p4": "Adding the features…",
       "fw.p5": "Checking every checksum…",
       "fw.p6": "Packing the file…",
-      "fw.namText": "Here, drop Line 6's firmware file (it ends in .hxf).",
+      "fw.namText": "Captures go in step 5, below. Here, drop Line 6's firmware file (it ends in .hxf).",
       "fw.builtText": "Drop the stock Line 6 file ({file}), not one made here. To install the built file, go to step 4.",
       "fw.okText": "It is byte for byte the file the project built from the same features. Download it, then go to step 4."
     },
@@ -94,10 +104,20 @@ var Floor = (function () {
       "faq.a1": "Die Firmware gehört Line 6, deshalb darf dieses Projekt sie nicht weitergeben. Diese Seite nimmt deine Kopie, ändert einige ihrer Teile und korrigiert alle Prüfsummen. Der Bootloader wird nie verändert. Bitte gib die gebaute Datei nicht weiter.",
       "faq.a3": "Der Build prüft alle Prüfsummen in der Firmware und vergleicht dann den Fingerabdruck des Ergebnisses mit dem, den das Projekt aus denselben Funktionen gebaut hat. Stimmen sie überein, zeigt die Seite <b>Verified</b>: Deine Datei ist Byte für Byte dieselbe. Es gibt zu viele Kombinationen, um für jede einen Fingerabdruck anzulegen; bei den übrigen sagt die Seite das, und nur die Prüfsummen sind geprüft.",
       "faq.a8": "Ja, aber es zeigt die Regler von HXtra bass nicht an, und seine Exporte lassen sie weg. Eine angepasste Kopie wie für den HX Stomp gibt es auf dieser Seite für den Helix Floor noch nicht.",
-      "fw.p3": "Die Funktionen werden hinzugefügt…",
+      "s4.sub": "Nur, wenn du <b>NAM A2 Lite</b> angekreuzt hast. Der Helix Floor lädt NAM-Captures aus seinen User-IR-Slots. Hier wird jede <b>.nam</b> zu einer <b>.wav</b>, die HX Edit dort importieren kann.",
+      "s5.sub": "Nur, wenn du <b>NAM A2 Lite</b> angekreuzt hast. Importiere die .wav-Dateien mit HX Edit und lass den NAM-A2-Lite-Block darauf zeigen.",
+      "s5.li2": "Zieh eine <b>.wav</b> aus Schritt 5 auf einen freien Slot. <b>Notier dir die Nummer</b>, zum Beispiel 5.",
+      "s5.li3": "Füg <b>am Helix Floor</b> einen Block hinzu und wähle <span class=\"path\">Amp › NAM › NAM A2 Lite</span>.",
+      "s5.li4": "Dreh <span class=\"knob\" translate=\"no\">Model</span>, den ersten Regler, auf diese Slot-Nummer. Jetzt hörst du den Capture.",
+      "s5.kTone": "Klangregelung nach dem Capture, je ±12 dB. 5.0 ist neutral. Bass ist ein Low-Shelf bei 100 Hz, Mid ein Band bei 650 Hz, Treble ein High-Shelf bei 2.5 kHz und Presence einer bei 5.5 kHz.",
+      "s5.n3": "<b>Bis zu zwei NAM-A2-Lite-Blöcke in Pfad 1 und zwei in Pfad 2, jeder mit seinem eigenen Capture.</b> Sie zählen zum Limit von zwei Amps je Pfad, parallele Pfade eingeschlossen.",
+      "s5.n4": "Jeder Block braucht etwa ein Drittel der DSP-Leistung seines Pfads, neben zweien bleibt also kaum Platz. Leg die Effekte in den anderen Pfad.",
+      "s5.n5": "<b>Baue und bearbeite Presets mit NAM am Helix Floor selbst.</b> HX Edit kennt den Block nicht und kann ihn verlieren, wenn es das Preset schreibt oder exportiert.",
+      "fw.p3": "NAM A2 Lite wird hinzugefügt…",
+      "fw.p4": "Die Funktionen werden hinzugefügt…",
       "fw.p5": "Alle Prüfsummen werden geprüft…",
       "fw.p6": "Die Datei wird gepackt…",
-      "fw.namText": "Hier gehört die Firmware-Datei von Line 6 hin (sie endet auf .hxf).",
+      "fw.namText": "Captures gehören in Schritt 5 weiter unten. Hier kommt die Firmware-Datei von Line 6 hin (sie endet auf .hxf).",
       "fw.builtText": "Nimm die Original-Datei von Line 6 ({file}), keine hier gebaute. Zum Installieren der gebauten Datei geh zu Schritt 4.",
       "fw.okText": "Sie ist Byte für Byte die Datei, die das Projekt aus denselben Funktionen gebaut hat. Lade sie herunter und geh dann zu Schritt 4."
     }
@@ -111,13 +131,31 @@ var Floor = (function () {
   }
 
   // ---- The page ----
-  // hidden: what only the HX Stomp has (the RAM run, NAM in steps 6 and 7, HXtra bass Edit, build.py)
+  // hidden: what only the HX Stomp has (the RAM run, HXtra bass Edit, build.py, NAM's newer knobs), and NAM's two steps
+  // where the release has no NAM for the Floor
+  function hide(where, what) {
+    return what.map(function (s) { return where + " " + s; }).join(", ") + " { display: none !important; }";
+  }
+  function columns(where, n) { return where + " nav.steps-nav ol { grid-template-columns: repeat(" + n + ", minmax(0, 1fr)); }"; }
   var CSS = ".unit-choices.three { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }" +
     "#floor { display: grid; gap: 8px; } #floor .sub { color: var(--muted); font-size: 14.5px; } #floor .cost:empty { display: none; }" +
-    ["#try-without-installing", "#convert-captures", "#play-nam", "#hx-edit", "#hx-edit ~ *", "li:has(> #nav4)", "li:has(> #nav6)",
-     "li:has(> #nav7)", "[data-i18n='s3.li7']", "[data-i18n='opt.origin']", "details:has([data-i18n='faq.q4'])",
-     "details:has([data-i18n='faq.q7'])"].map(function (s) { return "body.floor " + s; }).join(", ") + " { display: none !important; }" +
-    "body.floor nav.steps-nav ol { grid-template-columns: repeat(4, minmax(0, 1fr)); }";
+    hide("body.floor", ["#try-without-installing", "#hx-edit", "#hx-edit ~ *", "li:has(> #nav4)", "[data-i18n='s3.li7']", "[data-i18n='opt.origin']",
+                        "details:has([data-i18n='faq.q7'])", "tr:has(> [data-i18n='s5.kMid'])", "tr:has(> [data-i18n='s5.kCut'])"]) +
+    hide("body.floor:not(.nam)", ["#convert-captures", "#play-nam", "li:has(> #nav6)", "li:has(> #nav7)", "details:has([data-i18n='faq.q4'])"]) +
+    columns("body.floor", 4) + columns("body.floor.nam", 6);
+  var STEPS = [["#nav5", "#install", 5], ["#nav6", "#convert-captures", 6], ["#nav7", "#play-nam", 7]];      // one less without the RAM run
+  // the NAM block's knobs that have another name on the Floor: [the text of their row, the HX Stomp's names, the Floor's]
+  var KNOBS = [["s5.kTone", ["Bass", "Mid", "Treble"], ["Bass", "Mid", "Treble", "Presence"]], ["s5.kVol", ["Output"], ["Ch Vol"]]];
+  function knobs(yes) {
+    KNOBS.forEach(function (k) {
+      var cell = document.querySelector("[data-i18n='" + k[0] + "']").previousElementSibling;
+      cell.textContent = "";
+      k[yes ? 2 : 1].forEach(function (name, i) {
+        if (i) cell.appendChild(i % 2 ? document.createTextNode(" ") : node("br"));
+        cell.appendChild(node("span", "knob", name)).setAttribute("translate", "no");
+      });
+    });
+  }
 
   function node(tag, cls, text) {
     var e = document.createElement(tag);
@@ -172,7 +210,11 @@ var Floor = (function () {
     if (!cache) return;
     document.body.classList.toggle("floor", yes);
     document.getElementById("floor").hidden = !yes;
-    document.querySelector("#nav5 .n").textContent = document.querySelector("#install .n").textContent = yes ? "4" : "5";
+    document.body.classList.toggle("nam", yes && !!find("nam"));
+    STEPS.forEach(function (s) {
+      s.slice(0, 2).forEach(function (at) { document.querySelector(at + " .n").textContent = s[2] - (yes ? 1 : 0); });
+    });
+    knobs(yes);
     if (yes) reset();
     draw(lang);
   }

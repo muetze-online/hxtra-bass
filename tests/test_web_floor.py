@@ -48,9 +48,18 @@ def js(code, *args):
 
 # ---- the rules ----
 
-def test_page_offers_no_nam_and_no_mirror_yet():
-    assert not {'nam', 'screen_mirror'} & set(fcache.offered())
-    assert set(fcache.offered()) == set(fc.CHOICES) - {'nam', 'screen_mirror'}
+def test_page_offers_all_but_the_mirror():
+    assert set(fcache.offered()) == set(fc.CHOICES) - {'screen_mirror'}
+    assert not fc.CHOICES['nam'].ticked                         # NAM is an option (muetze 2026-12-11)
+
+
+def test_known_files_with_and_without_nam():
+    """Each base's modules are in the cache: the choices it is made of are there with NAM and without."""
+    quick, every = fcache.pinned(True), fcache.pinned()
+    assert set(quick) <= set(every) and len(set(every)) == len(every)
+    own = {c for c in quick if 'nam' not in c}
+    assert {c[1:] for c in quick if 'nam' in c} == own and all(c[0] == 'nam' for c in set(quick) - own)
+    assert {fc.base_for(c) for c in own} == {'stock'} and {fc.base_for(c) for c in set(quick) - own} == {'unbound'}
 
 
 def test_every_offered_feature_has_its_text():
@@ -125,11 +134,12 @@ def test_words_name_the_floor_and_never_a_base():
     words = js('''Floor.rules.load(args[0]); const out = {};
 for (const lang of ["en", "de", "fr"]) for (const k in args[1]) out[lang + " " + k] = Floor.words(lang, k, args[1][k]);
 console.log(JSON.stringify(out))''', data(), en)
-    hidden = ('ram.', 'hxe.', 's4.', 's5.', 'conv.', 'feat.', 'dsp.', 'opt.o', 'device.', 'nav.', 's1.c1', 's3.li7', 'rec.xl', 'faq.q4',
-              'faq.a4', 'faq.q7', 'faq.a7', 'faq.a8')
+    hidden = ('ram.', 'hxe.', 's5.kMid', 's5.kCut', 'feat.', 'dsp.', 'opt.o', 'device.', 'nav.', 's1.c1', 's3.li7', 'rec.xl', 'faq.q7',
+              'faq.a7', 'faq.a8')
     for k, text in words.items():
         if not k.split()[1].startswith(hidden):
-            assert not re.search(r'HX Stomp|HX_Stomp|Page ›|(step|Schritt) [5-7]|\{(file|boot)\}', text), k
+            assert not re.search(r'HX Stomp|HX_Stomp|Page ›|Xenomorph|page 3|(step|Schritt) [67]|\{(file|boot)\}', text), k
+            assert k.split()[1] in ('s5.li2', 'fw.namText') or not re.search(r'(step|Schritt) 5', text), k     # the converter
         assert not re.search(r'unbound|stock base|\bbase\b|\bBasis\b', text, re.I), k
     about = ' '.join(t for a in fcache.ABOUT.values() for t in a.values()) + ' '.join(c.title for c in fc.CHOICES.values())
     assert not re.search(r'unbound|\bbase\b|\bBasis\b', about, re.I)
@@ -152,6 +162,8 @@ def test_stomp_page_uses_the_floor_only_where_it_is_picked():
         'cacheFiles[Floor.UNIT] = "m4cache-floor.json";        // the Helix Floor (floor.js): offered where the release has it',
         'redraw.push(function () { Floor.draw(lang); });',
         'if (unit === Floor.UNIT) Floor.offer(caches[unit]);'}
+    pages = (ROOT / '.github/workflows/pages.yml').read_text()
+    assert 'cp -r web tools ' in pages and 'cp -r src/m4 src/sharc ' in pages and 'cp -r unbound ' in pages
     assert 'value="Helix_Floor"' not in PAGE                    # the third device comes with the file
     assert 'floor' not in (ROOT / 'web/firmware-worker.js').read_text().lower()
 
@@ -170,7 +182,8 @@ def test_an_address_put_in_later_is_the_one_assembled():
 
 def site(root):
     """A copy of the page's files: the sources of a cache made of a few choices, and no other file of the repository."""
-    chosen = [(), tuple(fc.closure(['auto_gain'])), tuple(fcache.offered())]
+    ids = fcache.offered()
+    chosen = [(), tuple(fc.closure(['auto_gain'])), tuple(c for c in ids if c != 'nam'), ('nam', 'dist_mix'), tuple(ids)]
     cache = fcache.make(STOCK, 'v0.0.0-test', 4, only=chosen, also=[tuple(c) for c in random_choices()])
     for path in cache['sources']:
         (root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -203,6 +216,7 @@ def test_page_builds_the_commands_file(tmp_path):
         page.unlink(), command.unlink()
         return ids, out
 
+    assert {p.split('/')[0] for p in cache['sources']} == {'src', 'tools', 'unbound'}
     known = [k.split('+') if k else [] for k in cache['md5']]
     with ThreadPoolExecutor(4) as pool:
         for ids, (page, command) in pool.map(both, enumerate(known + random_choices())):
@@ -213,6 +227,21 @@ def test_page_builds_the_commands_file(tmp_path):
     assert set(cache) == {'unit', 'release', 'stock', 'boot', 'choices', 'clashes', 'text', 'md5', 'sources', 'modules'}
     assert all(set(m) == {'code', 'symbols'} for m in cache['modules'].values())
     assert len(json.dumps(cache)) < 300_000
+
+
+def test_a_script_of_unbound_runs_as_in_a_new_python(tmp_path, monkeypatch):
+    """Its hxf is not ours, its environment is the one it is given, and nothing of it is left."""
+    import floor_web
+    import hxf
+    theirs = ROOT / 'unbound/tools/probe.py'
+    monkeypatch.setattr(floor_web, 'script', lambda argv, say: (0, repr((__import__('hxf').__file__, dict(os.environ), 'floor_web' in sys.modules))))
+    before = dict(os.environ), list(sys.path), dict(sys.modules)
+    with floor_web.in_process('cache.json', print, print):
+        r = subprocess.run([sys.executable, str(theirs)], capture_output=True, text=True, env={'NAM_PAIR': '1'})
+    file, env, ours = eval(r.stdout)
+    assert file == str(ROOT / 'unbound/tools/hxf.py') and env == {'NAM_PAIR': '1'} and not ours
+    assert (dict(os.environ), list(sys.path)) == before[:2] and sys.modules['hxf'] is hxf
+    assert {n: m for n, m in sys.modules.items() if floor_web.inside(m)} == {n: m for n, m in before[2].items() if floor_web.inside(m)}
 
 
 def test_choice_defaults():

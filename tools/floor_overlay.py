@@ -5,9 +5,9 @@ The Floor build is a layer of features on a base, chosen by the file passed (BAS
   stock    Line 6's Helix Floor 3.80.0 (the default, muetze 2026-12-11): the SHARC's Block 3 keeps 3 430 words free
            per DSP for the features' DSP code
   unbound  an image built by HX Unbound Floor (github.com/Suddl3/hx-unbound-floor), for NAM: its NAM A2 Lite for the
-           Floor's two DSPs fills Block 3 but 36 words, so features with DSP code do not fit there. Build it with that
-           repository's build_floor2.py with the options listed at BASES and pass the file (the setup page's own images
-           carry its metronome and browsing settings, whose settings menu takes the places and store IDs of ours: refused)
+           Floor's two DSPs fills Block 3 but 36 words, so features with DSP code do not fit there. tools/floor_unbound.py
+           makes it from the stock file (the images of that project's own setup page carry its metronome and browsing
+           settings, whose settings menu takes the places and store IDs of ours: refused)
 Any other base is refused, so the addresses each feature checks hold.
 On the Unbound base (NAM) every feature builds but screen_mirror (it has its own), all together too: the DSP code of click,
 di_blend, fx_gate and gate_sidechain goes to DDR2 there (tools/floor_sharc.py; 2026-12-23, not yet run on a unit).

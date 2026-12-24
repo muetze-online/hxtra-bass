@@ -10,7 +10,7 @@ importScripts("firmware-worker.js");      // boot (Pyodide and numpy), post, pro
 SOURCES = [];
 CACHE = {};
 
-var FLOOR_STEP = { "floor_overlay.py": 3, "l6ia_verify.py": 5, "hxf.py": 6 };   // the page's step each script of the build starts
+var FLOOR_STEP = { "floor_unbound.py": 3, "floor_overlay.py": 4, "l6ia_verify.py": 5, "hxf.py": 6 };   // the page's step each script of the build starts
 
 async function floorFile(path) {
   var r = await fetch(new URL("../" + path, self.location.href).href, { cache: "no-cache" });
@@ -46,7 +46,7 @@ async function floorBuild(stock, ids) {
   p.runPython("sys.path.insert(0, '/repo/tools')\nimport floor_web");
   var build = p.runPython("lambda ids, *rest: floor_web.build(list(ids), 'build/stock.hxf', 'build/floor.hxf', 'm4cache-floor.json', *rest)");
   build(p.toPy(ids), function (line) {      // not which base it was: the page says nothing of one
-    post({ type: "log", text: line.replace(/^Base \w+; b/, "B").replace("(base stock, ", "(") + "\n" });
+    post({ type: "log", text: line.replace(/^Base \w+; b/, "B").replace(/\(base \w+, /, "(") + "\n" });
   }, function (script) {
     if (FLOOR_STEP[script]) progress(FLOOR_STEP[script], of, script);
   });
