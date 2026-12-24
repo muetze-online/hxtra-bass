@@ -10,7 +10,7 @@ takes all of that but 36 words, so there (nam(): the image has its heaps cut for
          0x325df4.. to CODE is left alone: Unbound's builds without tables in Blob 0 put them at 0x325e00
   data   on-chip words Unbound cut from the ends of the two block heaps for its kernel and left over (nam_floor5.Layout, 2 NAM a
          DSP, its spare R2 72 words and R3 179): the kernel's last references are 0xe66f2 + 16 words and 0x9b9ab
-  dead   VISA code over stock DDR2 code no graph runs (DEAD), for a feature that costs Entry 2 no byte: the words change in place
+  dead   code over stock code no graph runs (DEAD), on chip and in DDR2, for a feature that costs Entry 2 no byte: the words change in place
   guards on-chip code over GUARDS, stock primitives 0x0105 and 0x0104 that no graph runs (kit_patch_amp.UNUSED_SHARC_PRIMS):
          every wrapped process function enters one first, which goes straight on to what the wrapper hands on to while the
          feature is off on this DSP, else to the wrapper. The words are changed in place, so Entry 2 doesn't grow by them
@@ -55,13 +55,17 @@ SLOTS = {
     'overload_guard': Slot(0xe6743, 5),
 }                                                    # its code and io_meter's: DEAD. io_meter's data (patch_floor_iometer.NAM_DATA, no
                                                      # LDR block): 0x9ba56.. 9 words, 0xe6748.. 2, 0x326e00.. 2. Free: code 0x326e02.., guards 0x8ea5e.. 8
-# Stock VISA code in DDR2 of primitives no graph of either base or of any feature runs, and nothing else enters (workshop repository,
+# Stock code of primitives no graph of either base or of any feature runs, and nothing else enters (workshop repository,
 # Werkzeuge/Firmware/floor_tote_primitive.py on both bases and on both with every feature, 2026-12-24; inferred, as code reached through
-# a computed address does not show). Pieces: (first short-word address, parcels, the start of their SHA-256), the same on both bases
+# a computed address does not show). Only of the registry's first table (rows 0..201): the code of 0x50..0x52 from 0x61a57e, in its
+# second (rows 202..), passed the same count, and a Helix Floor with it overwritten hung at the end of its splash screen (2026-12-24).
+# Pieces: (first address, on chip or short-word in DDR2; instructions or parcels; the start of their SHA-256), the same on both bases
 DEAD = {
-    'overload_guard': ((0x616498, 241, '4402de45409c2ee3'),),
-    'io_meter': ((0x61a57e, 394, 'f8f47cb086d347d4'),),
-}                                                    # free: 0x618252 304 parcels, 0x6189a8 245, 0x60de64 123, 0x60da78 103
+    'overload_guard': ((0x616498, 241, '4402de45409c2ee3'),),                                   # 0x105
+    'io_meter': ((0x8d3c1, 21, '061dc4bba339bce5'), (0x60da78, 103, 'f89c4df38995bb64'),        # 0x209, 0x2392
+                 (0x60de64, 123, '2e0d967a893009c9'), (0x60d0cf, 39, '0b6ab68efa071055'),       # 0x209, 0x100
+                 (0x8d0a5, 38, 'ae998841140bd1c3'), (0x60cf7d, 46, 'b6a105c0972df03a')),        # 0x100, 0x100
+}                                                    # free: 0x610a72 102 parcels (0x207), 0x60ed64 66 (0x45e), 0x6163cc 46 (0x105)
 # A guard: R0 is saved and loaded in pairs, so in SIMD mode both halves come back and see the same flag
 GUARD = '''
 {g}:
@@ -142,25 +146,33 @@ def install(e2, name, secs):
     return e2, [x for sec in secs if sec not in guards for x in pack(sec)]
 
 
+def dead_at(e2, at, n):
+    """The byte offsets in Entry 2 of a DEAD piece's units, each of which one LDR block has to load, and a unit's bytes."""
+    found, out = e2_compact.blocks(e2)[1], []
+    ddr = at >= DDR_VISA
+    for a in range(at, at + n):
+        word, half = (WORD0 + (a - DDR_VISA) // 2, (a - DDR_VISA) % 2) if ddr else (a, 0)     # a DDR2 word's low half is the first parcel
+        hit = [(d, word - first) for tag, cnt, first, d in found if tag == (10 if ddr else 5) and first <= word < first + cnt]
+        if len(hit) != 1:
+            raise SystemExit(f'floor_sharc.py: {len(hit)} LDR blocks load {a:#x}')
+        (d, k), = hit
+        out.append(4 * d + (4 * k + 2 * half if ddr else 6 * k))
+    return out, 2 if ddr else 6
+
+
 def over_dead(e2, name, secs):
-    """Entry 2 with VISA sections over the feature's DEAD pieces, one section a piece. Fails unless each fits and the stock code is there."""
-    e2, (_, found, _) = bytearray(e2), e2_compact.blocks(e2)
+    """Entry 2 with code sections over the feature's DEAD pieces, one section a piece. Fails unless each fits and the stock code is there."""
+    e2 = bytearray(e2)
     assert len(secs) == len(DEAD[name])
     for sec, (at, n, sha) in zip(secs, DEAD[name]):
-        p = parcels(sec)
-        if sec.addr != at or len(p) > n:
-            raise SystemExit(f'floor_sharc.py: {name} has {len(p)} parcels at {sec.addr:#x}, its room {n} at {at:#x}')
-        where = []
-        for a in range(at, at + n):
-            word, half = WORD0 + (a - DDR_VISA) // 2, (a - DDR_VISA) % 2     # a word's low half is the first parcel
-            hit = [d + word - first for tag, cnt, first, d in found if tag == 10 and first <= word < first + cnt]
-            if len(hit) != 1:
-                raise SystemExit(f'floor_sharc.py: {name}: {len(hit)} LDR blocks load {a:#x}')
-            where.append(4 * hit[0] + 2 * half)
-        if hashlib.sha256(b''.join(e2[o:o + 2] for o in where)).hexdigest()[:16] != sha:
+        new = parcels(sec) if at >= DDR_VISA else sec.words
+        if sec.addr != at or len(new) > n:
+            raise SystemExit(f'floor_sharc.py: {name} has {len(new)} units of code at {sec.addr:#x}, its room {n} at {at:#x}')
+        where, size = dead_at(e2, at, n)
+        if hashlib.sha256(b''.join(e2[o:o + size] for o in where)).hexdigest()[:16] != sha:
             raise SystemExit(f'floor_sharc.py: {name}: {at:#x} is not the stock code it goes over')
-        for o, v in zip(where, p):
-            e2[o:o + 2] = v.to_bytes(2, 'little')
+        for o, v in zip(where, new):
+            e2[o:o + size] = v.to_bytes(size, 'little')
     return bytes(e2)
 
 

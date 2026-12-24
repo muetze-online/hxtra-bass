@@ -13,6 +13,8 @@
 // It calls process code in the first instruction of a counted loop, so what goes back to it does so with RTS (LR), loop reentry, as
 // the stock process code; ssim runs both forms alike.
 // No word needs a boot value: a wrong count ends its window at once, and a sum that is no number clears the filters.
+// The //@ lines are where a new piece may start: on the stock base all is one, beside NAM each lies over dead stock code of its
+// own (NAM_PIECES), with a jump to `from`'s label where the code before runs on into it.
 // tools/patch_floor_iometer.py puts the K filter's KW_ constants and the data's addresses in front (Block 3, or beside NAM what is free there).
 
 .equ NEXT_25E6, 0x8dc1f                 // what the three entered before: stock process code by default
@@ -53,6 +55,7 @@ ENTRY_2390:                             // I1 the meter's 16 samples
     CALL kw;
     JUMP NEXT_2390;
 
+//@ entry
 ENTRY_261A:                             // I0 the instance (DM(0, I0) its bus), I2 its 2 x 16 output words, L then R
     R0 = DM(0, I0);
     R1 = OUT_BUS;
@@ -78,6 +81,8 @@ b_tick:
     R2 = WINDOW;
     COMP(R1, R2);
     IF LT RTS (LR);                     // back into the graph runner's loop, where a plain RTS may not work
+//@ window from b_window
+b_window:                               // a window is full
     R0 = R0 - R1;
     R1 = 256;
     R0 = R0 + R1;
@@ -114,6 +119,7 @@ b_send:
     MODE1 = R8;
     RTS (LR);
 
+//@ frame
 b_frame:                                // the frame at R4: R0..R3 in its words WORD.., unless its payload (word 1's low half, from word 2)
     I4 = R4;                            // reaches them; uses R5, R6, I4
     R5 = DM(1, I4);
@@ -127,6 +133,7 @@ b_frame:                                // the frame at R4: R0..R3 in its words 
     DM(WORD + 3, I4) = R3;
     RTS;
 
+//@ kw
 kw:                                     // I4 16 samples, left past them; R0 a channel's state: w1, w2, s1, s2; uses R0..R15, I5
     I5 = R0;
     L4 = 0;
@@ -165,6 +172,8 @@ kw:                                     // I4 16 samples, left past them; R0 a c
       F7 = F5 + F1;
       F0 = F0 * F0;
 k_loop: F14 = F14 + F0;
+//@ kw_end from kw_end
+kw_end:
     DM(0, I5) = F2;
     DM(1, I5) = F3;
     DM(2, I5) = F6;

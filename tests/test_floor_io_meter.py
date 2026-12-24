@@ -62,16 +62,18 @@ def test_dsp_memory(base, e2s, k):
     dm, pm = io.place(base == 'unbound')
     rows = {rid: (registry_row(e2s[k], rid), registry_row(e2s[k + 1], rid)) for rid, *_ in io.ROWS}
     secs, syms = io.assembled(dm, pm, {name: rows[rid][0][1][5] for rid, _, name, _ in io.ROWS})
-    code, = (s for s in secs if s.kind == 'pm')
+    codes = [s for s in secs if s.kind == 'pm']
     for rid, _, _, entry in io.ROWS:
         (at, old), (at2, new) = rows[rid]
         assert at == at2 and new == old[:5] + [syms[entry]] + old[6:]
     own = {at + 5 for (at, _), _ in rows.values()}
     if base == 'unbound':
-        p = fsh.parcels(code)
-        assert [b.sw[pm + i] for i in range(len(p))] == p and a.pm == b.pm
-        assert {i for i in a.sw if a.sw[i] != b.sw[i]} <= set(range(pm, pm + len(p))) and set(a.sw) == set(b.sw)
+        assert [s.addr for s in codes] == [at for at, *_ in fsh.DEAD[io.NAME]]
+        for x, y, own_code in ((a.sw, b.sw, {s.addr + i: v for s in codes if s.addr >= fsh.DDR_VISA for i, v in enumerate(fsh.parcels(s))}),
+                               (a.pm, b.pm, {s.addr + i: v for s in codes if s.addr < fsh.DDR_VISA for i, v in enumerate(s.words)})):
+            assert own_code and set(x) == set(y) and {**x, **own_code} == y
     else:
+        code, = codes
         assert [b.pm[pm + i] for i in range(len(code.words))] == list(code.words) and a.sw == b.sw
         assert {i: v for i, v in b.pm.items() if i in a.pm} == a.pm
         assert not any(v for i, v in b.pm.items() if i not in a.pm and not pm <= i < pm + len(code.words))      # the block's padding
@@ -100,11 +102,24 @@ def test_only_once(base):
 
 
 def test_visa_keeps_the_instructions():
-    sec, = (s for s in io.assembled(*io.place(True))[0] if s.kind == 'pm')
-    sw = {sec.addr + k: v for k, v in enumerate(fsh.parcels(sec))}
-    got = visa_dis.disasm(sw, sec.addr, sec.addr + 3 * len(sec.words))
-    assert [g.addr for g in got] == [sec.addr + 3 * i for i in range(len(sec.words))]
-    assert not [hex(w) for w in sec.words if w >> 46 == 3]
+    secs = [s for s in io.assembled(*io.place(True))[0] if s.addr >= fsh.DDR_VISA]
+    assert len(secs) == 4
+    for sec in secs:
+        sw = {sec.addr + k: v for k, v in enumerate(fsh.parcels(sec))}
+        got = visa_dis.disasm(sw, sec.addr, sec.addr + 3 * len(sec.words))
+        assert [g.addr for g in got] == [sec.addr + 3 * i for i in range(len(sec.words))]
+        assert not [hex(w) for w in sec.words if w >> 46 == 3]
+
+
+def test_pieces_beside_nam():
+    """In six pieces the code is the one piece of the stock base with a jump more where a piece runs on into the next; no two features'
+    pieces overlap, and none goes over the code of the registry's second table (its 0x50..0x52: the Floor hung, 2026-12-24)."""
+    one, = (s for s in io.assembled(*io.place(False))[0] if s.kind == 'pm')
+    many = io.assembled(*io.place(True))[0]
+    assert sum(len(s.words) for s in many) == len(one.words) + 2
+    spans = sorted((at, at + n) for d in fsh.DEAD.values() for at, n, _ in d)
+    assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:]))
+    assert not [hex(a) for a, b in spans if a < 0x61a57e + 394 and b > 0x618000]
 
 
 def test_needs(base, e2s):
@@ -146,10 +161,10 @@ class Dsp:
         self.s = s = ssim.Sim(hle={stock: back(rid) for rid, stock, *_ in io.ROWS})
         s.pm.update(self.image.pm)
         s.pm.update(fsh.code_words(self.image))
-        n = io.dsp_size()[1]
         if base == 'unbound':
-            s.pm.update({pm + 3 * i: self.image.sw[pm + 3 * i] << 32 | self.image.sw[pm + 3 * i + 1] << 16 | self.image.sw[pm + 3 * i + 2]
-                         for i in range(n)})
+            for sec in io.assembled(dm, pm)[0]:
+                s.pm.update({a: self.image.sw[a] << 32 | self.image.sw[a + 1] << 16 | self.image.sw[a + 2]
+                             for a in range(sec.addr, sec.addr + 3 * len(sec.words), 3) if a >= fsh.DDR_VISA})
         s.dm.update(self.image.dm)
         self.at = io.NAM_DATA if dm is None else dict(zip((n for n, _ in io.DATA), (dm, dm + 8, dm + 9, dm + 10, dm + 11, dm + 12)))
         if garbage:

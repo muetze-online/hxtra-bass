@@ -1,7 +1,8 @@
 """Every DSP process function a Floor feature enters through a registry row goes back to the graph runner (0x8cbd1) with RTS (LR), loop
 reentry, as the stock ones do. The runner calls them in the first instruction of a counted loop, with its loop stack put back after a
 nested graph: there a CALL without RTS (LR) may not work (SHARC Processor Programming Reference rev. 2.4, 4-72..4-79). I/O Meters came back
-with a plain RTS until 2026-12-24 and the Helix Floor hung at the splash screen's end. ssim runs both forms alike, so this reads the code."""
+with a plain RTS until 2026-12-24 (the Helix Floor's hang that day had another cause: floor_sharc.DEAD). ssim runs both forms alike, so
+this reads the code."""
 import re
 
 import pytest

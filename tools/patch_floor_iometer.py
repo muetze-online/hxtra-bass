@@ -6,9 +6,9 @@ the last 10 s. Global Settings > HXtra > Meters: Meters I/O (Off, On), Number I/
 needs the bars, as on the HX Stomp.
 
   Entry 2  src/sharc/floor_io_meter.asm, entered from three registry rows (ROWS): DSP 0 measures the input, DSP 1 the output, each
-           sends its own four words in its frames to the M4. Stock base: under the Overload Guard's place in Block 3. Beside NAM: over
-           dead stock code in DDR2 (floor_sharc.DEAD), its words in what is free on chip and two in DDR2. The rows change in place, so
-           Entry 2 grows by nothing there
+           sends its own four words in its frames to the M4. Stock base: under the Overload Guard's place in Block 3. Beside NAM: in
+           six pieces over dead stock code on chip and in DDR2 (NAM_PIECES, floor_sharc.DEAD), its words in what is free on chip and
+           two in DDR2. The rows change in place, so Entry 2 grows by nothing there
   Entry 0  src/m4/floor/floor_io_meter.s behind segment 0 (patch_floor_mirror.add_code), entered through three literals (LITERALS):
            the DSP streams' receive callback and the short message's tick, as the Overload Guard's, and the Home view's paint
   the two settings are virtual (patch_floor_virtual, floor_setting_ids)
@@ -17,9 +17,11 @@ What it measures: the input ahead of Instrument Level (its gain comes right afte
 level. The output's bus 2 is the 1/4" one, which Output blocks set to Multi feed too; one set to XLR alone shows nothing.
 After di_blend, gate_sidechain and overload_guard (rows, Block 3), after every feature on the Home paint (dsp_meter, bpm, gr, preset_color)
 and after inst_level, whose level function it finds; before virtual and menu.
-Checked 2026-12-24: tests/test_floor_io_meter.py (both emulators, on the built images of both bases). Not yet run on a unit."""
+Checked 2026-12-24: tests/test_floor_io_meter.py (both emulators, on the built images of both bases). A Helix Floor
+boots its Entry 2 beside NAM (from RAM); the meters' readings are not checked on a unit yet."""
 import math
 import os
+import re
 import struct
 
 import block3
@@ -49,6 +51,7 @@ ROWS = (                                            # registry id (word 5 of its
 )
 DATA = (('IO_K', 8), ('IO_SUM', 1), ('IO_ARM', 1), ('IO_CNT', 1), ('IO_PEAK', 1), ('IO_I2', 1))
 NAM_DATA = dict(IO_K=0x9ba56, IO_SUM=0x9ba5e, IO_ARM=0xe6748, IO_CNT=0xe6749, IO_PEAK=0x326e00, IO_I2=0x326e01)   # floor_sharc's free words
+NAM_PIECES = 'head', 'entry', 'window', 'frame', 'kw', 'kw_end'       # the source's //@ lines, 'head' before the first; DEAD's order
 LITERALS = (                                        # a function pointer's address, its stock value, our entry, the word that goes on, what
     (0x100031e4, 0x10002c7d, 'io_frame', 'io_next_frame', "the DSP streams' receive callback"),
     (0x280ce554, 0x280cc74d, 'io_tick', 'io_next_tick', "the short message's tick"),
@@ -92,6 +95,12 @@ def offset_tenths():
 def dsp_asm(dm, pm, nexts=None):
     """floor_io_meter.asm with its code at pm, its data at dm or, dm None, in NAM_DATA, handing on to nexts ({NEXT_*: address})."""
     src = open(ASM).read().replace('IO_PM_BASE', f'{pm:#x}')
+    marks = re.findall(r'^//@ (\w+)(?: from (\w+))?$', src, re.M)
+    assert ('head', *(m for m, _ in marks)) == NAM_PIECES
+    if dm is None:                                  # a section each
+        for (name, label), (at, *_) in zip(marks, floor_sharc.DEAD[NAME][1:]):
+            line = f'//@ {name}' + (f' from {label}' if label else '')
+            src = src.replace(line + '\n', (f'    JUMP {label};\n' if label else '') + f'.section pm {at:#x}\n')
     for _, stock, name, _ in ROWS:
         line = f'.equ {name}, {stock:#x}'
         assert src.count(line) == 1, line
@@ -160,7 +169,7 @@ def patch_dsp(l6ia_bytes, log=print):
         e2 = set_row(e2, rid, 5, syms[entry])
     if ldr:
         e2 = pa.inject_sharc_ldr_blocks(e2, ldr)
-    log(f"[+] Helix Floor: I/O Meters, {sum(len(s.words) for s in secs if s.kind == 'pm')} instructions at {pm:#x}{' in DDR2' if nam else ''}; "
+    log(f"[+] Helix Floor: I/O Meters, {sum(len(s.words) for s in secs if s.kind == 'pm')} instructions at {pm:#x}{' and five other places' if nam else ''}; "
         + ', '.join(f'{n[5:].lower()} -> {v:#x}' for n, v in nexts.items()))
     return l6ia.rebuild_archive(l6ia_bytes, {2: l6ia.swap32(e2)})[0]
 
