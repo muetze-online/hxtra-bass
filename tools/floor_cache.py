@@ -3,7 +3,7 @@
 release, as tools/m4cache.py makes the HX Stomp's. The page has no list of the Floor's features of its own: it shows what is in here.
 
   floor_cache.py <Helix_Floor_v3.80.0_0x7d01f5efb.hxf> [-o m4cache-floor.json] [--release v1.0.0] [--jobs N] [--quick]
-                 --quick   leave out the pairs (about 3 minutes, for trying the page; a release takes about 15)
+                 --quick   leave out the pairs (about 3 minutes, for trying the page; a release takes about half an hour)
 
 A new feature is data only: floor_choice.CHOICES (its title, `needs`; `web`, `ticked` for the page), and here ABOUT, its text on the page.
 
