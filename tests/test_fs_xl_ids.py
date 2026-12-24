@@ -7,6 +7,7 @@ import struct
 
 import msgpack
 import pytest
+from stockhash import digest
 
 import features
 import patch_amp as pa
@@ -124,7 +125,7 @@ def test_the_notifications_reach_the_handler_through_the_editor_services_queue()
     assert read(0x28d9549a, 4) == bytes.fromhex('022c1ad0'), 'kind 2 to 0x28d954d4'
     assert read(0x28d954d4, 8) == bytes.fromhex('44682389602b5ed8'), 'the message, its ID; above 0x60 on'
     assert read(0x28d9559a, 6) == bytes.fromhex('862b00f08980'), '0x86 apart, the rest to 0x28d955a0'
-    assert read(0x28d955ac, 10) == bytes.fromhex('6d4803680bb121469847'), 'ldr r0, =obj; ldr r3, [r0]; cbz; mov r1, r4; blx r3'
+    assert digest(read(0x28d955ac, 10)) == 'c03137bf4635a031', 'ldr r0, =obj; ldr r3, [r0]; cbz; mov r1, r4; blx r3'
     assert word(LISTENER_OBJ_LIT) == FS_FN_OBJ, "the listener's default path calls the footswitch functions' handler"
 
 

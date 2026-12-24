@@ -60,13 +60,18 @@ def pytest_runtest_teardown(item):
     return result
 
 
+# Marked nam upstream, but they check the setup page (web/index.html, web/nam2ir-core.js), which bass changes: they run in every run.
+NAM_ALWAYS = ("test_web_i18n.py", "test_web_parity.py")
+
+
 def pytest_collection_modifyitems(config, items):
-    """Upstream NAM A2 Lite tests (marked nam) are skipped unless the -m expression names nam, e.g. pytest -m nam."""
+    """Upstream NAM A2 Lite tests (marked nam) are skipped unless the -m expression names nam, e.g. pytest -m nam;
+    the files in NAM_ALWAYS run either way."""
     if re.search(r"\bnam\b", config.getoption("markexpr") or ""):
         return
     skip = pytest.mark.skip(reason="upstream NAM test: run with -m nam")
     for item in items:
-        if "nam" in item.keywords:
+        if "nam" in item.keywords and item.path.name not in NAM_ALWAYS:
             item.add_marker(skip)
 
 

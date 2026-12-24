@@ -65,6 +65,7 @@ def test_scan_finds_clicks_and_dropouts(tmp_path):
     assert drops == 1 and clicks >= 1
 
 
+@pytest.mark.slow
 @pytest.mark.firmware
 def test_smoke_reads_the_built_image(tmp_path):
     stock = os.environ.get("HX_STOMP_HXF")

@@ -7,6 +7,7 @@ import os
 import struct
 
 import pytest
+from stockhash import digest
 
 import features
 import patch_amp as pa
@@ -4376,7 +4377,7 @@ def test_stock_select_posts_its_last_event_after_it_lets_d_go():
     assert read(0x28de3294, 6) == bytes.fromhex('0120') + pm.bl(0x28de3296, QUIET)
     assert read(0x28de32c2, 6) == bytes.fromhex('0020') + pm.bl(0x28de32c4, QUIET)
     assert read(0x28de678e, 4) == pm.bl(0x28de678e, 0x28d99820) and struct.unpack('<I', read(0x28de67e0, 4))[0] == SWITCH_EV
-    assert read(0x28de2fdc, 12) == bytes.fromhex('bbf1020f84f8a83900f27483'), 'cmp r11,#2; strb; bhi.w 0x28de36d0'
+    assert digest(read(0x28de2fdc, 12)) == '58367abd0c7cc7b2', 'cmp r11,#2; strb; bhi.w 0x28de36d0'
     assert read(0x28de3002, 8) == bytes.fromhex('bb48') + bytes.fromhex('0021') + pm.bl(0x28de3006, 0x28d99820), \
         'the first post (0x44113, no data) after the index check'
     assert read(0x28de36e2, 4) == bytes.fromhex('6ff02d05'), 'mvn r5, #0x2d'

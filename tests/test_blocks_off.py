@@ -9,6 +9,7 @@ import struct
 import types
 
 import pytest
+from stockhash import digest
 
 import features
 import l6ia
@@ -583,15 +584,21 @@ def test_xl_stock_load_and_snapshot_contracts():
         (0x28e14bf6, '321951462846'), (0x28de37d8, '394640460b93'),
         (0x28dde89a, '99f80930'), (0x28dde8ac, 'c9f80c30'), (0x28dde8c4, '89f82030'),
         (0x28dde8e0, 'a9f82230'), (0x28dde8e8, '89f82130'),
-        (0x28de8eda, '98f80020003a18bf012204233146'), (0x28de8eec, '051ec0f2de80'),
+        (0x28de8eec, '051ec0f2de80'),
         (0x28dc24ac, '9df80a102046'), (0x28dc3262, '9df809103046'),
-        (0x28e0a824, 'f0b583b004460f461646'), (0x28e162bc, 'f0b5064697b008460c461546'),
         (0x28e2afb8, '5ff800f029130010'),
-        # COLOUR keeps r3 as its out pointer; RGB picks a colour's pair by r0 and its lit one by r1, as the HX Stomp's do
-        (0x28e15514, '2de9f0411e4684b005460c469046'),
-        (0x28dbaf14, '0438122841d8dfe800f0221c1c34282e101010100a0a1616163a0a0a0a001e4b1e48002908bf18467047'),
     ):
         assert read(address, len(bytes.fromhex(expected))) == bytes.fromhex(expected), hex(address)
+    # longer runs by checksum (stockhash.py); COLOUR (0x28e15514) keeps r3 as its out pointer, RGB (0x28dbaf14) picks a
+    # colour's pair by r0 and its lit one by r1, as the HX Stomp's do
+    for address, size, checksum in (
+        (0x28de8eda, 14, 'c7155f095874f351'),
+        (0x28e0a824, 10, 'caae5c81a22e4256'),
+        (0x28e162bc, 12, 'a0168d17f0ead1b1'),
+        (0x28e15514, 14, 'd0ab39528277ceca'),
+        (0x28dbaf14, 42, 'b8aade9b564a1fd5'),
+    ):
+        assert digest(read(address, size)) == checksum, hex(address)
     assert branch_target(0x28de8ed6, read(0x28de8ed6, 4)) == feature.XL_ADDRESSES['GRAPH']
 
 

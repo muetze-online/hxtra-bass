@@ -4,6 +4,7 @@ and the firmware it builds."""
 import struct
 
 import pytest
+from stockhash import digest
 
 import features
 import setting_ids
@@ -317,7 +318,7 @@ def test_the_ui_loop_paints_the_buffer_the_frame_wait_reads():
     read = reader(stock_e0())
     assert branch_target(fv.FRAME_WAIT, read(fv.FRAME_WAIT, 4)) == fv.SEM_TAKE
     assert read(0x28db803e, 2) == bytes.fromhex('3748') and read(0x28db811c, 4) == struct.pack('<I', 0x281f3230)
-    assert read(0x28db809c, 12) == bytes.fromhex('3368224a4ff4163000fb0320'), 'ldr r3,[r6]; ldr r2,=FB0; mla r0,0x25800,r3,r2'
+    assert digest(read(0x28db809c, 12)) == '76d034b7e18c46c5', 'ldr r3,[r6]; ldr r2,=FB0; mla r0,0x25800,r3,r2'
     assert read(0x28db8110, 4) == struct.pack('<I', FB_NEXT) and read(0x28db8128, 4) == struct.pack('<I', FB0)
     assert read(0x28d9f9a2, 2) == bytes.fromhex('1861') and read(0x28d9f9b0, 4) == struct.pack('<I', LCD), 'str r0, [r3, #0x10]'
 
