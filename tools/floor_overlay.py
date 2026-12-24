@@ -49,6 +49,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              PC when it turns on or off and when a preset loads with it. No DSP code, both bases.
   volume_off  Global Settings > Ins/Outs > Volume Knob Controls has Off too (the Stomp's HX_VOLUME_OFF,
              tools/patch_floor_volume_off.py): the VOLUME knob moves no output. Data only, both bases.
+  overload_guard  past 100 % load a DSP gives audio blocks away instead of hanging screen and USB, and the Home screen says so (the
+             Stomp's HX_OVERLOAD_GUARD, tools/patch_floor_overload.py). No setting; both bases.
   dsp_meter  DSP Usage (tools/patch_floor_dsp_meter.py): HX Unbound Floor's DSP meter, block costs under the icons and the
              paths' sums in the title bar, set in Global Settings > HXtra (Blocks Off, On: HXtra's order, default On). Both bases
              (the Unbound one is built without NAM_DSP_METER, its own).
@@ -140,6 +142,7 @@ import patch_floor_long_press  # noqa: E402
 import patch_floor_menu  # noqa: E402
 import patch_floor_midi  # noqa: E402
 import patch_floor_mirror  # noqa: E402
+import patch_floor_overload  # noqa: E402
 import patch_floor_phones  # noqa: E402
 import patch_floor_preset_color  # noqa: E402
 import patch_floor_save_fix  # noqa: E402
@@ -196,6 +199,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'di_blend': patch_floor_diblend.patch,
     'fx_gate': patch_floor_gate.patch,                # after click, dist_mix (they add models) and di_blend (its reader wrapper)
     'gate_sidechain': patch_floor_sidechain.patch,    # after di_blend (its bus writer and meter wrappers); under fx_gate in Block 3
+    'overload_guard': patch_floor_overload.patch,     # the audio task's wait and two pointers, no other feature's; under gate_sidechain in Block 3
     'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
     'dsp_browser': patch_floor_dsp_browser.patch,     # the browser's paint literal, no other feature's
     'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs

@@ -10,6 +10,7 @@ takes all of that but 36 words, so there (nam(): the image has its heaps cut for
          0x325df4.. to CODE is left alone: Unbound's builds without tables in Blob 0 put them at 0x325e00
   data   on-chip words Unbound cut from the ends of the two block heaps for its kernel and left over (nam_floor5.Layout, 2 NAM a
          DSP, its spare R2 72 words and R3 179): the kernel's last references are 0xe66f2 + 16 words and 0x9b9ab
+  dead   VISA code over stock DDR2 code no graph runs (DEAD), for a feature that costs Entry 2 no byte: the words change in place
   guards on-chip code over GUARDS, stock primitives 0x0105 and 0x0104 that no graph runs (kit_patch_amp.UNUSED_SHARC_PRIMS):
          every wrapped process function enters one first, which goes straight on to what the wrapper hands on to while the
          feature is off on this DSP, else to the wrapper. The words are changed in place, so Entry 2 doesn't grow by them
@@ -51,7 +52,14 @@ SLOTS = {
     'click': Slot(code=0x326a00, n_code=0x100),
     'fx_gate': Slot(0x9b9ac, 67, 0x326b00, 0x100, 0x8ea46, 6, '02bb9309e5b90960'),
     'gate_sidechain': Slot(0x9b9ef, 103, 0x326c00, 0x200, 0x8ea4c, 18, '6c6f622042d74a12'),
-}                                                    # free: data 0x9ba56.. 9 words, 0xe6743.. 7; code 0x326e00..; guards 0x8ea5e.. 8
+    'overload_guard': Slot(0xe6743, 5),              # its code: DEAD
+}                                                    # free: data 0x9ba56.. 9 words, 0xe6748.. 2; code 0x326e00..; guards 0x8ea5e.. 8
+# Stock VISA code in DDR2 of primitives no graph of either base or of any feature runs, and nothing else enters (workshop repository,
+# Werkzeuge/Firmware/floor_tote_primitive.py on both bases and on both with every feature, 2026-12-24; inferred, as code reached through
+# a computed address does not show). Pieces: (first short-word address, parcels, the start of their SHA-256), the same on both bases
+DEAD = {
+    'overload_guard': ((0x616498, 241, '4402de45409c2ee3'),),
+}                                                    # free: 0x61a57e 394 parcels, 0x618252 304, 0x6189a8 245, 0x60de64 123, 0x60da78 103
 # A guard: R0 is saved and loaded in pairs, so in SIMD mode both halves come back and see the same flag
 GUARD = '''
 {g}:
@@ -132,6 +140,33 @@ def install(e2, name, secs):
     return e2, [x for sec in secs if sec not in guards for x in pack(sec)]
 
 
+def over_dead(e2, name, secs):
+    """Entry 2 with VISA sections over the feature's DEAD pieces, one section a piece. Fails unless each fits and the stock code is there."""
+    e2, (_, found, _) = bytearray(e2), e2_compact.blocks(e2)
+    assert len(secs) == len(DEAD[name])
+    for sec, (at, n, sha) in zip(secs, DEAD[name]):
+        p = parcels(sec)
+        if sec.addr != at or len(p) > n:
+            raise SystemExit(f'floor_sharc.py: {name} has {len(p)} parcels at {sec.addr:#x}, its room {n} at {at:#x}')
+        where = []
+        for a in range(at, at + n):
+            word, half = WORD0 + (a - DDR_VISA) // 2, (a - DDR_VISA) % 2     # a word's low half is the first parcel
+            hit = [d + word - first for tag, cnt, first, d in found if tag == 10 and first <= word < first + cnt]
+            if len(hit) != 1:
+                raise SystemExit(f'floor_sharc.py: {name}: {len(hit)} LDR blocks load {a:#x}')
+            where.append(4 * hit[0] + 2 * half)
+        if hashlib.sha256(b''.join(e2[o:o + 2] for o in where)).hexdigest()[:16] != sha:
+            raise SystemExit(f'floor_sharc.py: {name}: {at:#x} is not the stock code it goes over')
+        for o, v in zip(where, p):
+            e2[o:o + 2] = v.to_bytes(2, 'little')
+    return bytes(e2)
+
+
+def parcels(sec):
+    """A code section's 16-bit parcels: a 48-bit instruction is three, the high one first."""
+    return [w >> s & 0xffff for w in sec.words for s in (32, 16, 0)]
+
+
 def pack(sec):
     """The LDR words of an assembled section: data, 48-bit code, or VISA code in DDR2 as the stock loads its own (tag 10: a
     word's low half is the first parcel)."""
@@ -140,7 +175,7 @@ def pack(sec):
     if sec.addr < DDR_VISA:
         return pa.pack_init_l48(sec.addr, sec.words)
     assert sec.addr % 2 == 0
-    p = [w >> s & 0xffff for w in sec.words for s in (32, 16, 0)]
+    p = parcels(sec)
     p += [0x0001] * (len(p) & 1)                     # the 16-bit NOP
     return [10, len(p) // 2, WORD0 + (sec.addr - DDR_VISA) // 2] + [p[k] | p[k + 1] << 16 for k in range(0, len(p), 2)]
 

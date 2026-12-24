@@ -123,7 +123,7 @@ def test_pack(name):
 def test_slots_apart():
     slots = fsh.SLOTS.values()
     data = sorted((s.dm, s.dm + s.n_dm) for s in slots if s.n_dm)
-    code = sorted((s.code, s.code + s.n_code) for s in slots)
+    code = sorted((s.code, s.code + s.n_code) for s in slots if s.n_code)
     guards = sorted((s.guard, s.guard + s.n_guard) for s in slots if s.n_guard)
     for spans, rooms in ((data, fsh.SPARE_DM), (code, (fsh.CODE,)), (guards, (fsh.GUARDS,))):
         assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:]))
