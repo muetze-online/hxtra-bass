@@ -10,6 +10,8 @@
 // and only when the frame's messages stop before them.
 // Registers: the stock's graph runner (0x8cbd1) loads all it uses again after each process call but I7, B7, L7 and the loop stack, and hands on
 // only I0, I1, I2 and I8. The stock process code uses R0..R15 and I4 on without saving them, in SISD mode, and so does this.
+// It calls process code in the first instruction of a counted loop, so what goes back to it does so with RTS (LR), loop reentry, as
+// the stock process code; ssim runs both forms alike.
 // No word needs a boot value: a wrong count ends its window at once, and a sum that is no number clears the filters.
 // tools/patch_floor_iometer.py puts the K filter's KW_ constants and the data's addresses in front (Block 3, or beside NAM what is free there).
 
@@ -75,7 +77,7 @@ b_tick:
     R1 = FEXT R0 BY 0:8;
     R2 = WINDOW;
     COMP(R1, R2);
-    IF LT RTS;
+    IF LT RTS (LR);                     // back into the graph runner's loop, where a plain RTS may not work
     R0 = R0 - R1;
     R1 = 256;
     R0 = R0 + R1;
@@ -101,7 +103,7 @@ b_clear: DM(I4, 1) = R4;
 b_send:
     R4 = DM(FRAME0);
     R4 = PASS R4;
-    IF EQ RTS;                          // no link yet
+    IF EQ RTS (LR);                     // no link yet
     R8 = MODE1;
     BIT CLR MODE1 IRPTEN;               // no refill between the length check and the writes
     NOP;
@@ -110,7 +112,7 @@ b_send:
     R4 = R4 + R5;
     CALL b_frame;
     MODE1 = R8;
-    RTS;
+    RTS (LR);
 
 b_frame:                                // the frame at R4: R0..R3 in its words WORD.., unless its payload (word 1's low half, from word 2)
     I4 = R4;                            // reaches them; uses R5, R6, I4
