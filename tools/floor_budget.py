@@ -73,6 +73,10 @@ NEEDS = {
     'midi_block': dict(m4=756, meta=49_860, db=1_260),
     # Off for the VOLUME knob (patch_floor_volume_off): a range and a text in place, nothing to count
     'volume_off': dict(),
+    # Overload Guard (patch_floor_overload): DSP code in Block 3 and its LDR blocks, the notice's M4 code; measured 2026-12-24
+    'overload_guard': dict(entry2=472, block3=113, m4=412),
+    # I/O Meters (patch_floor_iometer): DSP code in Block 3 and its LDR blocks, the display's M4 code; measured 2026-12-24
+    'io_meter': dict(entry2=816, block3=212, m4=2_260),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
     'screen_mirror': dict(m4=1_572, mirror=1),
     # DSP Usage (patch_floor_dsp_meter, Unbound's meter): its code behind segment 0 of Entry 0; measured 2026-12-21 on the
@@ -121,6 +125,8 @@ NAM_NEEDS = {
     'click': dict(entry2=908, block3=0),
     'fx_gate': dict(entry2=1_036, block3=0),
     'gate_sidechain': dict(entry2=1_284, block3=0),
+    'overload_guard': dict(entry2=28, block3=0),        # its code over dead stock code (floor_sharc.DEAD)
+    'io_meter': dict(entry2=0, block3=0),               # likewise, its registry rows changed in place
 }
 
 SHARED = [            # (resource, amount, features, without): a copy each of the features makes when it is the first, so counted once,

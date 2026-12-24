@@ -49,6 +49,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              PC when it turns on or off and when a preset loads with it. No DSP code, both bases.
   volume_off  Global Settings > Ins/Outs > Volume Knob Controls has Off too (the Stomp's HX_VOLUME_OFF,
              tools/patch_floor_volume_off.py): the VOLUME knob moves no output. Data only, both bases.
+  overload_guard  past 100 % load a DSP gives audio blocks away instead of hanging screen and USB, and the Home screen says so (the
+             Stomp's HX_OVERLOAD_GUARD, tools/patch_floor_overload.py). No setting; both bases.
   dsp_meter  DSP Usage (tools/patch_floor_dsp_meter.py): HX Unbound Floor's DSP meter, block costs under the icons and the
              paths' sums in the title bar, set in Global Settings > HXtra (Blocks Off, On: HXtra's order, default On). Both bases
              (the Unbound one is built without NAM_DSP_METER, its own).
@@ -84,6 +86,10 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              of seven instruments (pressed, it opens the name editor on its name), Instr. Level is its own level (-15..+15 dB), and a preset's Guitar Pad takes -12..+12 dB too;
              the sum goes to the input gain of every path whose source is Guitar or Multi. After auto_gain (setter, reset) and the
              features with value texts, before menu, which gives its settings their range.
+  io_meter   Global Settings > HXtra > Meters > Meters I/O and Number I/O (tools/patch_floor_iometer.py; the Stomp's I/O Meters): the peak of
+             Input 1A and of the 1/4" output as bars on the Home screen, beside them their loudness in LUFS. After di_blend,
+             gate_sidechain and overload_guard (it wraps what their rows run, under them in Block 3), after every feature on the Home paint and
+             after inst_level, whose level it adds to the input. Both bases.
   virtual    virtual Global Settings (tools/patch_floor_virtual.py; the Stomp's engine): settings beyond the store's spare IDs, each a
              few bits of a saved record (tools/floor_setting_ids.py). Added by itself with a feature that has some. After
              inst_level and before menu.
@@ -140,12 +146,14 @@ import patch_floor_edit_keep  # noqa: E402
 import patch_floor_gate  # noqa: E402
 import patch_floor_gr  # noqa: E402
 import patch_floor_inst_level  # noqa: E402
+import patch_floor_iometer  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_long_press  # noqa: E402
 import patch_floor_looper  # noqa: E402
 import patch_floor_menu  # noqa: E402
 import patch_floor_midi  # noqa: E402
 import patch_floor_mirror  # noqa: E402
+import patch_floor_overload  # noqa: E402
 import patch_floor_phones  # noqa: E402
 import patch_floor_preset_color  # noqa: E402
 import patch_floor_save_fix  # noqa: E402
@@ -203,6 +211,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'di_blend': patch_floor_diblend.patch,
     'fx_gate': patch_floor_gate.patch,                # after click, dist_mix (they add models) and di_blend (its reader wrapper)
     'gate_sidechain': patch_floor_sidechain.patch,    # after di_blend (its bus writer and meter wrappers); under fx_gate in Block 3
+    'overload_guard': patch_floor_overload.patch,     # the audio task's wait and two pointers, no other feature's; under gate_sidechain in Block 3
     'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
     'dsp_browser': patch_floor_dsp_browser.patch,     # the browser's paint literal, no other feature's
     'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
@@ -214,6 +223,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'long_press': patch_floor_long_press.patch,
     'looper': patch_floor_looper.patch,               # the 1 Switch Looper's state machine, no other feature's
     'inst_level': patch_floor_inst_level.patch,       # after auto_gain (setter, reset) and every feature with value texts: its value texts go before theirs
+    'io_meter': patch_floor_iometer.patch,            # after di_blend, gate_sidechain, overload_guard (DSP), every Home paint and inst_level
     'virtual_test': lambda d: d,                      # two virtual settings on a page of their own, nothing else
     'virtual': patch_floor_virtual.patch,             # (with the features' names) after inst_level: the setter, the knob
     'menu': patch_floor_menu.patch,                   # after every feature with settings: their category; its value texts go before theirs
