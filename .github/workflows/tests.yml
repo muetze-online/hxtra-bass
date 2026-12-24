@@ -2,7 +2,7 @@ name: tests
 
 on:
   push:
-    branches: [main, next]
+    branches: [main, next, bass]
   pull_request:
 
 permissions:
@@ -55,6 +55,8 @@ jobs:
       STOCK_MD5: a2cd8f4ae56f49415380270ebc484bf1
       XL_STOCK_HXF: HX_Stomp_XL_v3.80.0_0x103966115.hxf
       XL_STOCK_MD5: 329e3a26d60d3de1988b6785fa833ee1
+      # A fork names its own private repository with the release stock-hxf in the variable STOCK_HXF_REPO.
+      STOCK_REPO: ${{ vars.STOCK_HXF_REPO || 'wisemandenny/hxtra-ci-assets' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,8 +65,12 @@ jobs:
         id: decide
         env:
           HAS_TOKEN: ${{ secrets.STOCK_HXF_TOKEN != '' }}
+          OWN_REPO: ${{ vars.STOCK_HXF_REPO }}
         run: |
           # Fork pull requests get no secrets, so they can't fetch the stock image.
+          if [ "$HAS_TOKEN" != true ] && [ -n "$OWN_REPO" ] && [ "${{ github.event_name }}" = push ]; then
+            echo "::error::STOCK_HXF_REPO is set but the secret STOCK_HXF_TOKEN is missing: the firmware tests can't run"; exit 1
+          fi
           if [ "$HAS_TOKEN" != true ]; then
             echo "::notice::firmware tests skipped: no STOCK_HXF_TOKEN (fork pull requests get no secrets)"
             echo firmware=false >> "$GITHUB_OUTPUT"; exit 0
@@ -95,10 +101,10 @@ jobs:
         run: |
           # Downloaded every run, never cached: fork pull requests can read the base branch's caches.
           mkdir -p "$RUNNER_TEMP/stock"
-          gh release download stock-hxf -R wisemandenny/hxtra-ci-assets -p "$STOCK_HXF" -D "$RUNNER_TEMP/stock"
+          gh release download stock-hxf -R "$STOCK_REPO" -p "$STOCK_HXF" -D "$RUNNER_TEMP/stock"
           echo "$STOCK_MD5  $RUNNER_TEMP/stock/$STOCK_HXF" | md5sum -c -
           echo "HX_STOMP_HXF=$RUNNER_TEMP/stock/$STOCK_HXF" >> "$GITHUB_ENV"
-          gh release download stock-hxf -R wisemandenny/hxtra-ci-assets -p "$XL_STOCK_HXF" -D "$RUNNER_TEMP/stock"
+          gh release download stock-hxf -R "$STOCK_REPO" -p "$XL_STOCK_HXF" -D "$RUNNER_TEMP/stock"
           echo "$XL_STOCK_MD5  $RUNNER_TEMP/stock/$XL_STOCK_HXF" | md5sum -c -
           echo "HX_STOMP_XL_HXF=$RUNNER_TEMP/stock/$XL_STOCK_HXF" >> "$GITHUB_ENV"
       - name: clang
