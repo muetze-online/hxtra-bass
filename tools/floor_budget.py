@@ -20,7 +20,8 @@ save_fix, blocks_off, menu, label_color, click's and gr's jumps). Each has a fix
 take 0x28001000..0x2800e810 of the copy, the rest is stock, checked 2026-12-22), above the relocated tables' room (kit_patch_amp
 FLOOR_E0.TABLES_TOP; tests/test_floor_transient_shaper.py checks every window lies above it).
 
-NEEDS are measured on builds, the larger value of the two bases; PLANNED are the HX Stomp features not ported yet,
+NEEDS are measured on builds, the larger value of the two bases (each feature alone and every pair built against them 2026-12-23,
+Werkzeuge/Firmware/floor_paare.py in the workshop repository); PLANNED are the HX Stomp features not ported yet,
 with the Block 3 words they take on the Stomp, shown by the command below so the choice can be planned (they cannot be
 built). Not checked here: a need that grows past its NEEDS value (partition_guard and patch_dist's Blob 0 limit still
 refuse the finished image).
@@ -50,8 +51,9 @@ NEEDS = {
     # 2026-12-10 on the Unbound base (Entwicklungsweg Floor 7c; stock 2026-12-11: +14 198 W, +25 280 B); Entry 5 +843 536 B
     # on the stock base (the Unbound base's has dead copies, written compactly it shrinks by 1.17 MB); the stock
     # base's Entry 2 changes words only (patch_dist.floor_expand_blob0). With Dry Align (2026-12-20, a delay member and its
-    # list entry per Mix composite): Blob 0 +15 435 W (stock +15 428 W), Entry 5 +867 608 B; Entry 4 as before
-    'dist_mix': dict(blob0=15_435, meta=25_280, db=867_608),
+    # list entry per Mix composite): Blob 0 +15 435 W (stock +15 428 W), Entry 5 +867 608 B; Entry 4 as before,
+    # +320 B when a feature after it copies the string section (SHARED), counted here (2026-12-23)
+    'dist_mix': dict(blob0=15_435, meta=25_600, db=867_608),
     # the Auto-Gain setting (patch_floor_auto_gain): its M4 code, and dist_mix's hidden parameter in 57 models;
     # M4 472 B measured 2026-12-21 on both bases (segment 0's growth, alignment included)
     'auto_gain': dict(m4=472, meta=19_720, db=47_036),
@@ -160,7 +162,8 @@ def strings_back(e4):
 def shared(resource, names, back=0):
     """What NEEDS counts too much of resource for names: each SHARED copy but the first, and that one too with a feature that
     spares it. On a base that has moved Entry 4's strings itself (back, strings_back()) none of them makes a copy, and the
-    first one gives back bytes besides."""
+    first one gives back bytes besides, one that spares it (without) too, once: click beside dist_mix shrinks Entry 4 by 78 088 B
+    (built 2026-12-23)."""
     names, out, gives = set(names), 0, 0
     for r, amount, group, without in SHARED:
         n = len(names & set(group))
