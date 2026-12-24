@@ -10,7 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2026-12-23
 
-- **HXtra bass Edit for the Helix Floor** (development builds only, [docs/hx-edit.md](docs/hx-edit.md#helix-floor)): `tools/hxedit_patch.py` now patches HX Edit for the HX Stomp and for the Floor. The Floor copy gets NAM A2 Lite under Amp > NAM and Guitar Pad in dB; HX Stomp copies come out the same as before. `check` now reports a block the copy lacks, and `--stock` takes Line 6's own file only. Ran on a Helix Floor: showing, saving, loading, exporting and moving blocks. Importing or pasting a preset leaves the target empty with the current Floor build, with stock HX Edit too; not fixed yet.
+- **HXtra bass Edit for the Helix Floor** (development builds only, [docs/hx-edit.md](docs/hx-edit.md#helix-floor)): `tools/hxedit_patch.py` now patches HX Edit for the HX Stomp and for the Floor. The Floor copy gets NAM A2 Lite under Amp > NAM and Guitar Pad in dB; HX Stomp copies come out the same as before. `check` now reports a block the copy lacks, and `--stock` takes Line 6's own file only. Ran on a Helix Floor: showing, saving, loading, exporting and moving blocks. Importing or pasting a preset leaves the target empty on a Floor build without `store_repair`, with stock HX Edit too; with it, import and paste kept every block and value, NAM A2 Lite and Guitar Pad included.
 
 ## 2026-12-20
 
