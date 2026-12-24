@@ -209,7 +209,7 @@ def test_dist_mix(monkeypatch, tmp_path, base):
     assert len(kp.get_entry_swapped(b, 5)) - len(kp.get_entry_swapped(a, 5)) <= nd["db"]
 
 
-WITH = {"auto_gain": ["dist_mix"], "menu": ["tuner"], "label_color": ["tuner"], "virtual": ["virtual_test"]}     # what a feature needs before it
+WITH = {"auto_gain": ["dist_mix"], "menu": ["tuner"], "label_color": ["tuner"], "virtual": ["virtual_test"], "blocks_off": ["click"]}     # what a feature needs before it
 
 
 @pytest.mark.parametrize("feature", [n for n in fo.FEATURES])
@@ -225,7 +225,7 @@ def test_m4_needs(feature):
     assert grown <= counted, f"{feature}: segment 0 +{grown} B, NEEDS {counted} B"
 
 
-HOLE_FEATURES = ["dist_mix", "auto_gain", "dsp_meter", "dsp_browser", "inst_level", "virtual_test"]          # those with M4 code by add_code (and menu, virtual with them)
+HOLE_FEATURES = ["dist_mix", "auto_gain", "dsp_meter", "dsp_browser", "inst_level", "virtual_test", "edit_keep"]          # those with M4 code by add_code (and menu, virtual with them)
 
 
 def test_unbound_hole():
@@ -256,7 +256,7 @@ def test_hole_refusals():
 
 def test_all_on_unbound(monkeypatch, tmp_path):
     """Every feature the Unbound base has room for, together, through main: budget, integrity check, partition guard."""
-    names = [n for n in fo.FEATURES if n not in ("click", "di_blend", "fx_gate", "gate_sidechain", "screen_mirror")]
+    names = [n for n in fo.FEATURES if n not in ("click", "blocks_off", "di_blend", "fx_gate", "gate_sidechain", "screen_mirror")]
     out = tmp_path / "out.hxf"
     run(monkeypatch, need("unbound"), out, names)
     a, b = kp.load_l6ia_from_any(need("unbound"))[0], kp.load_l6ia_from_any(str(out))[0]
@@ -266,6 +266,11 @@ def test_all_on_unbound(monkeypatch, tmp_path):
     for r, i in (("meta", 4), ("db", 5)):
         counted = sum(fb.NEEDS.get(n, {}).get(r, 0) for n in names) - fb.shared(r, names, room["strings_back"])
         assert len(kp.get_entry_swapped(b, i)) - len(kp.get_entry_swapped(a, i)) <= counted, r
+
+
+def test_all_on_stock(monkeypatch, tmp_path):
+    """Every feature together on the stock base: no two take the same place (edit_keep and di_blend share a function's entry)."""
+    run(monkeypatch, need("stock"), tmp_path / "out.hxf", list(fo.FEATURES))
 
 
 def test_strings_back():

@@ -16,7 +16,7 @@ Resources (unit):
   mirror   x  the editor's command registrations (patch_floor_mirror): 1 free, 0 where the base has its own screen mirror
 The first four are read from the image; block3, m4 and mirror come from the base's pin (floor_overlay.BASES), measured there.
 Not a resource here: the M4 modules in the unused Entry 2 copy (tap_color, bpm, tuner, breathing_line, preset_color, long_press,
-menu, label_color, click's and gr's jumps). Each has a fixed window at the copy's top, the same on both bases (Unbound's tables
+save_fix, blocks_off, menu, label_color, click's and gr's jumps). Each has a fixed window at the copy's top, the same on both bases (Unbound's tables
 take 0x28001000..0x2800e810 of the copy, the rest is stock, checked 2026-12-22), above the relocated tables' room (kit_patch_amp
 FLOOR_E0.TABLES_TOP; tests/test_floor_transient_shaper.py checks every window lies above it).
 
@@ -75,6 +75,9 @@ NEEDS = {
     'menu': dict(m4=3_000),
     # virtual settings (patch_floor_virtual): the engine and 40 B a setting, for up to 24 of them; measured 2026-12-23 on both bases
     'virtual': dict(m4=1_900),
+    # Edit Keep (patch_floor_edit_keep): its code and its 32 notes (3 968 B) behind segment 0 of Entry 0; measured 2026-12-23 on
+    # both bases
+    'edit_keep': dict(m4=4_432),
     # DSP costs in the model browser (patch_floor_dsp_browser): its code and its list's widgets behind segment 0 of Entry 0
     'dsp_browser': dict(m4=1_472),
     # the FX Loop gate (patch_floor_gate): DSP code in Block 3 and its LDR blocks, three knobs on twelve models in Entry 4
