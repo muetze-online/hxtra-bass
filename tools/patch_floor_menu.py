@@ -53,7 +53,7 @@ for sid, _, choices, default in vs.settings(vs.SETTINGS):     # the virtual sett
 RANGES[il.PAD] = (il.PAD_TOP, 0)                # the stock's own setting, wider with inst_level (table)
 PAGES = (                                       # title, IDs (at most six)
     (b'HXtra: Breathing Line', tuple(s[0] for s in bl.SETTINGS)),
-    (b'HXtra: Meters', tuple(s[0] for s in gr.SETTINGS) + tuple(s[0] for s in dm.SETTINGS)),
+    (b'HXtra: Meters', tuple(s[0] for s in gr.SETTINGS + dm.SETTINGS + vs.IO_SETTINGS)),
     (b'HXtra: General', (ag.ID, tc.ID, bpm.ID, tu.ACTIVATE, tu.LOCK)),
     (b'HXtra: Instrument', (il.ACTIVE, il.LEVEL)),
     (b'HXtra: Preset LEDs', tuple(s[0] for s in pc.SETTINGS)),

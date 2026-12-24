@@ -52,14 +52,16 @@ SLOTS = {
     'click': Slot(code=0x326a00, n_code=0x100),
     'fx_gate': Slot(0x9b9ac, 67, 0x326b00, 0x100, 0x8ea46, 6, '02bb9309e5b90960'),
     'gate_sidechain': Slot(0x9b9ef, 103, 0x326c00, 0x200, 0x8ea4c, 18, '6c6f622042d74a12'),
-    'overload_guard': Slot(0xe6743, 5),              # its code: DEAD
-}                                                    # free: data 0x9ba56.. 9 words, 0xe6748.. 2; code 0x326e00..; guards 0x8ea5e.. 8
+    'overload_guard': Slot(0xe6743, 5),
+}                                                    # its code and io_meter's: DEAD. io_meter's data (patch_floor_iometer.NAM_DATA, no
+                                                     # LDR block): 0x9ba56.. 9 words, 0xe6748.. 2, 0x326e00.. 2. Free: code 0x326e02.., guards 0x8ea5e.. 8
 # Stock VISA code in DDR2 of primitives no graph of either base or of any feature runs, and nothing else enters (workshop repository,
 # Werkzeuge/Firmware/floor_tote_primitive.py on both bases and on both with every feature, 2026-12-24; inferred, as code reached through
 # a computed address does not show). Pieces: (first short-word address, parcels, the start of their SHA-256), the same on both bases
 DEAD = {
     'overload_guard': ((0x616498, 241, '4402de45409c2ee3'),),
-}                                                    # free: 0x61a57e 394 parcels, 0x618252 304, 0x6189a8 245, 0x60de64 123, 0x60da78 103
+    'io_meter': ((0x61a57e, 394, 'f8f47cb086d347d4'),),
+}                                                    # free: 0x618252 304 parcels, 0x6189a8 245, 0x60de64 123, 0x60da78 103
 # A guard: R0 is saved and loaded in pairs, so in SIMD mode both halves come back and see the same flag
 GUARD = '''
 {g}:

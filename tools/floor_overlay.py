@@ -84,6 +84,10 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              of seven instruments (pressed, it opens the name editor on its name), Instr. Level is its own level (-15..+15 dB), and a preset's Guitar Pad takes -12..+12 dB too;
              the sum goes to the input gain of every path whose source is Guitar or Multi. After auto_gain (setter, reset) and the
              features with value texts, before menu, which gives its settings their range.
+  io_meter   Global Settings > HXtra > Meters > Meters I/O and Number I/O (tools/patch_floor_iometer.py; the Stomp's I/O Meters): the peak of
+             Input 1A and of the 1/4" output as bars on the Home screen, beside them their loudness in LUFS. After di_blend,
+             gate_sidechain and overload_guard (it wraps what their rows run, under them in Block 3), after every feature on the Home paint and
+             after inst_level, whose level it adds to the input. Both bases.
   virtual    virtual Global Settings (tools/patch_floor_virtual.py; the Stomp's engine): settings beyond the store's spare IDs, each a
              few bits of a saved record (tools/floor_setting_ids.py). Added by itself with a feature that has some. After
              inst_level and before menu.
@@ -137,6 +141,7 @@ import patch_floor_edit_keep  # noqa: E402
 import patch_floor_gate  # noqa: E402
 import patch_floor_gr  # noqa: E402
 import patch_floor_inst_level  # noqa: E402
+import patch_floor_iometer  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_long_press  # noqa: E402
 import patch_floor_menu  # noqa: E402
@@ -210,6 +215,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'preset_color': patch_floor_preset_color.patch,   # its setting's label before menu reads it; Home paint after any
     'long_press': patch_floor_long_press.patch,       # after every feature with value texts: its value texts go before theirs
     'inst_level': patch_floor_inst_level.patch,       # after auto_gain (setter, reset) and long_press: its value texts go before theirs
+    'io_meter': patch_floor_iometer.patch,            # after di_blend, gate_sidechain, overload_guard (DSP), every Home paint and inst_level
     'virtual_test': lambda d: d,                      # two virtual settings on a page of their own, nothing else
     'virtual': patch_floor_virtual.patch,             # (with the features' names) after inst_level: the setter, the knob
     'menu': patch_floor_menu.patch,                   # after every feature with settings: their category; its value texts go before theirs

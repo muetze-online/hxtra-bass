@@ -59,6 +59,7 @@ CHOICES = {                 # id (floor_overlay's feature name, but nam) -> Choi
     'gr': Choice('GR Meter'),
     'dsp_meter': Choice('DSP Usage'),
     'overload_guard': Choice('Overload Guard'),
+    'io_meter': Choice('I/O Meters'),
     'dsp_browser': Choice('DSP costs in the model browser'),
     'inst_level': Choice('Instrument Level'),
     'volume_off': Choice('Volume knob Off'),

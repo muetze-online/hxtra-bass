@@ -25,6 +25,8 @@ STORE, RECORD, VALUE = 0x284e80ac, 40, 12       # the main store, a record's siz
 CONTAINERS = {57: 0}                # container ID -> its stock default (57: no label, no code that names it; checked 2026-12-23)
 
 VIRTUAL = (   # (virtual ID, container, first bit, bits, '<feature>.<key>' or None, notes)
+    (0xe4, 57, 14, 2, 'io_meter.show', 'bit 15 for further choices'),
+    (0xe5, 57, 16, 3, 'io_meter.number', 'bit 18 for further choices'),
     (0xf8, 57, 28, 1, 'virtual_test.switch', 'the test page; from the top down, so features start at 0xcc and bit 0'),
     (0xf9, 57, 29, 3, 'virtual_test.choice', ''),
 )
