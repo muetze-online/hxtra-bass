@@ -1,7 +1,7 @@
 """floor_overlay feature phones (tools/patch_floor_phones.py, tools/floor_block.py) on both pinned Floor bases
 (HELIX_FLOOR_HXF stock, HXTRA_FLOOR_BASE Unbound): what the image changes, the model, its place in the browser and Entry 0's tables read
 by the firmware's own code (unicorn), the knobs' way through the parameter map to the gains, every bus user in every composite,
-Phones Monitor's values and texts, and the budget. test_floor_midi.py and test_floor_volume_off.py use its helpers.
+Phones Monitor's values and texts, its two switches on DSP 0, what the firmware's setter sends, and the budget. test_floor_midi.py and test_floor_volume_off.py use its helpers.
 Gegenproben: the stock image's bus users, its Phones Monitor without the fourth value, a Blob 0 that is not stock is refused.
 Not covered: the DSPs themselves (that both primitives skip a bus above 15 is read from their code), the sound, the unit."""
 import os
@@ -164,21 +164,22 @@ def bus_users(b0):
 
 
 def test_only_the_headphones_buses_move(images):
-    """Every bus user but the seven named and the block's is as before. The headphones' reader and all that feeds it are on one bus,
-    which on DSP 1 gets nothing else but DSP 0's over the link; DSP 0 has no writer of it but the block's."""
+    """Every bus user but the seven named, the block's and the ramp's is as before. The headphones' reader and all that feeds it are on
+    one bus, which on DSP 1 gets nothing else but DSP 0's over the link; DSP 0 has no writer of it but the block's and the ramp's."""
     _, a, b = images
     x, y = bus_users(a.b0), bus_users(b.b0)
     comp = kp.entry4_blob.top_type(b.blob(ph.NAME))
+    feeds = {(comp, 3), (comp + 1, 3), (comp + 1, 6)}
     assert set(x) <= set(y) and {k: v for k, v in y.items() if x.get(k) != v} == {
         **{(ph.DSP1, m): (prim, ph.FREE_BUS) for m, prim in ph.MOVED}, **{k: (ph.BUS_ADD, ph.NO_BUS) for k in ph.OUTPUTS},
-        (comp, 3): (ph.BUS_ADD, ph.FREE_BUS)}
+        **{k: (ph.BUS_ADD, ph.FREE_BUS) for k in feeds}}
 
     def on(users, bus):
         return {k for k, v in users.items() if v[1] == bus}
     link = {(0x600000, 100), (ph.DSP1, 35)}         # DSP 0 reads its bus 6 for the link, DSP 1 adds it to its own
     moved = {(ph.DSP1, m) for m, _ in ph.MOVED}
     assert on(x, ph.PHONES_BUS) == moved and on(x, ph.FREE_BUS) == link | set(ph.OUTPUTS), 'the stock'
-    assert on(y, ph.PHONES_BUS) == set() and on(y, ph.FREE_BUS) == link | moved | {(comp, 3)}
+    assert on(y, ph.PHONES_BUS) == set() and on(y, ph.FREE_BUS) == link | moved | feeds
     assert {k for k in on(y, ph.FREE_BUS) if y[k][0] == ph.BUS_READ} == {(0x600000, 100), (ph.DSP1, 197)}
     assert kp.sharc_blob0_check(list(b.b0), DB.BLOB0_MAX) is None
 
@@ -217,12 +218,12 @@ def text_of(m, sid, value):
     return m.read(OUT, 64).split(b'\0')[0]
 
 
-def check_setting(m4emu, images, sid, texts):
-    """Setting sid has the values 1.. with these texts, the stock ones before the last as they were."""
+def check_setting(m4emu, images, sid, texts, new=1):
+    """Setting sid has the values 1.. with these texts, the stock ones before the last `new` as they were."""
     ma, mb = (machine(m4emu, i.e0) for i in images[1:])
     n = len(texts)
     assert [text_of(mb, sid, v) for v in range(1, n + 1)] == texts
-    assert [text_of(ma, sid, v) for v in range(1, n)] == texts[:-1]
+    assert [text_of(ma, sid, v) for v in range(1, n - new + 1)] == texts[:-new]
 
 
 def params_changed(a, b):
@@ -238,15 +239,15 @@ def params_changed(a, b):
 
 
 def test_phones_monitor(m4emu, images):
-    check_setting(m4emu, images, ph.SETTING, [b'Multi', b'1/4"', b'XLR', b'HP Block'])
-    assert params_changed(*images[1:]) == [(ph.APP, ph.SETTING_NAME, 3, 4)]
+    check_setting(m4emu, images, ph.SETTING, [b'Multi', b'1/4"', b'XLR', b'HP Block', b'Dry', b'Input'], new=3)
+    assert params_changed(*images[1:]) == [(ph.APP, ph.SETTING_NAME, 3, 6)]
 
 
 def writers_of(image, app, name):
-    """{(path word, control): f(value)}: the switches the DSP's parameter map drives from an integer parameter alone, through its
-    compares with a constant (0x43) and ors (0x58)."""
+    """{(path word, control): f(value)}: the switches the DSP's parameter map drives from an integer parameter alone (its name or its
+    slot), through its compares with a constant (0x43) and ors (0x58)."""
     _, nodes, edges, slots = tc.pmap(image.blob(app))
-    root = slots[next(p['slot'] for p in image.model(app)['params'] if p['name'] == name)]
+    root = slots[name if isinstance(name, int) else next(p['slot'] for p in image.model(app)['params'] if p['name'] == name)]
 
     def into(n):
         return [e[0] for e in edges if e[1] == n]
@@ -271,10 +272,110 @@ def writers_of(image, app, name):
 
 
 def test_hp_block_switches_every_other_feed_off(images):
-    """The switches Phones Monitor drives, one per writer of the headphones' bus: each on for some stock value, none for HP Block."""
+    """The switches Phones Monitor drives on DSP 1, one per writer of the headphones' bus: each on for some stock value, none for
+    HP Block, Dry and Input."""
     w = writers_of(images[2], ph.APP, ph.SETTING_NAME)
-    on = {v: {c for c, f in w.items() if f(v)} for v in range(1, 5)}
-    assert len(w) == 4 == len(ph.MOVED) - 1 and on[1] == set(w) and on[2] and on[3] and on[ph.HP_BLOCK] == set()
+    on = {v: {c for c, f in w.items() if f(v)} for v in range(1, 7)}
+    assert len(w) == 4 == len(ph.MOVED) - 1 and on[1] == set(w) and on[2] and on[3]
+    assert on[ph.HP_BLOCK] == on[ph.DRY] == on[ph.INPUT] == set()
+
+
+# ------------------------------------------------------------------ Dry and Input, on DSP 0
+def members(b0, comp):
+    """[(primitive, flags, inputs, outputs, init, connection ids)] of a composite."""
+    h = b0[b0[0x10] + 7 * (comp - 0x600000):][:7]
+    out = []
+    for k in range(h[2]):
+        r = b0[h[3] + 20 * k:][:20]
+        w = b0[r[2]:][:5]
+        assert r[1] in (0, 3) and (not r[1] or (w[0], w[1], w[2]) == (2, r[2] + 3, 0))
+        out.append((r[6], r[4], b0[r[8]:][:r[7]], b0[r[10]:][:r[9]], b0[r[12]:][:2 * r[11]], w[3:] if r[1] else None))
+    return out
+
+
+def test_the_feeds_hang_behind_the_input(images):
+    """The ramp behind path 1's Input: the stock's members, and ahead of its way out the two feeds, each behind its switch. Nothing else
+    in either root moves, and DSP 0's sums in the table of roots grow by the four members (its room: ph.MEMBERS)."""
+    _, a, b = images
+    comp = kp.entry4_blob.top_type(b.blob(ph.NAME)) + 1
+    was, now = members(a.b0, ph.RAMP), members(b.b0, comp)
+    assert now[:3] + now[-1:] == was and now[3:-1] == [
+        (ph.BUS_ADD, 0, [0, 1], [], [1, 6], [0, 0]),
+        (0x2a94, 0, [], [2], [1, 2], [2, 0]), (0, 1, [2], [3], [], [2, 0]), (ph.BUS_ADD, 0, [2, 3], [], [1, 6], [2, 0])]
+    assert b.b0[b.b0[0x10] + 7 * (comp - 0x600000):][:3] == [2, 4, 8] and members(b.b0, ph.RAMP) == was
+    for root in (ph.DSP0, ph.DSP1):
+        rows = [[i.b0[ph.record(i.b0, root, k):][:20] for k in range(i.b0[i.b0[0x10] + 7 * (root - 0x600000) + 2])] for i in (a, b)]
+        moved = [k for k, (x, y) in enumerate(zip(*rows, strict=True)) if x != y]
+        assert moved == ([ph.RAMP_AT] if root == ph.DSP0 else [])
+    x, y = (rows[ph.RAMP_AT] for rows in [[i.b0[ph.record(i.b0, ph.DSP0, k):][:20] for k in range(28)] for i in (a, b)])
+    assert y[6] == comp and y[13:19] == patch_dist.sub_record(b.b0, comp) and y[:6] + y[7:13] == x[:6] + x[7:13]
+    before, after = (i.b0[i.b0[0xb]:][:40] for i in (a, b))
+    assert [v - u for u, v in zip(before, after)] == [0] * 13 + [q - p for p, q in zip(x[13:19], y[13:19])] + [0] * 21
+    assert after[17] == before[17] + 4 <= ph.MEMBERS
+
+
+def node_rows(b):
+    """The node rows of a blob's parameter map."""
+    pm = b[b[6]:b[6] + b[7]]
+    return [pm[pm[0] + 10 * k:pm[0] + 10 * k + 10] for k in range(pm[18])]
+
+
+def test_dsp_0s_app_sets_the_two_switches(images):
+    """The app's parameter map with slot 64: the stock's nodes, edges and slots, and Input's switch on for 6, Dry's for 5; every word that
+    names a path is in the list the loader relocates, and the path is the ramp's."""
+    _, a, b = images
+    was, now = a.blob(ph.APP0), b.blob(ph.APP0)
+    pa_, pb = tc.pmap(was), tc.pmap(now)
+    tc.check_counts(*pb[:3])
+    assert pb[1].items() >= pa_[1].items() and set(pb[2]) > set(pa_[2]) and pb[3] == {**pa_[3], ph.SLOT: len(pa_[1])}
+    w = writers_of(b, ph.APP0, ph.SLOT)
+    assert {(tuple(now[p:p + 2]), c): [v for v in range(8) if f(v)] for (p, c), f in w.items()} == {((1, 28), 0): [6], ((1, 28), 1): [5]}
+
+    pointers = [[b[b[4] + 2 * k + 1] for k in range(b[5])] for b in (was, now)]
+    moved = now[10] - was[10]
+    assert set(pointers[1]) > {at + moved * (at >= was[10]) for at in pointers[0]} and len(pointers[1]) == len(pointers[0]) + 5
+    written = {now[6] + n[0] for n in node_rows(now) if n[3] == 1}
+    assert {at for at in pointers[1] if at < now[10]} >= written and {at for at in pointers[1] if at >= now[10]} == {
+        now[10] + 4 * k for k in range(now[11])}, 'every writer and every init record names a path'
+    rows = [now[now[10] + 4 * k:][:4] for k in range(now[11])]
+    assert [(tuple(now[r[0]:][:2]), r[1], now[r[2]:][:2], r[3]) for r in rows[was[11]:]] == [
+        ((1, 0), 64, [1, 1], 1), ((1, 28), 0, [1, 0], 2), ((1, 28), 1, [1, 0], 2)]
+    assert [(r[:2], r[3]) for r in rows[:was[11]]] == [(was[was[10] + 4 * k:][:2], was[was[10] + 4 * k + 3]) for k in range(was[11])]
+    assert now[now[8]:][:2 * now[9]] == was[was[8]:][:2 * was[9]] and len(now) < 0xd4fb and now[:4] == was[:4]
+
+
+SETTER, OLD, LOCK, UNLOCK, SEND, APP_OF = 0x2814f448, 0x2814f2a8, 0x281567e0, 0x281569f8, 0x281167bc, 0x28116710
+BUSY, STATE, NOTICE = 0x28137e48, 0x2809300c, 0x2813b360
+
+
+@pytest.mark.parametrize('sid', (0x9d, 0x9e, 0x9f))
+def test_the_setter_sends_it_to_both_dsps(m4emu, images, sid):
+    """The firmware's setter of the I/O settings, whole: it sends every one once, as the stock, and Phones Monitor to DSP 0's slot too; when
+    the first send fails, the second is left out. It returns what the stock does."""
+    returned = {}
+    for image, new in ((images[1], False), (images[2], True)):
+        for fail in (0, -5):
+            m, sent = machine(m4emu, image.e0), []
+
+            def send(m):
+                sent.append((m.reg('r1') - 0xa000, m.reg('r2'), m.read(m.reg('r3'), 8)))
+                m.reg('r0', fail & 0xffffffff)
+            for fn in (OLD, LOCK, UNLOCK, BUSY, STATE, NOTICE, 0x28109ce8):
+                m.stub(fn, lambda m: m.reg('r0', 0))
+            m.stub(APP_OF, lambda m: m.reg('r0', 0xa000 + m.reg('r1')))
+            m.stub(SEND, send)
+            m.write(VALUE, struct.pack('<2I', 2, 5))
+            m.u32(OUT + 12, OUT + 0x100)
+            got = m.call(SETTER, OUT, sid, VALUE, 1)
+            assert len(sent) == (2 if new and sid == ph.SETTING and not fail else 1), (sent, fail)
+            assert returned.setdefault(fail, got) == got
+            assert all(v == struct.pack('<2I', 2, 5) for _, _, v in sent) and [s[:2] for s in sent[1:]] in ([], [(0, ph.SLOT)])
+
+
+def test_a_root_without_room_is_refused(images, monkeypatch):
+    monkeypatch.setattr(ph, 'MEMBERS', 2669)
+    with pytest.raises(SystemExit, match='no room for 2670 members'):
+        ph.patch_blob0(images[1].b0)
 
 
 def test_together(images):

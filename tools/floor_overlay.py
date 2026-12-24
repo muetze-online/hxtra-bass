@@ -44,7 +44,7 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              changes: its own block category and icon, LED, assign; added as a plain effect (not the EXP toe switch's).
   phones     the Phones block (the Stomp's HX_PHONES_BLOCK, tools/patch_floor_phones.py): Send/Return > Phones, preset ID 517, sends
              what it gets to the headphones and passes it on; Global Settings > Ins/Outs > Phones Monitor has HP Block too: the
-             blocks alone. Stock primitives, no DSP code, both bases.
+             blocks alone; and with them Dry (the guitar jack) or Input (path 1's Input block), fed by DSP 0. Stock primitives, no DSP code, both bases.
   midi_block  the MIDI block (the Stomp's HX_MIDI_BLOCK, tools/patch_floor_midi.py): Modulation > MIDI, preset ID 518, sends a CC or
              PC when it turns on or off and when a preset loads with it. No DSP code, both bases.
   volume_off  Global Settings > Ins/Outs > Volume Knob Controls has Off too (the Stomp's HX_VOLUME_OFF,
