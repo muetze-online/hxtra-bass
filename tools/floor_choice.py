@@ -80,6 +80,7 @@ AUTO = {                    # floor_overlay feature -> whether a build of these 
     'menu': lambda base, names: bool(names & (VIRTUAL | set(floor_overlay.WITH_SETTINGS))),
     'label_color': lambda base, names: bool(names & LABELLED),        # refuses an image with nothing of ours to colour
     'save_fix': lambda base, names: True,
+    'store_repair': lambda base, names: True,
     'edit_keep': lambda base, names: True,
     'blocks_off': lambda base, names: 'click' in names,
     'splash': lambda base, names: True,
