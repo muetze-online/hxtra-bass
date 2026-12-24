@@ -203,7 +203,7 @@ def fd_equ(name):
 INST, IN, OUT, MST, HOST, STACK = 0xd0000, 0xd0100, 0xd0200, 0xd0300, 0xa0000, 0xd0800
 SEEN = 0xd0400                          # the stub control function's calls, pid, value word
 BUS_ST, BUS_MO = 0xe70d2, 0xe7012       # the stock buses: 32 words each, 16 words each
-TARGETS = [(), tuple(range(2, 8)), (0,), (1,), (0, 1), (2,), (3,), (10, 11), (12, 13), (4, 5, 6), (7,), (8,), (9,)]
+TARGETS = [(), (2, 3, 4, 5, 7), (0,), (1,), (0, 1), (2,), (3,), (10, 11), (12, 13), (4, 5), (7,), (8,), (9,)]
 #          none  Multi: all its buses                              Send 1/2  Send 3/4
 X_L = [0.5 * ((-1) ** k) * (k + 1) / 16 for k in range(16)]
 X_R = [0.25 * (k % 4) for k in range(16)]

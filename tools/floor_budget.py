@@ -63,6 +63,13 @@ NEEDS = {
     # home), its blob and composite in Entry 5; measured 2026-12-15 on the stock base, alone and with every other feature
     # (Entry 5 +14 496 / +14 524 B, Blob 0 +3 274 / +3 281 W: the larger). Entry 0's tables go to SDRAM, not the M4 cave
     'click': dict(entry2=908, meta=50_444, db=14_524, blob0=3_281, block3=213),
+    # the Phones and the MIDI block (patch_floor_phones, patch_floor_midi): no DSP code, so nothing in Block 3 or Entry 2; the model in
+    # Entry 4 (a copy of the model table, SHARED), its blob in Entry 5 with, for Phones, a composite in Blob 0; M4: a list of texts,
+    # the module. Measured 2026-12-23 on both bases, alone, together and with every other feature
+    'phones': dict(m4=100, meta=49_488, db=14_420, blob0=3_392),
+    'midi_block': dict(m4=756, meta=49_860, db=1_260),
+    # Off for the VOLUME knob (patch_floor_volume_off): a range and a text in place, nothing to count
+    'volume_off': dict(),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
     'screen_mirror': dict(m4=1_572, mirror=1),
     # DSP Usage (patch_floor_dsp_meter, Unbound's meter): its code behind segment 0 of Entry 0; measured 2026-12-21 on the
@@ -101,7 +108,10 @@ SHARED = [            # (resource, amount, features, without): a copy each of th
     # Entry 4's string section, copied to its end by the first feature adding strings (patch_comp.e3_add_strings): fx_gate
     # alone +109 840 B, after di_blend +4 736 B; gate_sidechain alone +105 720 B, after di_blend +620 B (2026-12-17); gr 2026-12-20.
     # click moves the section back home and the others' strings grow it there: every feature +111 572 B, measured 2026-12-20
-    ('meta', 105_104, ('di_blend', 'fx_gate', 'gate_sidechain', 'gr'), ('click',)),
+    ('meta', 105_104, ('di_blend', 'fx_gate', 'gate_sidechain', 'gr'), ('click', 'phones', 'midi_block')),
+    # Entry 4's model table, written at its end by the first feature adding a model: floor_block.add_model cuts out the one before.
+    # phones and midi_block together +51 300 B, with click +54 088 B (stock base, 2026-12-23)
+    ('meta', 47_800, ('click', 'phones', 'midi_block'), ()),
 ]
 
 PLANNED = {           # HX Stomp feature -> Block 3 words on the Stomp (Featureliste Floor, measured on the Stomp)
@@ -140,12 +150,13 @@ def shared(resource, names, back=0):
     """What NEEDS counts too much of resource for names: each SHARED copy but the first, and that one too with a feature that
     spares it. On a base that has moved Entry 4's strings itself (back, strings_back()) none of them makes a copy, and the
     first one gives back bytes besides."""
-    names, out = set(names), 0
+    names, out, gives = set(names), 0, 0
     for r, amount, group, without in SHARED:
         n = len(names & set(group))
         if r == resource and n:
-            out += amount * (n - (not back and not names & set(without))) + back
-    return out
+            out += amount * (n - (not back and not names & set(without)))
+            gives = back
+    return out + gives
 
 
 def check(room, names, needs=None):

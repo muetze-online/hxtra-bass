@@ -43,6 +43,13 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   click      the Metronome block (the Stomp's HX_CLICK, tools/patch_floor_click.py): Volume/Pan > Metronome, preset ID 381
              (the Stomp's 181 is taken on the Floor). Stock base only: its DSP code needs Block 3. With the Stomp's M4
              changes: its own block category and icon, LED, assign; added as a plain effect (not the EXP toe switch's).
+  phones     the Phones block (the Stomp's HX_PHONES_BLOCK, tools/patch_floor_phones.py): Send/Return > Phones, preset ID 517, sends
+             what it gets to the headphones and passes it on; Global Settings > Ins/Outs > Phones Monitor has HP Block too: the
+             blocks alone. Stock primitives, no DSP code, both bases.
+  midi_block  the MIDI block (the Stomp's HX_MIDI_BLOCK, tools/patch_floor_midi.py): Modulation > MIDI, preset ID 518, sends a CC or
+             PC when it turns on or off and when a preset loads with it. No DSP code, both bases.
+  volume_off  Global Settings > Ins/Outs > Volume Knob Controls has Off too (the Stomp's HX_VOLUME_OFF,
+             tools/patch_floor_volume_off.py): the VOLUME knob moves no output. Data only, both bases.
   dsp_meter  DSP Usage (tools/patch_floor_dsp_meter.py): HX Unbound Floor's DSP meter, block costs under the icons and the
              paths' sums in the title bar, set in Global Settings > HXtra (Blocks Off, On: HXtra's order, default On). Both bases
              (the Unbound one is built without NAM_DSP_METER, its own).
@@ -132,7 +139,9 @@ import patch_floor_inst_level  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_long_press  # noqa: E402
 import patch_floor_menu  # noqa: E402
+import patch_floor_midi  # noqa: E402
 import patch_floor_mirror  # noqa: E402
+import patch_floor_phones  # noqa: E402
 import patch_floor_preset_color  # noqa: E402
 import patch_floor_save_fix  # noqa: E402
 import patch_floor_sidechain  # noqa: E402
@@ -140,6 +149,7 @@ import patch_floor_splash  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
 import patch_floor_tuner  # noqa: E402
 import patch_floor_virtual  # noqa: E402
+import patch_floor_volume_off  # noqa: E402
 import patch_transient_shaper  # noqa: E402
 
 # The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
@@ -179,6 +189,9 @@ def screen_mirror(l6ia_bytes):
 
 FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in this order
     'click': patch_floor_click.patch,                 # adds a model: before dist_mix, as on the Stomp (build.py)
+    'phones': patch_floor_phones.patch,               # adds a model, as click
+    'midi_block': patch_floor_midi.patch,             # adds a model, as click
+    'volume_off': patch_floor_volume_off.patch,       # a stock setting's range and text, no other feature's bytes
     'dist_mix': patch_dist.patch_dist,
     'auto_gain': patch_floor_auto_gain.patch,         # dist_mix gives its models the parameter this one sets
     'di_blend': patch_floor_diblend.patch,
