@@ -17,6 +17,7 @@ for d in ('tools', 'tools/sharc', 'tests'):
 import floor_block  # noqa: E402
 import floor_budget as bud  # noqa: E402
 import floor_overlay as fo  # noqa: E402
+import floor_sharc  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import l6ia  # noqa: E402
 import patch_dist  # noqa: E402
@@ -164,14 +165,14 @@ def bus_users(b0):
 
 
 def test_only_the_headphones_buses_move(images):
-    """Every bus user but the seven named, the block's and the ramp's is as before. The headphones' reader and all that feeds it are on
+    """Every bus user but the five moved ones, the two writers taken out, the block's and the ramp's is as before. The headphones' reader and all that feeds it are on
     one bus, which on DSP 1 gets nothing else but DSP 0's over the link; DSP 0 has no writer of it but the block's and the ramp's."""
     _, a, b = images
     x, y = bus_users(a.b0), bus_users(b.b0)
     comp = kp.entry4_blob.top_type(b.blob(ph.NAME))
-    feeds = {(comp, 3), (comp + 1, 3), (comp + 1, 6)}
-    assert set(x) <= set(y) and {k: v for k, v in y.items() if x.get(k) != v} == {
-        **{(ph.DSP1, m): (prim, ph.FREE_BUS) for m, prim in ph.MOVED}, **{k: (ph.BUS_ADD, ph.NO_BUS) for k in ph.OUTPUTS},
+    feeds = {(comp, 3), (comp + 1, 3), (comp + 1, 5)}
+    assert set(x) - set(y) == set(ph.OUTPUTS) and {k: v for k, v in y.items() if x.get(k) != v} == {
+        **{(ph.DSP1, m): (prim, ph.FREE_BUS) for m, prim in ph.MOVED},
         **{k: (ph.BUS_ADD, ph.FREE_BUS) for k in feeds}}
 
     def on(users, bus):
@@ -288,30 +289,81 @@ def members(b0, comp):
     for k in range(h[2]):
         r = b0[h[3] + 20 * k:][:20]
         w = b0[r[2]:][:5]
-        assert r[1] in (0, 3) and (not r[1] or (w[0], w[1], w[2]) == (2, r[2] + 3, 0))
-        out.append((r[6], r[4], b0[r[8]:][:r[7]], b0[r[10]:][:r[9]], b0[r[12]:][:2 * r[11]], w[3:] if r[1] else None))
+        assert r[1] != 3 or w[:3] == [2, r[2] + 3, 0]
+        ids = {0: None, 3: w[3:]}.get(r[1], w[:r[1]])
+        out.append((r[6], r[4], b0[r[8]:][:r[7]], b0[r[10]:][:r[9]], b0[r[12]:][:2 * r[11]], ids))
     return out
 
 
 def test_the_feeds_hang_behind_the_input(images):
-    """The ramp behind path 1's Input: the stock's members, and ahead of its way out the two feeds, each behind its switch. Nothing else
-    in either root moves, and DSP 0's sums in the table of roots grow by the four members (its room: ph.MEMBERS)."""
+    """The ramp behind path 1's Input: the stock's members, a third way in for the guitar, and ahead of its way out the two feeds, each
+    behind its switch. In the roots nothing else changes but the guitar's buffer and the Output blocks' memory."""
     _, a, b = images
     comp = kp.entry4_blob.top_type(b.blob(ph.NAME)) + 1
     was, now = members(a.b0, ph.RAMP), members(b.b0, comp)
-    assert now[:3] + now[-1:] == was and now[3:-1] == [
-        (ph.BUS_ADD, 0, [0, 1], [], [1, 6], [0, 0]),
-        (0x2a94, 0, [], [2], [1, 2], [2, 0]), (0, 1, [2], [3], [], [2, 0]), (ph.BUS_ADD, 0, [2, 3], [], [1, 6], [2, 0])]
-    assert b.b0[b.b0[0x10] + 7 * (comp - 0x600000):][:3] == [2, 4, 8] and members(b.b0, ph.RAMP) == was
+    assert was[0][:4] == (0, 4, [], [0, 1]) and now[0] == (0, 4, [], [0, 1, 2], *was[0][4:])
+    assert now[1:3] + now[-1:] == was[1:] and now[3:-1] == [
+        (ph.BUS_ADD, 0, [0, 1], [], [1, 6], [0, 0]), (0, 1, [2], [3], [], [2, 0]), (ph.BUS_ADD, 0, [2, 3], [], [1, 6], [2, 0])]
+    assert b.b0[b.b0[0x10] + 7 * (comp - 0x600000):][:3] == [2, 4, 7] and members(b.b0, ph.RAMP) == was
+    outputs = {c for c, _ in ph.OUTPUTS}
     for root in (ph.DSP0, ph.DSP1):
-        rows = [[i.b0[ph.record(i.b0, root, k):][:20] for k in range(i.b0[i.b0[0x10] + 7 * (root - 0x600000) + 2])] for i in (a, b)]
-        moved = [k for k, (x, y) in enumerate(zip(*rows, strict=True)) if x != y]
-        assert moved == ([ph.RAMP_AT] if root == ph.DSP0 else [])
-    x, y = (rows[ph.RAMP_AT] for rows in [[i.b0[ph.record(i.b0, ph.DSP0, k):][:20] for k in range(28)] for i in (a, b)])
-    assert y[6] == comp and y[13:19] == patch_dist.sub_record(b.b0, comp) and y[:6] + y[7:13] == x[:6] + x[7:13]
-    before, after = (i.b0[i.b0[0xb]:][:40] for i in (a, b))
-    assert [v - u for u, v in zip(before, after)] == [0] * 13 + [q - p for p, q in zip(x[13:19], y[13:19])] + [0] * 21
-    assert after[17] == before[17] + 4 <= ph.MEMBERS
+        x, y = ([i.b0[ph.record(i.b0, root, k):][:20] for k in range(i.b0[i.b0[0x10] + 7 * (root - 0x600000) + 2])] for i in (a, b))
+        for k, (p, q) in enumerate(zip(x, y, strict=True)):
+            if (root, k) == (ph.DSP0, ph.RAMP_AT):
+                assert q[6] == comp and q[13:19] == patch_dist.sub_record(b.b0, comp) and q[:6] + q[9:13] == p[:6] + p[9:13]
+                assert members(b.b0, root)[k][2:4] == ([4, 5, ph.KEPT], [4, 5]) and members(a.b0, root)[k][2:4] == ([4, 5], [4, 5])
+            elif p[6] in outputs:
+                assert q[13:19] == patch_dist.sub_record(b.b0, p[6]) and q[:13] + [q[13] + 1] + q[14:] == p
+            else:
+                assert p == q, (hex(root), k)
+
+
+def test_dry_reads_the_guitar_where_it_goes_to_dsp_1(images):
+    """DSP 0's root reads the jack, or a copy of silence, into a buffer nothing else touches until the next block's ramp, and hands that one
+    to DSP 1; every other member's buffers are the stock's."""
+    _, a, b = images
+    x, y = (members(i.b0, ph.DSP0) for i in (a, b))
+    changed = {k: (q[2], q[3]) for k, (p, q) in enumerate(zip(x, y, strict=True)) if p[2:4] != q[2:4]}
+    assert changed == {27: ([4, 5, 14], [4, 5]), 140: ([], [14]), 141: ([1], [14]), 142: ([14], [])}
+    assert (y[140][0], y[140][4], y[142][0], y[142][4]) == (ph.JACK, [1, ph.GUITAR], 0x232a, [1, 0x1d])
+    users = {k for k, m in enumerate(y) if ph.KEPT in m[2] + m[3]}
+    assert {27, 140, 141, 142} < users and not users - {27, 140, 141, 142} & set((*range(28), *range(140, len(y))))
+    assert [p[4:] for p in x] == [q[4:] for q in y]
+
+
+def test_the_output_blocks_writers_are_gone(images):
+    """The writers of bus 6 are copies behind the same switch, into a buffer the block has nothing else in; the other members stay."""
+    _, a, b = images
+    for comp, k in ph.OUTPUTS:
+        x, y = members(a.b0, comp), members(b.b0, comp)
+        assert x[k][:5] == (ph.BUS_ADD, 0, [0, 1], [], [1, 6]) and y[k] == (0, 1, [0], [2], [], x[k][5])
+        assert x[:k] + x[k + 1:] == y[:k] + y[k + 1:] and not any(2 in m[2] + m[3] for m in x)
+        heads = [i.b0[i.b0[0x10] + 7 * (comp - 0x600000):][:7] for i in (a, b)]
+        assert heads[1] == [heads[0][0], 3, *heads[0][2:]] and heads[0][1] == 2
+
+
+def wanted(b0, root):
+    """(DM, PM) the members of a root want, a list entry's words with them."""
+    h = b0[b0[0x10] + 7 * (root - 0x600000):][:7]
+    rows = [b0[h[3] + 20 * k:][:20] for k in range(h[2])]
+    return sum(r[13] for r in rows) + sum(b0[h[5] + 4 * k + 1] for k in range(h[4])), sum(r[14] for r in rows)
+
+
+def test_the_roots_fit_their_heaps(images):
+    """The DSP does not start with a root that wants more than its heaps hold: ':-33' on a Helix Floor, 2026-12-24, with 5 words of DM
+    too many. The heaps' sizes are Entry 2's; the stock's roots take them to the word."""
+    _, a, b = images
+    for i in (a, b):
+        e2 = floor_sharc.entry2(i.data)
+        dm, pm = (struct.unpack_from('<I', e2, 4 * w)[0] & 0xffff for w in (43461, 43472))
+        want = [wanted(i.b0, r) for r in (ph.DSP0, ph.DSP1)]
+        assert all(d <= dm and p <= pm for d, p in want), (want, dm, pm)
+        assert i is b or (max(d for d, _ in want), max(p for _, p in want)) == (dm, pm), 'no word to spare in the base'
+        assert not ph.room(i.b0)
+    before, after = ([wanted(i.b0, r) for r in (ph.DSP0, ph.DSP1)] for i in (a, b))
+    grown = [[v - u for u, v in zip(i.b0[i.b0[0xb]:][:40], b.b0[b.b0[0xb]:][:40])] for i in (a,)][0]
+    assert grown == [0] * 13 + [-1, 0, 0, 0, 3, 0] + [0] * 14 + [-2] + [0] * 6
+    assert [v[0] - u[0] for u, v in zip(before, after)] == [-1, -2] and [v[1] - u[1] for u, v in zip(before, after)] == [0, 0]
 
 
 def node_rows(b):
@@ -373,8 +425,8 @@ def test_the_setter_sends_it_to_both_dsps(m4emu, images, sid):
 
 
 def test_a_root_without_room_is_refused(images, monkeypatch):
-    monkeypatch.setattr(ph, 'MEMBERS', 2669)
-    with pytest.raises(SystemExit, match='no room for 2670 members'):
+    monkeypatch.setattr(ph, 'MAX', (20153, *ph.MAX[1:]))
+    with pytest.raises(SystemExit, match='wants more memory than its DSP has: .*20154, 20153'):
         ph.patch_blob0(images[1].b0)
 
 
