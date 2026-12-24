@@ -3,11 +3,11 @@
 (tools/m4cache.py) attached, which the Pages workflow (.github/workflows/pages.yml) then publishes with the page.
 
 usage: release.py <HX_Stomp_v3.80.0_0x103966115.hxf> <tag> --xl-stock HX_Stomp_XL_v3.80.0_0x103966115.hxf
-                   [--notes "text"] [--dry-run] [--jobs N]
+                   [--floor-stock Helix_Floor_v3.80.0_0x7d01f5efb.hxf] [--notes "text"] [--dry-run] [--jobs N]
 
 Run it on a Mac (the code is assembled with clang) from a clean checkout of a pushed commit, usually main. It refuses a tag
-the boot text doesn't show when that text is a version (tools/features/splash.py TEXT). --dry-run makes both caches
-and stops before the release.
+the boot text doesn't show when that text is a version (tools/features/splash.py TEXT). --dry-run makes the caches
+and stops before the release. With --floor-stock the page offers the Helix Floor too (tools/floor_cache.py).
 """
 import argparse
 import json
@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 
+import floor_cache
 import m4cache
 from features import splash
 
@@ -45,6 +46,7 @@ def main():
     ap.add_argument('stock', help='the stock HX Stomp 3.80.0 .hxf')
     ap.add_argument('tag', help='the release, e.g. v1.0.0')
     ap.add_argument('--xl-stock', required=True, help='the stock HX Stomp XL 3.80.0 .hxf')
+    ap.add_argument('--floor-stock', help='the stock Helix Floor 3.80.0 .hxf: the setup page then offers the Floor too')
     ap.add_argument('--notes', help='the release notes (default: generated from the pull requests since the last one)')
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--jobs', type=m4cache.job_count, help=f'builds at once (default {m4cache.jobs()}: every core but two)')
@@ -69,6 +71,9 @@ def main():
         json.dump(xl_cache, f, separators=(',', ':'), sort_keys=True)
     print(f'[+] Wrote {xl_out}: {len(xl_cache["modules"])} modules for {", ".join(xl_cache["features"])}')
     assets = [out, xl_out]
+    if a.floor_stock:
+        assets.append(os.path.join(ROOT, 'build', 'm4cache-floor.json'))
+        floor_cache.write(floor_cache.make(a.floor_stock, a.tag, a.jobs), assets[-1])
     if a.dry_run:
         return
     cmd = ['gh', 'release', 'create', a.tag, *assets, '-R', repo(git('remote', 'get-url', 'origin')), '--target', sha,

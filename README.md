@@ -595,6 +595,7 @@ Found something else? [Open an issue](https://github.com/muetze-online/hxtra-bas
 
 - **[wisemandenny](https://github.com/wisemandenny)**, for [HXtra](https://github.com/wisemandenny/hxtra), which this fork is built on: everything here but Distortion Mix, DI Blend and HXtra bass Edit comes from there.
 - **[Derek Bui (nocaseguy)](https://github.com/nocaseguy)**, for [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), the foundation HXtra is forked from. It brought the SHARC assembler and simulator, the NAM A2 Lite kernel, the firmware container tools, the RAM loader and the setup page, and it showed that the HX Stomp's firmware can be changed safely.
+- **[Suddl3](https://github.com/Suddl3)**, for [HX Unbound Floor](https://github.com/Suddl3/hx-unbound-floor): NAM A2 Lite on the Helix Floor is theirs, built on [savedadodo's port](https://github.com/savedadodo/helix-floor-nam-lite). Our builds run its scripts unchanged (`unbound/`).
 - **[ghidra-sharc](https://github.com/roblg/ghidra-sharc)**, whose SHARC opcode tables the assembler adapts.
 - **[Neural Amp Modeler](https://github.com/sdatkinson/neural-amp-modeler)**, by Steven Atkinson.
 - **[Jason Shimmy](https://jasonshimmy.com/)**, for [HelixHelp](https://helixhelp.com/), whose model list gives Real block names the gear each model is based on.

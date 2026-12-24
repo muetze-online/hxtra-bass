@@ -9,8 +9,9 @@ named by their titles. No message names a base or a resource.
 
   floor_choice.py --list                    every feature: its id, its title and what it does not go together with
   floor_choice.py nam,gr,bpm                whether the choice can be built; exit 1 with the conflicts if not
-  floor_choice.py nam,gr,bpm -o out.hxf     and build it (tools/floor_overlay.py). The base files: --stock or HELIX_FLOOR_HXF,
-                                            --nam or HXTRA_FLOOR_BASE
+  floor_choice.py nam,gr,bpm -o out.hxf     and build it (tools/floor_overlay.py) from Line 6's file, --stock or
+                                            HELIX_FLOOR_HXF. With NAM its base is made from that file first
+                                            (tools/floor_unbound.py), unless --nam or HXTRA_FLOOR_BASE names it
 
 Adding a feature is data only:
   1. floor_overlay.FEATURES: its patch; floor_budget.NEEDS: what it takes, measured on both bases, the larger value
@@ -25,9 +26,11 @@ Rules against real builds, every feature alone and every pair on both bases: Wer
 repository). No part of this has run on a unit: it decides what is built, the images are checked by floor_overlay.
 """
 import argparse
+import itertools
 import os
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,18 +46,20 @@ class Choice:
     build: bool = True      # False: no patch of ours, only a base in `has` brings it
     has: tuple = ()         # the bases that have it already: there it is not built
     needs: tuple = ()       # ids it cannot be built without: added by themselves
+    web: bool = True        # the setup page offers it (tools/floor_cache.py)
+    ticked: bool = True     # and ticks it to begin with
 
 
 CHOICES = {                 # id (floor_overlay's feature name, but nam) -> Choice, in the order they are shown and named
-    'nam': Choice('NAM A2 Lite', build=False, has=('unbound',)),
+    'nam': Choice('NAM A2 Lite', build=False, has=('unbound',), ticked=False),
     'dist_mix': Choice('Distortion Mix'),
     'auto_gain': Choice('Distortion Mix: Auto-Gain switch', needs=('dist_mix',)),
     'di_blend': Choice('DI Blend'),
     'fx_gate': Choice('Noise gate in the FX Loop and Return blocks'),
     'gate_sidechain': Choice('Input Sidechain on the Noise Gate block'),
     'click': Choice('Metronome block'),
-    'phones': Choice('Phones block'),
-    'midi_block': Choice('MIDI block'),
+    'phones': Choice('Phones block', ticked=False),
+    'midi_block': Choice('MIDI block', ticked=False),
     'transient_shaper': Choice('Transient Shaper block'),
     'gr': Choice('GR Meter'),
     'dsp_meter': Choice('DSP Usage'),
@@ -70,7 +75,7 @@ CHOICES = {                 # id (floor_overlay's feature name, but nam) -> Choi
     'long_press': Choice('Long Press'),
     'looper': Choice('Looper footswitch'),
     'tuner': Choice('Tuner Activation and Lock'),
-    'screen_mirror': Choice('Screen mirror', has=('unbound',)),
+    'screen_mirror': Choice('Screen mirror', has=('unbound',), web=False),     # for developers, as on the HX Stomp's page
 }
 
 VIRTUAL = set(patch_floor_virtual.SETTINGS)             # features with virtual settings
@@ -203,6 +208,21 @@ def blocked(ids):
     return {c: smallest([*ids, c], keep=(c,)) for c in CHOICES if c not in ids and base_for([*ids, c]) is None}
 
 
+def clashes(ids, bases):
+    """The smallest groups of ids, each with what it needs, that none of bases takes: ids can be built where no group is all in it.
+    (The setup page's rule, tools/floor_cache.py: it cannot ask base_for before Python is loaded.)"""
+    def taken(group):
+        return any(fits(ordered(group), b) for b in bases)
+    limits = {i for group, _ in CLASHES for i in group}
+    takers = [c for c in ids if not CHOICES[c].build or c in limits or any(floor_budget.needs_on(room(b)).get(c) for b in bases)]
+    out = []
+    for n in range(1, len(takers) + 1):
+        for group in map(set, itertools.combinations(takers, n)):
+            if set(closure(group)) == group and not any(set(o) <= group for o in out) and not taken(group):
+                out.append(ordered(group))
+    return out
+
+
 def message(group, lang='en', about=None):
     """The sentence for a group that does not go together, about one of it (the first by default)."""
     t = TEXT[lang]
@@ -221,6 +241,12 @@ def listing(lang):
             continue
         for group in blocked([c]).values():
             print(' ' * 17 + message(group, lang, c if c in group else None))
+
+
+def run(script, *args):
+    r = subprocess.run([sys.executable, os.path.join(HERE, script), *args], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(r.stdout + r.stderr)
 
 
 def main():
@@ -246,13 +272,16 @@ def main():
             print(f"{what}: {', '.join(CHOICES[c].title for c in ids)}")
     if not a.out:
         return
-    path = dict(stock=a.stock, unbound=a.nam)[plan.base]
-    if not path:
-        sys.exit('floor_choice.py: base file missing: ' + dict(stock='--stock or HELIX_FLOOR_HXF', unbound='--nam or HXTRA_FLOOR_BASE')[plan.base])
-    r = subprocess.run([sys.executable, os.path.join(HERE, 'floor_overlay.py'), path, '-o', a.out,
-                        '--features', ','.join(plan.features)], capture_output=True, text=True)
-    if r.returncode:
-        sys.exit(r.stdout + r.stderr)
+    with tempfile.TemporaryDirectory() as d:
+        path = a.stock
+        if plan.base == 'unbound':
+            path = a.nam
+            if not path and a.stock:
+                path = os.path.join(d, 'nam.hxf')
+                run('floor_unbound.py', a.stock, '-o', path)
+        if not path:
+            sys.exit('floor_choice.py: no firmware file: --stock or HELIX_FLOOR_HXF')
+        run('floor_overlay.py', path, '-o', a.out, '--features', ','.join(plan.features))
     print(f'Done: {a.out}, MD5 {floor_overlay.md5(a.out)}')
 
 

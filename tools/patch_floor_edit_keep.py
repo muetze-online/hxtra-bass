@@ -23,7 +23,7 @@ import kit_patch_amp as kp
 import l6ia
 import m4asm
 import patch_floor_tap_color as tc
-from patch_floor_mirror import add_code, assemble, jump, offset
+from patch_floor_mirror import add_code, assemble_at, jump, offset
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'm4', 'floor', 'floor_edit_keep.s')
 
@@ -54,7 +54,7 @@ def patch(l6ia_bytes, log=print):
         at = offset(e0, va, len(want))
         if e0[at:at + len(want)] != want:
             raise SystemExit(f'patch_floor_edit_keep.py: {va:#x} ({what}) is not stock: {e0[at:at + len(want)].hex()}')
-    code, sym = assemble(SRC, f'.equ NEXT, {before:#x}\n') if before else m4asm.assemble_module(SRC)
+    code, sym = assemble_at(SRC, 'NEXT', before) if before else m4asm.assemble_module(SRC)
     e0, va = add_code(bytes(e0), bytes(code))
     e0 = bytearray(e0)
     for fn, _, entry in JUMPS:
