@@ -34,6 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import floor_budget  # noqa: E402
 import floor_overlay  # noqa: E402
+import patch_floor_virtual  # noqa: E402
 
 
 @dataclass(frozen=True)
@@ -52,11 +53,14 @@ CHOICES = {                 # id (floor_overlay's feature name, but nam) -> Choi
     'fx_gate': Choice('Noise gate in the FX Loop and Return blocks'),
     'gate_sidechain': Choice('Input Sidechain on the Noise Gate block'),
     'click': Choice('Metronome block'),
+    'phones': Choice('Phones block'),
+    'midi_block': Choice('MIDI block'),
     'transient_shaper': Choice('Transient Shaper block'),
     'gr': Choice('GR Meter'),
     'dsp_meter': Choice('DSP Usage'),
     'dsp_browser': Choice('DSP costs in the model browser'),
     'inst_level': Choice('Instrument Level'),
+    'volume_off': Choice('Volume knob Off'),
     'bpm': Choice('Home Screen BPM'),
     'breathing_line': Choice('Breathing Line'),
     'tap_color': Choice('Tap LED Color'),
@@ -68,9 +72,16 @@ CHOICES = {                 # id (floor_overlay's feature name, but nam) -> Choi
 
 LABELLED = set(floor_overlay.WITH_SETTINGS) | {'dist_mix', 'di_blend', 'fx_gate', 'gate_sidechain'}
 
+VIRTUAL = set(patch_floor_virtual.SETTINGS)             # features with virtual settings
+
 AUTO = {                    # floor_overlay feature -> whether a build of these features (a set) on this base gets it
-    'menu': lambda base, names: bool(names & set(floor_overlay.WITH_SETTINGS)),
+    'virtual': lambda base, names: bool(names & VIRTUAL),
+    'virtual_test': lambda base, names: False,          # a page for testing the virtual settings: not for users
+    'menu': lambda base, names: bool(names & (VIRTUAL | set(floor_overlay.WITH_SETTINGS))),
     'label_color': lambda base, names: bool(names & LABELLED),        # refuses an image with nothing of ours to colour
+    'save_fix': lambda base, names: True,
+    'edit_keep': lambda base, names: True,
+    'blocks_off': lambda base, names: 'click' in names,
     'splash': lambda base, names: True,
 }
 

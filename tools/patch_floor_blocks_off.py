@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """patch_floor_blocks_off.py - Blocks off on the Helix Floor (floor_overlay feature blocks_off), as the HX Stomp's
-tools/features/blocks_off.py, for the Metronome (feature click, which it needs, so the stock base only): it loads off and is left
+tools/features/blocks_off.py, for the Metronome (feature click, which it needs; both bases): it loads off and is left
 alone by snapshots. No setting.
 
 A preset saved with it on comes up with it off and its footswitch unlit, as a press that turned it off would leave them; it would

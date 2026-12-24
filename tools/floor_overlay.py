@@ -10,8 +10,7 @@ The Floor build is a layer of features on a base, chosen by the file passed (BAS
            carry its metronome and browsing settings, whose settings menu takes the places and store IDs of ours: refused)
 Any other base is refused, so the addresses each feature checks hold.
 On the Unbound base (NAM) every feature builds but screen_mirror (it has its own), all together too: the DSP code of click,
-di_blend, fx_gate and gate_sidechain goes to DDR2 there (tools/floor_sharc.py; 2026-12-23, not yet run on a unit). gr with dist_mix
-and auto_gain needs click beside it, else it runs past Entry 4's partition.
+di_blend, fx_gate and gate_sidechain goes to DDR2 there (tools/floor_sharc.py; 2026-12-23, not yet run on a unit).
 
   floor_overlay.py <base.hxf> -o <out.hxf> [--features a,b]   (HX_FLOOR_FEATURES: the same list)
 
@@ -68,7 +67,7 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   gr         the GR Meter on the Home screen (tools/patch_floor_gr.py; the Stomp's tools/features/gr.py): ten lights on the line
              between the signal flow and the block panel for each compressor whose Mtr Size is on, several at once; its knobs
              Mtr Position, Mtr Direction and Mtr Size (Off by default) after the compressors' own. The
-             stock meter in a compressor's panel stays. On the Unbound base not beside dist_mix and auto_gain (Entry 4). After dsp_meter and bpm (it runs after their paints) and before breathing_line, which holds still under its Middle bars.
+             stock meter in a compressor's panel stays. After dsp_meter and bpm (it runs after their paints) and before breathing_line, which holds still under its Middle bars.
   breathing_line  Global Settings > HXtra > Breathing Line (tools/patch_floor_breathing_line.py; the Stomp's HX_BREATHING_LINE):
              the Home screen's divider (the block panel's page indicator at y 350) animated: Type (Off by default), Color (the
              selected block's by default), Speed and Size. After bpm (its tick runs BPM's first) and gr.
@@ -98,7 +97,7 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   save_fix   a preset saved on the unit or from HX Edit no longer comes back one byte short and unreadable (the Stomp's save_fix;
              tools/patch_floor_save_fix.py). No setting; both bases.
   blocks_off  the Metronome loads off and snapshots leave it alone (the Stomp's blocks_off; tools/patch_floor_blocks_off.py). No
-             setting. Needs click, so stock base only.
+             setting. Needs click; both bases.
   edit_keep  the knobs HXtra adds to stock models keep their values when HX Edit writes the whole preset, as it does when a drag makes
              another block change places (the Stomp's edit_keep; tools/patch_floor_edit_keep.py). No setting; both bases.
   splash     the boot screen (tools/patch_floor_splash.py; the Stomp's tools/features/splash.py): the stock picture relabelled
