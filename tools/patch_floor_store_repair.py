@@ -16,9 +16,8 @@ Here an open while the store has a writer repairs nothing and takes the good cop
 repair reads its own file (r5 + 4, the sector the handle was opened at).
 
 M4 only: one module behind Entry 0's segment 0 (patch_floor_mirror.add_code), two jumps and one instruction.
-Checked 2026-12-24: tests/test_floor_store_repair.py (emulator, on the built image). On a unit, with the buffer of its own poked
-into a running image: the footswitch display reads other presets between two pieces, and Paste and Import arrive whole. The
-image as built here has not run on a unit yet."""
+Checked 2026-12-24: tests/test_floor_store_repair.py (emulator, on the built image) and on a unit: without the fix the
+footswitch display reads other presets between two pieces and spoils the start, with it Paste and Import arrive whole."""
 import os
 
 import kit_patch_amp as kp
