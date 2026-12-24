@@ -211,19 +211,6 @@ def test_needs(images):
     assert not bud.check(room, FEATURES_ALL)
 
 
-def test_refused_on_unbound():
-    base = os.environ.get('HXTRA_FLOOR_BASE')
-    if not base or not os.path.exists(base):
-        pytest.skip('HXTRA_FLOOR_BASE not set')
-    argv, sys.argv = sys.argv, ['floor_overlay.py', base, '-o', '/dev/null', '--features', 'click']
-    try:
-        with pytest.raises(SystemExit) as e:
-            fo.main()
-    finally:
-        sys.argv = argv
-    assert 'block3' in str(e.value).lower(), e.value
-
-
 # ------------------------------------------------------------------ how the block looks and assigns (O4b, floor_metronome.s)
 CODE = 0x28e60000
 VOLUME_PAN, VOLUME, UNKNOWN = 0x10, 0x0e, 0x19

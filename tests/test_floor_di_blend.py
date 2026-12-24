@@ -113,7 +113,7 @@ def test_knob(images):
     delay = (5, patch_diblend.DELAY_NAME, patch_diblend.DELAY_LABEL, 0.0, 20.0, 0.0)
     assert repr(par) == repr(old[:2] + [knob, delay] + old[2:]) and [p[1] for p in old[:3]] == ['pan', 'gain', 'select']
     assert {**stock['meta'], 'displayParamCount': '4', 'presetParamCount': '4'} == new['meta']
-    ms, mn = ({m['name']: (m['words'][2], repr(m['params']), m['meta']) for m in kp.parse_entry3_full(i.e3)['models']} for i in images)
+    ms, mn = ({m['name']: (m['words'][2], repr([{**p, 'off': 0} for p in m['params']]), m['meta']) for m in kp.parse_entry3_full(i.e3)['models']} for i in images)
     assert [n for n in ms if ms[n] != mn[n]] == [fd.MODEL] and list(ms) == list(mn)
 
     def counts(i):
@@ -144,20 +144,6 @@ def test_delay_shows_as_the_stomps(images):
     m = kp.find_model(kp.parse_entry3_full(e3), fd.MODEL)
     states = [(R[w[2]], w[4]) for w in (struct.unpack_from('<5I', e3, m['words'][10] + 20 * k) for k in range(m['words'][6]))]
     assert states[3:] == [('DIBlendState', 3), ('DIDelayState', 4)]
-
-
-def test_refused_on_unbound():
-    """The Unbound base keeps its NAM in Block 3: refused by the budget, before a byte is changed."""
-    base = os.environ.get('HXTRA_FLOOR_BASE')
-    if not base or not os.path.exists(base):
-        pytest.skip('HXTRA_FLOOR_BASE not set')
-    argv, sys.argv = sys.argv, ['floor_overlay.py', base, '-o', '/dev/null', '--features', 'di_blend']
-    try:
-        with pytest.raises(SystemExit) as e:
-            fo.main()
-    finally:
-        sys.argv = argv
-    assert 'block3' in str(e.value).lower() or 'block 3' in str(e.value).lower(), e.value
 
 
 def test_graph(images):

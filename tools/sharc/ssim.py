@@ -33,6 +33,7 @@ CBUFEN = 1 << 24
 SRRFL, SRRFH = 1 << 7, 1 << 10     # MODE1: the secondary R0-R7 / R8-R15 (and S0-S7 / S8-S15)
 TRUNC = 1 << 15
 ASTAT_MASK = 0x1 | 0x2 | 0x4 | 0x8 | (1 << 11) | (1 << 12) | (1 << 18)
+DDR_VISA = 0x600000              # code from here on is VISA (sasm.DDR_VISA)
 JUNK = 0x7FC0DEAD                # what a SIMD store of an unpaired register leaves in the next word
 TIMEN = 1 << 5
 
@@ -142,7 +143,7 @@ class Sim:
         for s in sections:
             mem = self.pm if s.kind == "pm" else self.dm
             for i, w in enumerate(s.words):
-                mem[s.addr + i] = w
+                mem[s.addr + getattr(s, "unit", 1) * i] = w
 
     def rd(self, a):
         a &= M32
@@ -745,7 +746,8 @@ class Sim:
         self.cycles += 1
         if self.u[U_MODE2] & TIMEN:
             self.u[U_TCOUNT] = (self.u[U_TCOUNT] - 1) & M32
-        nxt = pc + 1
+        unit = 3 if pc >= DDR_VISA else 1                     # VISA in DDR2, whole 48-bit instructions only
+        nxt = pc + unit
         branched = False
         top, op8, cc, cmp_ = w >> 45, w >> 40, w >> 33 & 31, w & 0x7FFFFF
 
@@ -755,9 +757,9 @@ class Sim:
             t = target & 0xFFFFFF
             if call:
                 for lp in self.loops:                         # seen on the unit (a test kernel,
-                    if 0 <= lp[1] - pc < 3:                   # 2026-10-25): the loop ran half its count
+                    if 0 <= lp[1] - pc < 3 * unit:                   # 2026-10-25): the loop ran half its count
                         raise SimError(f"a CALL in the last three instructions of a loop (pc {pc:#x})")
-                self.pcstk.append(pc + 3 if db else pc + 1)
+                self.pcstk.append(pc + 3 * unit if db else pc + unit)
             if db:
                 self.pending_branch = (t, 2)
             else:
@@ -953,11 +955,11 @@ class Sim:
             n = w >> 24 & 0xFFFF if op8 == 0x0C else self.get(w >> 32 & 0x7F)
             end_pc = (pc + sx(w & 0xFFFFFF, 24)) & 0xFFFFFF
             if s32(n) <= 0:
-                nxt = end_pc + 1
+                nxt = end_pc + unit
                 branched = True
             else:
                 self.u[U_LCNTR] = n
-                self.loops.append([pc + 1, end_pc, n])
+                self.loops.append([pc + unit, end_pc, n])
         elif op8 == 0x0F:
             ur = w >> 32 & 0x7F
             self._scalar(ur)
