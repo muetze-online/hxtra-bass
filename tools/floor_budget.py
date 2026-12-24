@@ -78,6 +78,8 @@ NEEDS = {
     # DSP Usage (patch_floor_dsp_meter, Unbound's meter): its code behind segment 0 of Entry 0; measured 2026-12-21 on the
     # stock base
     'dsp_meter': dict(m4=1_988),
+    # BPM Display (patch_floor_bpm): its ring colours' table behind segment 0 of Entry 0; measured 2026-12-24 on both bases
+    'bpm': dict(m4=420),
     # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2026-12-23 on both bases
     'inst_level': dict(m4=2_124),
     # HXtra's category (patch_floor_menu): its texts, tables and titles behind segment 0 of Entry 0, 16 B a choice: every setting

@@ -61,7 +61,7 @@ CHOICES = {                 # id (floor_overlay's feature name, but nam) -> Choi
     'dsp_browser': Choice('DSP costs in the model browser'),
     'inst_level': Choice('Instrument Level'),
     'volume_off': Choice('Volume knob Off'),
-    'bpm': Choice('Home Screen BPM'),
+    'bpm': Choice('BPM Display'),
     'breathing_line': Choice('Breathing Line'),
     'tap_color': Choice('Tap LED Color'),
     'preset_color': Choice('Preset LED Color'),

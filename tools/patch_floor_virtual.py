@@ -32,7 +32,10 @@ SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 # The test page's: every kind of field, for the emulator and a unit; no other use (feature virtual_test, not for a release)
 TEST_SETTINGS = ((ids.field('virtual_test.choice')[0], b'Virtual\nChoice', tuple(b'Choice %d' % i for i in range(8)), 5),
                  (ids.field('virtual_test.switch')[0], b'Virtual\nSwitch', (b'Off', b'On'), 0))
-SETTINGS = {'virtual_test': TEST_SETTINGS}      # feature -> ((virtual ID, label, choices or highest value, default), ...)
+BPM = ((ids.field('bpm.font')[0], b'Font Size', (b'XL', b'L', b'M', b'S', b'Off'), 1),
+       (ids.field('bpm.color')[0], b'Color', (b'White', b'Gray', b'Red', b'Orange', b'Yellow', b'Green', b'Cyan', b'Blue', b'Purple', b'Tempo'), 0),
+       (ids.field('bpm.dot')[0], b'Dot Position', (b'Left', b'Right', b'Off'), 0))
+SETTINGS = {'bpm': BPM, 'virtual_test': TEST_SETTINGS}      # feature -> ((virtual ID, label, choices or highest value, default), ...)
 
 # Device block: Helix Floor 3.80.0, Entry 0
 JUMPS = (                                       # a firmware function's start, its first bytes, our entry, where one before us goes

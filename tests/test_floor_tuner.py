@@ -26,6 +26,7 @@ import patch_floor_bpm as bpm  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_tap_color as tc  # noqa: E402
 import patch_floor_tuner as tu  # noqa: E402
+import patch_floor_virtual as vs  # noqa: E402
 from test_floor_label_color import bl_target  # noqa: E402
 from test_floor_menu import hx_pages, text_next  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
@@ -105,9 +106,10 @@ def test_image(images):
         before = struct.unpack('<I', rd(e0, va + sym['tu_else'], 4))[0]
         if names == 'tuner':
             assert before == 0
-        else:                                   # Home Screen BPM's bpm_text, which goes on to the others and the stock one
-            b_code, b_sym = m4asm.assemble_module(bpm.SRC)
-            assert before & 1 and rd(e0, (before & ~1) - b_sym['bpm_text'], 16) == bytes(b_code[:16])
+        else:                                   # Tap LED Color's tc_text, which goes on to the others and the stock one
+            c_code, c_sym = m4asm.assemble_module(tc.SRC)
+            at = (before & ~1) - c_sym['tc_text']
+            assert before & 1 and rd(e0, at, 16) == bytes(c_code[:16])
 
 
 def setting(m, sid, value):
@@ -235,7 +237,7 @@ def test_settings_page(m4emu, images, names):
         assert m.call(LIMITS, OBJ) == 0
         rec = struct.unpack('<10I', m.read(OBJ, 40))[2:]
         assert [x & 0xff for x in rec[0::2]] == [1, 1, 1, 1] and rec[1::2] == (0, 0, 1, 0)   # bool, value, min, max, default
-    assert hx_pages(m)[-1:] == ([] if names == '' else [[118, tc.ID, bpm.ID, tu.ACTIVATE, tu.LOCK]] if names == ALL
+    assert hx_pages(m)[-2 if names == ALL else -1:] == ([] if names == '' else [[118, tc.ID, tu.ACTIVATE, tu.LOCK], [s[0] for s in vs.BPM]] if names == ALL
                                 else [[tu.ACTIVATE, tu.LOCK]])
     for sid, label, _ in tu.SETTINGS:
         m.call(LONG_LABEL, sid, OUT, 27)
@@ -249,9 +251,9 @@ def test_settings_page(m4emu, images, names):
     for sid, _, names_ in tu.SETTINGS:
         assert tuple(text(m, sid, v) for v in (0, 1)) == names_
     assert text(m, tu.ACTIVATE, 1, 3) == b'Pr' and text(m, tu.LOCK, 7) == b'Off'
-    if names == ALL:                                                    # and BPM's, Tap LED Color's, Auto-Gain's, the meter's
-        assert (text(m, bpm.ID, 2), text(m, tc.ID, 6), text(m, 118, 1), text(m, 122, 2)) == (
-            b'Large', b'Blue', b'On', b'Numbers')
+    if names == ALL:                                                    # and BPM Display's, Tap LED Color's, Auto-Gain's, the meter's
+        assert (text(m, vs.BPM[0][0], 1), text(m, tc.ID, 6), text(m, 118, 1), text(m, 122, 2)) == (
+            b'L', b'Blue', b'On', b'Numbers')
 
 
 def text(m, sid, value, size=0x20):

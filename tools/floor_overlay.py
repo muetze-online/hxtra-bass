@@ -57,13 +57,13 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   tap_color  Global Settings > HXtra > Tap LED Color (tools/patch_floor_tap_color.py; the Stomp's HX_TAP_COLOR, its ring
              half): the TAP footswitch's ring in a palette colour (default Red, the stock one), Rainbow or Random. The stock
              Tap Tempo LED keeps its Off. After auto_gain and dsp_meter: its value text goes before theirs.
-  bpm        Global Settings > HXtra > Home Screen BPM (tools/patch_floor_bpm.py; the Stomp's HX_BPM, its Home half): the
-             tempo as a whole BPM under the preset number and a dot lit with the TAP ring, in the ring's colour; Off, Small,
-             Large. After dsp_meter (its paint runs the meter's first) and tap_color (its value text goes before theirs).
+  bpm        Global Settings > HXtra > BPM Display (tools/patch_floor_bpm.py; the Stomp's HX_BPM): the tempo as a whole BPM under
+             the preset number and a dot lit with the TAP ring; Font Size, Color and Dot Position as on the Stomp, virtual
+             settings. After dsp_meter (its paint runs the meter's first).
   tuner      Global Settings > HXtra > Tuner Activation (Hold, the stock, or Press: TAP opens the tuner at once) and
              Lock Tuner Settings (On: the tuner's knobs neither turn nor reset its settings; tools/patch_floor_tuner.py; the
              Stomp's HX_TUNER, there on a tuner page; the Floor's two tuner pages are full). After auto_gain, dsp_meter,
-             tap_color and bpm: its value texts go before theirs.
+             tap_color: its value texts go before theirs.
   gr         the GR Meter on the Home screen (tools/patch_floor_gr.py; the Stomp's tools/features/gr.py): ten lights on the line
              between the signal flow and the block panel for each compressor whose Mtr Size is on, several at once; its knobs
              Mtr Position, Mtr Direction and Mtr Size (Off by default) after the compressors' own. The
@@ -199,8 +199,8 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
     'dsp_browser': patch_floor_dsp_browser.patch,     # the browser's paint literal, no other feature's
     'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
-    'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint) and tap_color (value text, Displays place)
-    'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color, bpm: its value texts go before theirs
+    'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint)
+    'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color: its value texts go before theirs
     'gr': patch_floor_gr.patch,                       # after every feature on the tick and the paints but breathing_line
     'breathing_line': patch_floor_breathing_line.patch,   # after bpm (tick) and gr, whose shown word it reads
     'preset_color': patch_floor_preset_color.patch,   # its setting's label before menu reads it; Home paint after any
@@ -220,7 +220,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
 }
 
 
-WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'bpm', 'tuner', 'gr', 'breathing_line', 'preset_color', 'long_press', 'inst_level')      # these bring menu with them
+WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'tuner', 'gr', 'breathing_line', 'preset_color', 'long_press', 'inst_level')      # these bring menu with them
 
 
 def with_menu(names):

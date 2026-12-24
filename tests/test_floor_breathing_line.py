@@ -87,7 +87,7 @@ def test_image(images):
     stock = images['']
     code, sym = m4asm.assemble_module(bl.SRC)
     assert bl_target(stock, bl.PAINT_SITE) == bl.PANEL_PAINT and bl_target(stock, bl.SLEEP_SITE) == bp.SLEEP
-    bp_code, bp_sym = m4asm.assemble_module(bp.SRC)
+    _, bp_sym = bp.module()
     for names in CASES:
         e0 = images[names]
         va, _ = module(e0)

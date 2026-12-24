@@ -170,7 +170,7 @@ def test_image(images, names):
     assert all(x & 1 for x in (tick, panel, home))
     stock_home = stock.words(g.PAINT_LIT)[0]
     if names == ALL:                    # BPM's tick and paint, the meter's panel paint
-        _, bp_sym = m4asm.assemble_module(bp.SRC)
+        _, bp_sym = bp.module()
         assert home - bp_sym['bpm_paint'] == tick - bp_sym['bpm_tick'] and home != stock_home
     else:
         assert (tick, panel, home) == (g.SLEEP | 1, g.PANEL_PAINT | 1, stock_home) == struct.unpack_from('<3I', code, at)
