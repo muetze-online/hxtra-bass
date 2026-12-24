@@ -74,10 +74,12 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   preset_color  Global Settings > HXtra > Preset LED Color (tools/patch_floor_preset_color.py; the Stomp's HX_PRESET_COLOR, its
              global half): the current preset's ring in Preset footswitch mode in a palette colour (default Red, the stock one).
              Before menu (its label) and label_color.
-  long_press  Global Settings > HXtra > Long Press (tools/patch_floor_long_press.py; the Stomp's HX_LONG_PRESS, cut down): two
-             bindings, each Off or a footswitch FS1..FS5, FS7..FS11 with an action (Tuner, SnpshtUp, SnpshtDn, PresetUp,
-             PresetDn); the bound Stomp footswitch toggles on its release when tapped and runs the action when held. After the
-             features with value texts (its value texts go before theirs) and before menu, which gives its two IDs their range.
+  long_press  Global Settings > HXtra > Long Press (tools/patch_floor_long_press.py; the Stomp's HX_LONG_PRESS): a Hold action for each
+             of FS1..FS5 and FS7..FS11 (Off by default), Hold Time, and the virtual footswitches FS13..FS17 with a Function each, pressed
+             by a hold or by MIDI CC 20..24; a Stomp footswitch with a Hold toggles on its release when tapped. Virtual settings.
+  looper     Global Settings > HXtra > General (tools/patch_floor_looper.py; the Stomp's HX_LOOPER): Looper Stop>Ply and DblPress for the
+             1 Switch Looper's footswitch, both stock by default: a stopped loop plays on the release, so that a hold clears it unheard;
+             the double-press window lasts until the overdub starts. Virtual settings.
   inst_level  Global Settings > HXtra > Instrument (tools/patch_floor_inst_level.py; the Stomp's HX_INST_LEVEL): Active Instr. picks one
              of seven instruments (pressed, it opens the name editor on its name), Instr. Level is its own level (-15..+15 dB), and a preset's Guitar Pad takes -12..+12 dB too;
              the sum goes to the input gain of every path whose source is Guitar or Multi. After auto_gain (setter, reset) and the
@@ -137,6 +139,7 @@ import patch_floor_gr  # noqa: E402
 import patch_floor_inst_level  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_long_press  # noqa: E402
+import patch_floor_looper  # noqa: E402
 import patch_floor_menu  # noqa: E402
 import patch_floor_midi  # noqa: E402
 import patch_floor_mirror  # noqa: E402
@@ -204,8 +207,9 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'gr': patch_floor_gr.patch,                       # after every feature on the tick and the paints but breathing_line
     'breathing_line': patch_floor_breathing_line.patch,   # after bpm (tick) and gr, whose shown word it reads
     'preset_color': patch_floor_preset_color.patch,   # its setting's label before menu reads it; Home paint after any
-    'long_press': patch_floor_long_press.patch,       # after every feature with value texts: its value texts go before theirs
-    'inst_level': patch_floor_inst_level.patch,       # after auto_gain (setter, reset) and long_press: its value texts go before theirs
+    'long_press': patch_floor_long_press.patch,
+    'looper': patch_floor_looper.patch,               # the 1 Switch Looper's state machine, no other feature's
+    'inst_level': patch_floor_inst_level.patch,       # after auto_gain (setter, reset) and every feature with value texts: its value texts go before theirs
     'virtual_test': lambda d: d,                      # two virtual settings on a page of their own, nothing else
     'virtual': patch_floor_virtual.patch,             # (with the features' names) after inst_level: the setter, the knob
     'menu': patch_floor_menu.patch,                   # after every feature with settings: their category; its value texts go before theirs
@@ -220,7 +224,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
 }
 
 
-WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'tuner', 'gr', 'breathing_line', 'preset_color', 'long_press', 'inst_level')      # these bring menu with them
+WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'tuner', 'gr', 'breathing_line', 'preset_color', 'inst_level')      # these bring menu with them
 
 
 def with_menu(names):

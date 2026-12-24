@@ -66,13 +66,13 @@ CHOICES = {                 # id (floor_overlay's feature name, but nam) -> Choi
     'tap_color': Choice('Tap LED Color'),
     'preset_color': Choice('Preset LED Color'),
     'long_press': Choice('Long Press'),
+    'looper': Choice('Looper footswitch'),
     'tuner': Choice('Tuner Activation and Lock'),
     'screen_mirror': Choice('Screen mirror', has=('unbound',)),
 }
 
-LABELLED = set(floor_overlay.WITH_SETTINGS) | {'dist_mix', 'di_blend', 'fx_gate', 'gate_sidechain'}
-
 VIRTUAL = set(patch_floor_virtual.SETTINGS)             # features with virtual settings
+LABELLED = VIRTUAL | set(floor_overlay.WITH_SETTINGS) | {'dist_mix', 'di_blend', 'fx_gate', 'gate_sidechain'}
 
 AUTO = {                    # floor_overlay feature -> whether a build of these features (a set) on this base gets it
     'virtual': lambda base, names: bool(names & VIRTUAL),

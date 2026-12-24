@@ -22,12 +22,31 @@ Rules, as units hold values here:
 
 VIRTUAL_IDS = range(0xcc, 0xfa)     # between two of the stock's ranges: every stock accessor refuses these
 STORE, RECORD, VALUE = 0x284e80ac, 40, 12       # the main store, a record's size, its value's offset
-CONTAINERS = {57: 0}                # container ID -> its stock default (57: no label, no code that names it; checked 2026-12-23)
+CONTAINERS = {57: 0, 61: 0, 62: 1023}  # container ID -> its stock default (no label, no code that names them; checked 2026-12-23, 12-24;
+                                    # 61 and 62 were Long Press's two bindings before: a unit that had one set reads it as FS1's and FS2's, or FS10's and FS11's Hold)
 
 VIRTUAL = (   # (virtual ID, container, first bit, bits, '<feature>.<key>' or None, notes)
     (0xcc, 57, 0, 3, 'bpm.font', ''),
     (0xcd, 57, 3, 4, 'bpm.color', ''),
     (0xce, 57, 7, 2, 'bpm.dot', ''),
+    (0xcf, 61, 0, 4, 'long_press.fs1', ''),
+    (0xd0, 61, 4, 4, 'long_press.fs2', ''),
+    (0xd1, 61, 8, 4, 'long_press.fs3', ''),
+    (0xd2, 61, 12, 4, 'long_press.fs4', ''),
+    (0xd3, 61, 16, 4, 'long_press.fs5', ''),
+    (0xd4, 61, 20, 4, 'long_press.fs7', ''),
+    (0xd5, 61, 24, 4, 'long_press.fs8', ''),
+    (0xd6, 61, 28, 4, 'long_press.fs9', ''),
+    (0xd7, 62, 0, 4, 'long_press.fs10', ''),
+    (0xd8, 62, 4, 4, 'long_press.fs11', ''),
+    (0xd9, 62, 8, 4, 'long_press.fs13', ''),
+    (0xda, 62, 12, 4, 'long_press.fs14', ''),
+    (0xdb, 62, 16, 4, 'long_press.fs15', ''),
+    (0xdc, 62, 20, 4, 'long_press.fs16', ''),
+    (0xdd, 62, 24, 4, 'long_press.fs17', ''),
+    (0xde, 62, 28, 3, 'long_press.time', ''),
+    (0xdf, 57, 9, 2, 'looper.stop_play', ''),
+    (0xe0, 57, 11, 2, 'looper.dbl_press', ''),
     (0xf8, 57, 28, 1, 'virtual_test.switch', 'the test page; from the top down, so features start at 0xcc and bit 0'),
     (0xf9, 57, 29, 3, 'virtual_test.choice', ''),
 )

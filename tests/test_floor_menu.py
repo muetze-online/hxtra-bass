@@ -74,7 +74,7 @@ def page_ids(m, cat, page):
 def hx_pages(m):
     """The IDs on each page of category 6, by the firmware's page function: [] on an image without it."""
     out = []
-    for page in range(8):
+    for page in range(16):
         ids = page_ids(m, 6, page)
         n = len([i for i in ids if i != mn.EMPTY])
         assert ids[n:] == [mn.EMPTY] * (6 - n)                          # no gap before the last
