@@ -61,6 +61,8 @@ jobs:
           else
             gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p m4cache-xl.json -D _site || true
           fi
+          # the Helix Floor (tools/floor_cache.py): the page offers it only when the release has this file
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p m4cache-floor.json -D _site || true
           printf '<!doctype html><meta charset="utf-8"><script>location.replace("web/" + location.hash)</script><meta http-equiv="refresh" content="0; url=web/"><title>HXtra Setup</title><a href="web/">HXtra Setup</a>\n' > _site/index.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5

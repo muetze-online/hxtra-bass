@@ -13,6 +13,7 @@ __pycache__/
 !tests/data/*.bin
 tools/*.hex
 /m4cache.json
+/m4cache-floor.json
 # Screen-mirror recordings show the HX Stomp's own UI: hosted outside the repo, never committed
 *.mov
 *.mp4

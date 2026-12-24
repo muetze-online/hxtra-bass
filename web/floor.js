@@ -1,0 +1,185 @@
+// floor.js - the Helix Floor on the setup page. What it offers comes from the release's m4cache-floor.json
+// (tools/floor_cache.py): the features with their texts, what needs what, which groups cannot be built together. A new
+// feature needs no change here. Without that file the page is the HX Stomp's alone: nothing here shows.
+//
+// index.html calls: offer (the file is loaded: a third device), pick (the device changed), draw (the language changed),
+// words (a text for the Floor), picked and choices (the build). floor-worker.js builds.
+var Floor = (function () {
+  "use strict";
+  var UNIT = "Helix_Floor", STOMP_FILE = "HX_Stomp_v3.80.0_0x103966115.hxf";
+  var cache = null, on = {};      // the file; the ids ticked
+
+  // ---- The rules (tools/floor_choice.py's closure and blocked, over the file's needs and clashes) ----
+  function find(id) { return cache.choices.filter(function (c) { return c.id === id; })[0]; }
+  function closure(ids) {
+    var out = {}, todo = ids.slice();
+    while (todo.length) {
+      var id = todo.pop();
+      if (!out[id]) { out[id] = true; todo = todo.concat(find(id).needs); }
+    }
+    return cache.choices.map(function (c) { return c.id; }).filter(function (id) { return out[id]; });
+  }
+  // the group that keeps id from going with ids, or null
+  function clash(id, ids) {
+    var all = closure(ids.concat([id]));
+    return cache.clashes.filter(function (g) { return g.every(function (c) { return all.indexOf(c) >= 0; }); })[0] || null;
+  }
+  function picked() { return cache.choices.map(function (c) { return c.id; }).filter(function (id) { return on[id]; }); }
+  function tick(id, yes) {
+    if (yes) {
+      if (!clash(id, picked())) closure([id]).forEach(function (c) { on[c] = true; });
+    } else {
+      picked().forEach(function (c) { if (closure([c]).indexOf(id) >= 0) on[c] = false; });
+    }
+  }
+  function reset() {
+    on = {};
+    cache.choices.forEach(function (c) { if (c.ticked) tick(c.id, true); });
+  }
+  function titles(ids, lang) {
+    var t = ids.map(function (id) { return find(id).title; });
+    var last = (cache.text[lang] || cache.text.en).last;
+    return t.length > 1 ? t.slice(0, -1).join(", ") + last + t[t.length - 1] : t.join("");
+  }
+  // why id cannot be ticked, or ""
+  function why(id, lang) {
+    var group = clash(id, picked()), t = cache.text[lang] || cache.text.en;
+    if (!group) return "";
+    var brings = closure([id]), others = group.filter(function (c) { return brings.indexOf(c) < 0; });
+    return (others.length ? t.clash : t.alone).replace("{a}", find(id).title).replace("{b}", titles(others, lang));
+  }
+
+  // ---- The words: the page's own with the Floor's name and file, and these where the two units differ. Other languages
+  // show the English of these until they are translated. ----
+  var LINE6 = "https://line6.com/software/";
+  var WORDS = {
+    en: {
+      "floor.sub": "Tick what you want in your firmware. Whatever can't be built together with your choice is greyed out and says why.",
+      "floor.needs": "Needs {b}: ticked along with it.",
+      "device.stompReady": "The Helix Floor is new on this page. Helix LT and Helix Rack are not supported.",
+      "s1.c2s": "Both are free <a href=\"" + LINE6 + "\" target=\"_blank\" rel=\"noopener\">from Line 6</a> with a free account. Line 6 Updater installs the firmware; HX Edit exports your presets.",
+      "s1.c3s": "Select your presets in HX Edit's preset list and export them. Do the same with the presets you change on HXtra bass before you go back to the stock firmware: presets that use its blocks and knobs are not made for it. HX Edit doesn't show the knobs HXtra bass adds, and its exports drop them.",
+      "s1.c4": "I have <a href=\"" + LINE6 + "\" target=\"_blank\" rel=\"noopener\">Line 6's own firmware file</a>: <code>{file}</code>",
+      "s2.off1": "You opened the page as a file on your computer, and browsers don't let a file page run the build. Open the online page instead.",
+      "s2.note": "The first build downloads the build tools (about 15 MB) and takes about a minute. Keep this tab open until it finishes.",
+      "s3.li2": "Connect the Helix Floor to the computer with USB and <b>turn it on as usual</b>: Line 6 Updater switches it to update mode itself. If it doesn't, turn it off and <b>hold footswitches 6 and 12 while you turn it on</b>.",
+      "s3.li5": "Let it finish. <b>Don't unplug or switch off the Helix Floor</b> while it updates. It restarts on its own when done. This takes about 15 to 20 minutes.",
+      "s3.li6": "Check it worked. If the boot screen says <b>HXtra</b> with <b>{boot}</b> underneath, then congratulations, the setup is complete!",
+      "rec.li2": "<b>Or by hand</b>, which also works when it stops at the boot screen: turn it off and <b>hold footswitches 6 and 12 while you turn it on</b>. It starts in update mode.",
+      "rec.li4": "Import the presets you exported in step 1 with <b>HX Edit</b>, if any are missing.",
+      "faq.a1": "The firmware is Line 6's, so this project can't hand it out. This page takes your copy, changes a few of its parts and fixes every checksum. The bootloader is never changed. Please don't share the file you build.",
+      "faq.a3": "The build checks every checksum inside the firmware, then compares the result's fingerprint with the one the project made from the same features. When they match, the page says <b>Verified</b>: your file is byte for byte the same. There are too many combinations to have a fingerprint of each; for the others the page says so, and the checksums are the only check.",
+      "faq.a8": "Yes, but it doesn't show the knobs HXtra bass adds, and its exports drop them. A patched copy, as the HX Stomp has, isn't on this page for the Helix Floor yet.",
+      "fw.p3": "Adding the features…",
+      "fw.p5": "Checking every checksum…",
+      "fw.p6": "Packing the file…",
+      "fw.namText": "Here, drop Line 6's firmware file (it ends in .hxf).",
+      "fw.builtText": "Drop the stock Line 6 file ({file}), not one made here. To install the built file, go to step 4.",
+      "fw.okText": "It is byte for byte the file the project built from the same features. Download it, then go to step 4."
+    },
+    de: {
+      "floor.sub": "Kreuze an, was in deine Firmware soll. Was sich mit deiner Auswahl nicht bauen lässt, ist ausgegraut, mit Begründung.",
+      "floor.needs": "Braucht {b}: wird mit angekreuzt.",
+      "device.stompReady": "Der Helix Floor ist auf dieser Seite neu. Helix LT und Helix Rack werden nicht unterstützt.",
+      "s1.c2s": "Beide gibt es kostenlos <a href=\"" + LINE6 + "\" target=\"_blank\" rel=\"noopener\">bei Line 6</a> mit einem kostenlosen Konto. Line 6 Updater installiert die Firmware, HX Edit exportiert deine Presets.",
+      "s1.c3s": "Wähle deine Presets in der Preset-Liste von HX Edit aus und exportiere sie. Mach dasselbe mit den Presets, die du unter HXtra bass änderst, bevor du zur Original-Firmware zurückgehst: Presets mit den neuen Blöcken und Reglern sind nicht für sie gemacht. HX Edit zeigt die Regler von HXtra bass nicht an, und seine Exporte lassen sie weg.",
+      "s1.c4": "Ich habe die <a href=\"" + LINE6 + "\" target=\"_blank\" rel=\"noopener\">Original-Firmware-Datei von Line 6</a>: <code>{file}</code>",
+      "s2.off1": "Du hast die Seite als Datei auf deinem Computer geöffnet, und so lassen Browser den Build nicht laufen. Öffne stattdessen die Online-Seite.",
+      "s2.note": "Der erste Build lädt die Werkzeuge herunter (etwa 15 MB) und dauert etwa eine Minute. Lass diesen Tab offen, bis er fertig ist.",
+      "s3.li2": "Verbinde den Helix Floor per USB mit dem Computer und <b>schalte ihn wie gewohnt ein</b>: Line 6 Updater schaltet ihn selbst in den Update-Modus. Klappt das nicht, schalte ihn aus und <b>halte die Fußschalter 6 und 12 gedrückt, während du ihn einschaltest</b>.",
+      "s3.li5": "Lass es durchlaufen. <b>Zieh den Helix Floor nicht ab und schalte ihn nicht aus</b>, während er aktualisiert. Danach startet er von selbst neu. Das dauert etwa 15 bis 20 Minuten.",
+      "s3.li6": "Prüfen, ob es geklappt hat. Wenn der Startbildschirm <b>HXtra</b> zeigt und darunter <b>{boot}</b> steht, herzlichen Glückwunsch, die Einrichtung ist abgeschlossen!",
+      "rec.li2": "<b>Oder von Hand</b>, das geht auch, wenn er am Startbildschirm hängen bleibt: Schalte ihn aus und <b>halte die Fußschalter 6 und 12 gedrückt, während du ihn einschaltest</b>. Er startet im Update-Modus.",
+      "rec.li4": "Importiere mit <b>HX Edit</b> die Presets, die du in Schritt 1 exportiert hast, falls welche fehlen.",
+      "faq.a1": "Die Firmware gehört Line 6, deshalb darf dieses Projekt sie nicht weitergeben. Diese Seite nimmt deine Kopie, ändert einige ihrer Teile und korrigiert alle Prüfsummen. Der Bootloader wird nie verändert. Bitte gib die gebaute Datei nicht weiter.",
+      "faq.a3": "Der Build prüft alle Prüfsummen in der Firmware und vergleicht dann den Fingerabdruck des Ergebnisses mit dem, den das Projekt aus denselben Funktionen gebaut hat. Stimmen sie überein, zeigt die Seite <b>Verified</b>: Deine Datei ist Byte für Byte dieselbe. Es gibt zu viele Kombinationen, um für jede einen Fingerabdruck anzulegen; bei den übrigen sagt die Seite das, und nur die Prüfsummen sind geprüft.",
+      "faq.a8": "Ja, aber es zeigt die Regler von HXtra bass nicht an, und seine Exporte lassen sie weg. Eine angepasste Kopie wie für den HX Stomp gibt es auf dieser Seite für den Helix Floor noch nicht.",
+      "fw.p3": "Die Funktionen werden hinzugefügt…",
+      "fw.p5": "Alle Prüfsummen werden geprüft…",
+      "fw.p6": "Die Datei wird gepackt…",
+      "fw.namText": "Hier gehört die Firmware-Datei von Line 6 hin (sie endet auf .hxf).",
+      "fw.builtText": "Nimm die Original-Datei von Line 6 ({file}), keine hier gebaute. Zum Installieren der gebauten Datei geh zu Schritt 4.",
+      "fw.okText": "Sie ist Byte für Byte die Datei, die das Projekt aus denselben Funktionen gebaut hat. Lade sie herunter und geh dann zu Schritt 4."
+    }
+  };
+  // the page's text s of key, for the Floor
+  function words(lang, key, s) {
+    var own = (WORDS[lang] || {})[key] || WORDS.en[key];
+    if (!own && key.indexOf("device.") === 0) return s;
+    return String(own || String(s).replace(/HX Stomp(?! XL)/g, "Helix Floor")).split(STOMP_FILE).join("{file}")
+      .replace(/\{file\}/g, cache ? cache.stock.file : "").replace(/\{boot\}/g, cache ? cache.boot : "");
+  }
+
+  // ---- The page ----
+  // hidden: what only the HX Stomp has (the RAM run, NAM in steps 6 and 7, HXtra bass Edit, build.py)
+  var CSS = ".unit-choices.three { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }" +
+    "#floor { display: grid; gap: 8px; } #floor .sub { color: var(--muted); font-size: 14.5px; } #floor .cost:empty { display: none; }" +
+    ["#try-without-installing", "#convert-captures", "#play-nam", "#hx-edit", "#hx-edit ~ *", "li:has(> #nav4)", "li:has(> #nav6)",
+     "li:has(> #nav7)", "[data-i18n='s3.li7']", "[data-i18n='opt.origin']", "details:has([data-i18n='faq.q4'])",
+     "details:has([data-i18n='faq.q7'])"].map(function (s) { return "body.floor " + s; }).join(", ") + " { display: none !important; }" +
+    "body.floor nav.steps-nav ol { grid-template-columns: repeat(4, minmax(0, 1fr)); }";
+
+  function node(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function draw(lang) {
+    var box = document.getElementById("floor");
+    if (!cache || box.hidden) return;
+    var focus = document.activeElement && document.activeElement.value;
+    box.textContent = "";
+    box.appendChild(node("p", "sub", words(lang, "floor.sub")));
+    var list = box.appendChild(node("div", "checks"));
+    cache.choices.forEach(function (c) {
+      var full = on[c.id] ? "" : why(c.id, lang), about = c.about[lang] || c.about.en;
+      var feat = list.appendChild(node("div", "feat" + (full ? " full" : "")));
+      var label = feat.appendChild(node("label")), input = label.appendChild(node("input"));
+      input.type = "checkbox";
+      input.value = c.id;
+      input.checked = !!on[c.id];
+      input.disabled = !!full;
+      label.appendChild(node("span")).appendChild(node("b", "", c.title));
+      if (about || c.needs.length) {
+        var ul = feat.appendChild(node("ul"));
+        if (about) ul.appendChild(node("li", "", about));
+        if (c.needs.length) ul.appendChild(node("li", "", words(lang, "floor.needs").replace("{b}", titles(c.needs, lang))));
+      }
+      var reason = feat.appendChild(node("p", "cost", full));
+      reason.id = "floor-" + c.id;
+      input.setAttribute("aria-describedby", reason.id);
+      input.addEventListener("change", function () { tick(c.id, input.checked); draw(lang); });
+      if (focus === c.id) input.focus();
+    });
+  }
+  // the release has a Floor file: the third device
+  function offer(file) {
+    if (!file || cache) return;
+    cache = file;
+    reset();
+    document.head.appendChild(node("style", "", CSS));
+    var units = document.querySelector("#device .unit-choices");
+    units.classList.add("three");
+    var label = units.appendChild(node("label")), input = label.appendChild(node("input"));
+    input.type = "radio";
+    input.name = "device";
+    input.value = UNIT;
+    label.appendChild(node("span", "", "Helix Floor"));
+  }
+  // the device changed: yes for the Floor
+  function pick(yes, lang) {
+    if (!cache) return;
+    document.body.classList.toggle("floor", yes);
+    document.getElementById("floor").hidden = !yes;
+    document.querySelector("#nav5 .n").textContent = document.querySelector("#install .n").textContent = yes ? "4" : "5";
+    if (yes) reset();
+    draw(lang);
+  }
+  function choices() {
+    return cache.choices.map(function (c) { return { name: "floor-" + c.id.replace(/_/g, "-"), on: !!on[c.id] }; });
+  }
+  return { UNIT: UNIT, words: words, draw: draw, offer: offer, pick: pick, picked: picked, choices: choices,
+           rules: { load: function (file) { cache = file; reset(); }, tick: tick, why: why, clash: clash } };
+})();
+if (typeof module !== "undefined") module.exports = Floor;

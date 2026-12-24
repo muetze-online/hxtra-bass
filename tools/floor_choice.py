@@ -25,6 +25,7 @@ Rules against real builds, every feature alone and every pair on both bases: Wer
 repository). No part of this has run on a unit: it decides what is built, the images are checked by floor_overlay.
 """
 import argparse
+import itertools
 import os
 import subprocess
 import sys
@@ -43,18 +44,20 @@ class Choice:
     build: bool = True      # False: no patch of ours, only a base in `has` brings it
     has: tuple = ()         # the bases that have it already: there it is not built
     needs: tuple = ()       # ids it cannot be built without: added by themselves
+    web: bool = True        # the setup page offers it (tools/floor_cache.py)
+    ticked: bool = True     # and ticks it to begin with
 
 
 CHOICES = {                 # id (floor_overlay's feature name, but nam) -> Choice, in the order they are shown and named
-    'nam': Choice('NAM A2 Lite', build=False, has=('unbound',)),
+    'nam': Choice('NAM A2 Lite', build=False, has=('unbound',), web=False),   # the page cannot make its base yet
     'dist_mix': Choice('Distortion Mix'),
     'auto_gain': Choice('Distortion Mix: Auto-Gain switch', needs=('dist_mix',)),
     'di_blend': Choice('DI Blend'),
     'fx_gate': Choice('Noise gate in the FX Loop and Return blocks'),
     'gate_sidechain': Choice('Input Sidechain on the Noise Gate block'),
     'click': Choice('Metronome block'),
-    'phones': Choice('Phones block'),
-    'midi_block': Choice('MIDI block'),
+    'phones': Choice('Phones block', ticked=False),
+    'midi_block': Choice('MIDI block', ticked=False),
     'transient_shaper': Choice('Transient Shaper block'),
     'gr': Choice('GR Meter'),
     'dsp_meter': Choice('DSP Usage'),
@@ -67,7 +70,7 @@ CHOICES = {                 # id (floor_overlay's feature name, but nam) -> Choi
     'preset_color': Choice('Preset LED Color'),
     'long_press': Choice('Long Press'),
     'tuner': Choice('Tuner Activation and Lock'),
-    'screen_mirror': Choice('Screen mirror', has=('unbound',)),
+    'screen_mirror': Choice('Screen mirror', has=('unbound',), web=False),     # for developers, as on the HX Stomp's page
 }
 
 LABELLED = set(floor_overlay.WITH_SETTINGS) | {'dist_mix', 'di_blend', 'fx_gate', 'gate_sidechain'}
@@ -198,6 +201,21 @@ def resolve(ids):
 def blocked(ids):
     """{id: group} of the features that cannot join ids (which fit): the group it would be in, for greying them out."""
     return {c: smallest([*ids, c], keep=(c,)) for c in CHOICES if c not in ids and base_for([*ids, c]) is None}
+
+
+def clashes(ids, bases):
+    """The smallest groups of ids, each with what it needs, that none of bases takes: ids can be built where no group is all in it.
+    (The setup page's rule, tools/floor_cache.py: it cannot ask base_for before Python is loaded.)"""
+    def taken(group):
+        return any(fits(ordered(group), b) for b in bases)
+    limits = {i for group, _ in CLASHES for i in group}
+    takers = [c for c in ids if not CHOICES[c].build or c in limits or any(floor_budget.needs_on(room(b)).get(c) for b in bases)]
+    out = []
+    for n in range(1, len(takers) + 1):
+        for group in map(set, itertools.combinations(takers, n)):
+            if set(closure(group)) == group and not any(set(o) <= group for o in out) and not taken(group):
+                out.append(ordered(group))
+    return out
 
 
 def message(group, lang='en', about=None):

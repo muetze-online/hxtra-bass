@@ -39,7 +39,7 @@ import patch_floor_bpm as bpm
 import patch_floor_tap_color as tc
 import patch_floor_tuner as tu
 from features import breathing_line as stomp
-from patch_floor_mirror import assemble, offset
+from patch_floor_mirror import assemble_at, offset
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_breathing_line.s')
@@ -119,7 +119,7 @@ def put_labels(rd, put, settings, who):
 
 def module(covered=0):
     """(code, symbols); with covered, the address of the GR Meter's gr_covered, the line holds still while that is nonzero."""
-    return assemble(SRC, f'.equ GR_COVERED, {covered:#x}\n') if covered else m4asm.assemble_module(SRC)
+    return assemble_at(SRC, 'GR_COVERED', covered) if covered else m4asm.assemble_module(SRC)
 
 
 def patch(l6ia_bytes, log=print):
