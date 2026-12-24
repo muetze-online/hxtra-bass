@@ -84,7 +84,8 @@ def test_build_py_refuses_another_unit(tmp_path, monkeypatch, md5):
         monkeypatch.setattr(build.hashlib, "md5", lambda b: types.SimpleNamespace(hexdigest=lambda: md5))
     md5 = md5 or hashlib.md5(b"not firmware").hexdigest()
     monkeypatch.setattr(build, "run", lambda *a: pytest.fail(f"ran {a[1:]}"))
-    monkeypatch.setattr(sys, "argv", ["build.py", str(stock), "-o", str(tmp_path / "out.hxf"), "--no-check"])
+    monkeypatch.setattr(sys, "argv", ["build.py", str(stock), "-o", str(tmp_path / "out.hxf"), "--no-check",
+                                      "--work", str(tmp_path / "work")])
     with pytest.raises(SystemExit) as e:
         build.main()
     assert f"MD5 {md5}, not stock HX Stomp or HX Stomp XL 3.80.0 firmware" in str(e.value)
@@ -111,7 +112,8 @@ def test_build_xl_uses_the_xl_menu_and_selected_nam_slots(tmp_path, monkeypatch,
         return "ALL OK"
 
     monkeypatch.setattr(build, "run", run)
-    monkeypatch.setattr(sys, "argv", ["build.py", str(stock), "-o", str(tmp_path / "xl.hxf"), "--no-check"])
+    monkeypatch.setattr(sys, "argv", ["build.py", str(stock), "-o", str(tmp_path / "xl.hxf"), "--no-check",
+                                      "--work", str(tmp_path / "work")])
     build.main()
     menu = next(args for args in ran if args[0] == "tools/patch_menu.py")
     assert menu[-2:] == ("--device", "HX_Stomp_XL")
