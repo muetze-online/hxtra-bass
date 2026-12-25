@@ -10,13 +10,17 @@ mode, and back in the mode it found at the end), then:
   hx_devtest.py --list
   hx_devtest.py --record devtest    # also records the run (build/recordings/devtest.mov, as hx_mirror.py view --record)
 
-Each case starts and ends on the Home screen and puts back every setting it changes; nothing is saved to the unit. A failed case
-saves the screen as it was when the check failed as build/devtest/<case>.png, and the run its results as
-build/devtest/report.json. Exit status 0 when nothing failed. macOS only: the screen is read with Vision (tools/mac/ocr_mac.swift,
-built into build/ocr_mac on first use).
+Each case starts and ends on the Home screen and puts back every setting it changes; nothing is saved to the unit. The preset the
+run began on is loaded again at the end if another one is loaded by then. Without a TAP/TUNER label in any footswitch mode the run
+can't tell Stomp mode, and the cases that need it are skipped: in Preset mode their footswitches would load presets.
+
+A failed case saves the screen as it was when the check failed as build/devtest/<case>.png, and the run its results as
+build/devtest/report.json. Exit status 0 when every case ran and passed, 1 when one failed, 3 when none failed but some were
+skipped. macOS only: the screen is read with Vision (tools/mac/ocr_mac.swift, built into build/ocr_mac on first use).
 """
 import argparse
 import contextlib
+import functools
 import json
 import os
 import re
@@ -202,8 +206,17 @@ class Unit:
         self.s.wait(settle)
 
     def turn(self, name, clicks, settle=SETTLE):
+        if name == 'knob4':
+            self.off_home()
         self.input.turn(name, clicks)
         self.s.wait(settle)
+
+    def off_home(self, timeout=2.0):
+        """Fails while the Home screen shows: the upper knob (knob4) selects presets there, after a VIEW press that got lost."""
+        end = time.monotonic() + timeout
+        while self.at_home():
+            if time.monotonic() > end:
+                raise Fail('still on the Home screen, where the upper knob selects presets: not turned')
 
     def both_pages(self, settle=SETTLE):
         """PAGE◀ and PAGE▶ at once: the Menu."""
@@ -374,10 +387,15 @@ class Unit:
         for _ in range(-steps % 4):
             self.press('page_right', settle=0.6)
 
+    def loaded(self):
+        """((setlist, preset), whether it has unsaved changes) of the preset loaded."""
+        cur = self.s.ctl.current()
+        return (cur['setlist'], cur['preset']), bool(cur['raw'].get('117'))
+
     def saved(self):
         """(setlist, preset) of the preset loaded if it has no unsaved changes, else None."""
-        cur = self.s.ctl.current()
-        return None if cur['raw'].get('117') else (cur['setlist'], cur['preset'])
+        at, edited = self.loaded()
+        return None if edited else at
 
     def preset(self):
         """(setlist, preset) of the preset the run began on, which had no unsaved changes: a case that adds blocks loads it again
@@ -391,6 +409,27 @@ class Unit:
         self.s.ctl.select(at[1], at[0])
         self.s.wait(0.5)
         self.home()
+
+    def put_back(self, found, edited):
+        """The preset the run found (loaded()'s reply then) again, if another one is loaded or it has changes it did not have.
+        Unsaved changes it had stay while it is still loaded. Returns what to report, or None; Fail if it can't be loaded."""
+        at, changed = self.loaded()
+        if at == found and changed == edited:
+            return None
+        lost = '; the unsaved changes it had when the run began are lost' if edited else ''
+        if at == found and edited:
+            return f'{place(found)} was loaded again during the run{lost}'
+        self.s.ctl.select(found[1], found[0])
+        self.s.wait(0.5)
+        now, _ = self.loaded()
+        if now != found:
+            raise Fail(f'the run began on {place(found)} and left {place(now)} loaded: select the first one again{lost}')
+        return None if at == found else f'the run ended on {place(at)}: {place(found)}, where it began, is loaded again{lost}'
+
+
+def place(at):
+    """A (setlist, preset) as messages name it, both counted from 0 as hx_ctl.py does."""
+    return f'setlist {at[0]} preset {at[1]}'
 
 
 def named(text, name):
@@ -428,11 +467,14 @@ def knob_under(x):
 # -- the cases: each takes a Unit, starts and ends on the Home screen, and raises Fail or Skip
 
 CASES = []
+NEEDS_STOMP = set()                 # the cases that press footswitches or read the TAP label: only in a Stomp mode told for sure
 
 
-def case(name, what):
+def case(name, what, stomp=False):
     def add(fn):
         CASES.append((name, what, fn))
+        if stomp:
+            NEEDS_STOMP.add(name)
         return fn
     return add
 
@@ -486,7 +528,7 @@ def tempo(u, region):
     return int(re.match(r'\d+', norm(ln.text)).group()) if ln else 0
 
 
-@case('bpm', 'BPM Display: the tempo at the top left of Home follows taps; Font Size Off hides it')
+@case('bpm', 'BPM Display: the tempo at the top left of Home follows taps; Font Size Off hides it', stomp=True)
 def t_bpm(u):
     u.home()
     region = (0, 0, 70, 30)
@@ -512,7 +554,7 @@ def t_bpm(u):
         u.home()
 
 
-@case('tap_color', 'Tap LED Color: the TAP ring takes the colour picked in Global Settings > Displays')
+@case('tap_color', 'Tap LED Color: the TAP ring takes the colour picked in Global Settings > Displays', stomp=True)
 def t_tap_color(u):
     u.home()
     k = int(tap_footswitch(u)[2]) - 1
@@ -615,7 +657,7 @@ def t_real_names(u):
         raise Skip(f'no renamed model in this preset (titles {sorted(set(titles))})')
 
 
-@case('tuner', 'Tuner settings: the tuner\'s third page has Activate, Lock and Notes')
+@case('tuner', 'Tuner settings: the tuner\'s third page has Activate, Lock and Notes', stomp=True)
 def t_tuner(u):
     u.home()
     u.hold(tap_footswitch(u), 1.3, settle=0.8)
@@ -717,6 +759,7 @@ def steady_tap(u):
 
 def steadied(fn):
     """A case run with the TAP ring on one colour (steady_tap), for a case that compares the rings."""
+    @functools.wraps(fn)
     def run(u):
         with steady_tap(u):
             fn(u)
@@ -754,7 +797,7 @@ def until_home(u, timeout=3.0):
 
 
 @case('global_eq', 'Long press GlobalEQ: a hold opens Global EQ with no "Assign block to FS?" and any footswitch press goes Home, '
-                   'toggling nothing; a touch alone still asks')
+                   'toggling nothing; a touch alone still asks', stomp=True)
 @steadied
 def t_global_eq(u):
     from features import long_press
@@ -822,7 +865,7 @@ def t_global_eq(u):
 
 
 @case('hold_blink', 'Long press blink: a hold that presses FS6 puts the held footswitch\'s ring on the blink mode, then gives it '
-                    'back lit within a second')
+                    'back lit within a second', stomp=True)
 def t_hold_blink(u):
     from features import long_press
     holds = [v.decode() for v in long_press.HOLDS[0].choices]
@@ -937,7 +980,8 @@ def snapshot_flips(u, there, back):
         u.home()
 
 
-@case('more_snapshots', 'More snapshots: in Snapshot mode, FS2 held then the lit footswitch tapped is 4..6; FS1 held and a tap, back')
+@case('more_snapshots', 'More snapshots: in Snapshot mode, FS2 held then the lit footswitch tapped is 4..6; FS1 held and a tap, back',
+      stomp=True)
 def t_more_snapshots(u):
     def there(fs, unchanged):
         foot_hold(u, 'fs2', settle=0.6)         # Snapshot BankSel on Hold: the footswitches select in 4..6
@@ -960,7 +1004,7 @@ def t_more_snapshots(u):
 
 
 @case('more_snapshots_tap', 'More snapshots, Snapshot BankSel on Tap: in Snapshot mode the lit footswitch again flips to 4..6 '
-      'and back')
+      'and back', stomp=True)
 def t_more_snapshots_tap(u):
     sel = ('Hold', 'Tap')
     u.global_settings('Footswitches')
@@ -1023,7 +1067,7 @@ def set_fs1_snapshot(u, n):
 
 
 @case('cc_snap_lit', 'Lit Snapshot Switches: FS1 with a Command Center Snpsht cycling 1 -> 2 -> 3 shows the snapshot playing on '
-      'its label, in 1..3 and in 4..6')
+      'its label, in 1..3 and in 4..6', stomp=True)
 def t_cc_snap_lit(u):
     start = u.preset()                  # the Command Center, the names and bank B all go with a reload of the saved preset
     ctl = u.s.ctl
@@ -1084,7 +1128,7 @@ def ring(u, k, timeout=3.0, want=None):
 
 
 @case('metronome_bypass', 'Metronome in Bypass Assign: MIDI In shows and moves off Off, the footswitch knob leaves None, and the '
-      'footswitch\'s ring is teal and toggles the block')
+      'footswitch\'s ring is teal and toggles the block', stomp=True)
 def t_metronome_bypass(u):
     at = u.preset()
     try:
@@ -1226,24 +1270,40 @@ def t_instrument_level(u):
     u.home()
 
 
+def warn(what, why):
+    os.write(1, f'WARN  {what:16s} {why}\n'.encode())
+
+
 def run(names=None, record=None, stop=False):
+    """Runs the cases (names, or all) and puts the unit back as found: preset, footswitch mode. Returns [{case, status, why,
+    seconds}], with a failed 'preset' at the end if the preset the run began on could not be loaded again."""
     results = []
     with hm.Session(window=False, record=record, render=False) as s:
         Fail.session = s
         u = Unit(s)
         s.wait(0.5)
-        u.start = u.saved()
+        found, edited = u.loaded()
+        u.start = None if edited else found
+        mode, no_stomp = None, ''               # PAGE▶ steps back to the mode found; why Stomp mode can't be told now
         try:
-            mode = u.stomp_mode()
-        except Fail as e:
-            mode = None
-            os.write(1, f'WARN  {"footswitch mode":16s} {e}\n'.encode())
-        try:
+            try:
+                mode = u.stomp_mode()
+            except Fail as e:
+                no_stomp = str(e)
+                warn('footswitch mode', no_stomp)
             for name, what, fn in CASES:
                 if names and name not in names:
                     continue
                 t0 = time.monotonic()
                 try:
+                    if no_stomp and name in NEEDS_STOMP:
+                        try:
+                            if mode is None:
+                                raise Fail(no_stomp)
+                            u.stomp_mode()      # lost after a failed case: once more
+                            no_stomp = ''
+                        except Fail as e:
+                            raise Skip(f'needs Stomp footswitch mode, not run: {e}') from None
                     fn(u)
                     status, why = 'PASS', ''
                 except Skip as e:
@@ -1257,20 +1317,28 @@ def run(names=None, record=None, stop=False):
                         u.home()
                         if mode is not None:
                             u.stomp_mode()      # a case that failed in another footswitch mode
-                    except Fail:
-                        pass
+                            no_stomp = ''
+                    except Fail as e2:
+                        no_stomp = no_stomp or str(e2)
                 results.append({'case': name, 'status': status, 'why': why, 'seconds': round(time.monotonic() - t0, 1)})
                 os.write(1, f'{status}  {name:16s} {why}\n'.encode())
                 if stop and status == 'FAIL':
                     break
         finally:
-            if mode is not None:
-                try:
+            try:                                # before the footswitch mode, which the found preset's TAP label tells
+                said = u.put_back(found, edited)
+                if said:
+                    warn('preset', said)
+            except Exception as e:  # noqa: BLE001 (the footswitch mode and the report still follow)
+                why = str(e) or repr(e)
+                results.append({'case': 'preset', 'status': 'FAIL', 'why': why, 'seconds': 0.0})
+                os.write(1, f'FAIL  {"preset":16s} {why}\n'.encode())
+            try:
+                u.home()
+                if mode is not None:
                     u.restore_mode(mode)
-                except Fail as e:
-                    os.write(1, f'WARN  {"footswitch mode":16s} not put back: {e}\n'.encode())
-        if u.start and not u.saved():
-            u.reload(u.start)                   # the preset as saved, as the run found it
+            except Fail as e:
+                warn('footswitch mode', f'not put back: {e}')
         u.ocr.stdin.close()
         Fail.session = None
     with open(os.path.join(OUT, 'report.json'), 'w') as f:
@@ -1295,9 +1363,10 @@ def main(argv=None):
         sys.exit(f'hx_devtest: no case {", ".join(sorted(unknown))}')
     record = os.path.join(hm.RECORDINGS, args.record + '.mov') if args.record and os.sep not in args.record else args.record
     results = run(names, record, args.stop)
-    failed = [r['case'] for r in results if r['status'] == 'FAIL']
-    print(f'{len(results) - len(failed)} of {len(results)} passed or skipped' + (f'; failed: {", ".join(failed)}' if failed else ''))
-    return 1 if failed else 0
+    passed, skipped, failed = ([r['case'] for r in results if r['status'] == status] for status in ('PASS', 'SKIP', 'FAIL'))
+    print(f'{len(passed)} of {len(results)} passed' + (f'; skipped, not tested: {", ".join(skipped)}' if skipped else '')
+          + (f'; failed: {", ".join(failed)}' if failed else ''))
+    return 1 if failed else 3 if skipped else 0
 
 
 if __name__ == '__main__':

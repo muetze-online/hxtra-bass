@@ -1,7 +1,9 @@
 """tools/hx_devtest.py: reading the screen's text as Vision gives it, where the UI is, the footswitch mode, dialling a setting, taps on
 the clock, and a run's results and clean-up, against a fake mirror session and a fake OCR."""
+import inspect
 import json
 import os
+import re
 import threading
 import time
 from types import SimpleNamespace
@@ -347,6 +349,160 @@ def test_with_no_tap_label_in_any_mode_stomp_mode_fails_where_it_began(monkeypat
     with pytest.raises(dt.Fail, match='no TAP/TUNER'):
         u.stomp_mode()
     assert u.mode == 2
+
+
+class Presets(FakeSession):
+    """A unit whose loaded preset changes: select() loads one as saved, unless it is deaf."""
+
+    def __init__(self, at=(1, 119), edited=False, deaf=False):
+        super().__init__()
+        self.at, self.edited, self.deaf = at, edited, deaf
+
+    def current(self):
+        return {'setlist': self.at[0], 'preset': self.at[1], 'raw': {'117': self.edited}}
+
+    def select(self, preset, setlist):
+        super().select(preset, setlist)
+        if not self.deaf:
+            self.at, self.edited = (setlist, preset), False
+
+
+def a_run(monkeypatch, tmp_path, s, cases, mode=0, taps=(0, 1), **kw):
+    """run() of cases {name: function} on session s, Home in footswitch mode mode with a TAP label in the modes taps."""
+    monkeypatch.setattr(dt, 'OUT', str(tmp_path))
+    monkeypatch.setattr(dt, 'MODE_WAIT', 0)
+    monkeypatch.setattr(hm, 'Session', lambda **kw: s)
+    monkeypatch.setattr(dt, 'Unit', lambda session: Modes(mode, taps, session))
+    monkeypatch.setattr(dt, 'CASES', [(name, '', fn) for name, fn in cases.items()])
+    return dt.run(**kw)
+
+
+def strays(then=None):
+    """A case whose footswitch press loads the preset after, as in Preset footswitch mode; then raised after it."""
+    def fn(u):
+        u.s.at, u.s.edited = (u.s.at[0], u.s.at[1] + 1), False
+        if then:
+            raise then
+    return fn
+
+
+@pytest.mark.parametrize('then', [None, dt.Fail('the rings changed'), dt.Skip('no ring'), ValueError('not a Fail')],
+                         ids=['passes', 'fails', 'skips', 'raises'])
+def test_a_run_that_strayed_to_another_preset_loads_the_one_it_began_on(then, monkeypatch, tmp_path, capfd):
+    s = Presets()
+    results = a_run(monkeypatch, tmp_path, s, {'strays': strays(then)})
+    assert s.at == (1, 119) and s.selected == [(1, 119)], 'the setlist too; the other preset has no unsaved changes'
+    assert [r['case'] for r in results] == ['strays']
+    assert 'ended on setlist 1 preset 120' in capfd.readouterr().out
+
+
+def test_a_run_broken_off_loads_the_preset_it_began_on_too(monkeypatch, tmp_path):
+    s = Presets()
+    with pytest.raises(KeyboardInterrupt):
+        a_run(monkeypatch, tmp_path, s, {'strays': strays(KeyboardInterrupt())})
+    assert s.at == (1, 119)
+
+
+def test_a_run_that_stays_on_its_preset_loads_nothing(monkeypatch, tmp_path, capfd):
+    for edited in (False, True):
+        s = Presets(edited=edited)
+        a_run(monkeypatch, tmp_path, s, {'good': lambda u: None})
+        assert s.selected == [] and s.edited == edited, 'unsaved changes the run found stay'
+    assert 'WARN' not in capfd.readouterr().out
+
+
+def test_unsaved_changes_a_stray_run_lost_are_reported(monkeypatch, tmp_path, capfd):
+    s = Presets(edited=True)
+    a_run(monkeypatch, tmp_path, s, {'strays': strays()})
+    assert s.at == (1, 119), 'back on the preset, though not as it was'
+    assert 'unsaved changes it had when the run began are lost' in capfd.readouterr().out
+
+    def there_and_back(u):
+        u.s.select(120, 1)
+        u.s.select(119, 1)
+    a_run(monkeypatch, tmp_path, Presets(edited=True), {'reloads': there_and_back})
+    assert 'unsaved changes it had when the run began are lost' in capfd.readouterr().out
+
+
+def test_a_preset_that_can_not_be_loaded_again_fails_the_run(monkeypatch, tmp_path):
+    results = a_run(monkeypatch, tmp_path, Presets(deaf=True), {'strays': strays()})
+    assert [(r['case'], r['status']) for r in results] == [('strays', 'PASS'), ('preset', 'FAIL')]
+    assert 'left setlist 1 preset 120 loaded' in results[-1]['why']
+    assert json.load(open(tmp_path / 'report.json')) == results
+
+
+def test_without_a_stomp_mode_the_footswitch_cases_are_skipped_and_the_run_is_not_green(monkeypatch, tmp_path, capfd):
+    ran = []
+    cases = {n: lambda u, n=n: ran.append(n) for n in ('harness', 'global_eq', 'long_press', 'more_snapshots')}
+    s = Presets()
+    results = a_run(monkeypatch, tmp_path, s, cases, mode=2, taps=())
+    assert ran == ['harness', 'long_press']
+    assert [r['status'] for r in results] == ['PASS', 'SKIP', 'PASS', 'SKIP']
+    assert 'needs Stomp footswitch mode' in results[1]['why'] and 'no TAP/TUNER' in results[1]['why']
+    assert s.sent == [], 'no control but PAGE and VIEW, which Modes takes'
+    capfd.readouterr()
+    assert dt.main([]) == 3
+    assert '2 of 4 passed; skipped, not tested: global_eq, more_snapshots' in capfd.readouterr().out
+
+
+def test_exit_status_tells_passed_failed_and_skipped_apart(monkeypatch, tmp_path):
+    def fail(u):
+        raise dt.Fail('x')
+
+    def skip(u):
+        raise dt.Skip('y')
+    for cases, status in (({'a': lambda u: None}, 0), ({'a': fail, 'b': skip}, 1), ({'a': lambda u: None, 'b': skip}, 3)):
+        a_run(monkeypatch, tmp_path, Presets(), cases)
+        assert dt.main([]) == status
+
+
+def test_a_stomp_mode_lost_after_a_failure_is_looked_for_again_before_a_footswitch_case(monkeypatch, tmp_path):
+    ran = []
+
+    def lost(u):
+        u.taps = ()
+        raise dt.Fail('on a screen without the labels')
+
+    def found(u):
+        u.taps = (0, 1)
+    cases = {'harness': lost, 'bpm': lambda u: ran.append('bpm'), 'long_press': found,
+             'tuner': lambda u: ran.append(('tuner', u.mode))}
+    results = a_run(monkeypatch, tmp_path, Presets(), cases)
+    assert [r['status'] for r in results] == ['FAIL', 'SKIP', 'PASS', 'PASS'] and ran == [('tuner', 0)]
+
+
+def test_every_case_that_uses_footswitches_is_marked():
+    uses = re.compile(r"foot_tap|foot_hold|taps\(|tap_footswitch|snapshot_flips|press\((f'fs|'fs|fs\b)|hold\('fs")
+    found = {name for name, _, fn in dt.CASES if uses.search(inspect.getsource(inspect.unwrap(fn)))}
+    assert found == dt.NEEDS_STOMP and len(found) == 9
+
+
+def test_the_upper_knob_is_not_turned_on_home(monkeypatch):
+    clock = iter(np.arange(0, 100, 0.1))
+    monkeypatch.setattr(dt.time, 'monotonic', lambda: next(clock))
+    u = unit(HOME)
+    with pytest.raises(dt.Fail, match='still on the Home screen'):
+        u.turn('knob4', 1)
+    assert u.s.sent == []
+    u.turn('knob5', 1)
+    assert len(u.s.sent) == 1, 'the other knobs select no presets'
+    u = unit(HOME, EDIT)
+    u.turn('knob4', 1)
+    assert len(u.s.sent) == 1, 'the Edit view drawn late is waited for'
+
+
+@pytest.mark.parametrize('name', ['real_names', 'metronome'])
+def test_a_case_whose_view_press_got_lost_turns_no_preset(name, monkeypatch):
+    clock = iter(range(10000))
+    monkeypatch.setattr(dt.time, 'monotonic', lambda: next(clock))
+    s = Presets()
+    u = dt.Unit(s, FakeOcr(HOME))
+    u.start = s.at
+    turned = []
+    monkeypatch.setattr(u.input, 'turn', lambda *a: turned.append(a))
+    with pytest.raises(dt.Fail, match='still on the Home screen'):
+        dict((n, fn) for n, _, fn in dt.CASES)[name](u)
+    assert turned == []
 
 
 def test_the_tap_label_is_not_a_block_or_preset_named_tape():
