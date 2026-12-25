@@ -10,9 +10,9 @@ permissions:
 
 env:
   # Balanced by measured time; a test file listed nowhere runs in the rest shard.
-  SHARD_SHARC: tests/test_hold_sustain_kernel.py tests/test_hold_sustain_model.py tests/test_phones_block.py
-  SHARD_BUILDS: tests/test_block3.py tests/test_qa_tools.py tests/test_looper.py
-  SHARD_NAM: tests/test_gr.py tests/test_more_snapshots.py tests/test_gate.py
+  SHARD_SHARC: tests/test_hold_sustain_kernel.py tests/test_hold_sustain_model.py tests/test_phones_block.py tests/test_usb34_trim.py tests/test_gate.py tests/test_gate_sc.py tests/test_midi_block.py
+  SHARD_BUILDS: tests/test_block3.py
+  SHARD_NAM: tests/test_dist.py tests/test_gr.py tests/test_looper.py tests/test_web_build.py tests/test_qa_tools.py tests/test_more_snapshots.py
 
 jobs:
   split:
