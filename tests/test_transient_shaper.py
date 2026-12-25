@@ -2,10 +2,12 @@
 every other item unchanged, and the stock preset load's block kind check (run in Unicorn) taking the model."""
 import os
 import struct
+from pathlib import Path
 
 import pytest
 
 import l6ia
+import m4cache
 import patch_amp as pa
 import patch_transient_shaper as ts
 from firmware import stock, stock_e0
@@ -90,3 +92,75 @@ def test_preset_load_takes_the_model():
     assert before[361] == after[361] and before[361][1] == 1                   # Autoswell, as stock
     assert all(before[p] != after[p] for p in (586, 587))                       # stock refuses the model
     assert after[586][1] == after[587][1] == 1 and after[586][0] == after[361][0]
+
+
+# ---- in the build: after the steps that add models, which move the tables and lists this one reads
+
+ROOT = Path(__file__).resolve().parent.parent
+NAM = 555
+
+
+@pytest.fixture(scope='module')
+def chain():
+    """The HX Stomp's Entry 0 as build.py hands it to this step with the most models added: NAM A2 Lite, the features' menu code,
+    then the Metronome, the MIDI and the Phones block."""
+    import features
+    import patch_click
+    import patch_menu as pm
+    import patch_midi
+    import patch_phones
+    path = os.environ.get('HX_STOMP_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_HXF is not set')
+    env = {'HX_NAM_SLOTS': '1', 'HX_CLICK': '1', 'HX_MIDI_BLOCK': '1', 'HX_PHONES_BLOCK': '1', 'HX_TRANSIENT_SHAPER': '1'}
+    quiet = {'log': lambda *a: None}
+    if not os.path.exists(m4cache.m4asm.CLANG):
+        pytest.skip('no clang')
+    with m4cache.build_env(env):
+        data = m4cache.image(path, True)
+        data = l6ia.rebuild_archive(data, pm.menu_entries(lambda n: pa.get_entry_swapped(data, n), features.load(), env)[0])[0]
+        for step in (patch_click.add_click, patch_midi.add_midi, patch_phones.add_phones):
+            data = step(data, **quiet)[0]
+    return pa.get_entry_swapped(data, 0)
+
+
+def added(old, new):
+    """{preset id: browser list} of the items new has and old has not, each at its list's end; every other item as it was."""
+    a, b = ts.items(old), ts.items(new)
+    assert set(a) <= set(b)
+    for slot in b:
+        assert b[slot][:len(a.get(slot, []))] == a.get(slot, []), slot
+    return {i[2]: slot for slot in b for i in b[slot][len(a.get(slot, [])):]}
+
+
+def test_after_the_steps_that_add_models(chain):
+    new, _ = ts.patch_e0(chain)
+    assert added(chain, new) == {586: 12, 587: 13}
+    ours = set(ts._E0(chain, pa).table1()) - set(ts._E0(stock_e0(), pa).table1())
+    assert len(ours) == 3                                                       # Metronome, MIDI, Phones; NAM has a stock ID
+    listed = {i[2] for its in ts.items(new).values() for i in its}
+    assert ours | {NAM, 586, 587} <= listed
+    assert ts._E0(new, pa).table1() == ts._E0(chain, pa).table1()               # Table 1 is not this step's
+    old_segs, segs = pa._parse_e0_segments(chain), pa._parse_e0_segments(new)
+    assert segs[:6] == old_segs[:6] and segs[6][2] > old_segs[6][2]             # the lists at the code segment's new end
+
+
+def test_preset_load_takes_every_model_after_those_steps(chain):
+    ours = sorted(set(ts._E0(chain, pa).table1()) - set(ts._E0(stock_e0(), pa).table1()))
+    pids = (586, 587, 361, NAM, *ours)
+    before, after = block_kinds(chain, pids), block_kinds(ts.patch_e0(chain)[0], pids)
+    assert after[586] == after[587] == after[361] == block_kinds(stock_e0(), (361,))[361]
+    assert before[586] != after[586] and before[587] != after[587]
+    for pid in (361, NAM, *ours):
+        assert after[pid] == before[pid] and after[pid][0] == after[361][0], pid   # taken, with the kind it had
+
+
+ADD_MODELS = ('patch_click.py', 'patch_hold_sustain.py', 'patch_midi.py', 'patch_phones.py')
+
+
+@pytest.mark.parametrize('path, first', [('build.py', 'run(py, "tools/'), ('web/firmware-worker.js', '["tools/')])
+def test_it_runs_after_every_step_that_adds_a_model(path, first):
+    text = (ROOT / path).read_text()
+    at = lambda tool: text.index(f'{first}{tool}", ' + ('image' if path == 'build.py' else '"build/nam_lite.l6ia"'))
+    shaper = at('patch_transient_shaper.py')
+    assert all(at(t) < shaper for t in ADD_MODELS) and shaper < at('patch_gate.py')
