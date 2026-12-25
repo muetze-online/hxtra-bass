@@ -14,9 +14,12 @@ So bus 6 becomes the headphones' bus:
   Entry 5 the model on that composite. A block on path 1 (DSP 0) comes over the link in the same frame's bus as the Outputs' do
 Dry and Input are DSP 0's, where the jack and path 1 are (DSP 1's root graph is full: 2,679 members of the 2,679 there is room for,
 DSP 0's has 12 left):
-  Blob 0  the ramp behind path 1's Input (composite RAMP, member RAMP_AT of the root) is replaced by a copy that has the two feeds of
-          bus 6 as well, each behind a switch of its own; no member of the root moves, and no path into it. Dry's guitar is the one the
-          root reads for DSP 1 anyway (JACK_AT), now in a buffer nothing else touches from there to the ramp: one block (16 samples) late
+  Blob 0  Input: the ramp behind path 1's Input (composite RAMP, member RAMP_AT of the root) is replaced by a copy that feeds bus 6 as
+          well. Dry: the guitar the root reads for DSP 1 anyway (JACK_AT) stays in a buffer nothing else touches to the root's end,
+          where two new members copy it beside itself and add the two to bus 6, for the next block's link: one block (16 samples) late.
+          Each feed is behind a switch of its own; no member of the root moves, and no path into it
+          (The DSP takes the first buffer of a member's list and counts on from there: a list has to be buffers in a row. Until 2026-12-25
+          the guitar went into the ramp as a third input, [4, 5, 14], which is 4, 5, 6 to the DSP: Dry was silent on the unit)
   Entry 5 DSP 0's app gets one more integer parameter, slot SLOT, that sets the two switches (floor_block.add_switches)
   M4      the setter of the I/O settings sends Phones Monitor to DSP 1 alone: behind it, floor_phones.s sends it to DSP 0 as well
 Differences from the Stomp's: the block is stereo; it is heard with every Phones Monitor value, over what that one carries (on the
@@ -26,8 +29,8 @@ Memory: the stock's root graphs take their heaps to the word (DSP 0's 20,155 wor
 start: the unit stops at its splash screen with an error code of the DSP's, ":-33" (2026-12-24, an image with 20,160: a jack reader of
 its own in the ramp). So the feeds' two words come out of the Output blocks' writers; room() checks every heap.
 M4: the list of Phones Monitor's texts has another list right behind it, so it moves behind segment 0 with the new rows.
-Checked 2026-12-24: tests/test_floor_phones.py (the image, the bus users in every composite, both apps' parameter maps, value text, limits and
-what the setter sends in the emulator); the root as it is now not yet on a unit."""
+Checked 2026-12-24: tests/test_floor_phones.py (the image, the bus users in every composite, every list of buffers in a row, both apps' parameter maps, value text, limits and
+what the setter sends in the emulator); Input heard on a unit 2026-12-25; Dry as it is now not yet."""
 import os
 import struct
 
@@ -61,10 +64,11 @@ APP0, DSP0, SLOT = 'HD2_AppDSP0', 0x600000, 64  # DSP 0's app, its root composit
 RAMP, RAMP_AT = 0x60000a, 27                    # the mute ramp and its place behind path 1's Input
 JACK, GUITAR = 0x2a94, 2                        # the jack reader (channel = control 1)
 JACK_AT = 140                                   # DSP 0's root: the guitar jack, with no cable in it 141 a copy of silence, 142 to DSP 1
-KEPT = 14                                       # a buffer of DSP 0's root that only its members 28..139 use
+KEPT, BESIDE = 14, 13                           # buffers of DSP 0's root that only its members 28..139 use, in a row
 INPUT_BLOCK = 0x600002                          # HD2_AppDSPFlow1Input's composite: member 3 a switched copy
 MAX = 20155, 8932, 12251136, 157, 2678, 137     # what the heaps hold, as a root's sums (record words 13..18): the larger of the stock's two
-FEEDS = ((0, INPUT), (1, DRY))                  # (switch of the new RAMP, Phones Monitor's value)
+ROOT_SWITCHES = 39                              # DSP 0's root has switches 0..38: Dry's is the next
+FEEDS = (((RAMP_AT + 1,), 0, INPUT), ((0,), ROOT_SWITCHES, DRY))    # (path of the composite, its switch, Phones Monitor's value)
 SEND_AT, SEND_STOCK = 0x2814f8a4, bytes.fromhex('2046c6f789ff041e')     # in the setter 0x2814f448: mov r0, r4; bl 0x281167bc; subs r4, r0, #0
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'm4', 'floor', 'floor_phones.s')
 
@@ -99,7 +103,7 @@ def patch_blob0(b0):
                (gain[0], [0], [0], zero, None), (gain[0], [1], [1], zero, None),    # 4, 5: Dry Thru
                (port_out[0], [0, 1], [], [], None)]
     b0, (comp, ramp) = patch_dist.append_composites(b0, [(members, head[1], head[0], (0, 0)), fed_ramp(b0, adder)], kit.FLOOR_DB.BLOB0_MAX)
-    b0 = hang_ramp(b0, ramp)
+    b0 = feed_dry(hang_ramp(b0, ramp), adder)
     if room(b0):
         raise SystemExit(f'patch_floor_phones.py: a root graph wants more memory than its DSP has: {room(b0)}')
     return b0, comp
@@ -136,18 +140,31 @@ def drop_writer(b0, comp, member):
 
 
 def fed_ramp(b0, adder):
-    """RAMP with a third input, the guitar, and FEEDS ahead of its last member, for patch_dist.append_composites. Ids of a connection:
-    2 x the switch."""
+    """RAMP with Input's feed ahead of its last member, for patch_dist.append_composites. Ids of a connection: 2 x the switch."""
     (_, n_buf, n, _, n_list, _, _), ramp = patch_dist._composite(b0, RAMP)
+    if (n_buf, n, n_list, ramp[0][2], ramp[-1][1]) != (2, 4, 0, [0, 1], [0, 1]) or b0[b0[0x10] + 7 * (RAMP - DSP0)]:
+        raise SystemExit(f'patch_floor_phones.py: {RAMP:#x} is not the stock one')
+    return ramp[:-1] + [(adder, [0, 1], [], [(1, FREE_BUS)], [2 * FEEDS[0][1], 0])] + ramp[-1:], n_buf, 1, (0, 0)
+
+
+def feed_dry(b0, adder):
+    """Blob 0 with Dry's feed the last two members of DSP 0's root, whose records are written once more with them behind."""
+    b0, head = list(b0), b0[0x10]
     copy = b0[record(b0, INPUT_BLOCK, 3):][:20]
-    if (n_buf, n, n_list, ramp[0][2], ramp[-1][1]) != (2, 4, 0, [0, 1], [0, 1]) or b0[b0[0x10] + 7 * (RAMP - DSP0)] or (copy[4], copy[6]) != (1, 0):
-        raise SystemExit(f'patch_floor_phones.py: {RAMP:#x} or {INPUT_BLOCK:#x} is not the stock one')
-    (on_input, _), (on_dry, _) = FEEDS
-    port = (ramp[0][0], [], [0, 1, 2], *ramp[0][3:])
-    feeds = [(adder, [0, 1], [], [(1, FREE_BUS)], [2 * on_input, 0]),
-             (copy, [2], [3], [], [2 * on_dry, 0]),
-             (adder, [2, 3], [], [(1, FREE_BUS)], [2 * on_dry, 0])]
-    return [port] + ramp[1:-1] + feeds + ramp[-1:], 4, len(FEEDS), (0, 0)
+    if b0[head] != ROOT_SWITCHES or (copy[4], copy[6]) != (1, 0):
+        raise SystemExit(f'patch_floor_phones.py: the root of DSP 0 has {b0[head]} switches, or {INPUT_BLOCK:#x} is not the stock one')
+    n, connection = b0[head + 2], [2 * ROOT_SWITCHES, 0]
+    records = b0[b0[head + 3]:][:20 * n]
+    for k, (rec, ins, outs, init) in enumerate(((copy, [KEPT], [BESIDE], []), (adder, [BESIDE, KEPT], [], [1, FREE_BUS])), n):
+        at = len(b0)
+        b0 += ins + outs + init + [2, at + len(ins + outs + init) + 3, 0] + connection
+        out = at + len(ins)
+        records += [k, 3, out + len(outs + init), *rec[3:5], k, rec[6], len(ins), at, len(outs), out, len(init) // 2, out + len(outs), *rec[13:]]
+    b0[head], b0[head + 2], b0[head + 3] = ROOT_SWITCHES + 1, n + 2, len(b0)
+    b0 += records
+    b0[b0[0xb] + 13] += adder[13]
+    b0[b0[0xb] + 17] += 2
+    return b0
 
 
 def keep_guitar(b0):
@@ -158,23 +175,21 @@ def keep_guitar(b0):
         raise SystemExit(f'patch_floor_phones.py: members {JACK_AT}.. of DSP 0 do not hand the guitar to DSP 1 as in stock')
     for k in range(b0[b0[0x10] + 2]):
         r = record(b0, DSP0, k)
-        if KEPT in words(b0, r, 7) + words(b0, r, 9) and not RAMP_AT < k < JACK_AT:
-            raise SystemExit(f'patch_floor_phones.py: member {k} of DSP 0 uses buffer {KEPT}')
+        if {KEPT, BESIDE} & {*words(b0, r, 7), *words(b0, r, 9)} and not RAMP_AT < k < JACK_AT:
+            raise SystemExit(f'patch_floor_phones.py: member {k} of DSP 0 uses buffer {KEPT} or {BESIDE}')
     for at in (b0[jack + 10], b0[silence + 10], b0[link + 8]):
         b0[at] = KEPT
     return b0
 
 
 def hang_ramp(b0, ramp):
-    """Blob 0 with composite ramp in RAMP's place behind path 1's Input, the guitar its third input, and the root's sums in its table entry
+    """Blob 0 with composite ramp in RAMP's place behind path 1's Input, the guitar kept to the root's end, and the root's sums in its table entry
     changed by what it has more (the Unbound base leaves them higher than its root adds up to)."""
     r, was, now = record(b0, DSP0, RAMP_AT), patch_dist.sub_record(b0, RAMP), patch_dist.sub_record(b0, ramp)
     root = b0[0xb]
     if b0[r + 6] != RAMP or b0[r + 13:r + 19] != was or b0[root + 6] != DSP0:
         raise SystemExit('patch_floor_phones.py: the root of DSP 0 is not the stock one')
     b0 = keep_guitar(b0)
-    b0 = b0 + words(b0, r, 7) + [KEPT]
-    b0[r + 7], b0[r + 8] = 3, len(b0) - 3
     b0[r + 6], b0[r + 13:r + 19] = ramp, now
     b0[root + 13:root + 19] = [n + b - a for n, a, b in zip(b0[root + 13:root + 19], was, now)]
     return b0
@@ -212,7 +227,7 @@ def app0(l6ia_bytes):
     k = kit.find_model(kit.parse_entry3_full(kit.get_entry_swapped(l6ia_bytes, db.META)), APP0)['blob_index']
     e5 = kit.get_entry_swapped(l6ia_bytes, db.DB)
     b = list(kit.entry4_blob.blob(struct.unpack('<%dI' % (len(e5) // 4), e5), k))
-    return {k: floor_block.add_switches(b, SLOT, 1, [((RAMP_AT + 1,), c, v) for c, v in FEEDS])}
+    return {k: floor_block.add_switches(b, SLOT, 1, FEEDS)}
 
 
 def send_to_both(e0):

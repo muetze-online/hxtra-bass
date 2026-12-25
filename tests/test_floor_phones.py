@@ -170,7 +170,7 @@ def test_only_the_headphones_buses_move(images):
     _, a, b = images
     x, y = bus_users(a.b0), bus_users(b.b0)
     comp = kp.entry4_blob.top_type(b.blob(ph.NAME))
-    feeds = {(comp, 3), (comp + 1, 3), (comp + 1, 5)}
+    feeds = {(comp, 3), (comp + 1, 3), (ph.DSP0, 195)}
     assert set(x) - set(y) == set(ph.OUTPUTS) and {k: v for k, v in y.items() if x.get(k) != v} == {
         **{(ph.DSP1, m): (prim, ph.FREE_BUS) for m, prim in ph.MOVED},
         **{k: (ph.BUS_ADD, ph.FREE_BUS) for k in feeds}}
@@ -295,40 +295,52 @@ def members(b0, comp):
     return out
 
 
-def test_the_feeds_hang_behind_the_input(images):
-    """The ramp behind path 1's Input: the stock's members, a third way in for the guitar, and ahead of its way out the two feeds, each
-    behind its switch. In the roots nothing else changes but the guitar's buffer and the Output blocks' memory."""
+def test_every_list_of_buffers_is_in_a_row(images):
+    """The DSP reads a member's first input and first output buffer and counts on from there (0x1796f2). A list with a gap is another buffer's
+    sound: Dry was silent with the guitar as the ramp's third input, [4, 5, 14] (2026-12-25)."""
+    for i in images[1:]:
+        lists = [(hex(c), k, w) for c in range(0x600000, 0x600000 + i.b0[0xf]) for k, m in enumerate(members(i.b0, c)) for w in m[2:4]]
+        assert sum(len(w) > 1 for *_, w in lists) > 3_000 and not [x for x in lists if x[2] != list(range(x[2][0], x[2][0] + len(x[2])) if x[2] else [])]
+
+
+def test_input_hangs_behind_path_1s_input(images):
+    """The ramp behind path 1's Input: the stock's members, and ahead of its way out the feed behind its switch. In the roots nothing else
+    changes but the guitar's buffer, Dry's two members behind the others and the Output blocks' memory."""
     _, a, b = images
     comp = kp.entry4_blob.top_type(b.blob(ph.NAME)) + 1
     was, now = members(a.b0, ph.RAMP), members(b.b0, comp)
-    assert was[0][:4] == (0, 4, [], [0, 1]) and now[0] == (0, 4, [], [0, 1, 2], *was[0][4:])
-    assert now[1:3] + now[-1:] == was[1:] and now[3:-1] == [
-        (ph.BUS_ADD, 0, [0, 1], [], [1, 6], [0, 0]), (0, 1, [2], [3], [], [2, 0]), (ph.BUS_ADD, 0, [2, 3], [], [1, 6], [2, 0])]
-    assert b.b0[b.b0[0x10] + 7 * (comp - 0x600000):][:3] == [2, 4, 7] and members(b.b0, ph.RAMP) == was
+    assert now == was[:-1] + [(ph.BUS_ADD, 0, [0, 1], [], [1, 6], [0, 0])] + was[-1:]
+    assert b.b0[b.b0[0x10] + 7 * (comp - 0x600000):][:3] == [1, 2, 5] and members(b.b0, ph.RAMP) == was
     outputs = {c for c, _ in ph.OUTPUTS}
     for root in (ph.DSP0, ph.DSP1):
         x, y = ([i.b0[ph.record(i.b0, root, k):][:20] for k in range(i.b0[i.b0[0x10] + 7 * (root - 0x600000) + 2])] for i in (a, b))
-        for k, (p, q) in enumerate(zip(x, y, strict=True)):
+        assert len(y) - len(x) == (2 if root == ph.DSP0 else 0)
+        for k, (p, q) in enumerate(zip(x, y)):
             if (root, k) == (ph.DSP0, ph.RAMP_AT):
-                assert q[6] == comp and q[13:19] == patch_dist.sub_record(b.b0, comp) and q[:6] + q[9:13] == p[:6] + p[9:13]
-                assert members(b.b0, root)[k][2:4] == ([4, 5, ph.KEPT], [4, 5]) and members(a.b0, root)[k][2:4] == ([4, 5], [4, 5])
+                assert q[6] == comp and q[13:19] == patch_dist.sub_record(b.b0, comp) and q[:6] + q[7:13] == p[:6] + p[7:13]
             elif p[6] in outputs:
                 assert q[13:19] == patch_dist.sub_record(b.b0, p[6]) and q[:13] + [q[13] + 1] + q[14:] == p
             else:
                 assert p == q, (hex(root), k)
 
 
-def test_dry_reads_the_guitar_where_it_goes_to_dsp_1(images):
-    """DSP 0's root reads the jack, or a copy of silence, into a buffer nothing else touches until the next block's ramp, and hands that one
-    to DSP 1; every other member's buffers are the stock's."""
+def test_dry_adds_the_guitar_that_goes_to_dsp_1(images):
+    """DSP 0's root reads the jack, or a copy of silence, into a buffer nothing else touches to its end, and hands that one to DSP 1. Its two
+    new members, behind all others and one switch of the root's own, copy it beside itself and add the two to bus 6. The other members'
+    buffers are the stock's."""
     _, a, b = images
     x, y = (members(i.b0, ph.DSP0) for i in (a, b))
-    changed = {k: (q[2], q[3]) for k, (p, q) in enumerate(zip(x, y, strict=True)) if p[2:4] != q[2:4]}
-    assert changed == {27: ([4, 5, 14], [4, 5]), 140: ([], [14]), 141: ([1], [14]), 142: ([14], [])}
+    assert y[194:] == [(0, 1, [14], [13], [], [78, 0]), (ph.BUS_ADD, 0, [13, 14], [], [1, 6], [78, 0])] and len(x) == 194
+    changed = {k: (q[2], q[3]) for k, (p, q) in enumerate(zip(x, y)) if p[2:4] != q[2:4]}
+    assert changed == {140: ([], [14]), 141: ([1], [14]), 142: ([14], [])}
     assert (y[140][0], y[140][4], y[142][0], y[142][4]) == (ph.JACK, [1, ph.GUITAR], 0x232a, [1, 0x1d])
-    users = {k for k, m in enumerate(y) if ph.KEPT in m[2] + m[3]}
-    assert {27, 140, 141, 142} < users and not users - {27, 140, 141, 142} & set((*range(28), *range(140, len(y))))
-    assert [p[4:] for p in x] == [q[4:] for q in y]
+    for buf, own in ((14, {140, 141, 142, 194, 195}), (13, {194, 195})):
+        users = {k for k, m in enumerate(y) if buf in m[2] + m[3]}
+        assert own < users and not (users - own) & {*range(28), *range(140, len(y))}
+    assert [p[4:] for p in x] == [q[4:] for q in y[:194]]
+    heads = [i.b0[i.b0[0x10]:][:7] for i in (a, b)]
+    used = {m[5][0] // 2 for m in x if m[5]}
+    assert (heads[0][:3], heads[1][:3], max(used)) == ([39, 15, 194], [40, 15, 196], 38) and heads[0][4] == heads[1][4]
 
 
 def test_the_output_blocks_writers_are_gone(images):
@@ -374,14 +386,14 @@ def node_rows(b):
 
 def test_dsp_0s_app_sets_the_two_switches(images):
     """The app's parameter map with slot 64: the stock's nodes, edges and slots, and Input's switch on for 6, Dry's for 5; every word that
-    names a path is in the list the loader relocates, and the path is the ramp's."""
+    names a path is in the list the loader relocates, and the paths are the ramp's and the root's own."""
     _, a, b = images
     was, now = a.blob(ph.APP0), b.blob(ph.APP0)
     pa_, pb = tc.pmap(was), tc.pmap(now)
     tc.check_counts(*pb[:3])
     assert pb[1].items() >= pa_[1].items() and set(pb[2]) > set(pa_[2]) and pb[3] == {**pa_[3], ph.SLOT: len(pa_[1])}
     w = writers_of(b, ph.APP0, ph.SLOT)
-    assert {(tuple(now[p:p + 2]), c): [v for v in range(8) if f(v)] for (p, c), f in w.items()} == {((1, 28), 0): [6], ((1, 28), 1): [5]}
+    assert {(tuple(now[p:p + 2]), c): [v for v in range(8) if f(v)] for (p, c), f in w.items()} == {((1, 28), 0): [6], ((1, 0), 39): [5]}
 
     pointers = [[b[b[4] + 2 * k + 1] for k in range(b[5])] for b in (was, now)]
     moved = now[10] - was[10]
@@ -391,7 +403,7 @@ def test_dsp_0s_app_sets_the_two_switches(images):
         now[10] + 4 * k for k in range(now[11])}, 'every writer and every init record names a path'
     rows = [now[now[10] + 4 * k:][:4] for k in range(now[11])]
     assert [(tuple(now[r[0]:][:2]), r[1], now[r[2]:][:2], r[3]) for r in rows[was[11]:]] == [
-        ((1, 0), 64, [1, 1], 1), ((1, 28), 0, [1, 0], 2), ((1, 28), 1, [1, 0], 2)]
+        ((1, 0), 64, [1, 1], 1), ((1, 28), 0, [1, 0], 2), ((1, 0), 39, [1, 0], 2)]
     assert [(r[:2], r[3]) for r in rows[:was[11]]] == [(was[was[10] + 4 * k:][:2], was[was[10] + 4 * k + 3]) for k in range(was[11])]
     assert now[now[8]:][:2 * now[9]] == was[was[8]:][:2 * was[9]] and len(now) < 0xd4fb and now[:4] == was[:4]
 

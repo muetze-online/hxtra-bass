@@ -69,7 +69,7 @@ NEEDS = {
     # the Phones and the MIDI block (patch_floor_phones, patch_floor_midi): no DSP code, so nothing in Block 3 or Entry 2; the model in
     # Entry 4 (a copy of the model table, SHARED), its blob in Entry 5 with, for Phones, two composites in Blob 0 and DSP 0's app
     # blob 9 KB longer (Dry and Input, 2026-12-24); M4: a list of texts, the module. Measured 2026-12-23 on both bases, alone, together and with every other feature
-    'phones': dict(m4=208, meta=49_488, db=24_640, blob0=3_640),
+    'phones': dict(m4=208, meta=49_488, db=40_900, blob0=7_600),
     'midi_block': dict(m4=756, meta=49_860, db=1_260),
     # Off for the VOLUME knob (patch_floor_volume_off): a range and a text in place, nothing to count
     'volume_off': dict(),
