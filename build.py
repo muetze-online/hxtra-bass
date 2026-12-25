@@ -145,6 +145,8 @@ def check_switches():
         if os.environ.get(var) == "0":
             del os.environ[var]
             print(f"{var}=0: off")
+        elif " " in os.environ.get(var, ""):        # zsh: $FLAGS unquoted is one word, so one switch takes the others as its value
+            sys.exit(f"build.py: {var}={os.environ[var]!r} is several switches in one")
     print("switches:", " ".join(f"{v}={os.environ[v]}" for v in sorted(switches) if os.environ.get(v)) or "none")
 
 

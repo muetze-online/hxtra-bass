@@ -80,6 +80,13 @@ def test_an_unknown_switch_stops_the_build(build, monkeypatch):
     assert not build.ran and not build.work.exists()
 
 
+def test_switches_in_one_word_stop_the_build(build, monkeypatch):
+    monkeypatch.setenv('HX_TUNER', '1 HX_BPM=1')        # env $FLAGS in zsh, which does not split it
+    with pytest.raises(SystemExit, match='several switches in one'):
+        build.go()
+    assert not build.ran
+
+
 def test_every_variable_the_build_and_the_tools_read_is_known(build):
     import re
     import features
