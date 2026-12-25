@@ -114,6 +114,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   store_repair   presets from HX Edit's Import and Paste arrive whole (tools/patch_floor_store_repair.py): each open store
              file has a buffer of its own instead of the store's one, and the stock's repair of a store file no longer writes
              over one that is just being written and takes the file's own good copy. Both bases.
+  nam_title  the NAM block's panel is titled "NAM", in the Amp blocks' colour and icon, not "Amp" in the IR's
+             (tools/patch_floor_nam_title.py). No setting; does nothing on the stock base, which has no NAM.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON); on the Unbound base the base's own
@@ -153,6 +155,7 @@ import patch_floor_looper  # noqa: E402
 import patch_floor_menu  # noqa: E402
 import patch_floor_midi  # noqa: E402
 import patch_floor_mirror  # noqa: E402
+import patch_floor_nam_title  # noqa: E402
 import patch_floor_overload  # noqa: E402
 import patch_floor_phones  # noqa: E402
 import patch_floor_preset_color  # noqa: E402
@@ -235,6 +238,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'edit_keep': patch_floor_edit_keep.patch,         # two functions' entries, no other feature's
     'splash': patch_floor_splash.patch,               # Entries 0 (the boot text) and 9 (the picture), no other feature's bytes
     'store_repair': patch_floor_store_repair.patch,   # the preset store's open, no other feature's bytes
+    'nam_title': patch_floor_nam_title.patch,         # the Unbound base's title patch, no other feature's bytes
     'screen_mirror': screen_mirror,
 }
 
