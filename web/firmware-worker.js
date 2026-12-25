@@ -36,7 +36,7 @@ var STOCK_MD5 = {
   "329e3a26d60d3de1988b6785fa833ee1": "HX_Stomp_XL",
 };
 var BUILT_MD5 = {
-  "HX_Stomp": "b9809da138f9801a12b06be7a91ed635",
+  "HX_Stomp": "dc716ea25e6016c9208644a7102ce691",
 };
 
 // build.py's KERNEL, STEPS and E3_MAX (tests/test_web_build.py keeps them equal): the kernel
@@ -126,6 +126,7 @@ var SOURCES = [
   "tools/features/midi_block.py",
   "tools/features/more_blocks.py",
   "tools/features/more_snapshots.py",
+  "tools/features/nam_title.py",
   "tools/features/overload_guard.py",
   "tools/features/phones_block.py",
   "tools/features/preset_color.py",
