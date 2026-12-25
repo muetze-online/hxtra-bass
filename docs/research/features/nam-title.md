@@ -10,4 +10,4 @@ The feature sends that one jump to a stub that asks 0x28e0f174 for the style of 
 
 HX Stomp XL: the same Entry 3 change; the same code at other addresses, read from its Entry 0 and compared with the HX Stomp's; not run on a unit.
 
-On an HX Stomp (RAM start, 2026-12-25): without the feature the symbol changes to the IR's on the page with the Model knob; with it the symbol stays the same on every page, through a turn to an empty slot and back. The IR block keeps its symbol while IR Select turns.
+On an HX Stomp (RAM start, 2026-12-25): without the feature the symbol changes to the IR's on the page with the Model knob. With it the title has the red amp symbol, and the knobs' bars are red, on all three pages looked at, through a turn to an empty slot and back. The IR block keeps its symbol while IR Select turns (seen before the category changed, which touches the NAM model alone). The footswitch LED's color was not looked at.
