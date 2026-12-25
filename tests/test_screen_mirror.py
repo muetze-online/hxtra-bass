@@ -378,10 +378,10 @@ BACKDROP = (0x0d, 0x11, 0x17)
 
 def lzw_decode(data, minimum, n):
     clear = 1 << minimum
-    bits, pos, size, out, prev = int.from_bytes(data, 'little'), 0, minimum + 1, [], None
+    pos, size, out, prev = 0, minimum + 1, [], None
     table = [[i] for i in range(clear)] + [None, None]
     while pos + size <= len(data) * 8:
-        code = bits >> pos & ((1 << size) - 1)
+        code = int.from_bytes(data[pos >> 3:(pos >> 3) + 3], 'little') >> (pos & 7) & ((1 << size) - 1)    # at most 7 + 12 bits
         pos += size
         if code == clear:
             table, size, prev = [[i] for i in range(clear)] + [None, None], minimum + 1, None
