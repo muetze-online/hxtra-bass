@@ -1,4 +1,5 @@
-"""The NAM block's title drawn again from its Model knob: the stock redraw and ir-title's code run in unicorn (tests/m4emu.py)."""
+"""The NAM block's symbol and color: its category in Entry 3, and its title drawn again from its Model knob (the stock redraw and
+ir-title's code run in unicorn, tests/m4emu.py)."""
 import functools
 import os
 
@@ -7,7 +8,7 @@ import pytest
 import patch_amp as pa
 import patch_menu as pm
 from features import nam_title as nt
-from firmware import menu_entry0, reader, stock_e0
+from firmware import reader, stock_e0, stock_entry
 
 pytestmark = pytest.mark.firmware
 
@@ -56,6 +57,14 @@ def with_nam():
         pa.ir_title_cave = plain
 
 
+@functools.lru_cache(maxsize=None)
+def nam_entry3():
+    """The stock Entry 3 with a second Minotaur under the NAM model's name, as add-fx-model leaves it."""
+    e3 = stock_entry(3)
+    src = pa.find_model(pa.parse_entry3_full(e3), 'HD2_DistMinotaurMono')
+    return pa.add_model_entry3(e3, src, nt.MODEL, 'NAM A2 Lite', src['blob_index'], [])[0]
+
+
 def redraw(m4emu, e0, preset, knob, style=AMP):
     """Runs the end of the knob drawing; -> (styles loaded, blocks titled, preset IDs looked up)."""
     read = reader(e0)
@@ -81,7 +90,7 @@ def redraw(m4emu, e0, preset, knob, style=AMP):
 
 @functools.lru_cache(maxsize=None)
 def built(nam=True):
-    return menu_entry0(with_nam() if nam else stock_e0(), None, {})[0]
+    return entries()[0] if nam else pm.menu_entries(stock_entry, None, {})[0][0]
 
 
 def test_without_the_fix_the_redraw_takes_the_ir_style(m4emu):
@@ -96,6 +105,42 @@ def test_the_redraw_takes_the_style_of_the_blocks_preset_id(m4emu, style):
 @pytest.mark.parametrize('preset, knob', [(NAM, 0), (NAM, 5), (12, KNOB)])
 def test_other_knobs_and_blocks_draw_no_title(m4emu, preset, knob):
     assert redraw(m4emu, built(), preset, knob) == ([], [], [])
+
+
+def category(e3):
+    return {m['name']: m['meta'].get('category') for m in pa.parse_entry3_full(e3)['models']}
+
+
+@functools.lru_cache(maxsize=None)
+def entries():
+    return pm.menu_entries(lambda n: {0: with_nam, 3: nam_entry3}.get(n, lambda: stock_entry(n))(), None, {})[0]
+
+
+def test_the_nam_model_is_an_amp_and_no_other_model_changes():
+    before, after = category(nam_entry3()), category(entries()[3])
+    assert (before[nt.MODEL], after[nt.MODEL]) == ('distortion', 'amp')
+    assert {n for n in before if before[n] != after[n]} == {nt.MODEL}
+    assert sum(a != b for a, b in zip(nam_entry3(), entries()[3])) <= 4 and len(nam_entry3()) == len(entries()[3])
+
+
+def test_an_image_without_nam_keeps_entry_3():
+    assert 3 not in pm.menu_entries(stock_entry, None, {})[0]
+
+
+@pytest.mark.parametrize('name, style', [('amp', AMP), ('distortion', 4)])
+def test_the_stock_lookup_gives_the_category_its_style(m4emu, name, style):
+    """0x28dff824 (Entry 3, a model's name, &style), its search of the model's record given the category's string index."""
+    names = pa.parse_entry3_full(stock_entry(3))['strings']
+    _, _, slen, dst, _ = pa._parse_e0_segments(stock_e0())[6]
+    m = m4emu.M4(reader(stock_e0())(dst, slen), dst)
+
+    def record(m):
+        m.write(m.reg('r3') + 4, names.index(name).to_bytes(4, 'little'))
+        m.reg('r0', 1)
+    m.stub(0x28df35c4, record)
+    m.write(BLOCK, bytes(32))
+    m.call(0x28dff824, BLOCK, 0, BLOCK + 32)
+    assert m.read(BLOCK + 32, 1)[0] == style
 
 
 def test_the_ir_blocks_own_redraw_is_untouched(m4emu):

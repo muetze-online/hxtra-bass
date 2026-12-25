@@ -1927,6 +1927,19 @@ class WriteBudget:
         self.used += 1
 
 
+def block_kinds(cats, stock_cats, known):
+    """{preset id: block kind}: `known` (the factory presets'), and for a model they do not hold its Entry 3 category's only
+    kind among them. A preset ID the stock firmware has counts under its stock category: NAM A2 Lite is an effect on
+    Xenomorph Fuzz's ID, and its category in the image, amp, is there for its symbol and color (features/nam_title.py)."""
+    cats = {pid: stock_cats.get(pid) or c for pid, c in cats.items()}
+    by_cat = {}
+    for pid, c in cats.items():
+        if pid in known:
+            by_cat.setdefault(c, set()).add(known[pid])
+    only = {c: next(iter(ks)) for c, ks in by_cat.items() if len(ks) == 1}
+    return {pid: only[c] for pid, c in cats.items() if c in only} | known
+
+
 def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, python=sys.executable, kinds=None,
           max_writes=MAX_WRITES, from_case=1):
     """Write each case into the edit buffer (current preset; select an empty test preset first) with the patched
@@ -1949,15 +1962,10 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
     pids = preset_ids(image)
     pid_of = {n: pids.get(m['words'][2]) for n, m in models.items()}
     fac = factory_blocks(stock, {p for p in pid_of.values() if p is not None})
-    kind = {pid: k for pid, (k, _) in fac.items()}
-    by_cat = {}                                  # Entry 3 category -> block kinds of its factory-held models
-    for n, m in models.items():
-        if pid_of[n] in kind:
-            by_cat.setdefault(m.get('meta', {}).get('category'), set()).add(kind[pid_of[n]])
-    for n, m in models.items():                  # a model no factory preset holds: its category's only kind
-        ks = by_cat.get(m.get('meta', {}).get('category'), set())
-        if pid_of[n] is not None and pid_of[n] not in kind and len(ks) == 1:
-            kind[pid_of[n]] = next(iter(ks))
+    spids = preset_ids(stock)
+    stock_cat = {spids.get(m['words'][2]): m.get('meta', {}).get('category') for m in smodels.values()}
+    kind = block_kinds({pid_of[n]: m.get('meta', {}).get('category') for n, m in models.items() if pid_of[n] is not None},
+                       stock_cat, {pid: k for pid, (k, _) in fac.items()})
     kind.update(kinds or {})
     cases = probe_cases(e3_models(stock), list(models.values()), all_models,
                         prefer=lambda n: pid_of.get(n) in fac)      # factory-held: kind and tail values known

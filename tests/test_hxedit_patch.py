@@ -1118,6 +1118,14 @@ def _probe_output(monkeypatch, tmp_path, defaults, **env):
     return res, lines, [json.loads(s) for s in (tmp_path / 'log').read_text().splitlines()], bl
 
 
+def test_block_kinds_go_by_the_stock_category_of_a_preset_id():
+    """NAM A2 Lite (555) has the category amp in the image and is an effect on a stock distortion's preset ID."""
+    known = {1: 17, 2: 1, 3: 8, 4: 1}
+    cats = {1: 'amp', 2: 'distortion', 3: 'delay', 4: 'delay', 5: 'delay', 555: 'amp', 900: 'distortion'}
+    kinds = hp.block_kinds(cats, {1: 'amp', 2: 'distortion', 3: 'delay', 4: 'delay', 5: 'delay', 555: 'distortion'}, known)
+    assert kinds == known | {555: 1, 900: 1}        # 5: the delays have two kinds
+
+
 def test_probe_writes_the_output_in_its_own_place(monkeypatch, tmp_path):
     res, lines, sent, before = _probe_output(monkeypatch, tmp_path, [0.5, 0.0, 0, -120.0, 0.0])
     assert res == [(hp.OUTPUT_MODEL, 517, 5, True)] and 'accepted' in lines[-1]
