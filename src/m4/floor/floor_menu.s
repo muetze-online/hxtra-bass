@@ -21,8 +21,8 @@
 @   mn_title sets the knob panel's title for each HXtra page, else the stock title.
 @ The 7-entry arrays the stock code reads through re-pointed literals (page counts, titles, icons) are here too.
 @
-@ Position independent. The patch appends the table at mn_tab: u32 count, then per ID 12 bytes {u16 id, u16 max, u16 default,
-@ u16 0, u32 offset of its first string from mn_tab, or 0: its texts are its feature's}, then the strings (16 bytes per choice), the page table and the titles.
+@ Position independent. The patch puts the table in a place of its own (its address at mn_tab): u32 count, then per ID 12 bytes {u16 id, u16 max, u16 default,
+@ u16 0, u32 offset of its first string from the table, or 0: its texts are its feature's}, then the strings (16 bytes per choice), the page table and the titles.
 .syntax unified
 .thumb
 .fpu fpv4-sp-d16                    @ (the replayed vpush {d8})
@@ -72,6 +72,8 @@
 .equ PICTURES, 0xfc                 @ (0x30 apart: +8 x, +0xc y), by category
 .equ LABELS, 0x2c4
 .equ DIM_ICON, 690
+.equ VIRTUAL, 0xcc                  @ floor_setting_ids.VIRTUAL_IDS: a change of one is told as its container's
+.equ VIRTUAL_COUNT, 0xfa - VIRTUAL
 
 
 .thumb_func
@@ -105,7 +107,7 @@ lim_err:
     ldr pc, =LIMITS_ERR
 
 find:                               @ r3 an ID -> r1 its entry, or 0; uses r2, r12
-    adr.w r1, tab
+    ldr r1, tab_at
     ldr r2, [r1], #4
 find_next:
     cbz r2, find_none
@@ -147,7 +149,7 @@ text_ours:                          @ the stack: r1 (+0), r2 out (+4), r3 size (
     it hi
     ldrhhi r0, [r1, #4]
     ldr r2, [r1, #8]
-    adr.w r12, tab
+    ldr r12, tab_at
     add r12, r2
     add.w r12, r12, r0, lsl #4
     ldr r2, [sp, #4]
@@ -434,13 +436,17 @@ rep_none:
 rep_hx:
     push {r6, lr}
     movs r6, #0
-rep_slot:                           @ every slot showing the ID: repainted as the stock cases do
+rep_slot:                           @ every slot showing the ID, or a virtual setting (its container changed, or not): repainted as the stock cases do
     mov r0, r4
     mov r1, r6
     movs r3, #HX
     bl slot_id
     cmp r0, r5
-    bne rep_next
+    beq rep_paint
+    subs r0, #VIRTUAL
+    cmp r0, #VIRTUAL_COUNT
+    bhs rep_next
+rep_paint:
     ldr r3, =LOCK
     blx r3
     mov r0, r4
@@ -528,5 +534,6 @@ mn_next:                            @ where other IDs' value text goes (| 1), or
 next:
     .word 0
 .global mn_tab
-mn_tab:                             @ the patch appends the table here
-tab:
+mn_tab:                             @ the patch: the table's address
+tab_at:
+    .word 0

@@ -312,6 +312,7 @@ class Flash:
             at[m.reg('r0')] = m.reg('r3') * 0x200
             self.pos[m.reg('r0')] = 0
             m.u32(m.reg('r0'), table)
+            m.u32(m.reg('r0') + 4, m.reg('r3'))         # as the driver: the sector it was opened at
             m.reg('r0', 0)
         m.stub(SECTOR_OPEN, start)
         m.stub(SECTOR_CLOSE, lambda m: m.reg('r0', 0))

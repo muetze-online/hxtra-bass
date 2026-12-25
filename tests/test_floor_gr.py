@@ -32,6 +32,8 @@ import patch_floor_bpm as bp  # noqa: E402
 import patch_floor_breathing_line as bl  # noqa: E402
 import patch_floor_gate as fg  # noqa: E402
 import patch_floor_gr as g  # noqa: E402
+import patch_floor_iometer as io  # noqa: E402
+import patch_floor_menu as mn  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_preset_color as fpc  # noqa: E402
 from features import gr  # noqa: E402
@@ -139,7 +141,10 @@ def test_needs(images):
     """floor_budget's numbers cover the built image's, and every feature together fits as built."""
     a, b, need = images[''].entries, images['gr'].entries, bud.NEEDS['gr']
     grown = [len(y) - len(x) for x, y in zip(a, b)]
-    assert grown[0] == need['m4'] and grown[5] == need['db'] and need['meta'] - 400 < grown[4] <= need['meta'], grown
+    ids = mn.own(images['gr'].rd)              # the menu's table and texts come with the settings
+    menu = len(mn.data(ids, mn.pages(set(ids)), 0)[0])
+    assert menu <= bud.NEEDS['menu']['m4']
+    assert grown[0] == need['m4'] + menu and grown[5] == need['db'] and need['meta'] - 400 < grown[4] <= need['meta'], grown
     names = list(fo.FEATURES)
     room = bud.free(images[''].l6ia, fo.BASES['stock'])
     assert not bud.check(room, names)
@@ -158,6 +163,9 @@ def test_image(images, names):
     assert img.rd(va, at) == code[:at] and img.rd(va + at + 12, len(code) - at - 12) == code[at + 12:]
     assert img.rd(g.ENTRIES, 20) == fm.jump(va + sym['gr_tick']) + fm.jump(va + sym['gr_panel']) + struct.pack('<I', va + sym['gr_covered'])
     first = img.words(g.PAINT_LIT)[0]
+    if 'io_meter' in names:             # I/O Meters' paint runs the ones before it first
+        _, io_sym = io.module()
+        first = img.words(first - 1 - io_sym['io_home'] + io_sym['io_next_home'])[0]
     if 'preset_color' in names:         # Preset LED Color's paint first, then ours
         _, pc_sym = m4asm.assemble_module(fpc.SRC)
         first = img.words(first - 1 - pc_sym['pc_paint'] + pc_sym['pc_else'])[0]
@@ -166,7 +174,7 @@ def test_image(images, names):
     assert all(x & 1 for x in (tick, panel, home))
     stock_home = stock.words(g.PAINT_LIT)[0]
     if names == ALL:                    # BPM's tick and paint, the meter's panel paint
-        _, bp_sym = m4asm.assemble_module(bp.SRC)
+        _, bp_sym = bp.module()
         assert home - bp_sym['bpm_paint'] == tick - bp_sym['bpm_tick'] and home != stock_home
     else:
         assert (tick, panel, home) == (g.SLEEP | 1, g.PANEL_PAINT | 1, stock_home) == struct.unpack_from('<3I', code, at)

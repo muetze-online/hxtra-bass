@@ -5,13 +5,12 @@ The Floor build is a layer of features on a base, chosen by the file passed (BAS
   stock    Line 6's Helix Floor 3.80.0 (the default, muetze 2026-12-11): the SHARC's Block 3 keeps 3 430 words free
            per DSP for the features' DSP code
   unbound  an image built by HX Unbound Floor (github.com/Suddl3/hx-unbound-floor), for NAM: its NAM A2 Lite for the
-           Floor's two DSPs fills Block 3 but 36 words, so features with DSP code do not fit there. Build it with that
-           repository's build_floor2.py with the options listed at BASES and pass the file (the setup page's own images
-           carry its metronome and browsing settings, whose settings menu takes the places and store IDs of ours: refused)
+           Floor's two DSPs fills Block 3 but 36 words, so features with DSP code do not fit there. tools/floor_unbound.py
+           makes it from the stock file (the images of that project's own setup page carry its metronome and browsing
+           settings, whose settings menu takes the places and store IDs of ours: refused)
 Any other base is refused, so the addresses each feature checks hold.
-On the Unbound base (NAM) every feature builds but click, di_blend, fx_gate and gate_sidechain (Block 3) and screen_mirror (it has
-its own), all together
-too but gr: beside dist_mix and auto_gain it runs past Entry 4's partition (2026-12-22; not yet run on a unit).
+On the Unbound base (NAM) every feature builds but screen_mirror (it has its own), all together too: the DSP code of click,
+di_blend, fx_gate and gate_sidechain goes to DDR2 there (tools/floor_sharc.py; 2026-12-23, not yet run on a unit).
 
   floor_overlay.py <base.hxf> -o <out.hxf> [--features a,b]   (HX_FLOOR_FEATURES: the same list)
 
@@ -32,17 +31,26 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   auto_gain  Global Settings > HXtra > Dist Mix Auto-Gain, On or Off, for dist_mix (tools/patch_floor_auto_gain.py; the
              Stomp's HX_AUTO_GAIN): the M4 sets it in every distortion block on both DSPs, no DSP code.
   di_blend   DI Blend (the Stomp's HX_DI_BLEND, tools/patch_floor_diblend.py): a knob on each of the four Output blocks
-             that adds the unprocessed Input 1A to what the block sends on. Stock base only: its DSP code needs Block 3.
+             that adds the unprocessed Input 1A to what the block sends on.
   fx_gate    the FX Loop gate (the Stomp's HX_FX_GATE, tools/patch_floor_gate.py): Gate (Off by default), Threshold and Decay
              after the own knobs of the twelve FX Loop and Return blocks (Mono 1..4, Stereo 1/2, 3/4), a noise gate on what each
-             return brings in. Stock base only: its DSP code needs Block 3. After di_blend: it wraps what that one's reader runs.
+             return brings in. After di_blend: it wraps what that one's reader runs.
   gate_sidechain  Input Sidechain on the Noise Gate block, Mono and Stereo (the Stomp's HX_GATE_SC, tools/patch_floor_sidechain.py):
              a knob after its own (Off by default); On, its gate is keyed by the input, each DSP by its Input block A (Input 1A for
-             paths 1A and 1B, Input 2A for 2A and 2B), (L + R) / 2 before the input's gate. Stock base only: its DSP code needs Block
-             3. After di_blend: it wraps what that one's bus writer and meter run.
+             paths 1A and 1B, Input 2A for 2A and 2B), (L + R) / 2 before the input's gate.
+             After di_blend: it wraps what that one's bus writer and meter run.
   click      the Metronome block (the Stomp's HX_CLICK, tools/patch_floor_click.py): Volume/Pan > Metronome, preset ID 381
-             (the Stomp's 181 is taken on the Floor). Stock base only: its DSP code needs Block 3. With the Stomp's M4
+             (the Stomp's 181 is taken on the Floor). With the Stomp's M4
              changes: its own block category and icon, LED, assign; added as a plain effect (not the EXP toe switch's).
+  phones     the Phones block (the Stomp's HX_PHONES_BLOCK, tools/patch_floor_phones.py): Send/Return > Phones, preset ID 517, sends
+             what it gets to the headphones and passes it on; Global Settings > Ins/Outs > Phones Monitor has HP Block too: the
+             blocks alone; and with them Dry (the guitar jack) or Input (path 1's Input block), fed by DSP 0. Stock primitives, no DSP code, both bases.
+  midi_block  the MIDI block (the Stomp's HX_MIDI_BLOCK, tools/patch_floor_midi.py): Modulation > MIDI, preset ID 518, sends a CC or
+             PC when it turns on or off and when a preset loads with it. No DSP code, both bases.
+  volume_off  Global Settings > Ins/Outs > Volume Knob Controls has Off too (the Stomp's HX_VOLUME_OFF,
+             tools/patch_floor_volume_off.py): the VOLUME knob moves no output. Data only, both bases.
+  overload_guard  past 100 % load a DSP gives audio blocks away instead of hanging screen and USB, and the Home screen says so (the
+             Stomp's HX_OVERLOAD_GUARD, tools/patch_floor_overload.py). No setting; both bases.
   dsp_meter  DSP Usage (tools/patch_floor_dsp_meter.py): HX Unbound Floor's DSP meter, block costs under the icons and the
              paths' sums in the title bar, set in Global Settings > HXtra (Blocks Off, On: HXtra's order, default On). Both bases
              (the Unbound one is built without NAM_DSP_METER, its own).
@@ -51,31 +59,42 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   tap_color  Global Settings > HXtra > Tap LED Color (tools/patch_floor_tap_color.py; the Stomp's HX_TAP_COLOR, its ring
              half): the TAP footswitch's ring in a palette colour (default Red, the stock one), Rainbow or Random. The stock
              Tap Tempo LED keeps its Off. After auto_gain and dsp_meter: its value text goes before theirs.
-  bpm        Global Settings > HXtra > Home Screen BPM (tools/patch_floor_bpm.py; the Stomp's HX_BPM, its Home half): the
-             tempo as a whole BPM under the preset number and a dot lit with the TAP ring, in the ring's colour; Off, Small,
-             Large. After dsp_meter (its paint runs the meter's first) and tap_color (its value text goes before theirs).
+  bpm        Global Settings > HXtra > BPM Display (tools/patch_floor_bpm.py; the Stomp's HX_BPM): the tempo as a whole BPM under
+             the preset number and a dot lit with the TAP ring; Font Size, Color and Dot Position as on the Stomp, virtual
+             settings. After dsp_meter (its paint runs the meter's first).
   tuner      Global Settings > HXtra > Tuner Activation (Hold, the stock, or Press: TAP opens the tuner at once) and
              Lock Tuner Settings (On: the tuner's knobs neither turn nor reset its settings; tools/patch_floor_tuner.py; the
              Stomp's HX_TUNER, there on a tuner page; the Floor's two tuner pages are full). After auto_gain, dsp_meter,
-             tap_color and bpm: its value texts go before theirs.
+             tap_color: its value texts go before theirs.
   gr         the GR Meter on the Home screen (tools/patch_floor_gr.py; the Stomp's tools/features/gr.py): ten lights on the line
              between the signal flow and the block panel for each compressor whose Mtr Size is on, several at once; its knobs
              Mtr Position, Mtr Direction and Mtr Size (Off by default) after the compressors' own. The
-             stock meter in a compressor's panel stays. On the Unbound base not beside dist_mix and auto_gain (Entry 4). After dsp_meter and bpm (it runs after their paints) and before breathing_line, which holds still under its Middle bars.
+             stock meter in a compressor's panel stays. After dsp_meter and bpm (it runs after their paints) and before breathing_line, which holds still under its Middle bars.
   breathing_line  Global Settings > HXtra > Breathing Line (tools/patch_floor_breathing_line.py; the Stomp's HX_BREATHING_LINE):
              the Home screen's divider (the block panel's page indicator at y 350) animated: Type (Off by default), Color (the
              selected block's by default), Speed and Size. After bpm (its tick runs BPM's first) and gr.
   preset_color  Global Settings > HXtra > Preset LED Color (tools/patch_floor_preset_color.py; the Stomp's HX_PRESET_COLOR, its
              global half): the current preset's ring in Preset footswitch mode in a palette colour (default Red, the stock one).
              Before menu (its label) and label_color.
-  long_press  Global Settings > HXtra > Long Press (tools/patch_floor_long_press.py; the Stomp's HX_LONG_PRESS, cut down): two
-             bindings, each Off or a footswitch FS1..FS5, FS7..FS11 with an action (Tuner, SnpshtUp, SnpshtDn, PresetUp,
-             PresetDn); the bound Stomp footswitch toggles on its release when tapped and runs the action when held. After the
-             features with value texts (its value texts go before theirs) and before menu, which gives its two IDs their range.
+  long_press  Global Settings > HXtra > Long Press (tools/patch_floor_long_press.py; the Stomp's HX_LONG_PRESS): a Hold action for each
+             of FS1..FS5 and FS7..FS11 (Off by default), Hold Time, and the virtual footswitches FS13..FS17 with a Function each, pressed
+             by a hold or by MIDI CC 20..24; a Stomp footswitch with a Hold toggles on its release when tapped. Virtual settings.
+  looper     Global Settings > HXtra > General (tools/patch_floor_looper.py; the Stomp's HX_LOOPER): Looper Stop>Ply and DblPress for the
+             1 Switch Looper's footswitch, both stock by default: a stopped loop plays on the release, so that a hold clears it unheard;
+             the double-press window lasts until the overdub starts. Virtual settings.
   inst_level  Global Settings > HXtra > Instrument (tools/patch_floor_inst_level.py; the Stomp's HX_INST_LEVEL): Active Instr. picks one
              of seven instruments (pressed, it opens the name editor on its name), Instr. Level is its own level (-15..+15 dB), and a preset's Guitar Pad takes -12..+12 dB too;
              the sum goes to the input gain of every path whose source is Guitar or Multi. After auto_gain (setter, reset) and the
              features with value texts, before menu, which gives its settings their range.
+  io_meter   Global Settings > HXtra > Meters > Meters I/O and Number I/O (tools/patch_floor_iometer.py; the Stomp's I/O Meters): the peak of
+             Input 1A and of the 1/4" output as bars on the Home screen, beside them their loudness in LUFS. After di_blend,
+             gate_sidechain and overload_guard (it wraps what their rows run, under them in Block 3), after every feature on the Home paint and
+             after inst_level, whose level it adds to the input. Both bases.
+  virtual    virtual Global Settings (tools/patch_floor_virtual.py; the Stomp's engine): settings beyond the store's spare IDs, each a
+             few bits of a saved record (tools/floor_setting_ids.py). Added by itself with a feature that has some. After
+             inst_level and before menu.
+  virtual_test  Global Settings > HXtra > Virtual Test: two virtual settings that do nothing, to try the engine on a unit. Not for
+             a release.
   menu       Global Settings > HXtra (tools/patch_floor_menu.py): a category of its own, the seventh icon, with the settings of
              the features above on pages. Added by itself with any of them (WITH_SETTINGS).
   label_color  the labels of those settings and of the block parameters HXtra adds in Teal, the stock ones white (the Stomp's
@@ -83,9 +102,20 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   transient_shaper   the stock firmware's hidden Transient Shaper (preset IDs 586 mono, 587 stereo) in the browser,
              Dynamics > Mono and Stereo after Autoswell, as the HX Stomp's HX_TRANSIENT_SHAPER (tools/patch_transient_shaper.py
              on kit_patch_amp's Floor branch: the two lists go into the tables' home, A.TABLE_HOME). Entry 0 data only; both bases.
+  save_fix   a preset saved on the unit or from HX Edit no longer comes back one byte short and unreadable (the Stomp's save_fix;
+             tools/patch_floor_save_fix.py). No setting; both bases.
+  blocks_off  the Metronome loads off and snapshots leave it alone (the Stomp's blocks_off; tools/patch_floor_blocks_off.py). No
+             setting. Needs click; both bases.
+  edit_keep  the knobs HXtra adds to stock models keep their values when HX Edit writes the whole preset, as it does when a drag makes
+             another block change places (the Stomp's edit_keep; tools/patch_floor_edit_keep.py). No setting; both bases.
   splash     the boot screen (tools/patch_floor_splash.py; the Stomp's tools/features/splash.py): the stock picture relabelled
              "HXtra" and our line of text under it in place of "Version 3.80.0" (HX_FLOOR_SPLASH_TEXT, default "Version 3.80.0
              HXtra"). Both bases.
+  store_repair   presets from HX Edit's Import and Paste arrive whole (tools/patch_floor_store_repair.py): each open store
+             file has a buffer of its own instead of the store's one, and the stock's repair of a store file no longer writes
+             over one that is just being written and takes the file's own good copy. Both bases.
+  nam_title  the NAM block's panel is titled "NAM", in the Amp blocks' colour and icon, not "Amp" in the IR's
+             (tools/patch_floor_nam_title.py). No setting; does nothing on the stock base, which has no NAM.
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON); on the Unbound base the base's own
@@ -108,23 +138,35 @@ import partition_guard  # noqa: E402
 import patch_dist  # noqa: E402
 import patch_floor_auto_gain  # noqa: E402
 import patch_floor_breathing_line  # noqa: E402
+import patch_floor_blocks_off  # noqa: E402
 import patch_floor_bpm  # noqa: E402
 import patch_floor_click  # noqa: E402
 import patch_floor_diblend  # noqa: E402
 import patch_floor_dsp_browser  # noqa: E402
 import patch_floor_dsp_meter  # noqa: E402
+import patch_floor_edit_keep  # noqa: E402
 import patch_floor_gate  # noqa: E402
 import patch_floor_gr  # noqa: E402
 import patch_floor_inst_level  # noqa: E402
+import patch_floor_iometer  # noqa: E402
 import patch_floor_label_color  # noqa: E402
 import patch_floor_long_press  # noqa: E402
+import patch_floor_looper  # noqa: E402
 import patch_floor_menu  # noqa: E402
+import patch_floor_midi  # noqa: E402
 import patch_floor_mirror  # noqa: E402
+import patch_floor_nam_title  # noqa: E402
+import patch_floor_overload  # noqa: E402
+import patch_floor_phones  # noqa: E402
 import patch_floor_preset_color  # noqa: E402
+import patch_floor_save_fix  # noqa: E402
 import patch_floor_sidechain  # noqa: E402
 import patch_floor_splash  # noqa: E402
+import patch_floor_store_repair  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
 import patch_floor_tuner  # noqa: E402
+import patch_floor_virtual  # noqa: E402
+import patch_floor_volume_off  # noqa: E402
 import patch_transient_shaper  # noqa: E402
 
 # The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
@@ -164,36 +206,51 @@ def screen_mirror(l6ia_bytes):
 
 FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in this order
     'click': patch_floor_click.patch,                 # adds a model: before dist_mix, as on the Stomp (build.py)
+    'phones': patch_floor_phones.patch,               # adds a model, as click
+    'midi_block': patch_floor_midi.patch,             # adds a model, as click
+    'volume_off': patch_floor_volume_off.patch,       # a stock setting's range and text, no other feature's bytes
     'dist_mix': patch_dist.patch_dist,
     'auto_gain': patch_floor_auto_gain.patch,         # dist_mix gives its models the parameter this one sets
     'di_blend': patch_floor_diblend.patch,
     'fx_gate': patch_floor_gate.patch,                # after click, dist_mix (they add models) and di_blend (its reader wrapper)
     'gate_sidechain': patch_floor_sidechain.patch,    # after di_blend (its bus writer and meter wrappers); under fx_gate in Block 3
+    'overload_guard': patch_floor_overload.patch,     # the audio task's wait and two pointers, no other feature's; under gate_sidechain in Block 3
     'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
     'dsp_browser': patch_floor_dsp_browser.patch,     # the browser's paint literal, no other feature's
     'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
-    'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint) and tap_color (value text, Displays place)
-    'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color, bpm: its value texts go before theirs
+    'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint)
+    'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color: its value texts go before theirs
     'gr': patch_floor_gr.patch,                       # after every feature on the tick and the paints but breathing_line
     'breathing_line': patch_floor_breathing_line.patch,   # after bpm (tick) and gr, whose shown word it reads
     'preset_color': patch_floor_preset_color.patch,   # its setting's label before menu reads it; Home paint after any
-    'long_press': patch_floor_long_press.patch,       # after every feature with value texts: its value texts go before theirs
-    'inst_level': patch_floor_inst_level.patch,       # after auto_gain (setter, reset) and long_press: its value texts go before theirs
+    'long_press': patch_floor_long_press.patch,
+    'looper': patch_floor_looper.patch,               # the 1 Switch Looper's state machine, no other feature's
+    'inst_level': patch_floor_inst_level.patch,       # after auto_gain (setter, reset) and every feature with value texts: its value texts go before theirs
+    'io_meter': patch_floor_iometer.patch,            # after di_blend, gate_sidechain, overload_guard (DSP), every Home paint and inst_level
+    'virtual_test': lambda d: d,                      # two virtual settings on a page of their own, nothing else
+    'virtual': patch_floor_virtual.patch,             # (with the features' names) after inst_level: the setter, the knob
     'menu': patch_floor_menu.patch,                   # after every feature with settings: their category; its value texts go before theirs
     'label_color': patch_floor_label_color.patch,     # after every feature with settings or parameters
     # after every feature that adds a model (click, dist_mix): it moves the two Dynamics lists into the tables' home
     'transient_shaper': lambda d: patch_transient_shaper.patch(d, amp=kp),
+    'save_fix': patch_floor_save_fix.patch,           # the save's two reads, no other feature's
+    'blocks_off': patch_floor_blocks_off.patch,       # after click, whose block it is for
+    'edit_keep': patch_floor_edit_keep.patch,         # two functions' entries, no other feature's
     'splash': patch_floor_splash.patch,               # Entries 0 (the boot text) and 9 (the picture), no other feature's bytes
+    'store_repair': patch_floor_store_repair.patch,   # the preset store's open, no other feature's bytes
+    'nam_title': patch_floor_nam_title.patch,         # the Unbound base's title patch, no other feature's bytes
     'screen_mirror': screen_mirror,
 }
 
 
-WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'bpm', 'tuner', 'gr', 'breathing_line', 'preset_color', 'long_press', 'inst_level')      # these bring menu with them
+WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'tuner', 'gr', 'breathing_line', 'preset_color', 'inst_level')      # these bring menu with them
 
 
 def with_menu(names):
-    """names, and menu with a feature that has settings."""
-    return list(names) + (['menu'] if 'menu' not in names and set(names) & set(WITH_SETTINGS) else [])
+    """names, and menu with a feature that has settings, virtual with one that has virtual ones."""
+    virtual = set(names) & set(patch_floor_virtual.SETTINGS)
+    more = (['virtual'] if virtual else []) + (['menu'] if virtual or set(names) & set(WITH_SETTINGS) else [])
+    return list(names) + [n for n in more if n not in names]
 
 
 def md5(path):
@@ -218,7 +275,10 @@ def overlay(l6ia, names):
     names = with_menu(names)
     for name, fn in FEATURES.items():
         if name in names:
-            l6ia = fn(l6ia, hidden_ag=True) if name == 'dist_mix' and 'auto_gain' in names else fn(l6ia)
+            if name == 'virtual':
+                l6ia = fn(l6ia, names)
+            else:
+                l6ia = fn(l6ia, hidden_ag=True) if name == 'dist_mix' and 'auto_gain' in names else fn(l6ia)
     return l6ia
 
 

@@ -119,7 +119,8 @@ def images(request, tmp_path_factory):
     else:
         built = tmp_path_factory.mktemp("built") / "out.hxf"
         cave = built.with_suffix(".cave.json")
-        r = subprocess.run([sys.executable, str(ROOT / "build.py"), stock, "-o", str(built), "--no-check"],
+        r = subprocess.run([sys.executable, str(ROOT / "build.py"), stock, "-o", str(built), "--no-check",
+                            "--work", str(built.parent / "work")],     # several workers build this fixture at once
                            capture_output=True, text=True, cwd=ROOT,
                            env={**os.environ, **FLAGS, "HX_MODULE_MAP": str(cave)})
         assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]

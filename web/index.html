@@ -482,6 +482,7 @@
         </div>
       </div>
     </div>
+    <div id="floor" hidden></div>
     <p class="tip" id="featNone" hidden data-i18n="feat.none"></p>
     <p class="tip" id="featXl" hidden data-i18n="device.xlScope"></p>
   </section>
@@ -733,6 +734,7 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="1209", ATTR{idProduct}=="0001", TAG+="uaccess
 <script src="nam2ir-core.js"></script>
 <script src="ramrun.js"></script>
 <script src="hxedit-web.js"></script>
+<script src="floor.js"></script>
 <script>
 // Translations: EN is the English of every string the page shows, by key: each data-i18n element's HTML
 // (empty in the page; setLang fills it), each data-i18n-label element's aria-label, and the strings the
@@ -3359,6 +3361,7 @@ var LANG_NAMES = {
           "https://line6.com/software/",
         );
     }
+    if (device === Floor.UNIT) s = Floor.words(lang, key, s);
     return String(s).replace(/\{(\w+)\}/g, function (_, k) { return vars && vars[k] != null ? vars[k] : "{" + k + "}"; });
   }
   function setLang(code) {
@@ -3492,6 +3495,8 @@ var LANG_NAMES = {
     HX_Stomp: "m4cache.json",
     HX_Stomp_XL: "m4cache-xl.json",
   };
+  cacheFiles[Floor.UNIT] = "m4cache-floor.json";        // the Helix Floor (floor.js): offered where the release has it
+  redraw.push(function () { Floor.draw(lang); });
   var optBoxes = Array.prototype.slice.call(document.querySelectorAll("[data-option]"));
   var dspBoxes = Array.prototype.slice.call(document.querySelectorAll("[data-dsp]"));
   var slotRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="slots"]'));
@@ -3620,6 +3625,7 @@ var LANG_NAMES = {
     return (
       "HXtra" +
       (device === "HX_Stomp_XL" ? "_XL" : "") +
+      (device === Floor.UNIT ? "_Floor" : "") +
       (release ? "_" + release : "") +
       ".hxf"
     );
@@ -3668,6 +3674,7 @@ var LANG_NAMES = {
     $("fwName").textContent = firmwareName();
       relDraw();
     dspDraw();
+    Floor.pick(device === Floor.UNIT, lang);
   }
   if (canBuild) {
     Object.keys(cacheFiles).forEach(function (unit) {
@@ -3681,6 +3688,7 @@ var LANG_NAMES = {
             caches[unit] =
               c.unit === unit || (unit === "HX_Stomp" && !c.unit) ? c : null;
             if (device === unit) applyCache(caches[unit]);
+            if (unit === Floor.UNIT) Floor.offer(caches[unit]);
           },
           function () {
             caches[unit] = null;
@@ -3714,9 +3722,10 @@ var LANG_NAMES = {
 
     var worker = null;
     var picked = { choices: choices(), slots: dsp ? slotsPicked() : 3 };
+    if (device === Floor.UNIT) picked = { choices: Floor.choices(), slots: 0 };
     file.arrayBuffer().then(function (buf) {
         if (token !== buildId) return;
-      worker = new Worker("firmware-worker.js");
+      worker = new Worker(device === Floor.UNIT ? "floor-worker.js" : "firmware-worker.js");
         activeWorker = worker;
       worker.onmessage = function (e) {
           if (token !== buildId) return;
@@ -3760,7 +3769,7 @@ var LANG_NAMES = {
         finish();
         fwShow("bad", ["fw.startTitle"], ["fw.startText", { err: e.message || "Worker error" }]);
       };
-      worker.postMessage({ stock: buf, features: features.concat(ticked(optBoxes, "option"), dsp ? ticked(dspBoxes, "dsp") : []),
+      worker.postMessage({ stock: buf, features: device === Floor.UNIT ? Floor.picked() : features.concat(ticked(optBoxes, "option"), dsp ? ticked(dspBoxes, "dsp") : []),
             slots: picked.slots, device: device,}, [buf]);
     }, function () {
         if (token !== buildId) return;
@@ -4062,7 +4071,7 @@ var LANG_NAMES = {
         if (it.info.slimmable) meta.appendChild(el("span", "chip", t("conv.chipSlim")));
         if (it.info.exponent) meta.appendChild(el("span", "chip", t("conv.chipScaled", { k: Math.pow(2, it.info.exponent) })));
         if (it.info.inputDbu !== null) meta.appendChild(el("span", "chip", t("conv.chipTrim", { dbu: it.info.inputDbu })));
-        if (it.info.loudDb !== null) meta.appendChild(el("span", "chip", t("conv.chipLoud", { db: (it.info.loudDb > 0 ? "+" : "") + it.info.loudDb.toFixed(1) })));
+        if (it.info.loudDb !== null && !(device === Floor.UNIT)) meta.appendChild(el("span", "chip", t("conv.chipLoud", { db: (it.info.loudDb > 0 ? "+" : "") + it.info.loudDb.toFixed(1) })));
         if (it.info.modeledBy) meta.appendChild(el("span", "chip", t("conv.chipBy", { who: it.info.modeledBy })));
         if (it.info.gear) meta.appendChild(el("span", "chip", it.info.gear));
         it.info.warnings.forEach(function (w) { meta.appendChild(el("span", "chip warn", w)); });

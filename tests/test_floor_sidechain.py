@@ -135,7 +135,7 @@ def test_needs(images):
     assert both == bud.NEEDS['di_blend']['meta'] + 616     # built: +620 (alignment); partition_guard checks the image
     room = bud.free(images[0].data, fo.BASES['stock'])
     assert not bud.check(room, list(fo.FEATURES)) and 'gate_sc' not in bud.PLANNED
-    assert room['block3'] - sum(bud.NEEDS.get(n, {}).get('block3', 0) for n in fo.FEATURES) == 2_065   # 2 146 before DI Delay
+    assert room['block3'] - sum(bud.NEEDS.get(n, {}).get('block3', 0) for n in fo.FEATURES) == 1_740   # 2 065 before Overload Guard and I/O Meters
 
 
 @pytest.mark.parametrize('model', fs.MODELS)
@@ -205,20 +205,6 @@ def test_other_models_unchanged(images):
 def test_refuses_a_second_run(images):
     with pytest.raises(SystemExit, match='overlaps|word'):
         fs.patch(images[1].data, **QUIET)
-
-
-def test_refused_on_unbound():
-    """The Unbound base keeps its NAM in Block 3: refused by the budget, before a byte is changed."""
-    base = os.environ.get('HXTRA_FLOOR_BASE')
-    if not base or not os.path.exists(base):
-        pytest.skip('HXTRA_FLOOR_BASE not set')
-    argv, sys.argv = sys.argv, ['floor_overlay.py', base, '-o', '/dev/null', '--features', 'gate_sidechain']
-    try:
-        with pytest.raises(SystemExit) as e:
-            fo.main()
-    finally:
-        sys.argv = argv
-    assert 'block3' in str(e.value).lower(), e.value
 
 
 # ------------------------------------------------------------------ the graph

@@ -602,9 +602,13 @@ def encode(text, ctx=None):
 
 
 # ------------------------------------------------------------------ source files
+DDR_VISA = 0x600000         # a pm section from here on is VISA in DDR2: short-word addresses, an instruction three parcels
+
+
 class Section:
     def __init__(self, kind, addr):
         self.kind, self.addr, self.words = kind, addr, []
+        self.unit = 3 if kind == "pm" and addr >= DDR_VISA else 1     # addresses an instruction takes
 
 
 def assemble(src, name="<src>", syms=None):
@@ -630,14 +634,14 @@ def assemble(src, name="<src>", syms=None):
                 if kind == "label":
                     if sec is None:
                         raise AsmError("label before any .section")
-                    at = sec.addr + len(sec.words)
+                    at = sec.addr + sec.unit * len(sec.words)
                     if final and syms.get(s) != at:
                         raise AsmError(f"label '{s}' moved or is defined twice")
                     if not final and s in syms:
                         raise AsmError(f"'{s}' is defined twice")
                     syms[s] = at
                     continue
-                ctx = Ctx(0 if sec is None else sec.addr + len(sec.words), syms, final)
+                ctx = Ctx(0 if sec is None else sec.addr + sec.unit * len(sec.words), syms, final)
                 m = re.match(r"\.(\w+)\s*(.*)$", s)
                 if not m:
                     if sec is None or sec.kind != "pm":
@@ -680,7 +684,7 @@ def main():
     for s in sections:
         print(f"; {s.kind} {s.addr:#x}  {len(s.words)} words")
         for i, w in enumerate(s.words):
-            print(f"{s.addr + i:06x}  {w:012x}" if s.kind == "pm" else f"{s.addr + i:06x}  {w:08x}")
+            print(f"{s.addr + s.unit * i:06x}  {w:012x}" if s.kind == "pm" else f"{s.addr + i:06x}  {w:08x}")
     for k, v in sorted(syms.items(), key=lambda kv: kv[1]):
         print(f"; {v:#08x} {k}")
 

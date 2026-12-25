@@ -1,14 +1,12 @@
-"""floor_overlay feature bpm (tools/patch_floor_bpm.py, src/m4/floor/floor_bpm.s) on the stock Floor base (HELIX_FLOOR_HXF),
-alone, after the DSP meter and with every other feature, built through floor_overlay's main.
+"""floor_overlay feature bpm (tools/patch_floor_bpm.py, src/m4/floor/floor_bpm.s) on both Floor bases (HELIX_FLOOR_HXF: stock,
+HXTRA_FLOOR_BASE: HX Unbound Floor), alone, after the DSP meter and with others, built through floor_overlay.
 
-The image: the beat task's sleep call on bpm_tick, the home view's paint literal on bpm_paint (which runs the stock paint or the
-meter's first), the setting's limits case, its labels, the value-text jump and the colour pairs.
+The image: the beat task's sleep call on bpm_tick, the home view's paint literal on bpm_paint (which runs the paint before), the colour pairs.
 The M4, the built image's own Entry 0 in the emulator: the tick sleeps as before and asks for the home view's repaint (1, 0) only
-when the size, the ring's light, its colour or the period changed, and only while the home view is up; the paint draws the
-tempo (Global BPM or Preset BPM as Tempo Select says, by the firmware's own GET_VALUE) and the dot in the ring's screen colour,
-pixel by pixel, Small and Large, '--' without a tempo, nothing when Off. The firmware's limits function gives 0..2, default 1
-(stock 0..9, default 8); the page function, the long label and the value text show the setting, and the other texts still come.
-Not covered: the render task and the LCD on the unit, the beat task's timing, saving the setting (muetze's test)."""
+when something shown changed, and only while the home view is up; the beat is the ring's, our own without Tap Tempo LED, red on a tap;
+the paint wipes what the frame had of ours, then draws the dot pixel by pixel and the text in the font, colour and place, by the
+firmware's own size function and, once, its own draw function; narrow while path 1 is split. The settings page shows them.
+Not covered: the render task and the LCD on the unit, the beat task's timing, saving the settings (muetze's test)."""
 import os
 import struct
 import sys
@@ -20,282 +18,413 @@ ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
 import floor_overlay as fo  # noqa: E402
+import floor_setting_ids as ids  # noqa: E402
+import image_store  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
-import m4asm  # noqa: E402
 import patch_floor_bpm as bp  # noqa: E402
 import patch_floor_dsp_meter as dm  # noqa: E402
-import patch_floor_mirror as fm  # noqa: E402
-import patch_floor_tap_color as tc  # noqa: E402
+import patch_floor_virtual as vs  # noqa: E402
+from features import bpm as stomp_bpm  # noqa: E402
 from features import tap_color as stomp  # noqa: E402
 from test_floor_label_color import bl_target  # noqa: E402
-from test_floor_menu import hx_pages, text_next  # noqa: E402
+from test_floor_menu import hx_pages, rd  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
+from test_floor_virtual import data_of  # noqa: E402
 
 pytestmark = pytest.mark.firmware
-ALL = 'click,dist_mix,auto_gain,di_blend,dsp_meter,tap_color,bpm,label_color,screen_mirror'
-CASES = ('bpm', 'dsp_meter,bpm', ALL)
-REDRAW, HOME_VIEW, PERIOD = 0x2808a060, 0x2818c21c, 0x281b9b3c
+ALL = ('dsp_meter', 'tap_color', 'bpm', 'tuner', 'gr', 'breathing_line', 'label_color')
+CASES = (('bpm',), ('dsp_meter', 'bpm'), ALL)
+REDRAW, HOME_VIEW, CLOCK, EXTERNAL = 0x2808a060, 0x2818c21c, 0x28156d10, 0x2809305c
+BLINKS, TAPPED = 0x281b9b40, 0x281b9f70
 LED_TAP = 0x281751c0 + 12 * 11
-STORE, LIMITS, PAGE_ID, LONG_LABEL = 0x284e80ac, 0x2814ea2c, 0x280c2cd8, 0x28094020
-OBJ, VALUE, OUT = 0x29f00000, 0x29f01000, 0x29f02000
-FB, W, X0, Y0 = 0x285a3f50, 800, 4, 58
+STORE, CONTAINER = 0x284e80ac, 57
+TEXT, GLYPH, IMAGE, LAYOUT, GLYPHS = 0x2808c760, 0x2808cccc, 0x2808b5a4, 0x2818c104, 0x2971b950
+FB, W, X0, Y0 = 0x285a3f50, 800, 4, 49
+FB2 = FB + 0xbb800
 BACK, SENTINEL = 0x1234, 0x5a5a
+EXTERNAL_TEMPO = 0x28150910                                          # GET_VALUE's literal
+XL, L, M, S, OFF = range(5)
+LEFT, RIGHT, NO_DOT = range(3)
+FONT = {XL: 3, L: 4, M: 1, S: 0}
+TOP = {XL: 52, L: 52, M: 53, S: 49}
+COLOURS = (0xffffff, 0xb1b1b1, 0xff0000, 0xff7f00, 0xffff00, 0x00ff00, 0x00ffff, 0x0080ff, 0xb000ff)
 
 
-def build(stock, path, names):
-    argv, sys.argv = sys.argv, ['floor_overlay.py', stock, '-o', path, '--features', names]
-    try:
-        fo.main()
-    finally:
-        sys.argv = argv
-    return kp.get_entry_swapped(kp.load_l6ia_from_any(path)[0], 0)
+@pytest.fixture(scope='module', params=['stock', 'unbound'])
+def images(request):
+    """{features: Entry 0}, the base under (), its fonts under 'fonts'"""
+    data = data_of(request.param)
+    out = {n: kp.get_entry_swapped(fo.overlay(data, n), 0) for n in CASES}
+    return {(): kp.get_entry_swapped(data, 0), 'fonts': fonts(kp.get_entry_swapped(data, 8)), **out}
 
 
-@pytest.fixture(scope='module')
-def images(tmp_path_factory):
-    """{features: Entry 0}, stock under ''"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out = {'': kp.get_entry_swapped(kp.load_l6ia_from_any(stock)[0], 0)}
-    for names in CASES:
-        out[names] = build(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names)
+def fonts(e7):
+    """The five fonts as the boot lays them out: the gap, then 128 of {width, height, picture}."""
+    names = image_store.names(e7)
+    first = names.index(b'10_regularFont')
+    assert names[first:first + 5] == [b'10_regularFont', b'13_boldFont', b'13_lightFont', b'23_boldFont', b'23_lightFont']
+    out = b''
+    for i in range(5):
+        r = struct.unpack_from('<12I', e7, image_store.record_at(e7, first + i))
+        out += struct.pack('<I', r[5]) + e7[r[11]:r[11] + 128 * 12]
     return out
 
 
-def rd(e0, va, n):
-    at = fm.offset(e0, va, n)
-    return bytes(e0[at:at + n])
+def width(fonts, font, text):
+    gap, = struct.unpack_from('<I', fonts, 0x604 * font)
+    return sum(struct.unpack_from('<I', fonts, 0x604 * font + 4 + 12 * ord(c))[0] + gap for c in text) - gap
 
 
 def module(e0):
-    """(its address, symbols): from the beat task's bl."""
-    _, sym = m4asm.assemble_module(bp.SRC)
-    return bl_target(e0, bp.SLEEP_SITE) - sym['bpm_tick'], sym
+    """(its address, symbols): the end of its window (other features' ticks may come before it)."""
+    code, sym = bp.module()
+    va = (bp.CODE_TOP - len(code)) & ~3
+    assert rd(e0, va, sym['bpm_else']) == bytes(code[:sym['bpm_else']])
+    return va, sym
 
 
 def test_image(images):
-    stock = images['']
-    code, sym = m4asm.assemble_module(bp.SRC)
-    assert bl_target(stock, bp.SLEEP_SITE) == bp.SLEEP and rd(stock, bp.PAINT_LIT, 4) == struct.pack('<I', bp.PAINT)
-    assert rd(stock, bp.LIMIT_CASE, 6) == bp.LIMIT_STOCK
-    dm_code, dm_sym = m4asm.assemble_module(dm.SRC)
-    dm_code = dm.hxtras(dm_code, dm_sym)
-    for names in CASES:
+    stock = images[()]
+    code, sym = bp.module()
+    assert bl_target(stock, bp.SLEEP_SITE) == bp.SLEEP and rd(stock, bp.PAINT_LIT, 4) != b''
+    base_paint = rd(stock, bp.PAINT_LIT, 4)
+    for names in CASES[:2]:
         e0 = images[names]
         va, _ = module(e0)
+        assert bl_target(e0, bp.SLEEP_SITE) == va + sym['bpm_tick']
         assert va % 4 == 0 and bp.CODE_TOP - bp.ROOM <= va and va + len(code) <= bp.CODE_TOP
         assert rd(e0, va, sym['bpm_else']) == bytes(code[:sym['bpm_else']])
         assert rd(e0, bp.SLEEP_SITE - 4, 4) == bp.SLEEP_ARG
         assert rd(e0, bp.PAINT_LIT, 4) == struct.pack('<I', (va + sym['bpm_paint']) | 1)
-        before = struct.unpack('<I', rd(e0, va + sym['bpm_else'], 4))[0]
-        if names == 'bpm':
-            assert before == bp.PAINT
-        else:                                   # the DSP meter's dm_paint, which runs the stock paint
-            assert before & 1 and rd(e0, (before & ~1) - dm_sym['dm_paint'], len(dm_code)) == dm_code
-        assert rd(e0, bp.LIMIT_CASE, 6) == bytes.fromhex('0223 0122 0224')            # default 1, max 2
-        for table in bp.LABELS:
-            assert rd(e0, table + bp.LABEL_LEN * bp.ID, bp.LABEL_LEN).rstrip(b'\0') == bp.LABEL
-        assert text_next(e0) == (va + sym['bpm_text']) | 1
-        got = struct.unpack(f'<{2 * bp.PAIRS}I', rd(e0, va + sym['bpm_pairs'], 8 * bp.PAIRS))
+        before = rd(e0, va + sym['bpm_else'], 4)
+        assert (before == base_paint) == (names == ('bpm',) or base_paint != struct.pack('<I', dm.PAINT))
+        got = struct.unpack(f'<{2 * bp.PAIRS}I', rd(e0, struct.unpack('<I', rd(e0, va + sym['bpm_pairs'], 4))[0], 8 * bp.PAIRS))
         assert list(zip(got[0::2], got[1::2])) == bp.pairs()
 
 
-def unit(m4emu, e0, value=1, home=1, mode=2, colour=0x0300ff, period=500, select=None, bpm=None):
-    """The emulated M4: the setting's record (type 2, value; None: not filled yet), the home view up or not, the TAP ring's
-    LED record (mode, colour), the beat's period; select (Tempo Select) and bpm ({15: float, 16: float}) for the paint."""
-    m = machine(m4emu, e0)
-    m.write(STORE + 40 * bp.ID + 8, struct.pack('<2I', 0 if value is None else 2, value or 0))
-    m.u32(HOME_VIEW, home)
-    led(m, mode, colour)
-    m.u32(PERIOD, period)
-    m.write(STORE + 40 * 14 + 8, struct.pack('<2I', 2, select or 0))
-    for sid, v in (bpm or {}).items():
-        m.write(STORE + 40 * sid + 8, struct.pack('<If', 3, v) if isinstance(v, float) else struct.pack('<2I', *v))
-    m.stub(bp.SLEEP)
-    m.stub(REDRAW)
-    return m
+def test_choices():
+    """The settings are the Stomp's, less its dead Both."""
+    for (_, _, choices, default), theirs in zip(vs.BPM, stomp_bpm.SETTINGS):
+        assert choices == tuple(c for c in theirs.choices if c) and default == theirs.default
 
 
-def led(m, mode, colour):
-    m.u8(LED_TAP + 1, mode)
-    m.write(LED_TAP + 8, struct.pack('<HB', colour & 0xffff, colour >> 16))
+def word(values):
+    """The container's record for {'font': ..}."""
+    out = ids.CONTAINERS[CONTAINER]
+    for (_, _, _, default), key in zip(vs.BPM, ('font', 'color', 'dot')):
+        out ^= (values.get(key, default) ^ default) << ids.field(f'bpm.{key}')[2]
+    return out
 
 
-def tick(m, e0):
-    """The beat task's sleep -> the repaints asked for."""
-    n = len(m.calls(REDRAW))
-    m.call(bl_target(e0, bp.SLEEP_SITE) | 1, 1000)
-    assert m.calls(bp.SLEEP)[-1][0] == 1000
-    return [c[:2] for c in m.calls(REDRAW)[n:]]
+class Unit:
+    def __init__(self, m4emu, e0, fonts=b'', home=1, tempo=120.0, filled=True, draw=False, **values):
+        self.e0, self.now = e0, 5_000_000
+        self.external = 0
+        m = self.m = machine(m4emu, e0)
+        self.put(14, 2, 2) if filled else m.write(STORE + 40 * 14 + 8, bytes(8))
+        self.set(**values)
+        self.tempo(tempo)
+        m.u32(HOME_VIEW, home)
+        m.u8(BLINKS, 1)
+        self.led(1)
+        m.write(GLYPHS, fonts)
+        m.write(LAYOUT + 0x25, bytes(6))
+        m.stub(bp.SLEEP)
+        m.stub(REDRAW)
+        m.stub(CLOCK, lambda m: m.reg('r0', self.now))
+        m.stub(EXTERNAL, lambda m: m.reg('r0', self.external))
+        self.texts = []
+        if not draw:
+            m.stub(TEXT, self.text)
+        self.va, self.sym = module(e0)
+        self.before = struct.unpack('<I', rd(e0, self.va + self.sym['bpm_else'], 4))[0]
+        m.stub(self.before, self.stock_paint)
+        self.at_stock = None
+
+    def put(self, sid, kind, value):
+        self.m.write(STORE + 40 * sid + 8, struct.pack('<If' if kind == 3 else '<2I', kind, value))
+
+    def set(self, **values):
+        self.put(CONTAINER, 2, word(values))
+
+    def tempo(self, bpm, sid=15):
+        self.put(sid, *((3, bpm) if isinstance(bpm, float) else bpm))
+        at, = struct.unpack('<I', rd(self.e0, EXTERNAL_TEMPO, 4))       # with an external clock the getter reads it here
+        self.m.write(at, self.m.read(STORE + 40 * sid + 8, 8))
+
+    def led(self, mode, colour=0x0300ff):
+        self.m.u8(LED_TAP + 1, mode)
+        self.m.write(LED_TAP + 8, struct.pack('<HB', colour & 0xffff, colour >> 16))
+
+    def tick(self, ms=1):
+        """ms rounds of the beat task's sleep -> the repaints asked for."""
+        n = len(self.m.calls(REDRAW))
+        for _ in range(ms):
+            self.now += 1000
+            self.m.call(bl_target(self.e0, bp.SLEEP_SITE) | 1, 1000)
+        assert self.m.calls(bp.SLEEP)[-1][0] == 1000
+        asked = [c[:2] for c in self.m.calls(REDRAW)[n:]]
+        assert set(asked) <= {(1, 0)}
+        return len(asked)
+
+    def text(self, m):
+        x = [m.reg(f'r{i}') for i in range(4)] + list(struct.unpack('<5I', m.read(m.reg('sp'), 20)))
+        text = m.read(x[1], x[2]).split(b'\0')[0].decode()
+        assert x[5] & 0xff == x[5] and x[7:] == [0, 0]
+        self.texts.append((x[0], text, x[3], x[4], x[5], x[6]))
+
+    def stock_paint(self, m):
+        assert m.reg('r1') == 0x29f03000
+        self.at_stock = self.pixels(m.reg('r0'))
+        m.reg('r0', SENTINEL)
+
+    def pixels(self, frame):
+        raw = self.m.read(frame + 2 * W * 45, 2 * W * 65)
+        px = struct.unpack(f'<{W * 65}H', raw)
+        return {(i % W, 45 + i // W): v for i, v in enumerate(px) if v != BACK}
+
+    def paint(self, frame=FB, fresh=True):
+        """The home view's paint -> (the texts drawn, the pixels that are not BACK)"""
+        if fresh:
+            self.m.write(frame + 2 * W * 45, struct.pack('<H', BACK) * (W * 65))
+        self.texts = []
+        lit = self.va + self.sym['bpm_paint'] | 1
+        assert self.m.call(lit, frame, 0x29f03000) == SENTINEL
+        assert all(t[0] == frame for t in self.texts)
+        return [t[1:] for t in self.texts], self.pixels(frame)
 
 
 @pytest.mark.parametrize('names', CASES)
 def test_tick(m4emu, images, names):
-    e0 = images[names]
-    m = unit(m4emu, e0)
-    assert tick(m, e0) == [(1, 0)]                                      # the first: the home view's list
-    assert tick(m, e0) == []
-    led(m, 1, 0x0300ff)                                                 # the beat's half period: the ring off
-    assert tick(m, e0) == [(1, 0)] and tick(m, e0) == []
-    led(m, 1, 0xff3200)                                                 # another colour
-    assert tick(m, e0) == [(1, 0)] and tick(m, e0) == []
-    m.u32(PERIOD, 400)                                                  # another tempo
-    assert tick(m, e0) == [(1, 0)] and tick(m, e0) == []
-    m.write(STORE + 40 * bp.ID + 12, struct.pack('<I', 2))             # Large
-    assert tick(m, e0) == [(1, 0)] and tick(m, e0) == []
-    m.u32(HOME_VIEW, 0)                                                 # another screen: nothing, the change waits
-    led(m, 2, 0x0300ff)
-    assert tick(m, e0) == [] and tick(m, e0) == []
-    m.u32(HOME_VIEW, 1)
-    assert tick(m, e0) == [(1, 0)] and tick(m, e0) == []
-
-
-@pytest.mark.parametrize('value', (None, 0))
-def test_tick_off(m4emu, images, value):
-    """Off, and before the boot fills the store: no repaint, whatever the ring does; then Small asks once."""
-    e0 = images['bpm']
-    m = unit(m4emu, e0, value)
-    for mode in (2, 1, 2):
-        led(m, mode, 0x0300ff)
-        assert tick(m, e0) == []
-    m.write(STORE + 40 * bp.ID + 8, struct.pack('<2I', 2, 1))
-    assert tick(m, e0) == [(1, 0)]
-
-
-def glyphs(e0, va, sym):
-    return [rd(e0, va + sym['bpm_font'] + 7 * k, 7) for k in range(11)]
-
-
-def expected(e0, size, lit, rgb, text):
-    """The box as the paint should leave it: {(x, y): colour}, x and y from the box's corner."""
-    va, sym = module(e0)
-    s = (0, 2, 3)[size]
-    box = {(x, y): 0 for x in range(23 * s) for y in range(7 * s)}
-    if lit:
-        rows = rd(e0, va + sym['bpm_discs'], 20)[(s - 2) * 8:(s - 2) * 8 + 4 * s]
-        for i, w in enumerate(rows):
-            for x in range((4 * s - w) // 2, (4 * s - w) // 2 + w):
-                box[x, 3 * s // 2 + i] = rgb
-    font = glyphs(e0, va, sym)
-    for k, ch in enumerate(text):
-        g = font[10 if ch == '-' else int(ch)]
-        for row in range(7):
-            for col in range(5):
-                if g[row] >> (4 - col) & 1:
-                    for dx in range(s):
-                        for dy in range(s):
-                            box[6 * s + 6 * s * k + col * s + dx, row * s + dy] = rgb
-    return box
-
-
-def paint(m, e0):
-    """The home view's paint on a frame of BACK: the paint before ours once, then the box -> the frame's rows 50..90."""
-    va, sym = module(e0)
-    before = struct.unpack('<I', rd(e0, va + sym['bpm_else'], 4))[0]
-    m.stub(before, lambda m: m.reg('r0', SENTINEL))
-    m.write(FB + 2 * W * 50, struct.pack('<H', BACK) * (W * 41))
-    n = len(m.calls(before))
-    assert m.call(rd_paint(e0), FB, 0x29f03000) == SENTINEL
-    assert [c[:2] for c in m.calls(before)[n:]] == [(FB, 0x29f03000)]
-    return {(x, y): struct.unpack('<H', m.read(FB + 2 * (W * y + x), 2))[0] for y in range(50, 91) for x in range(0, 120)}
-
-
-def rd_paint(e0):
-    return struct.unpack('<I', rd(e0, bp.PAINT_LIT, 4))[0]
-
-
-def check(frame, box):
-    for (x, y), c in frame.items():
-        want = box.get((x - X0, y - Y0), BACK)
-        assert c == want, f'({x}, {y}): {c:#06x}, not {want:#06x}'
-
-
-def tenths(v):
-    return int(struct.unpack('<f', struct.pack('<f', v))[0] * 10 + 0.5)
-
-
-@pytest.mark.parametrize('names', CASES)
-@pytest.mark.parametrize('size, select, bpm, text', (
-    (1, 2, {15: 120.0, 16: 90.0}, '120'),       # Global: Global BPM
-    (2, 1, {15: 120.0, 16: 90.0}, '90'),        # Per Preset: Preset BPM, no leading 0
-    (1, 0, {15: 120.0, 16: 98.6}, '99'),        # Per Snapshot: Preset BPM, whole, rounded
-    (2, 2, {15: 60.04, 16: 90.0}, '60'),
-    (1, 2, {15: 100.0}, '100'),                 # the tens' 0 drawn
-    (2, 1, {16: (2, 90)}, '--'),                # not a float: no tempo
-    (1, 1, {16: 0.5}, '--'),
-))
-def test_paint(m4emu, images, names, size, select, bpm, text):
-    e0 = images[names]
-    for mode, colour in ((2, 0x0300ff), (1, stomp.LEDS[6]), (2, stomp.rainbow()[5][0])):
-        m = unit(m4emu, e0, size, mode=mode, colour=colour, select=select, bpm=bpm)
-        assert tick(m, e0) == [(1, 0)]
-        rgb = dict(bp.pairs())[colour]
-        check(paint(m, e0), expected(e0, size, mode == 2, rgb, text))
-
-
-def test_paint_values(m4emu, images):
-    """Whole BPM as the stock's tenths, rounded: 20..300 in steps of 0.1."""
-    e0 = images['bpm']
-    m = unit(m4emu, e0, 1, select=2, bpm={15: 120.0})
-    tick(m, e0)
-    va, sym = module(e0)
-    tempo = va + sym['bpm_tempo']
-    for t in [20 + k / 10 for k in range(2801)][::7] + [999.4, 999.6, 1000.0]:
-        m.write(STORE + 40 * 15 + 8, struct.pack('<If', 3, t))
-        want = (tenths(t) + 5) // 10
-        assert m.call(tempo | 1) == (want if want < 1000 else 0), t
-
-
-@pytest.mark.parametrize('value', (0, None))
-def test_paint_off(m4emu, images, value):
-    """Off: the paint before ours, nothing else."""
-    e0 = images['dsp_meter,bpm']
-    m = unit(m4emu, e0, value, select=2, bpm={15: 120.0})
-    tick(m, e0)
-    check(paint(m, e0), {})
-
-
-def test_paint_colours(m4emu, images):
-    """Every ring colour the tap_color feature sends has its screen colour; one it does not send, its own channels."""
-    e0 = images[ALL]
-    va, sym = module(e0)
-    m = unit(m4emu, e0)
-    for ring, screen in bp.pairs() + [(0, bp.pairs()[0][1]), (0x123456, bp.rgb555(0x563412))]:
-        assert m.call((va + sym['bpm_rgb']) | 1, ring) == screen, hex(ring)
-
-
-@pytest.mark.parametrize('names', ('',) + CASES)
-def test_settings_page(m4emu, images, names):
-    """The setting as the unit shows it, by the firmware's own functions: its limits, place, label and value text."""
-    e0 = images[names]
-    m = machine(m4emu, e0)
-    m.write(OBJ, bytes(0x28))
-    m.u32(OBJ + 4, bp.ID)
-    assert m.call(LIMITS, OBJ) == 0
-    rec = struct.unpack('<10I', m.read(OBJ, 40))[2:]
-    assert [x & 0xff for x in rec[0::2]] == [2, 2, 2, 2]
-    assert rec[1::2] == ((8, 0, 9, 8) if names == '' else (1, 0, 2, 1))                # value (the default), min, max, default
-    assert hx_pages(m)[-1:] == ([] if names == '' else [[118, tc.ID, bp.ID]] if names == ALL else [[bp.ID]])
-    m.call(LONG_LABEL, bp.ID, OUT, 27)
-    assert m.read(OUT, 27).rstrip(b'\0') == (b'' if names == '' else bp.LABEL)
-
-    stock = {(sid, v): text(machine(m4emu, images['']), sid, v) for sid in (25, 26, 27, 14) for v in (0, 1, 2)}
-    assert {k: text(m, *k) for k in stock} == stock                     # the stock texts still come
-    if names == '':
+    u = Unit(m4emu, images[names], color=9)
+    if names == ALL:                                                    # the others' ticks run in front of or behind it
+        u.set(font=OFF, dot=NO_DOT)
+        base = u.tick(40)
+        u.set(color=9)
+        assert u.tick(40) > base
         return
-    assert [text(m, bp.ID, v) for v in range(3)] == list(bp.NAMES)
-    assert text(m, bp.ID, 8) == b'Small' and text(m, bp.ID, 2, 3) == b'La'
-    if names == ALL:                                                    # and Tap LED Color's, Auto-Gain's and the meter's
-        assert (text(m, tc.ID, 6), text(m, 118, 1), text(m, 122, 2)) == (b'Blue', b'On', b'Numbers')
+    assert u.tick() == 1 and u.tick(40) == 0                            # the first: the home view's list
+    u.led(2)
+    assert u.tick() == 1 and u.tick(40) == 0                            # the beat
+    u.led(2, 0xff3200)                                                  # another colour, as Color is Tempo
+    assert u.tick() == 1 and u.tick(40) == 0
+    u.tempo(98.6)
+    assert u.tick(40) == 1 and u.tick(40) == 0
+    u.external = 1
+    assert u.tick() == 1 and u.tick() == 0
+    u.set(color=2)
+    assert u.tick() == 1 and u.tick() == 0
+    u.led(2, 0x0300ff)                                                  # the ring's colour does not matter now
+    assert u.tick(40) == 0
+    u.set(font=S, dot=NO_DOT)
+    assert u.tick() == 1
+    u.led(1)                                                            # no dot: no beat
+    assert u.tick(40) == 0
+    u.m.u32(HOME_VIEW, 0)                                               # another screen: nothing, the change waits
+    u.set(font=XL)
+    assert u.tick(40) == 0
+    u.m.u32(HOME_VIEW, 1)
+    assert u.tick() == 1 and u.tick() == 0
 
 
-def text(m, sid, value, size=0x20):
-    """The value text of value, typed as the firmware's limits type sid."""
-    m.write(OBJ, bytes(0x28))
-    m.u32(OBJ + 4, sid)
-    assert m.call(LIMITS, OBJ) == 0
-    m.write(VALUE, struct.pack('<2I', m.read(OBJ + 8, 1)[0], value))
-    m.write(OUT, b'\xee' * 64)
-    assert m.call(tc.TEXT_FN, sid, VALUE, OUT, size) == 0
-    return m.read(OUT, 64).split(b'\0')[0]
+def test_tick_off(m4emu, images):
+    """Off, and before the boot fills the store: no repaint, whatever the ring does; then one."""
+    u = Unit(m4emu, images['bpm',], font=OFF, dot=NO_DOT)
+    for mode in (2, 1, 2):
+        u.led(mode)
+        assert u.tick(40) == 0
+    u.set()
+    assert u.tick() == 1
+    u = Unit(m4emu, images['bpm',], filled=False)
+    assert u.tick(40) == 0
+    u.put(14, 2, 2)
+    assert u.tick() == 1
+
+
+def lit(u):
+    word, = struct.unpack('<I', u.m.read(u.va + u.sym['bpm_asked'], 4))
+    return word >> 5 & 1, word >> 6 & 1
+
+
+def test_beat(m4emu, images):
+    """The dot: as the ring, red on a tap for 0.1 s at least and until the ring turns; our own beat with Tap Tempo LED Off."""
+    u = Unit(m4emu, images['bpm',])
+    u.tick(5)
+    assert lit(u) == (0, 0)
+    u.led(2)
+    u.tick()
+    assert lit(u) == (1, 0)
+    u.led(1)
+    u.tick(5)
+    u.m.u32(TAPPED, u.now)
+    u.tick()
+    assert lit(u) == (1, 1)
+    u.led(2)                                                            # the tap itself lights the ring a moment later
+    u.tick(50)
+    assert lit(u) == (1, 1)
+    u.tick(60)
+    assert lit(u) == (1, 0)
+    u.m.u32(TAPPED, u.now)
+    u.tick(200)
+    assert lit(u) == (1, 1)                                             # no turn yet
+    u.led(1)
+    u.tick()
+    assert lit(u) == (0, 0)
+    u.m.u8(BLINKS, 0)                                                   # 120 BPM: a turn each 250 ms
+    got = []
+    for _ in range(1100):
+        u.tick()
+        got.append(lit(u)[0])
+    turns = [i for i in range(1, len(got)) if got[i] != got[i - 1]]
+    assert len(turns) == 4 and {b - a for a, b in zip(turns, turns[1:])} == {250}
+
+
+def disc(d, x, y):
+    return {(x + i, y + j) for i in range(d) for j in range(d) if (2 * i + 1 - d) ** 2 + (2 * j + 1 - d) ** 2 <= d * d}
+
+
+def rgb555(rgb):
+    return (rgb >> 19 & 31) << 10 | (rgb >> 11 & 31) << 5 | (rgb >> 3 & 31)
+
+
+@pytest.mark.parametrize('names', CASES[:2])
+@pytest.mark.parametrize('font, dot, text, x, split', (
+    (XL, LEFT, '120', 36, ''), (L, LEFT, '120', 36, ''), (M, RIGHT, '120', 0, ''), (S, RIGHT, '120', 0, ''), (L, NO_DOT, '120', 0, ''),
+    (OFF, LEFT, '', 0, ''), (OFF, RIGHT, '', 0, ''),
+    (XL, LEFT, '120', 18, 'split'), (L, RIGHT, '120', 0, 'split'), (S, LEFT, '120', 18, 'split'), (OFF, LEFT, '', 0, 'split'),
+    (L, LEFT, '120', 18, 'input'), (OFF, LEFT, '', 0, 'input')))
+def test_paint(m4emu, images, names, font, dot, text, x, split):
+    glyphs = images['fonts']
+    u = Unit(m4emu, images[names], glyphs, font=font, dot=dot, color=3)
+    if split:
+        u.m.u8(LAYOUT + (0x25 if split == 'split' else 0x27), 1)
+        font = max(font, M if split == 'split' else S)
+    d = 0 if dot == NO_DOT else 14 if split else 30
+    gap = 4 if split else 6
+    for on, tap in ((0, 0), (1, 0), (1, 1)):
+        u.led(1 + on)
+        if tap:
+            u.m.u32(TAPPED, u.now)
+        u.tick()
+        assert lit(u) == ((on, tap) if d else (0, 0))
+        drawn, px = u.paint()
+        assert drawn == ([] if font == OFF else [(text, X0 + x, TOP[font], FONT[font], 0xff7f00)])
+        wide = 0 if font == OFF else width(glyphs, FONT[font], text)
+        ink = {L: 75, XL: 75, M: 66, S: 59, OFF: 59}[font]
+        left = X0 + (wide + gap if dot == RIGHT and wide else 0)
+        colour = rgb555(0xff0000 if tap else 0xff7f00 if on else 0x404040)
+        want = disc(d, left, max(52, ink - d // 2)) if d else set()
+        assert {p: v for p, v in px.items() if v} == {p: colour for p in want}    # black: the round before's box, wiped
+        if split == 'split':
+            assert X0 + wide + d <= 75
+        if split == 'input':                                            # the input's icon starts at y 72: the digits end above it
+            assert all(y < 72 for _, y in want) and (font == OFF or TOP[font] + 17 < 72)
+
+
+def test_paint_wipe(m4emu, images):
+    """Each framebuffer: what it had of ours goes black before the stock paint, and nothing else does."""
+    glyphs = images['fonts']
+    u = Unit(m4emu, images['bpm',], glyphs, font=L, dot=LEFT)
+    u.tick()
+    wide = 36 + width(glyphs, 4, '120')
+    u.paint(FB)
+    assert u.at_stock == {}
+    u.paint(FB2)
+    assert u.at_stock == {}                                             # the second buffer had nothing
+    box = {(x, y) for x in range(X0, X0 + wide) for y in range(52, 102)}
+    u.set(font=S, dot=NO_DOT)
+    u.tick()
+    for frame in (FB, FB2):
+        u.paint(frame)
+        assert u.at_stock == dict.fromkeys(box, 0)
+    small = {(x, y) for x in range(X0, X0 + width(glyphs, 0, '120')) for y in range(49, 72)}
+    u.set(font=OFF, dot=NO_DOT)
+    u.tick()
+    u.paint(FB)
+    assert u.at_stock == dict.fromkeys(small, 0) and u.texts == []
+    u.paint(FB)
+    assert u.at_stock == {}
+
+
+@pytest.mark.parametrize('select, bpm, external, font, text', (
+    (2, {15: 120.0, 16: 90.0}, 0, L, '120'),    # Global: Global BPM
+    (1, {15: 120.0, 16: 90.0}, 0, L, '90'),     # Per Preset: Preset BPM, no leading 0
+    (0, {15: 120.0, 16: 98.6}, 0, M, '99'),     # Per Snapshot: Preset BPM, whole, rounded
+    (2, {15: 100.0}, 0, XL, '100'), (2, {15: 5.0}, 0, S, '5'), (2, {15: 105.0}, 0, S, '105'),
+    (2, {15: 120.0}, 1, L, '120 X'), (2, {15: 120.0}, 1, XL, '120'),
+    (1, {16: (2, 90)}, 0, L, '--'),             # not a float: no tempo
+    (1, {16: 0.5}, 0, XL, '--'),                # the bold digits have no dash: the light font
+))
+def test_text(m4emu, images, select, bpm, external, font, text):
+    u = Unit(m4emu, images['bpm',], images['fonts'], font=font, color=0)
+    u.put(14, 2, select)
+    for sid, v in bpm.items():
+        u.tempo(v, sid)
+    u.external = external
+    u.tick()
+    drawn, _ = u.paint()
+    font = L if text == '--' else font
+    assert drawn == [(text, X0 + 36, TOP[font], FONT[font], 0xffffff)]
+
+
+def test_text_fits(m4emu, images):
+    """Split: the largest font from M down that fits, for every tempo, in what the split leaves."""
+    glyphs = images['fonts']
+    for external in (0, 1):
+        for bpm in (20, 99, 100, 111, 120, 200, 240, 288, 300, 888):
+            u = Unit(m4emu, images['bpm',], glyphs, font=XL, tempo=float(bpm))
+            u.external = external
+            u.m.u8(LAYOUT + 0x25, 1)
+            u.tick()
+            (text, x, y, font, _), = u.paint()[0]
+            assert text == str(bpm) + ' X' * external and x == X0 + 18
+            assert (font == FONT[M]) == (14 + 4 + width(glyphs, FONT[M], text) <= 71)
+            assert 14 + 4 + width(glyphs, font, text) <= 71 + (2 if external else 0), (text, font)
+
+
+def test_text_draw(m4emu, images):
+    """The firmware's own text function with our arguments: each glyph's top left on the frame, in our colour."""
+    glyphs, got = images['fonts'], []
+    u = Unit(m4emu, images['bpm',], glyphs, font=L, dot=NO_DOT, color=7, draw=True)
+
+    def glyph(m):
+        got.append([m.reg('r2'), m.reg('r3')] + list(struct.unpack('<4I', m.read(m.reg('sp'), 16))))
+    u.m.stub(GLYPH, glyph)
+    u.m.stub(IMAGE, lambda m: m.reg('r0', 0))
+    u.tick()
+    u.paint()
+    gap, = struct.unpack_from('<I', glyphs, 0x604 * 4)
+    x, want = X0, []
+    for c in '120':
+        w = width(glyphs, 4, c)
+        want.append([x, 52, w, 50, 0x0080ff, 0])
+        x += w + gap
+    assert got == want
+
+
+def test_colours(m4emu, images):
+    """Color's list, and Tempo: every ring colour the tap_color feature sends has its screen colour; another, its own channels."""
+    u = Unit(m4emu, images['bpm',], images['fonts'])
+    for i, rgb in enumerate(COLOURS):
+        u.set(color=i)
+        u.tick()
+        assert u.paint()[0][0][-1] == rgb
+    u.set(color=9)
+    for ring, screen in bp.pairs()[::7] + [(0, bp.pairs()[0][1]), (0x123456, 0x563412)]:
+        u.led(1, ring)
+        u.tick()
+        assert u.paint()[0][0][-1] == screen, hex(ring)
+
+
+def test_tempo_values(m4emu, images):
+    """Whole BPM as the stock's tenths, rounded: 20..300 in steps of 0.1."""
+    u = Unit(m4emu, images['bpm',])
+    for t in [20 + k / 10 for k in range(2801)][::7] + [999.4, 999.6, 1000.0]:
+        u.tempo(t)
+        want = (int(struct.unpack('<f', struct.pack('<f', t))[0] * 10 + 0.5) + 5) // 10
+        assert u.m.call((u.va + u.sym['bpm_tempo']) | 1) == (want if want < 1000 else 0), t
+
+
+def test_page(m4emu, images):
+    m = machine(m4emu, images[ALL])
+    assert [s[0] for s in vs.BPM] in hx_pages(m)

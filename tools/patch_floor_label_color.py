@@ -6,7 +6,7 @@ parameters it adds in Teal, the stock ones white, as the HX Stomp's tools/featur
 Settings: the section paint 0x280c2ee8 colours each of its six slots' labels white with 0x280cd88c(slot, 0xffffff), the
 slot's setting ID in r5 (its value-text call two lines up takes it from there; Stomp: 0x28dce854 / 0x28dc6454, the same
 code). That bl (SITE) goes to src/m4/floor/floor_label_color.s, which swaps white for Teal when r5 is one of its IDs.
-The IDs are the spare ones that have a label (patch_floor_menu.own): read from the image, so the feature goes after the ones that
+The IDs are the spare ones that have a label and the virtual ones (patch_floor_menu.own): read from the image, so the feature goes after the ones that
 write them; the same section paint draws every Global Settings page. The module sits in the unused Entry 2 copy right under the Metronome's
 256 B (patch_floor_click.CODE_TOP; segment 0 is out of a bl's reach).
 
@@ -103,7 +103,7 @@ def patch(l6ia_bytes, log=print):
         assert len(code) <= ROOM
         va = (CODE_TOP - len(code)) & ~3
         code = bytearray(code)
-        for sid in own:
+        for sid in (sid for sid in own if sid in menu.SPARE):       # (the module knows the virtual IDs by their range)
             code[sym['label_bits'] + (sid - FIRST) // 8] |= 1 << (sid - FIRST) % 8
         put(va, code)
         put(SITE, bl(SITE, va + sym['label_colour']))

@@ -173,7 +173,8 @@ def build_steps(tmp_path, monkeypatch, unit, env):
         monkeypatch.setenv(k, v)
     monkeypatch.setattr(build.os, 'replace', lambda *a: None)
     monkeypatch.setattr(build.os, 'remove', lambda *a: None)
-    monkeypatch.setattr(sys, 'argv', ['build.py', str(stock), '-o', str(tmp_path / 'out.hxf'), '--no-check'])
+    monkeypatch.setattr(sys, 'argv', ['build.py', str(stock), '-o', str(tmp_path / 'out.hxf'), '--no-check',
+                                      '--work', str(tmp_path / 'work')])
     ran = []
     monkeypatch.setattr(build, 'run', lambda *a: ran.append(a[1:]) or 'ALL OK')
     build.main()

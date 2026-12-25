@@ -209,7 +209,7 @@ def test_dist_mix(monkeypatch, tmp_path, base):
     assert len(kp.get_entry_swapped(b, 5)) - len(kp.get_entry_swapped(a, 5)) <= nd["db"]
 
 
-WITH = {"auto_gain": ["dist_mix"], "menu": ["tuner"], "label_color": ["tuner"]}     # what a feature needs before it
+WITH = {"auto_gain": ["dist_mix"], "menu": ["tuner"], "label_color": ["tuner"], "virtual": ["virtual_test"], "blocks_off": ["click"]}     # what a feature needs before it
 
 
 @pytest.mark.parametrize("feature", [n for n in fo.FEATURES])
@@ -225,7 +225,7 @@ def test_m4_needs(feature):
     assert grown <= counted, f"{feature}: segment 0 +{grown} B, NEEDS {counted} B"
 
 
-HOLE_FEATURES = ["dist_mix", "auto_gain", "dsp_meter", "dsp_browser", "inst_level"]          # those with M4 code by add_code
+HOLE_FEATURES = ["phones", "midi_block", "dist_mix", "auto_gain", "dsp_meter", "dsp_browser", "inst_level", "virtual_test", "edit_keep"]          # those with M4 code by add_code (and menu, virtual with them)
 
 
 def test_unbound_hole():
@@ -237,7 +237,7 @@ def test_unbound_hole():
     assert pm.hole(a) == (lo, hi) and hi - lo == fo.BASES["unbound"]["m4"] and len(a) == len(b)
     at, end = pm.offset(b, lo, hi - lo), 0x34 + 12 + kp._parse_e0_segments(a)[0][2]
     taken = hi - pm.hole(b)[1]
-    assert 0 < taken <= sum(fb.NEEDS[n].get("m4", 0) for n in HOLE_FEATURES)
+    assert 0 < taken <= sum(fb.NEEDS.get(n, {}).get("m4", 0) for n in fo.with_menu(HOLE_FEATURES))
     assert a[0x40:at + hi - lo - taken] == b[0x40:at + hi - lo - taken] and a[at + hi - lo:end] == b[at + hi - lo:end]
     assert pm.hole(kp.get_entry_swapped(kp.load_l6ia_from_any(need("stock"))[0], 0)) is None
 
@@ -256,7 +256,7 @@ def test_hole_refusals():
 
 def test_all_on_unbound(monkeypatch, tmp_path):
     """Every feature the Unbound base has room for, together, through main: budget, integrity check, partition guard."""
-    names = [n for n in fo.FEATURES if n not in ("click", "di_blend", "fx_gate", "gate_sidechain", "screen_mirror")]
+    names = [n for n in fo.FEATURES if n != "screen_mirror"]      # the base has its own mirror
     out = tmp_path / "out.hxf"
     run(monkeypatch, need("unbound"), out, names)
     a, b = kp.load_l6ia_from_any(need("unbound"))[0], kp.load_l6ia_from_any(str(out))[0]
@@ -266,6 +266,11 @@ def test_all_on_unbound(monkeypatch, tmp_path):
     for r, i in (("meta", 4), ("db", 5)):
         counted = sum(fb.NEEDS.get(n, {}).get(r, 0) for n in names) - fb.shared(r, names, room["strings_back"])
         assert len(kp.get_entry_swapped(b, i)) - len(kp.get_entry_swapped(a, i)) <= counted, r
+
+
+def test_all_on_stock(monkeypatch, tmp_path):
+    """Every feature together on the stock base: no two take the same place (edit_keep and di_blend share a function's entry)."""
+    run(monkeypatch, need("stock"), tmp_path / "out.hxf", list(fo.FEATURES))
 
 
 def test_strings_back():

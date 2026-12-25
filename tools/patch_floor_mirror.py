@@ -117,6 +117,21 @@ def assemble(src, head):
         return m4asm.assemble_module(path)
 
 
+ADDRESS = 0x5eedc0df                # stands for an address while a module is assembled: no source here has this word
+
+
+def assemble_at(src, name, address):
+    """assemble() with name (.equ) = address, a word the module loads once with ldr =name. The module is assembled with ADDRESS
+    and the word set after, so its code is the same text for every image (the setup page has no clang: tools/floor_cache.py)."""
+    code, sym = assemble(src, f'.equ {name}, {ADDRESS:#x}\n')
+    code, word = bytearray(code), struct.pack('<I', ADDRESS)
+    at = code.find(word)
+    if at < 0 or at & 3 or code.count(word) != 1:
+        raise SystemExit(f'patch_floor_mirror.py: {os.path.basename(src)} does not hold {name} once, as a word of its own')
+    code[at:at + 4] = struct.pack('<I', address)
+    return bytes(code), sym
+
+
 def jump(target):
     """ldr.w pc, [pc]; .word target | 1 (at a 4-byte aligned address)"""
     return bytes.fromhex('5ff800f0') + struct.pack('<I', target | 1)

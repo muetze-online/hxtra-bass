@@ -57,11 +57,11 @@ ROOM = 0x300                                    # the module's window below CODE
 ROOM_MD5 = '123078e265e9dbddd5302bb49c37c04a'   # its stock bytes (Entry 2's, as the copy has them)
 
 
-def limit_ids(rd):
+def limit_ids(rd, case=LIMIT_CASE):
     """The IDs the limits switch sends to LIMIT_CASE."""
     n = 0x17e - LIMITS_FIRST
     tbh = struct.unpack(f'<{n}H', rd(LIMITS_TBH, 2 * n))
-    return [LIMITS_FIRST + i for i, h in enumerate(tbh) if LIMITS_TBH + 2 * h == LIMIT_CASE]
+    return [LIMITS_FIRST + i for i, h in enumerate(tbh) if LIMITS_TBH + 2 * h == case]
 
 
 def patch(l6ia_bytes, log=print):

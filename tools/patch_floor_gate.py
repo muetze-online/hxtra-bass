@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_floor_gate.py - the FX Loop gate on the Helix Floor (floor_overlay feature fx_gate; stock base only): a noise gate in the
+"""patch_floor_gate.py - the FX Loop gate on the Helix Floor (floor_overlay feature fx_gate): a noise gate in the
 FX Loop and Return blocks, as the HX Stomp's (tools/patch_gate.py, HX_FX_GATE; the knobs Gate (Off by default), Threshold and
 Decay after the block's own, copied from the Input block's noiseGate, threshold and decay). The Floor has the Stomp's twelve
 models (FX Loop and Return, Mono 1..4, Stereo 1/2 and 3/4) with the same composites: one return reader (primitive 0x2618) a mono
@@ -9,6 +9,7 @@ block, two a stereo one; each reader gates what it brings in, before the block's
            ORIG the process code 0x2618's registry row enters before (the stock reader, or DI Blend's wrapper around it: the gate
            runs both and gates what they leave), ORIG_CTRL_2618 the Floor's stock control function. It returns as the stock
            reader does (RTS (LR)); the Stomp's returns with a plain RTS.
+           On the Unbound base its slot beside NAM (floor_sharc.py): code in DDR2, data in Block 0, a guard on-chip
   Entry 4  the knobs' parameter and state records (patch_gate.e3_add_gate), from the Floor's Input model HD2_AppDSPFlow1Input;
            the state records' second word the Floor's (STATE_TAG: all 7 077 stock ones have it), not the Stomp's
   Entry 5  each model's blob with an input node per knob, a root default each and writers to each reader as pids 100..102
@@ -25,6 +26,7 @@ import struct
 
 import block3
 import e2_compact
+import floor_sharc
 import kit_patch_amp as kp
 import l6ia
 import patch_amp as pa
@@ -56,6 +58,21 @@ def dsp_asm(dm, pm, orig=STOCK_PROC, ctrl=STOCK_CTRL):
     return src.replace(RET, '    RTS (LR);                           // as the stock reader returns\n\nCTRL_2618:')
 
 
+def nam_asm(dm, pm, orig=STOCK_PROC, ctrl=STOCK_CTRL):
+    """dsp_asm() with its guard beside NAM (floor_sharc.py): on while a tracked reader's Gate is."""
+    any_on = """    R0 = 0;
+    I4 = G_TAB + 1;
+    R2 = N_INST;
+gc_any:
+    R1 = DM(0, I4);
+    R0 = R0 OR R1;
+    MODIFY(I4, ENT);
+    R2 = R2 - 1;
+    IF NE JUMP gc_any;
+"""
+    return floor_sharc.guarded('fx_gate', dsp_asm(dm, pm, orig, ctrl), [('ENTRY_2618', 'ORIG')], 'gc_ret:\n', any_on)
+
+
 def dsp_size():
     """(data words, instructions) of the Floor's fx_gate.asm."""
     secs, _ = pa.sasm.assemble(dsp_asm(BLOCK3[0], block3.pm_at(BLOCK3[0])), 'fx_gate.asm')
@@ -78,9 +95,10 @@ def patch_dsp(l6ia_bytes, log=print):
     """Entry 2 with the gate in Block 3 and 0x2618's row entering it."""
     e = l6ia.parse(l6ia_bytes)[2]
     e2 = l6ia_bytes[e['payload_off']: e['payload_off'] + e['payload_len']]
-    dm, pm = place()
-    lo, hi = dm, block3.nw(patch_floor_click.place()[0])
-    assert lo >= BLOCK3[0]
+    nam = floor_sharc.nam(e2)
+    dm, pm = floor_sharc.place('fx_gate') if nam else place()
+    lo, hi = (0, 0) if nam else (dm, block3.nw(patch_floor_click.place()[0]))
+    assert nam or lo >= BLOCK3[0]
     for tag, cnt, addr, _ in e2_compact.blocks(e2)[1]:
         a, b = (block3.nw(addr & ~1), block3.nw((addr + cnt + 1) & ~1)) if tag in (2, 5) else (addr, addr + cnt)
         if 0xe0000 <= addr < BLOCK3[1] and a < hi and b > lo:
@@ -89,16 +107,15 @@ def patch_dsp(l6ia_bytes, log=print):
     if row[ROW_CTRL] != STOCK_CTRL:
         raise SystemExit(f'patch_floor_gate.py: {READER:#x}\'s control function is {row[ROW_CTRL]:#x}, not {STOCK_CTRL:#x}')
     orig = row[ROW_PROC]
-    if orig != STOCK_PROC and not block3.pm_at(BLOCK3[0]) <= orig < block3.pm_at(BLOCK3[1]):
-        raise SystemExit(f'patch_floor_gate.py: {READER:#x} enters {orig:#x}, neither the stock reader nor a Block 3 wrapper')
-    secs, syms = pa.sasm.assemble(dsp_asm(dm, pm, orig), 'fx_gate.asm')
-    ldr = []
-    for sec in secs:
-        ldr += (pa.pack_init_l48 if sec.kind == 'pm' else pa.pack_init_l32)(sec.addr, sec.words)
+    ours = floor_sharc.is_code(orig) if nam else block3.pm_at(BLOCK3[0]) <= orig < block3.pm_at(BLOCK3[1])
+    if orig != STOCK_PROC and not ours:
+        raise SystemExit(f'patch_floor_gate.py: {READER:#x} enters {orig:#x}, neither the stock reader nor a wrapper of ours')
+    secs, syms = pa.sasm.assemble((nam_asm if nam else dsp_asm)(dm, pm, orig), 'fx_gate.asm')
+    e2, ldr = floor_sharc.install(e2, 'fx_gate', secs) if nam else (e2, [x for sec in secs for x in floor_sharc.pack(sec)])
     new = list(row)
-    new[ROW_PROC], new[ROW_CTRL] = syms['ENTRY_2618'], syms['CTRL_2618']
+    new[ROW_PROC], new[ROW_CTRL] = syms.get('G_ENTRY_2618', syms['ENTRY_2618']), syms['CTRL_2618']
     ldr += pa.pack_init_l32(at, new)
-    log(f'[+] Helix Floor: FX Loop gate, DSP code at PM {pm:#x}, data at DM {dm:#x}: {hi - lo} words of Block 3; '
+    log(f'[+] Helix Floor: FX Loop gate, DSP code at PM {pm:#x}, data at DM {dm:#x}: {'in DDR2' if nam else f'{hi - lo} words of Block 3'}; '
         f'{READER:#x} enters it, then {orig:#x}')
     return l6ia.rebuild_archive(l6ia_bytes, {2: l6ia.swap32(pa.inject_sharc_ldr_blocks(e2, ldr))})[0]
 

@@ -1,63 +1,127 @@
-@ floor_long_press.s - Helix Floor: Long Press, a second function on a stomp footswitch, for tools/patch_floor_long_press.py; the
-@ HX Stomp's src/m4/long_press.s cut down to what the Floor has no switch of its own for. Two bindings (Global Settings > HXtra >
-@ Long Press, spare IDs 61 and 62), each Off or a footswitch (FS1..FS5, FS7..FS11) with an action: Tuner, Snapshot Up/Down,
-@ Preset Up/Down. A bound footswitch whose function is Stomp (2), latching, not in Customize, and whose Command Center slot is no
-@ Snapshot or Looper command on Press/Hold (those have a stock hold) holds its press back: released before the stock hold event
-@ (type 5, after 1 s as on the Stomp), the press is replayed through the stock handler, then the release, so its blocks toggle
-@ on the release; held, the action runs and the press never reaches the stock code.
-@   lp_event  in place of the footswitch handler 0x280b7fd8 in its vtable (r0 the event {-, code, -, -, u32 type}, r1 the
-@             controller): codes 0x20..0x2b are footswitches 0..11 (FS1..FS12), 0x14..0x1f their touches
-@   lp_text   the two settings' value texts ("Off", "FS5 SnpshtUp"), before the other value texts (lp_else) and the stock one
+@ floor_long_press.s - Helix Floor: Long Press, for tools/patch_floor_long_press.py; the HX Stomp's src/m4/long_press.s,
+@ hold_blink.inc and hold_time.inc on the Floor's firmware. A footswitch FS1..FS5, FS7..FS11 with a Hold action set, whose
+@ function is Stomp, latching, not in Customize, without a looper and without a Command Center command that acts on the press or
+@ has a hold of its own (Tap; Snapshot or Looper on Press/Hold) acts on release when tapped (its press is held back and replayed)
+@ and runs the action when held for Hold Time: the tuner, a press of a virtual footswitch FS13..FS17, or one of their functions
+@ directly. FS13..FS17 run their Function: as Stomp they toggle the blocks assigned to MIDI CC 20..24 (Bypass Assign > MIDI In,
+@ where they read FS13..FS17 under the label FootswIn). MIDI CC 20..24 press them once per message, whatever the value.
+@ The build puts lines before this file: ID_HOLD, ID_FUNCTION, ID_TIME, the virtual settings' first IDs.
+@ Entries (tools/patch_floor_long_press.py's HOOKS, but the first):
+@   lp_event      the footswitch handler's vtable word (r0 the event {-, code, -, -, u32 type}, r1 the controller)
+@   lp_hold_tick  the footswitch loop's load of its hold limit into r9, every 10 ms: Hold Time, and the end of a blink
+@   lp_midi_cc    the MIDI receive's drive of a CC's assignments (r0 controllers, r1 0x12, r2 the CC, r3 the value / 127.0)
+@   lp_presses    the UI task's test of the view for a press from MIDI (r4 its code): our codes are FS13..FS17
+@   lp_cc_text    the itoa that puts a CC's digits after "CC" (r0 the CC, r1 the digits, at the buffer + 2)
+@   lp_label      Bypass Assign's label of its MIDI In knob (r0 the knob, r1 the text, r5 the MIDI In node or 0)
 .syntax unified
 .thumb
 
 .equ STOCK, 0x280b7fd9              @ the footswitch handler (event, controller)
-.equ STORE, 0x284e80ac              @ the main store's records, 40 B each: the value's type at +8 (0 until the boot fills it), value at +12
-.equ ID1, 61                        @ the bindings: spare main store IDs, range and default from patch_floor_menu's table
-.equ ID2, 62
-.equ BINDINGS, 50                   @ values 1..50: (value - 1) / 5 the footswitch (FS1..FS5, FS7..FS11), (value - 1) % 5 the action
-.equ ACTIONS, 5
 .equ PRESS, 1
 .equ RELEASE, 2
 .equ HOLD, 5
-.equ FS_CODE, 0x20                  @ footswitch k is code 0x20 + k, its touch 0x14 + k
+.equ FS_CODE, 0x20                  @ footswitch k is code 0x20 + k (0x2c the toe switch), its touch 0x14 + k
 .equ TOUCH_CODE, 0x14
 .equ SWITCHES, 12
-.equ TOUCHED, 0x77                  @ the controller: footswitch k touched at +0x77 + k (its press clears it)
-.equ PRESET_BUSY, 0x97              @ the controller: the stock Preset Up/Down do nothing while it is set
-.equ REFRESH, 0x69                  @ the controller: set by Preset Up/Down on a switch other than 0 and 6
-.equ CUSTOMIZE, 0x8f                @ the controller: 1 while a footswitch is being customized (its hold and release are stock's)
+.equ MODE, 5                        @ the switches without a Hold setting
+.equ TAP, 11
+.equ PRESSED, 0x6b                  @ the controller: footswitch k pressed at +0x6b + k
+.equ TOUCHED, 0x77                  @ ... touched at +0x77 + k (its press clears it)
+.equ CUSTOMIZE, 0x8f                @ ... 1 while a footswitch is being customized (its hold and release are stock's)
+.equ PRESET_BUSY, 0x97              @ ... the stock Preset Up/Down do nothing while it is set
+.equ REFRESH, 0x69                  @ ... set by Preset Up/Down on a switch other than 0 and 6
+.equ BANK_UP_HELD, 0x99             @ ... cleared by the stock Bank Up, +0x9a by Bank Down
+.equ EXP, 0x41                      @ ... 0, or the pedal EXP 1/EXP 2 that is on, 1 or 2; +0x66 cleared before it is set
+.equ EXP_HELD, 0x66
 .equ LAYOUT, 0x280928cd             @ () -> the footswitch layout: switch k's function at +4 + 2k
 .equ STOMP, 2                       @ the function that toggles blocks and fires Command Center commands
-.equ SWITCH_STATE, 0x280928d5       @ () -> the footswitch state
+.equ SWITCH_STATE, 0x280928d5       @ () -> the footswitch state; footswitch k's list of blocks at +0x20 * (k + 1)
 .equ MOMENTARY, 0x280be1a9          @ (state, k) -> nonzero for a momentary footswitch (its release toggles back)
 .equ COMMAND_CENTER, 0x280928bd     @ () -> the Command Center; footswitch k's slot is k + 6
 .equ COMMAND_TYPE, 0x280a2b6d       @ (cc, slot) -> the slot's command type
 .equ COMMAND_PARAM, 0x280a2c7d      @ (cc, slot, p) -> its parameter p; 1 is Snapshot's and Looper's Behavior
+.equ COMMAND_TAP, 9
 .equ COMMAND_SNAPSHOT, 15
 .equ COMMAND_LOOPER, 16
 .equ PRESS_HOLD, 1
-.equ IS_VIEW, 0x28092921            @ (view) -> 1 while it is the active one
-.equ TUNER, 7
-.equ TAP_RESET, 0x280dd759          @ (): the stock hold of TAP: the tap count reset, layer 6, view 7 (the tuner)
-.equ LAYER_REQ, 0x28092b55
-.equ VIEW_REQ, 0x28092bad
+.equ WIDGET_LOCK, 0x2808ee39        @ () the lock the stock press walks a footswitch's blocks under
+.equ WIDGET_UNLOCK, 0x2808ee45
+.equ MEMSET, 0x28155f35             @ (at, byte, n)
+.equ TONE, 0x28114a1d               @ () -> the tone
+.equ BLOCK_INFO, 0x28148ccd         @ (tone, block, out) -> negative without it; the preset model ID at out + 1
+.equ INFO_SIZE, 0x34
+.equ IS_LOOPER, 0x280c677d          @ (preset ID) -> 1 for the 1 Switch Looper
+.equ IS_SHUFFLING, 0x280c678d       @ ... for the Shuffling Looper
+.equ BYPASSED, 0x2813a7ed           @ (tone, block, &bypassed): leaves it for no block
+.equ IS_VIEW, 0x2809290d            @ (view) -> 1 while it is the current one
+.equ VIEW_REQ, 0x28092b55           @ (view), (panel): the UI task switches to it
+.equ PANEL_REQ, 0x28092bad
+.equ HOME, 0                        @ views; the panels are the next number
+.equ TUNER, 6
+.equ GLOBAL_EQ, 7
+.equ TUNER_TOGGLE, 0x28092ded       @ () the tuner opened or closed, as MIDI CC 68 does
+.equ TAP_RESET, 0x280dd759          @ (): the stock hold of TAP: the tap count reset, then the tuner
 .equ SNAPSHOTS, 0x280928c5          @ () -> the snapshot object
 .equ SNAPSHOT_GET, 0x280dbbc1       @ (it) -> the current snapshot 0..7
 .equ SNAPSHOT_SET, 0x280db1ed       @ (it, n): as Snapshot Up/Down (press handler cases 7, 8)
 .equ PRESET_GET, 0x281043d5         @ () -> the current preset 0..127
 .equ PRESETS, 0x281043c1            @ () -> the preset object
 .equ PRESET_SET, 0x28104485         @ (it, n): as Preset Up/Down (press handler cases 5, 6)
-.equ TEXT_REST, 0x280941c9          @ (ID, {type, value}, out, size): a setting's value text, after its first 8 bytes
+.equ BANK_UP, 0x280b6851            @ (controller): the stock cases 3 and 4
+.equ BANK_DOWN, 0x280b6c79
+.equ EXP_SET, 0x280b4e45            @ (controller, 1 or 2): the toe switch's
+.equ MODE_CASE, 0x280b7b95          @ the press handler's FS Mode case, in its frame: r4 the switch, r5 the controller; acts unpressed
+.equ CONTROLLERS, 0x280928ad        @ () -> the parameter controllers; +4 their lock, 64 nodes of 0x48 bytes from +0x14c
+.equ LOCK, 0x281567e1
+.equ UNLOCK, 0x281569f9
+.equ NODES, 0x14c
+.equ CONTROL, 0x280a7951            @ (controllers, controller, cc, value): drives the assignments on a CC
+.equ MIDI_CC, 0x12                  @ the MIDI CC controller
+.equ VIRTUAL_CC, 20                 @ FS13's MIDI CC
+.equ VIRTUALS, 5
+.equ UI_BUSY, 0x28093019            @ () -> nonzero while a preset loads: the stock drops its footswitch CCs' presses then
+.equ CRIT_ENTER, 0x28156b01         @ () -> the state CRIT_EXIT takes back
+.equ CRIT_EXIT, 0x28156959
+.equ PRESSES, 0x281b8780            @ the presses from MIDI for the UI task: 32 of {code, value}; the index of the next at PRESSES_AT
+.equ PRESSES_AT, 0x281b87c1
+.equ POST, 0x28092fad               @ (item): the UI task runs it; PRESSES_ITEM reads PRESSES
+.equ PRESSES_ITEM, 0x281b8854
+.equ PRESSES_NEXT, 0x280c7aed       @ ... where it goes on to the next one
+.equ OUR_CODE, 0x30                 @ FS13's code in PRESSES; the stock's end at 0x2c
+.equ CONTROLLER, 0x28092845         @ () -> the controller lp_event gets
+.equ LISTENERS, 0x28175a08          @ the lock around the footswitch handler
+.equ LISTENERS_TAKE, 0x28156759
+.equ LISTENERS_GIVE, 0x28156981
+.equ GET, 0x28150829                @ (setting, {type, value}): the engine of tools/patch_floor_virtual.py answers it for ours
+.equ ITOA, 0x28156971               @ (value, out)
+.equ LABEL, 0x280cd805              @ (knob, text): a knob's label
+.equ LEDS, 0x281751c0               @ footswitch k's ring, 12 bytes: mode at +1, period in ms at +4
+.equ LED_LIT, 2                     @ its modes there
+.equ LED_BLINK, 6
+.equ LED_MODE_SET, 0x2808a1d9       @ (k, 0 off, 1 lit, 2 blinking)
+.equ LED_PERIOD_SET, 0x2808a131     @ (k, ms)
+.equ CLOCK, 0x28156d11              @ () -> us
+.equ BLINK_PERIOD, 240
+.equ B_START, 4                     @ behind hold_us: when the blink began
+.equ B_WAS, 8                       @ ... the ring's period before it
+.equ B_ON, 12
+.equ B_LED, 13
+.equ BLINK_US, 600000
 .equ HELD, 1                        @ state: the press held back
 .equ DONE, 2                        @ state: the action ran, until the release
+@ FS13..FS17 Function's values
+.equ F_TUNER, 0
+.equ F_STOMP, 1
+.equ F_EXP, 9
+.equ F_GLOBAL_EQ, 10
+@ Hold's values: 0 Off, 1 Tuner, 2..6 FS13..FS17, 7..11 Function's 4..8, 12 its Global EQ
+.equ H_VIRTUAL, 2
+.equ H_DIRECT, 7
+.equ H_LAST, 12
 
-.macro SETTING id                   @ -> r0 the setting, 0 before the boot has filled the store; r3 scratch
-    ldr r3, =STORE + 40 * \id
-    ldrb r0, [r3, #8]
-    cbz r0, 1f
-    ldr r0, [r3, #12]
-1:
+.macro CALL fn
+    ldr r3, =\fn
+    blx r3
 .endm
 
 .thumb_func
@@ -71,8 +135,13 @@ lp_event:                           @ r0 the event, r1 the controller
     ldrb r0, [r4, #1]
     subs r7, r0, #FS_CODE           @ r7 the footswitch
     cmp r7, #SWITCHES
-    bhs touch
-    adr r3, state
+    bhi touch
+    cmp r6, #PRESS                  @ every hold starts with its press, so the loop has Hold Time in time
+    it eq
+    bleq hold_read
+    cmp r7, #SWITCHES
+    beq pass                        @ the toe switch
+    adr.w r3, state
     cmp r6, #PRESS
     beq press
     cmp r6, #HOLD
@@ -87,19 +156,16 @@ lp_event:                           @ r0 the event, r1 the controller
     bl replay
     b pass
 press:
-    mov r0, r7
     bl action_of
-    adr r3, state
-    cmp r0, #0
-    blt press_stock
+    adr.w r3, state
+    cbz r0, press_stock
     movs r0, #HELD
     strb r0, [r3, r7]
     adds r1, r5, r7
     movs r0, #0
-    strb r0, [r1, #TOUCHED]         @ as the stock press clears it, so the touch's release selects nothing
+    strb.w r0, [r1, #TOUCHED]       @ as the stock press clears it, so the touch's release selects nothing
     b out
 press_stock:
-    movs r0, #0
     strb r0, [r3, r7]
     b pass
 hold:
@@ -108,11 +174,11 @@ hold:
     bne pass
     movs r0, #DONE
     strb r0, [r3, r7]
-    mov r0, r7
     bl action_of
-    cmp r0, #0
-    blt hold_lost
+    cbz r0, hold_lost
     bl run
+    cbz r0, out
+    bl blink_start
     b out
 hold_lost:                          @ no action any more (the mode changed while held): the held-back press after all
     bl replay
@@ -123,130 +189,269 @@ touch:                              @ a touch hold of a footswitch held back or 
     bhs pass
     cmp r6, #HOLD
     bne pass
-    adr r3, state
+    adr.w r3, state
     ldrb r0, [r3, r7]
     cbnz r0, out
 pass:
     mov r0, r4
     mov r1, r5
-    ldr r3, =STOCK
-    blx r3
+    CALL STOCK
 out:
     add sp, #12
     pop {r4-r7, pc}
 
-replay:                             @ footswitch r7's press through the stock handler (r5 the controller); uses the caller's stack
+replay:                             @ footswitch r7's press through the stock handler (r5 the controller)
     push {lr}
     sub sp, #12
     movs r0, #0
     str r0, [sp]
     add.w r0, r7, #FS_CODE
-    strb r0, [sp, #1]
+    strb.w r0, [sp, #1]
     movs r0, #PRESS
     str r0, [sp, #4]
     mov r0, sp
     mov r1, r5
-    ldr r3, =STOCK
-    blx r3
+    CALL STOCK
     add sp, #12
     pop {pc}
 
-action_of:                          @ r0 footswitch 0..11 -> r0 its action 0..4, or -1 where the stock behaviour stays (r5 the controller)
+setting:                            @ r0 a setting's ID -> r0 its value
+    push {r4, lr}
+    sub sp, #8
+    movs r4, #0
+    str r4, [sp, #4]
+    mov r1, sp
+    CALL GET
+    ldr r0, [sp, #4]
+    add sp, #8
+    pop {r4, pc}
+
+action_of:                          @ r7 footswitch 0..11 -> r0 its Hold setting, or 0 where the stock behaviour stays (r5 the controller)
     push {r4, r6, r7, lr}
-    mov r7, r0
-    SETTING ID1
-    bl decode
-    cmp r1, r7
-    beq found
-    SETTING ID2
-    bl decode
-    cmp r1, r7
-    bne none
-found:
-    mov r6, r0                      @ the action
+    cmp r7, #TAP
+    beq none
+    mov r0, r7
+    cmp r7, #MODE
+    beq none
+    it hi
+    subhi r0, #1
+    adds r0, #ID_HOLD
+    bl setting
+    movs r6, r0
+    beq none
     ldrb.w r0, [r5, #CUSTOMIZE]
     cbnz r0, none
-    ldr r3, =LAYOUT
-    blx r3
+    CALL LAYOUT
     add.w r0, r0, r7, lsl #1
     ldrb r0, [r0, #4]
     cmp r0, #STOMP
     bne none
-    ldr r3, =SWITCH_STATE
-    blx r3
+    CALL SWITCH_STATE
     mov r1, r7
-    ldr r3, =MOMENTARY
-    blx r3
+    CALL MOMENTARY
     cbnz r0, none
-    ldr r3, =COMMAND_CENTER
-    blx r3
+    CALL COMMAND_CENTER
     mov r4, r0
     adds r1, r7, #6
-    ldr r3, =COMMAND_TYPE
-    blx r3
+    CALL COMMAND_TYPE
+    cmp r0, #COMMAND_TAP            @ it taps on the press, as TAP does
+    beq none
     cmp r0, #COMMAND_SNAPSHOT
     beq behavior
     cmp r0, #COMMAND_LOOPER
-    bne act
+    bne blocks
 behavior:                           @ Snapshot or Looper: on Press/Hold its stock hold runs the Release side
     mov r0, r4
     adds r1, r7, #6
     movs r2, #1
-    ldr r3, =COMMAND_PARAM
-    blx r3
+    CALL COMMAND_PARAM
     cmp r0, #PRESS_HOLD
     beq none
-act:
+blocks:
+    bl hosts_looper
+    cbnz r0, none
     mov r0, r6
     pop {r4, r6, r7, pc}
 none:
-    mov.w r0, #-1
+    movs r0, #0
     pop {r4, r6, r7, pc}
 
-decode:                             @ r0 a binding's value -> r0 its action, r1 its footswitch 0..11, or r1 -1 (Off); uses r2
-    subs r0, #1
-    cmp r0, #BINDINGS
-    bhs decode_off
-    movs r2, #ACTIONS
-    udiv r1, r0, r2
-    mls r0, r1, r2, r0
-    cmp r1, #5                      @ FS7..FS11 after FS1..FS5: past MODE (switch 5)
-    it hs
-    addhs r1, #1
-    bx lr
-decode_off:
-    mov.w r1, #-1
+hosts_looper:                       @ r7 footswitch 0..11 -> r0 1 with a looper among its blocks: it latches on the press, and has a hold
+    push {r4-r7, lr}
+    sub sp, #INFO_SIZE
+    movs r4, #0
+    CALL WIDGET_LOCK
+    CALL SWITCH_STATE
+    add.w r6, r0, r7, lsl #5
+    adds r6, #0x20
+    mov r5, r6
+walk:
+    ldr r5, [r5]
+    cmp r5, r6
+    beq walked
+    ldrb r0, [r5, #9]
+    cmp r0, #1                      @ a block's node
+    bne walk
+    mov r0, sp
+    movs r1, #0
+    movs r2, #INFO_SIZE
+    CALL MEMSET
+    CALL TONE
+    ldr r1, [r5, #0xc]
+    mov r2, sp
+    CALL BLOCK_INFO
+    cmp r0, #0
+    blt walk
+    ldrh.w r0, [sp, #1]
+    CALL IS_LOOPER
+    cbnz r0, looper
+    ldrh.w r0, [sp, #1]
+    CALL IS_SHUFFLING
+    cmp r0, #0
+    beq walk
+looper:
+    movs r4, #1
+walked:
+    CALL WIDGET_UNLOCK
+    mov r0, r4
+    add sp, #INFO_SIZE
+    pop {r4-r7, pc}
+
+run:                                @ r0 a Hold value 1..12, for footswitch r7 (r5 the controller) -> r0 1 to blink
+    cmp r0, #H_VIRTUAL
+    blo run_tuner
+    cmp r0, #H_LAST
+    it eq
+    moveq r0, #F_GLOBAL_EQ + 3
+    subs r0, #3
+    cmp r0, #H_DIRECT - 3
+    bge run_function
+    adds r0, #3 - H_VIRTUAL
+
+virtual_press:                      @ r0 virtual footswitch 0..4: its function
+    push {r4, lr}
+    mov r4, r0
+    adds r0, #ID_FUNCTION
+    bl setting
+    mov r1, r4
+    pop.w {r4, lr}
+
+run_function:                       @ r0 a Function value, r1 the virtual footswitch whose CC Stomp and TogglEXP toggle, for footswitch
+    cmp r0, #F_GLOBAL_EQ            @ r7 (r5 the controller) -> r0 1 to blink
+    bhi run_nothing
+    push {r4, lr}
+    mov r4, r1
+    tbb [pc, r0]
+functions:
+    .byte (f_tuner - functions) / 2, (f_stomp - functions) / 2, (f_bank_up - functions) / 2, (f_bank_down - functions) / 2
+    .byte (f_preset - functions) / 2, (f_preset - functions) / 2, (f_snapshot - functions) / 2, (f_snapshot - functions) / 2
+    .byte (f_mode - functions) / 2, (f_exp - functions) / 2, (f_global_eq - functions) / 2, 0
+f_tuner:                            @ its screen says the hold landed
+    bl run_tuner
+    pop {r4, pc}
+f_bank_up:
+    movs r0, #0
+    strb.w r0, [r5, #BANK_UP_HELD]
+    mov r0, r5
+    CALL BANK_UP
+    b f_out
+f_bank_down:
+    movs r0, #0
+    strb.w r0, [r5, #BANK_UP_HELD + 1]
+    mov r0, r5
+    CALL BANK_DOWN
+    b f_out
+f_preset:
+    subs r0, #4
+    bl run_preset
+    b f_out
+f_snapshot:
+    subs r0, #6
+    bl run_snapshot
+    b f_out
+f_mode:
+    bl run_mode
+    b f_out
+f_global_eq:
+    bl run_global_eq
+    b f_out
+f_exp:
+    ldrb.w r1, [r5, #EXP]
+    cbz r1, f_stomp
+    movs r0, #0
+    strb.w r0, [r5, #EXP_HELD]
+    cmp r1, #1
+    ite eq
+    moveq r1, #2
+    movne r1, #1
+    mov r0, r5
+    CALL EXP_SET
+f_stomp:
+    mov r0, r4
+    bl toggle_cc
+f_out:
+    movs r0, #1
+    pop {r4, pc}
+run_nothing:
+    movs r0, #0
     bx lr
 
-run:                                @ r0 action 0..4 for footswitch r7 (r5 the controller)
+run_tuner:                          @ as the stock hold of TAP, unless the tuner is open -> r0 0
     push {r4, lr}
-    cbz r0, run_tuner
-    subs r0, #1
-    cmp r0, #2
-    blo run_snapshot
-    subs r0, #2
-    b run_preset
-run_tuner:                          @ as the stock hold of TAP, unless the tuner is open
     movs r0, #TUNER
-    ldr r3, =IS_VIEW
-    blx r3
-    cbnz r0, run_out
-    ldr r3, =TAP_RESET
-    blx r3
-    movs r0, #6
-    ldr r3, =LAYER_REQ
-    blx r3
+    CALL IS_VIEW
+    cbnz r0, run_tuner_out
+    CALL TAP_RESET
     movs r0, #TUNER
-    ldr r3, =VIEW_REQ
-    blx r3
-run_out:
+    bl show
+run_tuner_out:
+    movs r0, #0
     pop {r4, pc}
-run_snapshot:                       @ r0 0 up, 1 down: 0..7 round, as the stock cases 7 and 8
+
+run_global_eq:                      @ opened, or closed to the Home screen; not from the tuner, which a view request would not close
+    push {r4, lr}
+    movs r0, #TUNER
+    CALL IS_VIEW
+    cbnz r0, run_global_eq_out
+    movs r0, #GLOBAL_EQ
+    CALL IS_VIEW
+    cmp r0, #0
+    ite eq
+    moveq r0, #GLOBAL_EQ
+    movne r0, #HOME
+    bl show
+run_global_eq_out:
+    pop {r4, pc}
+
+show:                               @ r0 a view, its panel the next number
+    push {r4, lr}
     mov r4, r0
-    ldr r3, =SNAPSHOTS
-    blx r3
-    ldr r3, =SNAPSHOT_GET
-    blx r3
+    CALL VIEW_REQ
+    adds r0, r4, #1
+    CALL PANEL_REQ
+    pop {r4, pc}
+
+run_mode:                           @ the stock's FS Mode case for the MODE switch, which it takes for released
+    push {r4, r5, r6, lr}
+    ldrb.w r6, [r5, #PRESSED + MODE]
+    movs r0, #0
+    strb.w r0, [r5, #PRESSED + MODE]
+    bl mode_case
+    strb.w r6, [r5, #PRESSED + MODE]
+    pop {r4, r5, r6, pc}
+mode_case:
+    push {r4-r7, lr}                @ the press handler's own frame, which its exits pop
+    sub sp, #0x1c
+    movs r4, #MODE
+    movs r6, #MODE * 2
+    ldr r3, =MODE_CASE
+    bx r3
+
+run_snapshot:                       @ r0 0 up, 1 down: 0..7 round, as the stock cases 7 and 8
+    push {r4, lr}
+    mov r4, r0
+    CALL SNAPSHOTS
+    CALL SNAPSHOT_GET
     cbnz r4, snapshot_down
     adds r4, r0, #1
     cmp r4, #7
@@ -258,19 +463,17 @@ snapshot_down:
     it lo
     movlo r4, #7
 snapshot_set:
-    ldr r3, =SNAPSHOTS
-    blx r3
+    CALL SNAPSHOTS
     mov r1, r4
-    ldr r3, =SNAPSHOT_SET
-    blx r3
+    CALL SNAPSHOT_SET
     pop {r4, pc}
+
 run_preset:                         @ r0 0 up, 1 down: 0..127 round, as the stock cases 5 and 6
+    push {r4, lr}
     ldrb.w r1, [r5, #PRESET_BUSY]
-    cmp r1, #0
-    bne run_out
+    cbnz r1, preset_out
     mov r4, r0
-    ldr r3, =PRESET_GET
-    blx r3
+    CALL PRESET_GET
     cbnz r4, preset_down
     adds r4, r0, #1
     cmp r4, #127
@@ -288,101 +491,290 @@ preset_set:
     movs r0, #1
     strb.w r0, [r5, #REFRESH]
 preset_go:
-    ldr r3, =PRESETS
-    blx r3
+    CALL PRESETS
     mov r1, r4
-    ldr r3, =PRESET_SET
-    blx r3
+    CALL PRESET_SET
+preset_out:
     pop {r4, pc}
 
-.thumb_func
-.global lp_text
-lp_text:                            @ (ID, {type, value}, out, size) -> 0: the value text
-    cmp r0, #ID1
-    beq text_ours
-    cmp r0, #ID2
-    beq text_ours
-    ldr r12, else_text              @ another feature's value texts, which go on to the stock one
-    cmp r12, #0
+toggle_cc:                          @ r0 virtual footswitch 0..4: its blocks on MIDI CC 20 + r0 go to the opposite of the first one's state
+    push {r4-r8, lr}
+    sub sp, #8                      @ 0 the bypass the getter writes
+    mov r8, r0
+    add.w r4, r0, #VIRTUAL_CC
+    CALL CONTROLLERS
+    mov r5, r0
+    adds r0, r5, #4
+    CALL LOCK
+    mvn r6, #0                      @ the first block on the CC, -1 for none
+    add.w r3, r5, #NODES
+    movs r2, #64
+scan:
+    ldrb.w r1, [r3, #0x44]
+    cmp r1, #0x40                   @ a free node
+    beq scan_next
+    ldrb.w r1, [r3, #0x28]
+    cmp r1, #2                      @ a bypass assignment
+    bne scan_next
+    ldrb r1, [r3, #0x10]
+    cmp r1, #MIDI_CC
+    bne scan_next
+    ldr r1, [r3, #0x14]
+    cmp r1, r4
+    bne scan_next
+    ldr r6, [r3, #0x2c]
+    b scanned
+scan_next:
+    adds r3, #0x48
+    subs r2, #1
+    bne scan
+scanned:
+    adds r0, r5, #4
+    CALL UNLOCK
+    movs r7, #0xff
+    strb.w r7, [sp]
+    adds r0, r6, #1
+    beq stateless
+    CALL TONE
+    mov r1, r6
+    mov r2, sp
+    CALL BYPASSED
+    ldrb.w r7, [sp]
+stateless:
+    adr.w r3, latched
+    cmp r7, #0xff
+    bne stated
+    ldrb.w r7, [r3, r8]             @ no block to read: the last state sent, flipped
+    eor r7, r7, #1
+stated:
+    strb.w r7, [r3, r8]             @ r7 1: they are bypassed, so turn them on
+    mov r0, r5
+    movs r1, #MIDI_CC
+    mov r2, r4
+    movs r3, #0
+    cmp r7, #0
     it ne
-    bxne r12
-    push.w {r4-r9, lr}
-    vpush {d8}
-    ldr r12, =TEXT_REST
-    bx r12
-text_ours:                          @ "Off", or "FS" the number, a space, the action
-    push {r4, r5, lr}
-    mov r4, r2                      @ out
-    subs r5, r3, #1                 @ characters left for text
-    blt text_done
-    ldr r0, [r1, #4]
-    bl decode
-    cmp r1, #0
-    bge text_binding
-    adr r0, name_off
-    bl put
-    b text_end
-text_binding:
-    mov r2, r0                      @ the action
-    adr r0, name_fs
-    push {r1, r2}
-    bl put
-    pop {r1, r2}
-    adds r1, #1                     @ the footswitch's number 1..11
-    cmp r1, #10
-    blo text_digit
-    movs r0, #'1'
-    bl put_char
-    subs r1, #10
-text_digit:
-    add.w r0, r1, #'0'
-    push {r2}
-    bl put_char
-    movs r0, #' '
-    bl put_char
-    pop {r2}
-    adr r0, names
-    add.w r2, r2, r2, lsl #1
-    add.w r0, r0, r2, lsl #2        @ 12 bytes a name
-    bl put
-text_end:
-    movs r0, #0
-    strb r0, [r4]
-text_done:
-    movs r0, #0
-    pop {r4, r5, pc}
+    movtne r3, #0x3f80              @ 1.0f: on, as the stock MIDI receive sends CC values / 127.0
+    ldr.w r12, =CONTROL
+    blx r12
+    add sp, #8
+    pop {r4-r8, pc}
 
-put:                                @ the string at r0 to r4 while r5 > 0; uses r3
-    ldrb r3, [r0], #1
-    cbz r3, put_out
-    cbz r5, put_out
-    strb r3, [r4], #1
-    subs r5, #1
-    b put
-put_out:
+.ltorg
+
+.thumb_func
+.global lp_midi_cc
+lp_midi_cc:                         @ CC 20..24: a press for the UI task, then the CC's assignments by its value unless Stomp and
+    sub.w r12, r2, #VIRTUAL_CC      @ TogglEXP toggle them on the press
+    cmp.w r12, #VIRTUALS
+    bhs midi_drive
+    push {r0-r6, lr}
+    mov r4, r12
+    CALL UI_BUSY
+    cbnz r0, midi_posted
+    CALL CRIT_ENTER
+    ldr r1, =PRESSES_AT
+    ldr r3, =PRESSES
+    ldrb r2, [r1]
+    add.w r3, r3, r2, lsl #1
+    add.w r5, r4, #OUR_CODE
+    strb r5, [r3]
+    movs r5, #127
+    strb r5, [r3, #1]
+    adds r2, #1
+    cmp r2, #0x1f
+    it hi
+    movhi r2, #0
+    strb r2, [r1]
+    CALL CRIT_EXIT
+    ldr r0, =PRESSES_ITEM
+    CALL POST
+midi_posted:
+    add.w r0, r4, #ID_FUNCTION
+    bl setting
+    cmp r0, #F_STOMP
+    it ne
+    cmpne r0, #F_EXP
+    pop {r0-r6, lr}
+    it eq
+    bxeq lr
+midi_drive:
+    ldr.w r12, =CONTROL
+    bx r12
+
+.thumb_func
+.global lp_presses
+lp_presses:                         @ r0 the tuner's view, r4 the press's code
+    cmp r4, #OUR_CODE
+    bhs press_ours
+    ldr r3, =IS_VIEW
+    bx r3
+press_ours:                         @ under the listeners' lock, as the footswitch handler runs; Tuner also closes what it opens
+    push {r4-r7}
+    subs r4, #OUR_CODE
+    ldr r0, =LISTENERS
+    CALL LISTENERS_TAKE
+    CALL CONTROLLER
+    mov r5, r0
+    movs r7, #0
+    cmp r4, #VIRTUALS
+    bhs press_done
+    add.w r0, r4, #ID_FUNCTION
+    bl setting
+    cbz r0, press_tuner
+    mov r1, r4
+    bl run_function
+    b press_done
+press_tuner:
+    CALL TUNER_TOGGLE
+press_done:
+    ldr r0, =LISTENERS
+    CALL LISTENERS_GIVE
+    pop {r4-r7}
+    ldr r3, =PRESSES_NEXT
+    bx r3
+
+.thumb_func
+.global lp_cc_text
+lp_cc_text:                         @ CC 20..24 read FS13..FS17
+    push {r0, r1, r4, lr}
+    CALL ITOA
+    pop {r0, r1, r4, lr}
+    subs r0, #VIRTUAL_CC
+    cmp r0, #VIRTUALS
+    bhs cc_text_out
+    ldr r2, =0x31005346             @ "FS", and the 1
+    strh r2, [r1, #-2]
+    lsrs r2, r2, #24
+    strb r2, [r1]
+    adds r0, #'3'
+    strb r0, [r1, #1]
+    movs r0, #0
+    strb r0, [r1, #2]
+cc_text_out:
     bx lr
 
-put_char:                           @ r0 a character to r4 while r5 > 0
-    cbz r5, 1f
-    strb r0, [r4], #1
-    subs r5, #1
-1:  bx lr
+.thumb_func
+.global lp_label
+lp_label:                           @ with CC 20..24 "FootswIn"
+    cbz r5, label_stock
+    ldr r3, [r5, #0x14]
+    subs r3, #VIRTUAL_CC
+    cmp r3, #VIRTUALS
+    it lo
+    adrlo r1, footsw_in
+label_stock:
+    ldr r3, =LABEL
+    bx r3
+
+.thumb_func
+.global lp_hold_tick
+lp_hold_tick:                       @ -> r9 the hold's time in us, less 1; r0-r3, r12, lr are free there
+    adr.w r3, hold_us
+    ldr.w r9, [r3]
+    ldrb r0, [r3, #B_ON]
+    cbnz r0, blink_tick
+    bx lr
+
+hold_read:                          @ Hold Time noted for lp_hold_tick; keeps r4-r7
+    push {r4, lr}
+    movs r0, #ID_TIME
+    bl setting
+    adr.w r1, hold_times
+    ldr.w r0, [r1, r0, lsl #2]
+    adr.w r1, hold_us
+    str r0, [r1]
+    pop {r4, pc}
+
+@ The held footswitch's lit ring blinks twice after an action, in the ring's own colour: the footswitches' controller blinks it, with
+@ the period it gets. Both ends run in the task of the footswitch loop, which posts the events and ticks every 10 ms.
+blink_tick:                         @ (from lp_hold_tick, r9 set)
+    push {r4, r5, r6, lr}
+    mov r5, r3
+    CALL CLOCK
+    ldr r1, [r5, #B_START]
+    subs r0, r0, r1
+    ldr r1, =BLINK_US
+    cmp r0, r1
+    blo blink_tick_out
+    bl blink_end
+blink_tick_out:
+    pop {r4, r5, r6, pc}
+
+blink_end:                          @ (r5 hold_us) the ring lit and its period back, unless stock code set them since
+    push {r4, r6, r7, lr}
+    movs r0, #0
+    strb r0, [r5, #B_ON]
+    ldrb r4, [r5, #B_LED]
+    ldr r6, =LEDS
+    add.w r7, r4, r4, lsl #1
+    add.w r6, r6, r7, lsl #2
+    ldrb r0, [r6, #1]
+    cmp r0, #LED_BLINK
+    bne blink_period
+    mov r0, r4
+    movs r1, #1
+    CALL LED_MODE_SET
+blink_period:
+    ldr r0, [r6, #4]
+    cmp r0, #BLINK_PERIOD
+    bne blink_end_out
+    mov r0, r4
+    ldr r1, [r5, #B_WAS]
+    CALL LED_PERIOD_SET
+blink_end_out:
+    pop {r4, r6, r7, pc}
+
+blink_start:                        @ footswitch r7
+    push {r4, r5, r6, lr}
+    adr.w r5, hold_us
+    ldrb r0, [r5, #B_ON]
+    cbz r0, blink_free
+    bl blink_end                    @ a blink still on: that ring back first
+blink_free:
+    ldr r6, =LEDS
+    add.w r4, r7, r7, lsl #1
+    add.w r6, r6, r4, lsl #2
+    ldrb r0, [r6, #1]
+    cmp r0, #LED_LIT
+    bne blink_start_out
+    strb r7, [r5, #B_LED]
+    ldr r0, [r6, #4]
+    str r0, [r5, #B_WAS]
+    mov r0, r7
+    movs r1, #BLINK_PERIOD
+    CALL LED_PERIOD_SET
+    mov r0, r7
+    movs r1, #2
+    CALL LED_MODE_SET
+    CALL CLOCK
+    str r0, [r5, #B_START]
+    movs r0, #1
+    strb r0, [r5, #B_ON]
+blink_start_out:
+    pop {r4, r5, r6, pc}
 
 .ltorg
 .balign 4
-name_off:
-    .asciz "Off"
-name_fs:
-    .asciz "FS"
+footsw_in:
+    .asciz "FootswIn"
 .balign 4
-names:                              @ by action, 12 bytes each, as the stock's Stomp footswitch lists name them
-    .ascii "Tuner\0\0\0\0\0\0\0", "SnpshtUp\0\0\0\0", "SnpshtDn\0\0\0\0", "PresetUp\0\0\0\0", "PresetDn\0\0\0\0"
+hold_times:                         @ Hold Time's values 0.4 s .. 1.0 s, less 1 as the stock compare takes it
+    .word 399999, 499999, 599999, 699999, 799999, 899999, 999999
+.global lp_hold_us
+lp_hold_us:
+hold_us:                            @ the stock's until the first press
+    .word 999999
+    .word 0, 0                      @ B_START, B_WAS
+    .byte 0, 0                      @ B_ON, B_LED
+.balign 4
+latched:                            @ per virtual footswitch: 1 when the last value sent turned its blocks on
+    .space VIRTUALS
+.balign 4
+.global lp_state
+lp_state:
 state:                              @ per footswitch 0..11: 0, HELD or DONE
     .space SWITCHES
 .balign 4
-.global lp_else
-lp_else:
-else_text:                          @ 0, or the build writes the value-text function that was there before (Thumb)
-    .word 0
 .global lp_end
 lp_end:
