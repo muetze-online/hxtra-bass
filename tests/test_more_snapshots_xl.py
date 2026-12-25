@@ -645,12 +645,13 @@ XL_REC = ms.XL.record
 FILE_LEN = 8 + ms.XL.extra * XL_REC
 
 
-def open_machine(m4emu):
-    """The module with select, the redraw, the manager getter, CC 69's post and a stream's write stubbed, and FINISH_AT: the
-    load's epilogue as stock reaches it, push.w {r4-r8, lr} then the own_entry's b.w to snaps_xl_load_finish."""
+def open_machine(m4emu, selecting=lambda m: None):
+    """The module with select (selecting(m) runs first), the redraw, the manager getter, CC 69's post and a stream's write stubbed,
+    and FINISH_AT: the load's epilogue as stock reaches it, push.w {r4-r8, lr} then the own_entry's b.w to snaps_xl_load_finish."""
     selects, writes = [], []
 
     def select(m):
+        selecting(m)
         selects.append(m.reg('r1'))
         m.u8(MATCH_MANAGER + ms.XL.cur, m.reg('r1'))
         m.reg('r0', 1)
@@ -749,6 +750,124 @@ def test_xl_a_load_opens_in_bank_a_unless_saved_in_bank_b(m4emu, mark, result, a
     assert selects == []
     assert machine.read(data, 1) == b'\x00' and machine.read(data + 7, 1) == b'\x00'
     assert [machine.read(manager_record(k), XL_REC) for k in range(4)] == [bank_a(k) for k in range(4)]
+
+
+@pytest.mark.parametrize('live, made, written', [(1, 1, 'manager'), (0, 1, 'shadow'), (0, 0, None)],
+                         ids=['bank B live', 'bank B waiting', 'no bank B'])
+def test_xl_key_0x64_holds_bank_b_wherever_it_is(m4emu, live, made, written):
+    """The records written are snapshots 5..8's own: the manager's while bank B is live, else the waiting ones; a preset without a
+    bank B gets no key, and its file stays stock's."""
+    machine, symbols, _, writes = open_machine(m4emu)
+    shadow = MATCH_AT + symbols['snaps_shadow']
+    machine.write(MATCH_AT + symbols['snaps_data'], bytes([live, made]))
+    for k in range(ms.XL.extra):
+        machine.write(manager_record(k), bank_b(k) if live else bank_a(k))
+        machine.write(shadow + k * XL_REC, bank_a(k) if live else bank_b(k))
+    assert machine.call(MATCH_AT + symbols['snaps_key_write'], STREAM) == (1 if written else 0)
+    assert writes[1:] == ([b''.join(bank_b(k) for k in range(ms.XL.extra))] if written else [])
+    assert bool(writes) == bool(written)
+
+
+@pytest.mark.parametrize('bank', [0, 1], ids=['saved in A', 'saved in B'])
+def test_xl_bank_b_survives_a_save_and_a_load(m4emu, bank):
+    """A save's file, read back into a module that knows nothing of it, opens with the same eight snapshots."""
+    machine, symbols, _, writes = open_machine(m4emu)
+    shadow = MATCH_AT + symbols['snaps_shadow']
+    machine.write(MATCH_AT + symbols['snaps_data'], bytes([bank, 1]))
+    for k in range(ms.XL.extra):
+        machine.write(manager_record(k), bank_b(k) if bank else bank_a(k))
+        machine.write(shadow + k * XL_REC, bank_a(k) if bank else bank_b(k))
+    machine.call(MATCH_AT + symbols['snaps_saving'])
+    native = [machine.read(manager_record(k), XL_REC) for k in range(ms.XL.native)]      # what stock's writer puts in the map
+    machine.call(MATCH_AT + symbols['snaps_key_write'], STREAM)
+    machine.call(MATCH_AT + symbols['snaps_saved'])
+    assert native == [bank_a(k) for k in range(ms.XL.native)]
+
+    machine, symbols, _, _ = open_machine(m4emu)
+    key, value = writes[0][:4], writes[0][4:] + writes[1]
+    assert key == bytes([FILE_KEY, 0xc5]) + struct.pack('>H', len(value))
+    machine.write(FILE_AT, value)
+    machine.call(MATCH_AT + symbols['snaps_key_found'], START, 0, 0)
+    machine.call(MATCH_AT + symbols['snaps_key_found'], FILE_KEY, FILE_AT, len(value))
+    machine.call(MATCH_AT + symbols['snaps_xl_parsing'])
+    for k in range(ms.XL.native):
+        machine.write(manager_record(k), native[k])
+    machine.call(FINISH_AT, 0)
+    assert machine.read(MATCH_AT + symbols['snaps_data'], 2) == bytes([bank, 1])
+    live = [machine.read(manager_record(k), XL_REC) for k in range(4)]
+    waiting = [machine.read(MATCH_AT + symbols['snaps_shadow'] + k * XL_REC, XL_REC) for k in range(4)]
+    assert (waiting, live) == (([bank_a(k) for k in range(4)], [bank_b(k) for k in range(4)]) if bank else
+                               ([bank_b(k) for k in range(4)], [bank_a(k) for k in range(4)]))
+
+
+@pytest.mark.parametrize('key, head, length', [
+    (FILE_KEY, b'HX8B\x01', FILE_LEN - 1), (FILE_KEY, b'HX8B\x01', FILE_LEN + 1), (FILE_KEY, b'HX6B\x01', FILE_LEN),
+    (FILE_KEY, b'HX8B\x02', FILE_LEN), (0x65, b'HX8B\x01', FILE_LEN)],
+    ids=['a byte short', 'a byte long', "the HX Stomp's magic", 'version 2', 'another key'])
+def test_xl_a_key_that_is_not_its_bank_b_is_left_alone(m4emu, key, head, length):
+    machine, symbols, _, _ = open_machine(m4emu)
+    data, staged = MATCH_AT + symbols['snaps_data'], MATCH_AT + symbols['snaps_staged']
+    machine.call(MATCH_AT + symbols['snaps_key_found'], START, 0, 0)
+    machine.write(FILE_AT, head + bytes([1, 0, 0]) + b''.join(bank_b(k) for k in range(ms.XL.extra)))
+    machine.call(MATCH_AT + symbols['snaps_key_found'], key, FILE_AT, length)
+    assert machine.read(data + 6, 2) == bytes(2)
+    assert machine.read(staged, ms.XL.extra * XL_REC) == bytes(ms.XL.extra * XL_REC)
+    machine.call(MATCH_AT + symbols['snaps_xl_parsing'])
+    machine.call(FINISH_AT, 0)
+    assert machine.read(data, 2) == bytes(2)                               # opens in bank A, without a bank B
+
+
+@pytest.mark.parametrize('result, taken', [(0, True), (1, True), (0xffffffff, False)], ids=['0', '1', 'failed'])
+def test_xl_a_load_takes_the_files_bank_b_only_when_it_succeeds(m4emu, result, taken):
+    machine, symbols, _, _ = open_machine(m4emu)
+    data, shadow = MATCH_AT + symbols['snaps_data'], MATCH_AT + symbols['snaps_shadow']
+    old = b''.join(bytes([0xc0 + k]) * XL_REC for k in range(ms.XL.extra))
+    machine.write(data, bytes([0, 1]))
+    machine.write(shadow, old)                                                    # the bank B of the preset before
+    assert load(machine, symbols, 0, 0, result) == result
+    assert machine.read(data, 2) == bytes([0, taken])
+    assert machine.read(shadow, len(old)) == (b''.join(bank_b(k) for k in range(ms.XL.extra)) if taken else old)
+    # the next file has no key 0x64: neither the last file's bank B nor a failed load's is taken for its own
+    machine.call(MATCH_AT + symbols['snaps_key_found'], START, 0, 0)
+    machine.call(MATCH_AT + symbols['snaps_xl_parsing'])
+    machine.call(FINISH_AT, 0)
+    assert machine.read(data, 2) == bytes(2)
+
+
+@pytest.mark.parametrize('cur', range(4))
+def test_xl_the_first_flip_makes_bank_b(m4emu, cur):
+    """A preset without a bank B: the first tap on the lit snapshot has stock make four default records, SNAPSHOT 5..8, in zeroed
+    memory, and selects among them from the record of the sound playing; the second tap goes back and makes nothing."""
+    made, seen = [], []
+
+    def selecting(m):
+        left = m.read(MATCH_MANAGER + ms.XL.cur, 1)[0]
+        seen.append((left, m.read(manager_record(left), XL_REC)))
+
+    machine, symbols, selects, _ = open_machine(m4emu, selecting)
+    data, shadow = MATCH_AT + symbols['snaps_data'], MATCH_AT + symbols['snaps_shadow']
+    machine.write(shadow, b'\xee' * (ms.XL.extra * XL_REC))                       # left by another preset
+
+    def record_init(m):
+        manager, record, name = (m.reg(r) for r in ('r0', 'r1', 'r2'))
+        made.append((manager, record, m.read(name, 16).split(b'\0')[0], m.read(record, XL_REC) == bytes(XL_REC)))
+        m.write(record, bank_b(len(made) - 1))
+
+    machine.stub(ms.XL.record_init, record_init)
+    for k in range(ms.XL.native):
+        machine.write(manager_record(k), bank_a(k))
+    machine.u8(MATCH_MANAGER + ms.XL.cur, cur)
+    machine.call(MATCH_AT + symbols['snaps_flip'], MATCH_MANAGER, cur)
+    assert made == [(MATCH_MANAGER, shadow + k * XL_REC, b'SNAPSHOT %d' % (5 + k), True) for k in range(ms.XL.extra)]
+    assert machine.read(data, 2) == bytes([1, 1])
+    assert [machine.read(manager_record(k), XL_REC) for k in range(4)] == [bank_b(k) for k in range(4)]
+    assert [machine.read(shadow + k * XL_REC, XL_REC) for k in range(4)] == [bank_a(k) for k in range(4)]
+    machine.call(MATCH_AT + symbols['snaps_flip'], MATCH_MANAGER, cur)
+    assert len(made) == ms.XL.extra and machine.read(data, 2) == bytes([0, 1])
+    assert [machine.read(manager_record(k), XL_REC) for k in range(4)] == [bank_a(k) for k in range(4)]
+    assert selects == [cur, cur]
+    assert all(left != cur for left, _ in seen)                                   # select sees a change, from the sound left
+    assert [record for _, record in seen] == [bank_a(cur), bank_b(cur)]
 
 
 @pytest.mark.firmware
