@@ -17,11 +17,11 @@ Added by muetze in this fork.
 | [Dry Align: Distortion Mix's clean path delayed by the drive's latency, no comb filter](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
 | [Gain-reduction meter for several compressors, a number at the end of each bar](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
 | [HXtra bass Edit shows and edits both block rows of More Blocks](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
-| [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | not released yet |
+| [Instrument Level: a level for each of up to seven instruments, and an input level of its own for each preset](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
 
 ## From HXtra v1.2.1
 
-By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `c2ca903`](https://github.com/wisemandenny/hxtra/commit/c2ca903); HXtra bass has all of them.
+By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4); HXtra bass has all of them.
 
 - [BPM Display](https://muetze-online.github.io/hxtra-bass/web/features.html#bpm)
 - [Breathing Line](https://muetze-online.github.io/hxtra-bass/web/features.html#breathing-line)

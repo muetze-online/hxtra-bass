@@ -10,11 +10,23 @@
 
 </div>
 
-> **HXtra bass v1.2.1-bass.7, by muetze:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `c2ca903`](https://github.com/wisemandenny/hxtra/commit/c2ca903) (2026-12-19, after v1.2.1). It adds [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) with DI Delay, the [Transient Shaper](#-transient-shaper), the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-bass-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny) and in upstream `next` so far. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) · [Try it from RAM first](RAM_RUN.md)
+> **HXtra bass v1.2.1-bass.7, by muetze:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4) (2026-12-22, after v1.2.1). It adds [Instrument Level](#-instrument-level) (swap basses, keep your sound, plus an input level of its own for each preset), [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) with DI Delay, the [Transient Shaper](#-transient-shaper), the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) and [HXtra bass Edit](#hxtra-bass-edit-hx-edit-with-hxtra-bass-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny) and in upstream `next` so far. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) · [Try it from RAM first](RAM_RUN.md)
 
 ## What HXtra bass adds
 
 *By muetze, for bass. Each feature was measured on a real HX Stomp, reamped over USB against the stock blocks, and run from RAM before it was installed and played on bass.*
+
+### <img src="docs/assets/icons/instrument-level.svg" width="28" height="28" align="top" alt=""> Instrument Level
+
+*Global Settings › Instrument; Guitar Pad on the Input block. HX Stomp only*
+
+**Swap basses, keep your sound.** Set each instrument once, pick the one in your hands, and every preset follows. And each preset can have an input level of its own, in dB, with no Gain block and no DSP.
+
+- A level from −15 to +15 dB for each of up to seven basses or guitars. Pick the one you play in **Active Instr.**, and every preset gets it at about the same level.
+- Press **Active Instr.** to name it, up to eight characters.
+- **Guitar Pad** of a preset also takes a level from −12 to +12 dB. It adds to the instrument's, to at most +20 dB. The installed HX Edit shows such a level as On and exports it as On; HXtra bass Edit keeps it.
+- Only the instrument input changes; Return, USB and the dry signal on USB 5/6 stay as they are. At 0 dB everything sounds as on stock firmware.
+- The I/O Meters show the input with the level, as the preset gets it; red still shows a clipped input at any level.
 
 ### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Mix
 
@@ -46,18 +58,6 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 - **DI Delay**, on the Output block's second page, plays the DI 0 to 20 ms later in 0.1 ms steps, to line it up with amps and cabs that delay the processed sound. Presets without the knob load with 0 ms.
 - Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
 
-### <img src="docs/assets/icons/instrument-level.svg" width="28" height="28" align="top" alt=""> Instrument Level
-
-*Global Settings › Instrument; Guitar Pad on the Input block. HX Stomp only*
-
-**Swap basses, keep your sound.** Set each instrument once, pick the one in your hands, and every preset follows. And each preset can have an input level of its own, in dB, with no Gain block and no DSP.
-
-- A level from −15 to +15 dB for each of up to seven basses or guitars. Pick the one you play in **Active Instr.**, and every preset gets it at about the same level.
-- Press **Active Instr.** to name it, up to eight characters.
-- **Guitar Pad** of a preset also takes a level from −12 to +12 dB. It adds to the instrument's, to at most +20 dB. The installed HX Edit shows such a level as On and exports it as On; HXtra bass Edit keeps it.
-- Only the instrument input changes; Return, USB and the dry signal on USB 5/6 stay as they are. At 0 dB everything sounds as on stock firmware.
-- The I/O Meters show the input with the level, as the preset gets it; red still shows a clipped input at any level.
-
 ### <img src="docs/assets/icons/transient-shaper.svg" width="28" height="28" align="top" alt=""> Transient Shaper
 
 *Model browser: Dynamics > Mono and Dynamics > Stereo, after Autoswell*
@@ -73,7 +73,7 @@ HX Edit only knows the knobs in its own catalog, so it hides the ones HXtra bass
 
 Since v1.2.1-bass.7 HXtra bass Edit also shows and edits both block rows of More Blocks (up to 16 blocks), on a Mac with Apple silicon; the setup page's copy, Intel Macs and Windows show the top row only. Ran on an HX Stomp from RAM with parallel and serial presets; see [docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows).
 
-Planned next: crossover for mod blocks, input level per preset and per bass, a port to the Helix Floor. See the [Roadmap](#roadmap).
+Planned next: crossover for mod blocks, a port to the Helix Floor. See the [Roadmap](#roadmap).
 
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/#recovery"><img src="docs/assets/safe.svg" alt="100% safe for your HX Stomp: HXtra bass never touches the bootloader, so the stock firmware can always go back on." width="100%"></a>
@@ -124,7 +124,7 @@ HXtra bass runs on the HX Stomp and the HX Stomp XL. The HX Stomp XL build has m
 
 ## From HXtra v1.2.1 by wisemandenny
 
-By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `c2ca903`](https://github.com/wisemandenny/hxtra/commit/c2ca903); HXtra bass has all of them.
+By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4); HXtra bass has all of them.
 
 <div align="center">
 
@@ -623,8 +623,7 @@ Planned for later versions of this fork (not built yet unless marked done):
 - **Crossover for mod blocks:** only the signal above an adjustable frequency goes into the effect; the frequencies below pass unchanged.
 - ✅ **DI blend at the output** (done in v1.2.1-bass.4): the HX Stomp's input signal, unprocessed, mixed into the output at an adjustable level. See [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend).
 - **LFO knobs for the synth filters.**
-- **Input level per preset:** each preset stores its own input level.
-- **Global input level per bass:** one setting per bass, so every bass hits the HX Stomp at the same level.
+- ✅ **Input level per bass and per preset** (done in v1.2.1-bass.7): one level for each bass, which every preset follows, and one of its own for each preset. See [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level).
 - **Port to the Helix Floor.**
 
 ## Known issues
