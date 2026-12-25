@@ -21,7 +21,9 @@ DSP 0's has 12 left):
           (The DSP takes the first buffer of a member's list and counts on from there: a list has to be buffers in a row. Until 2026-12-25
           the guitar went into the ramp as a third input, [4, 5, 14], which is 4, 5, 6 to the DSP: Dry was silent on the unit)
   Entry 5 DSP 0's app gets one more integer parameter, slot SLOT, that sets the two switches (floor_block.add_switches)
-  M4      the setter of the I/O settings sends Phones Monitor to DSP 1 alone: behind it, floor_phones.s sends it to DSP 0 as well
+  M4      the setter of the I/O settings sends Phones Monitor to DSP 1 alone: behind it, floor_phones.s sends it to DSP 0 as well;
+          the signal flow takes the picture of a Send/Return block from a table by the model's kind, Send, Return or FX Loop, and read
+          the Phones block's out of the text in front of it (no picture): any kind before Send now is a Send (ICONS, in place)
 Differences from the Stomp's: the block is stereo; it is heard with every Phones Monitor value, over what that one carries (on the
 Stomp only in HP Block); Dry and Input have the PHONES knob for a level. Preset ID 517 (the Stomp's 381 is the Metronome here).
 src/sharc/floor_di_blend.asm leaves bus 6 out of its Outputs' targets for the same reason, with or without this feature.
@@ -29,8 +31,8 @@ Memory: the stock's root graphs take their heaps to the word (DSP 0's 20,155 wor
 start: the unit stops at its splash screen with an error code of the DSP's, ":-33" (2026-12-24, an image with 20,160: a jack reader of
 its own in the ramp). So the feeds' two words come out of the Output blocks' writers; room() checks every heap.
 M4: the list of Phones Monitor's texts has another list right behind it, so it moves behind segment 0 with the new rows.
-Checked 2026-12-24: tests/test_floor_phones.py (the image, the bus users in every composite, every list of buffers in a row, both apps' parameter maps, value text, limits and
-what the setter sends in the emulator); Input heard on a unit 2026-12-25; Dry as it is now not yet."""
+Checked 2026-12-24: tests/test_floor_phones.py (the image, the bus users in every composite, every list of buffers in a
+row, both apps' parameter maps, value text, limits, the pictures, what the setter sends in the emulator); Input heard on a unit 2026-12-25; Dry as it is now not yet."""
 import os
 import struct
 
@@ -70,6 +72,14 @@ MAX = 20155, 8932, 12251136, 157, 2678, 137     # what the heaps hold, as a root
 ROOT_SWITCHES = 39                              # DSP 0's root has switches 0..38: Dry's is the next
 FEEDS = (((RAMP_AT + 1,), 0, INPUT), ((0,), ROOT_SWITCHES, DRY))    # (path of the composite, its switch, Phones Monitor's value)
 SEND_AT, SEND_STOCK = 0x2814f8a4, bytes.fromhex('2046c6f789ff041e')     # in the setter 0x2814f448: mov r0, r4; bl 0x281167bc; subs r4, r0, #0
+# The signal flow (0x280d38a0) reads a Send/Return block's kind in three places: {address: (stock, new)}. In front, the call for the
+# kind's texts, which nothing reads, makes room for r0 = the kind - 0x14 (a Send's), at least 0; behind, that is the table's row
+# (r3 or r2) instead of the kind - 0x14
+KIND = (bytes.fromhex('09a9 9df81b00'), bytes.fromhex('9df81b00 1438 80f30200'))   # add r1, sp, #0x24; ldrb r0, [sp, #0x1b]; bl -> ldrb; subs r0, #0x14; usat r0, #2, r0
+ICONS = {0x280d3d3e: (KIND[0] + bytes.fromhex('24f084fa'), KIND[1]), 0x280d3d52: (bytes.fromhex('9df81b30 796e 143b'), bytes.fromhex('0346 796e aff30080')),
+         0x280d3f12: (KIND[0] + bytes.fromhex('24f09af9'), KIND[1]), 0x280d3f28: (bytes.fromhex('9df81b30 143b'), bytes.fromhex('0346 aff30080')),
+         0x280d4008: (KIND[0] + bytes.fromhex('24f01ff9'), KIND[1]),
+         0x280d4014: (bytes.fromhex('9df81b20 002b a2f11402'), bytes.fromhex('0246 00bf 002b aff30080'))}      # the same with r2
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'm4', 'floor', 'floor_phones.s')
 
 
@@ -217,7 +227,7 @@ def patch(l6ia_bytes, log=print):
     ptr = offset(e0, TEXTS_PTR, 4)
     e0 = e0[:ptr] + struct.pack('<I', va) + e0[ptr + 4:]
     log(f'[+] Helix Floor: Phones Monitor (Global Setting {SETTING:#x}) has HP Block, Dry and Input, values {HP_BLOCK}..{INPUT}; its texts at {va:#x}')
-    e0 = send_to_both(e0)
+    e0 = icon(send_to_both(e0))
     return l6ia.rebuild_archive(out, {0: e0, db.META: setting(e4)})[0]
 
 
@@ -239,6 +249,16 @@ def send_to_both(e0):
     e0, va = add_code(e0, code)
     at = offset(e0, SEND_AT, 8)
     return e0[:at] + jump(va) + e0[at + 8:]
+
+
+def icon(e0):
+    """Entry 0 whose signal flow draws the Phones block, with a Send's picture."""
+    for a, (stock, new) in ICONS.items():
+        at = offset(e0, a, len(stock))
+        if e0[at:at + len(stock)] != stock:
+            raise SystemExit(f'patch_floor_phones.py: the signal flow at {a:#x} is not stock')
+        e0 = e0[:at] + new + e0[at + len(new):]
+    return e0
 
 
 def setting(e4):

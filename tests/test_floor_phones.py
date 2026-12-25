@@ -26,6 +26,7 @@ import test_click as tc  # noqa: E402
 import test_firmware_tables as ft  # noqa: E402
 from patch_floor_menu import TEXT_FN  # noqa: E402
 from test_floor_menu import OUT, VALUE  # noqa: E402
+from patch_floor_mirror import offset  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -434,6 +435,34 @@ def test_the_setter_sends_it_to_both_dsps(m4emu, images, sid):
             assert len(sent) == (2 if new and sid == ph.SETTING and not fail else 1), (sent, fail)
             assert returned.setdefault(fail, got) == got
             assert all(v == struct.pack('<2I', 2, 5) for _, _, v in sent) and [s[:2] for s in sent[1:]] in ([], [(0, ph.SLOT)])
+
+
+@pytest.mark.parametrize('at, picture', [(0x280d3d32, 0), (0x280d3f06, 2), (0x280d3ffc, 1)])
+def test_the_signal_flow_has_a_picture_for_it(m4emu, images, at, picture):
+    """From each of the three places where the signal flow asks for the kind of a Send/Return block to the picture it sets: Send, Return and
+    FX Loop get what the stock gives them; every kind before them, the Phones block's among them, the Send's, and in the stock a number of no picture."""
+    kind_of, texts_of, set_picture, end = 0x28147a14, 0x281564a4, 0x2808e604, 0x280d3b94
+    table = struct.unpack('<24I', images[1].e0[offset(images[1].e0, 0x280d811c, 96):][:96])
+    for image in images[1:]:
+        for kind in range(1, 0x17):
+            m, got, regs = machine(m4emu, image.e0), [], {'r5': 3, 'r6': 0, 'r7': 0, 'r10': 0}
+
+            def back(m):
+                for r, v in regs.items():
+                    m.reg(r, v)
+            m.stub(kind_of, lambda m: m.write(m.reg('r3'), bytes([kind])))
+            m.stub(texts_of)
+            m.stub(set_picture, lambda m: got.append(m.reg('r1')))
+            m.stub(end, back, ph.jump(0x28ff0000))      # the emulator's RETURN: the fragment ends with a branch
+            m.write(0x28f00000, struct.pack('<4I', 0, OUT, 0, 0))   # its frame: the picture's object, not in the bypassed state
+            m.write(OUT, bytes(0x100))
+            m.call(at, regs=regs)
+            if 0x14 <= kind <= 0x16:
+                assert got == [table[8 * (kind - 0x14) + picture]], hex(kind)
+            elif image is images[2]:
+                assert got == [table[picture]], hex(kind)
+            else:
+                assert not got or got[0] > 0x200, hex(kind)
 
 
 def test_a_root_without_room_is_refused(images, monkeypatch):
