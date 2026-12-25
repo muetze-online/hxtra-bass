@@ -1,4 +1,5 @@
 """ssim_blocks.py against ssim's own step(): random code leaves the same registers, flags, memory, cycles, and refuses the same."""
+import platform
 import random
 
 import pytest
@@ -109,12 +110,25 @@ class Dma:
 
 
 class Watched(ssim.Sim):
-    """step() alone, and whether a signalling NaN was read as a float: which NaN comes of it is Python's own affair, not compared."""
-    signalling = False
+    """step() alone, and what it read as floats that leaves the resulting NaN to the host: a signalling NaN; or two different NaNs in one
+    instruction, where x86 keeps the first operand and Python's own paths differ in which one that is. ARM settles the second case."""
+    signalling = two_nans = False
+
+    def step(self):
+        self.nans = set()
+        return super().step()
 
     def F(self, n):
-        self.signalling |= 0x7F800000 < self.u[n] & 0x7FFFFFFF < 0x7FC00000
+        bits = self.u[n] & ssim.M32
+        if bits & 0x7FFFFFFF > 0x7F800000:
+            self.nans.add(bits)
+            self.signalling |= not bits & 0x00400000
+            self.two_nans |= len(self.nans) > 1
         return super().F(n)
+
+    @property
+    def unclear(self):
+        return self.signalling or self.two_nans and platform.machine() not in ("arm64", "aarch64")
 
 
 def start(seed, words, dma, blocks):
@@ -154,6 +168,6 @@ def test_random_code_ends_in_the_same_state(part, dma, monkeypatch):
         words = program(random.Random(seed))
         want, stepped = outcome(seed, words, dma, False, monkeypatch)
         got, _ = outcome(seed, words, dma, True, monkeypatch)
-        assert got == want or stepped.signalling, f"seed {seed}: {[f'{w:012x}' for w in words]}"
+        assert got == want or stepped.unclear, f"seed {seed}: {[f'{w:012x}' for w in words]}"
         whole += type(want) is tuple and not stepped.signalling
     assert whole > 60 and len(ssim_blocks.MADE) > made + 200         # it did run to the end, and as functions
