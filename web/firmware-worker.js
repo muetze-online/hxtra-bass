@@ -471,11 +471,13 @@ async function build(stock, flags, slots, requestedUnit) {
     step(5, "Adding the GR meter's knobs to the compressors…",
          ["tools/patch_comp.py", "build/nam_lite.l6ia", "build/nam_lite_comp.l6ia"]);
     p.FS.rename("/repo/build/nam_lite_comp.l6ia", "/repo/build/nam_lite.l6ia");
-    // as in build.py: last of all that touch Entry 4, whose dead copies take room in its partition; the log gets the
-    // space Blob 0, Entry 3 and Entry 4 use
-    step(5, "Packing the model library…", ["tools/e4_compact.py", "build/nam_lite.l6ia", "build/nam_lite_e4.l6ia",
-                                           "--report", "0x" + E3_MAX.toString(16)]);
-    p.FS.rename("/repo/build/nam_lite_e4.l6ia", "/repo/build/nam_lite.l6ia");
+    if (unit === "HX_Stomp") {
+      // as in build.py: last of all that touch Entry 4, whose dead copies take room in its partition; the log gets the
+      // space Blob 0, Entry 3 and Entry 4 use. The HX Stomp only: the XL's pins come from builds without it
+      step(5, "Packing the model library…", ["tools/e4_compact.py", "build/nam_lite.l6ia", "build/nam_lite_e4.l6ia",
+                                             "--report", "0x" + E3_MAX.toString(16)]);
+      p.FS.rename("/repo/build/nam_lite_e4.l6ia", "/repo/build/nam_lite.l6ia");
+    }
     var verify = ["tools/l6ia_verify.py", "build/nam_lite.l6ia"];
     if (unit === "HX_Stomp")
       verify.push("--e3-max", "0x" + E3_MAX.toString(16));

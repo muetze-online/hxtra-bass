@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-25
+
+- **Fix: the setup page's HX Stomp XL build is `build.py`'s again**: the page packed Entry 4 (`tools/e4_compact.py`) for the XL too, `build.py` for the HX Stomp only, so the page's XL file differed from the one the release's checks name, and the page said it was not the tested file (v1.2.1-bass.6 too). Both now give the same bytes, compared offline; not run on an XL. A new test compares the page's steps with `build.py`'s, per unit, for every combination the page offers.
+
 ## 2026-12-23
 
 - **Fix: the setup page's HXtra bass Edit step stopped on Windows** ([docs/hx-edit.md](docs/hx-edit.md)): it reads `HX Edit.exe` for the block rows since 2026-12-21, but did not load `tools/hxedit_rows.py` ("No module named 'hxedit_rows'"). The page on the site is older than that and was not affected.
