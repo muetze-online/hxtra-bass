@@ -1,5 +1,5 @@
-@ dist_xover.s - Global Setting Auto-Gain (tools/features/dist_xover.py): the distortions' Mix knob without its auto gain (Off:
-@ the stock block's level) or with it (On, the default in this fork). The setting rides to the DSP inside USB Input Trim as the code word
+@ dist_xover.s - Global Setting Auto-Gain (tools/features/dist_xover.py): the distortions' Mix knob without its auto gain (Off, the
+@ default: the stock block's level) or with it (On). The setting rides to the DSP inside USB Input Trim as the code word
 @ trim + 1000 * (40 + on), clear of USB monitoring's and the Phones block's K 1..30 and DI Blend's band, which the DSP takes
 @ off again (src/sharc/dist_xover.asm, tools/patch_autogain.py) and posts to the mixers; the plain trim follows, so the app's last
 @ value is never a code word the I/O init could copy into USB In 1/2 Trim. It goes after each send of path A's destination (an
