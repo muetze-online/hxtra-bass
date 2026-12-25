@@ -154,7 +154,7 @@ var SOURCES = [
   "tools/sharc/nam_pack.py",
   "tools/sharc/recips_table.json",
   "tools/sharc/sasm.py",
-  "tools/sharc/ssim.py",
+  "tools/sharc/ssim.py", "tools/sharc/ssim_blocks.py",
   "tools/sharc/visa_dis.py",
   "tools/ramboot/ramboot-hook.bin",
   "src/m4/blocks_off.s",
