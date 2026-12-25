@@ -37,7 +37,7 @@ Helpers (built once; HX_MAC_HELPERS names their folder, default build/):
   swiftc -O tools/mac/noise_mac.swift -o build/noise_mac
   swiftc -O tools/mac/record_mac.swift -o build/record_mac
 """
-import argparse, json, os, struct, subprocess, sys, time
+import argparse, json, os, subprocess, sys, time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sharc"))
@@ -86,16 +86,14 @@ def defaults(image, pids):
         name, ps = lay[pid]
         m = next(m for m in fw.e3["models"] if m["name"] == name)
         rep = {p["name"]: p for p in pmap.model_report(fw, m)["params"]}
-        raw = {p["name"]: p["default"] for p in m["params"]}
         # a hidden knob (slot 10000: Smart of Bronze Master and Killer Z) is not in a preset; sent along, the unit
         # drops the preset (2026-11-22)
         ps = [p for p in ps if rep.get(p["name"], {}).get("slot") != pdist.pt.HIDDEN_SLOT]
         vals = []
         for p in ps:
             d = rep[p["name"]]["default"] if p["name"] in rep else p["lo"]
-            if p["type"] == 2:      # Entry 3 holds an int knob's default as its bits (4 reads 5.6e-45; pmap rounds to 0)
-                d = struct.unpack("<I", struct.pack("<f", raw.get(p["name"], d)))[0]
-                d = min(max(d, int(p["lo"])), int(p["hi"]))
+            if p["type"] == 2:
+                d = min(max(int(d), int(p["lo"])), int(p["hi"]))
             # type 1 is a switch, a bool in a preset (Kinky Boost's Boost and Bright): sent as 0.0, the unit drops
             # the preset (2026-11-22)
             vals.append(int(d) if p["type"] == 2 else bool(d) if p["type"] == 1 else float(d))

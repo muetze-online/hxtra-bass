@@ -29,12 +29,27 @@ def fl(v):
     return struct.unpack('<f', struct.pack('<I', v))[0]
 
 
+def signed(v):
+    return v - (1 << 32) if v >= 1 << 31 else v
+
+
 def fv(v):
-    """A word as a float when it looks like one, else the integer."""
+    """A word as a float when it looks like one, else the (signed) integer: those below 1e-30 as a float
+    (0 to 0x0da24260) and the small negative ones, which are NaNs. 0x80000000 is -0.0. The 6 decimals are part
+    of patch_dist's builds, whose Level curves come from here: finer ones change every image."""
+    if v == 0x80000000:
+        return 0.0
     x = fl(v)
     if 1e-6 <= abs(x) < 1e8:
         return round(x, 6)
-    return float(f"{x:.6g}") if 1e-7 <= abs(x) < 1e-6 else v     # float32(±1e-6) is ±9.99999997e-07
+    return float(f'{x:.6g}') if 1e-30 <= abs(x) < 1e-6 else signed(v)     # float32(±1e-6) is ±9.99999997e-07
+
+
+def e3_value(p, key):
+    """'min', 'max' or 'default' of an Entry 3 parameter. parse_entry3_full reads the three words as floats;
+    a switch's (type 1) and a list's (type 2) are integers. A switch's min and max are both 0."""
+    x = p[key]
+    return struct.unpack('<i', struct.pack('<f', x))[0] if p['type'] in (1, 2) else round(x, 6)
 
 
 class Firmware:
@@ -183,9 +198,9 @@ def model_report(fw, m):
     out = {'name': m['name'], 'display': m['displayName'], 'model': m['model_id'], 'blob': m['blob_index'],
            'root': hex(root),
            'params': [{'slot': p['slot'], 'name': p['name'], 'disp': p['displayName'] or p['name'],
-                       'type': p['type'], 'min': round(p['min'], 6), 'max': round(p['max'], 6),
-                       'default': round(p['default'], 6),
-                       'list': {k: v for k, v in p['meta'].items() if k.isdigit()}} for p in m['params']],
+                       'type': p['type'], 'min': e3_value(p, 'min'), 'max': e3_value(p, 'max'),
+                       'default': e3_value(p, 'default'),
+                       'list': {k: v for k, v in p['meta'].items() if k.lstrip('-').isdigit()}} for p in m['params']],
            'chain': [], 'writes': []}
     for path, pid, e, kind in walk_map(0, (), top_slot):
         t = member_type(path) if path else root
@@ -244,7 +259,7 @@ def evaluate(e, knobs):
     if 'const' in e:
         return e['const']
     op = int(e['op'], 16)
-    data = [v - (1 << 32) if isinstance(v, int) and v >= 1 << 31 else v for v in e.get('data') or []]
+    data = e.get('data') or []
     ins = {int(k): evaluate(v, knobs) for k, v in e['ins'].items()}
     if op == 0x2:                                   # a message reader: only HXtra's own keys have a known value
         return POSTED.get(tuple(data))
@@ -273,7 +288,7 @@ def evaluate(e, knobs):
             return None
         if SELECT[op] == 2:
             return ports.get(2 if c else 1)
-        return ports.get(1 + min(int(c), SELECT[op] - 1))
+        return ports.get(1 + max(0, min(int(c), SELECT[op] - 1)))
     if op in BIN:
         ports = {1: data[0]} if op in HOT and data else dict(enumerate(data))
         ports.update(ins)
@@ -295,16 +310,21 @@ def knobs_of(e, out=None):
     return out
 
 
+LONG_LIST = 128
+
+
 def sweep(r, steps=(0, 0.25, 0.5, 0.75, 1)):
-    """Per knob: each writer it reaches and the value at the knob's positions (list knobs: every
-    entry), the other knobs at their defaults."""
+    """Per knob: each writer it reaches and the value at the knob's positions (list knobs: every entry
+    of their range, or the steps where it has more than LONG_LIST), the other knobs at their defaults."""
     dflt = {p['slot']: p['default'] for p in r['params']}
     out = []
     for p in r['params']:
         if p['type'] == 1:                          # switch
             pos = [0, 1]
-        elif p['type'] == 2:                        # list; an unlabelled one gets 0..8
-            pos = [int(k) for k in sorted(p['list'], key=int)] if p['list'] else list(range(9))
+        elif p['type'] == 2:                        # list: the range, not the labels, which can name more than it
+            pos = list(range(p['min'], p['max'] + 1))
+            if len(pos) > LONG_LIST:
+                pos = [p['min'] + round(s * (p['max'] - p['min'])) for s in steps]
         else:
             pos = [p['min'] + s * (p['max'] - p['min']) for s in steps]
         rows = []
@@ -350,6 +370,8 @@ def main(argv=None):
                     help="each knob's effect: the values its writers get at min, 1/4 .. max (switches 0/1, lists every entry)")
     ap.add_argument('model', nargs='*')
     a = ap.parse_args(argv)
+    if not a.model and not a.category:
+        ap.error('name a MODEL or a --category')
     if not a.hxf:
         raise SystemExit('no firmware: pass --hxf or set HX_STOMP_HXF')
     fw = Firmware(a.hxf)
@@ -364,7 +386,8 @@ def main(argv=None):
         for r in reports:
             r['sweep'] = sweep(r)
     if a.json:
-        json.dump(reports, open(a.json, 'w'), indent=1)
+        with open(a.json, 'w') as f:
+            json.dump(reports, f, indent=1, allow_nan=False)
         print(f'{len(reports)} models -> {a.json}')
     else:
         for r in reports:
