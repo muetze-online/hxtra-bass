@@ -3,6 +3,7 @@ import ast
 import json
 import os
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -1179,7 +1180,8 @@ def test_rows_noted(app, monkeypatch):
 
 
 # a unit for probe(): hx_ctl's get-preset and load-preset on a JSON file. `knows` values at most in the Output
-# entry (more: the whole preset is dropped); a stored entry is filled up with the unit's defaults.
+# entry (more: the whole preset is dropped); a stored entry is filled up with the unit's defaults. FAKE_DROPS: every
+# preset is dropped.
 FAKE_CTL = '''
 import json, os, shutil, sys
 a, unit = sys.argv[1:], os.environ['FAKE_UNIT']
@@ -1189,6 +1191,8 @@ if 'get-preset' in a:
 else:
     d, full = json.load(open(a[-1])), json.loads(os.environ['FAKE_DEFAULTS'])
     open(os.environ['FAKE_LOG'], 'a').write(json.dumps(d['preset']['0']['22']) + '\\n')
+    if os.environ.get('FAKE_DROPS'):
+        sys.exit(shutil.copy(os.environ['FAKE_EMPTY'], unit) and 0)
     e = d['preset']['0']['22'][9]['20']['7']
     if len(e['4']) > len(full):
         d['preset']['0']['22'] = json.load(open(os.environ['FAKE_EMPTY']))['preset']['0']['22']
@@ -1230,9 +1234,17 @@ def _probe_output(monkeypatch, tmp_path, defaults, device='HX Stomp', **env):
     return res, lines, [json.loads(s) for s in (tmp_path / 'log').read_text().splitlines()], bl
 
 
+def test_block_kinds_go_by_the_stock_category_of_a_preset_id():
+    """NAM A2 Lite (555) has the category amp in the image and is an effect on a stock distortion's preset ID."""
+    known = {1: 17, 2: 1, 3: 8, 4: 1}
+    cats = {1: 'amp', 2: 'distortion', 3: 'delay', 4: 'delay', 5: 'delay', 555: 'amp', 900: 'distortion'}
+    kinds = hp.block_kinds(cats, {1: 'amp', 2: 'distortion', 3: 'delay', 4: 'delay', 5: 'delay', 555: 'distortion'}, known)
+    assert kinds == known | {555: 1, 900: 1}        # 5: the delays have two kinds
+
+
 def test_probe_writes_the_output_in_its_own_place(monkeypatch, tmp_path):
     res, lines, sent, before = _probe_output(monkeypatch, tmp_path, [0.5, 0.0, 0, -120.0, 0.0])
-    assert res == [(hp.OUTPUT_MODEL, 517, 5, True)] and 'accepted' in lines[0]
+    assert res == [(hp.OUTPUT_MODEL, 517, 5, True)] and 'accepted' in lines[-1]
     assert len(sent) == 1
     assert sent[0][9] == {'19': 1, '20': {'6': 1, '7': {'2': 5, '3': 5, '4': [0.5, 0.0, 0, -87.0, 5.0]}}}
     assert [e for i, e in enumerate(sent[0]) if i != 9] == [e for i, e in enumerate(before) if i != 9]
@@ -1240,7 +1252,7 @@ def test_probe_writes_the_output_in_its_own_place(monkeypatch, tmp_path):
 
 def test_probe_output_on_stock_firmware_is_refused(monkeypatch, tmp_path):
     res, lines, sent, _ = _probe_output(monkeypatch, tmp_path, [0.5, 0.0])
-    assert res[0][3] is False and 'without these knobs' in lines[0]
+    assert res[0][3] is False and 'without these knobs' in lines[-1]
     assert sent[1][9]['20']['7'] == {'2': 2, '3': 2, '4': [0.5, 0.0]}
 
 
@@ -1272,6 +1284,78 @@ def test_probe_refuses_a_preset_with_path_b(monkeypatch, tmp_path):
 def test_probe_output_defaults_do_not_pass_for_an_ignored_entry(monkeypatch, tmp_path):
     res, _, _, _ = _probe_output(monkeypatch, tmp_path, [0.5, 0.0, 0, -120.0, 0.0], IGNORE='1')
     assert res[0][3] is False
+
+
+@pytest.fixture
+def forty(monkeypatch, tmp_path):
+    """40 patched block models in an empty preset; forty(drops, ...) runs the command line's probe --all on them and returns
+    (exit status, probe()'s results, preset writes)."""
+    n = 40
+    stock = [{'name': f'M{i:02d}', 'words': [0, 0, i], 'meta': {}, 'params': [knob('drive', lo=0, hi=1, de=0.5)]} for i in range(n)]
+    image = [dict(m, params=m['params'] + [knob('mix', lo=0, hi=1, de=1.0)]) for m in stock]
+    monkeypatch.setattr(hp, 'e3_models', lambda p: image if p == 'image' else stock)
+    monkeypatch.setattr(hp, 'preset_ids', lambda p: {i: 100 + i for i in range(n)})
+    monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {100 + i: (1, [0.5]) for i in range(n)})
+    bl = [{'19': 8, '20': None} for _ in range(20)]
+    bl[9] = {'19': 1, '20': {'6': 1, '7': {'2': 2, '3': 2, '4': [0.5, 0.0]}}}
+    empty = json.dumps({'magic': 'l6-helix\0', 'preset': {'0': {'22': bl}}})
+    (tmp_path / 'empty.json').write_text(empty)
+    (tmp_path / 'ctl.py').write_text(FAKE_CTL)
+    real, log = hp.probe, tmp_path / 'log'
+    for k, v in dict(UNIT=tmp_path / 'unit.json', EMPTY=tmp_path / 'empty.json', LOG=log, DEFAULTS='[0.5, 0.0]').items():
+        monkeypatch.setenv('FAKE_' + k, str(v))
+
+    def run(drops, *args):
+        (tmp_path / 'unit.json').write_text(empty)
+        log.write_text('')
+        monkeypatch.setenv('FAKE_DROPS', '1' if drops else '')
+        got = []
+        monkeypatch.setattr(hp, 'probe', lambda *a, **kw: got.extend(real(*a, hx_ctl=str(tmp_path / 'ctl.py'), **kw)) or got)
+        status = hp.main(['--stock', 'stock', 'probe', 'image', '--all', *args])
+        return status, got, len(log.read_text().splitlines())
+    return run
+
+
+def test_probe_stops_at_the_write_limit_and_reports_the_rest_as_not_tested(forty, capsys):
+    status, res, writes = forty(True)
+    assert writes == 60 == hp.MAX_WRITES and status == 1
+    assert [r[0] for r in res] == [f'M{i:02d}' for i in range(40)]
+    assert [r[3] for r in res[:30]] == [False] * 30 and [r[3].case for r in res[30:]] == list(range(31, 41))
+    assert not any(r[3] for r in res)
+    out = capsys.readouterr().out
+    assert out.startswith('cases 1 to 40 of 40: up to 80 preset writes, at most 60 in this run\n')
+    assert out.count('DROPPED') == 30 and 'cases 31 to 40: not tested, limit reached (60 of 60 preset writes)' in out
+    assert '0 of 40 accepted, 10 not tested, limit reached: do not use this patch' in out and '--from-case 31' in out
+
+
+def test_probe_starts_no_case_whose_second_write_may_not_fit(forty):
+    status, res, writes = forty(True, '--max-writes', '7')
+    assert writes == 6 and [r[3] for r in res[:3]] == [False] * 3 and res[3][3].case == 4
+
+
+def test_probes_portions_cover_every_case_once(forty, capsys):
+    tested, args, runs = [], ['--max-writes', '15'], []
+    while True:
+        status, res, writes = forty(False, *args)
+        assert writes <= 15
+        runs.append(status)
+        tested += [r[0] for r in res if r[3] is True]
+        out = capsys.readouterr().out
+        if status != 3:
+            break
+        assert 'do not use' not in out
+        command = shlex.split(out.splitlines()[-1])
+        assert command[:1] == ['python3'] and command[2:7] == ['--stock', 'stock', 'probe', 'image', '--slot']
+        args = command[command.index('--max-writes'):]              # as the output says
+    assert runs == [3, 3, 0] and tested == [f'M{i:02d}' for i in range(40)]
+    assert 'cases before case' in out
+
+
+def test_probe_refuses_a_case_or_a_limit_that_can_not_be(forty, capsys):
+    for args in (('--from-case', '41'), ('--from-case', '0'), ('--max-writes', '1')):
+        status, res, writes = forty(False, *args)
+        assert (status, res, writes) == (2, [], 0)
+    assert 'no case 41: this image has 40' in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------- a preset's Guitar Pad in dB (Instrument Level)
