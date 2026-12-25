@@ -4,6 +4,7 @@ import inspect
 import json
 import os
 import re
+import signal
 import threading
 import time
 from types import SimpleNamespace
@@ -806,3 +807,293 @@ def test_a_snapshot_flip_that_never_comes_fails(monkeypatch):
     monkeypatch.setattr(dt, 'FLIP_WAIT', 0.05)
     with pytest.raises(dt.Fail, match='fs2 did not select in snapshots 4..6'):
         flips(dt.Unit(LateFlip(late=None), FakeOcr(HOME)))
+
+
+def functions():
+    from features import long_press
+    return [v.decode() for v in long_press.FUNCTIONS[0].values], [v.decode() for v in long_press.HOLDS[0].choices]
+
+
+class Knob:
+    """A setting on a page of Global Settings: its label, its values, 4 counts a value or 1, and a press's default."""
+
+    def __init__(self, label, values, value, counts=4, default=None):
+        self.label, self.values, self.counts, self.default = label, list(values), counts, default
+        self.at = self.values.index(value) * counts
+
+    @property
+    def shown(self):
+        return self.values[self.at // self.counts]
+
+    def turn(self, clicks):
+        self.at = max(0, min(len(self.values) * self.counts - 1, self.at + clicks))
+
+
+class Lost(dt.Fail):
+    """The failure a test forces."""
+
+
+class Settings(dt.Unit):
+    """A unit whose Global Settings are pages of Knobs, that clamp at both ends. The fail-th control action (from 1) raises Lost, once
+    or, with stuck, from then on."""
+
+    def __init__(self, fail=None, stuck=False):
+        fns, holds = functions()
+        super().__init__(FakeSession(), FakeOcr(HOME))
+        self.pages = {
+            'BPM Display': [[Knob('Font Size', ('XL', 'L', 'M', 'S', 'Off'), 'M')]],
+            'Displays': [[Knob('LED Ring', ('Dim', 'Bright'), 'Dim', 1), Knob('Tap LED Color', dt.tap_colours(), 'Rainbow')],
+                         [Knob('Preset LED Color', ('Red', 'DkOrange', 'LtOrange', 'Yellow', 'Green', 'Teal', 'Blue', 'Violet', 'Pink',
+                                                    'White'), 'Violet')]],
+            'Breathing Line': [[Knob('Speed', ('1', '2'), '2'),
+                                Knob('Type', ('Off', 'Steady', 'Breathe', 'Cylon', 'Comet', 'Heart', 'Sparkle'), 'Comet')]],
+            'Footswitches': [[Knob(f'FS{n} Hold', holds, holds[n], default=holds[0]) for n in (1, 2, 3)],
+                             [Knob('FS6', fns, 'Bank Dn', default=fns[1]), Knob('Snapshot BankSel', ('Hold', 'Tap'), 'Tap')]],
+            'Ins/Outs': [[Knob('Volume Controls', dt.VOLUME_VALUES, 'Main+HP')]],
+            'Instrument': [[Knob('Active Instr', ('Bass 1', 'Bass 2', 'Bass 3'), 'Bass 2'),
+                            Knob('Instr Level', [f'{v / 2:.1f}dB' for v in range(-10, 11)], '1.5dB')]]}
+        self.where, self.page, self.mode, self.eq = None, 0, 0, False
+        self.actions, self.fail, self.stuck, self.tapped = 0, fail, stuck, []
+
+    def state(self):
+        return {(s, k.label): k.shown for s, pages in self.pages.items() for page in pages for k in page}, self.mode
+
+    def knob(self, section, label):
+        return next(k for page in self.pages[section] for k in page if k.label == label)
+
+    def act(self, what):
+        self.actions += 1
+        if self.fail and (self.actions == self.fail or self.stuck and self.actions > self.fail):
+            raise Lost(f'action {self.actions}, {what}, failed')
+
+    def global_settings(self, section):
+        self.act('Global Settings')
+        self.home()
+        self.where, self.page = section, 0
+
+    def home(self):
+        self.where, self.eq = None, False
+
+    def at_home(self, *a):
+        return self.where is None and not self.eq
+
+    def knobs(self):
+        return self.pages[self.where][self.page]
+
+    def press(self, name, settle=0):
+        self.act(name)
+        step = {'page_right': 1, 'page_left': -1}.get(name, 0)
+        if self.where and step:
+            self.page = max(0, min(len(self.pages[self.where]) - 1, self.page + step))
+        elif self.where and name.startswith('knob'):
+            k = self.knobs()[int(name[4]) - 1]
+            k.at = k.values.index(k.default) * k.counts
+        elif not self.where and step:
+            self.mode = (self.mode + step) % 4
+        elif name.startswith('fs'):
+            self.eq = False
+
+    def turn(self, name, clicks, settle=0):
+        if self.where:
+            self.knobs()[int(name[4]) - 1].turn(clicks)     # the knob turned, though the check after it failed
+        self.act(name)
+
+    def value(self, knob):
+        return self.knobs()[knob - 1].shown
+
+    def zoom(self, region, *a, **kw):
+        return self.value(region[0] // 106 + 1)
+
+    def read(self, img=None):
+        if self.eq:
+            return dt.lines_of(json.loads(ocr_reply([('Global EQ', 10, 4, 120, 24)])))
+        if not self.where:
+            off = self.knob('BPM Display', 'Font Size').shown == 'Off'
+            return dt.lines_of(json.loads(ocr_reply(HOME[1:] if off else [('120', 0, 3, 20, 14)] + HOME[1:])))
+        return dt.lines_of(json.loads(ocr_reply([(k.label, 107 * i + 20, 205, 60, 16) for i, k in enumerate(self.knobs())])))
+
+    def pixels(self, region, img=None):
+        still = self.knob('Breathing Line', 'Type').shown == 'Off'
+        self.s.frames += 1
+        return np.full((2, 2, 3), 0 if still else self.s.frames)
+
+    def leds(self):
+        rgb = {'Green': 0x00ff06, 'Blue': 0xff0300, 'Red': 0x0300ff}
+        tap = (rgb.get(self.knob('Displays', 'Tap LED Color').shown, 0xffffff), 2)
+        if self.mode == 2:
+            return [(0, 0), (rgb.get(self.knob('Displays', 'Preset LED Color').shown, 0xffffff), 1), (0, 0)]
+        return [(0xff0300, 1), (0xff0300, 0), tap]
+
+
+SETTING_CASES = ('bpm', 'tap_color', 'breathing_line', 'global_eq', 'hold_blink', 'preset_color', 'more_snapshots',
+                 'more_snapshots_tap', 'volume_off', 'instrument_level')
+CASE = {n: fn for n, _, fn in dt.CASES}
+
+
+@pytest.fixture
+def footswitches(monkeypatch):
+    """Footswitch presses without their clock: a hold opens Global EQ or blinks as FS6 Function has it, a flip succeeds."""
+    clock = iter(np.arange(0, 1e6, 0.25))
+    monkeypatch.setattr(dt.time, 'monotonic', lambda: next(clock))
+
+    def foot_hold(u, fs, seconds=1.5, look=None, settle=0):
+        u.act('hold')
+        blinks = u.knob('Footswitches', 'FS6').shown == 'Stomp 6'
+        real = u.leds
+        if blinks:
+            u.leds = lambda: [(0xff0300, 2)] + real()[1:]
+        if look:
+            look()
+        u.leds = real
+        u.eq = u.knob('Footswitches', 'FS6').shown == 'GlobalEQ'
+
+    def snapshot_flips(u, there, back):
+        u.act('flip')
+    monkeypatch.setattr(dt, 'foot_hold', foot_hold)
+    monkeypatch.setattr(dt, 'snapshot_flips', snapshot_flips)
+    monkeypatch.setattr(dt, 'taps', lambda u, fs, bpm: (u.tapped.append(bpm), u.act('taps')))
+
+
+def test_the_cases_that_set_something_are_the_ones_tested_here():
+    sets = re.compile(r'setting\(|\.dial\(|\.turn\(.*(level|active)|step\(level')
+    assert {n for n, fn in CASE.items() if sets.search(inspect.getsource(inspect.unwrap(fn)))} == set(SETTING_CASES)
+
+
+@pytest.mark.parametrize('name', SETTING_CASES)
+def test_a_case_puts_every_setting_back(name, footswitches):
+    u = Settings()
+    before = u.state()
+    try:
+        CASE[name](u)
+    except dt.Skip as e:
+        assert name == 'global_eq' and 'every footswitch left it' in str(e), 'this screen never asks to assign a block'
+    assert u.state() == before and u.left == [] and u.actions > 1
+
+
+@pytest.mark.parametrize('name', SETTING_CASES)
+def test_a_case_that_fails_at_any_of_its_control_actions_puts_every_setting_back(name, footswitches):
+    whole = Settings()
+    try:
+        CASE[name](whole)
+    except dt.Skip:
+        pass
+    for n in range(1, whole.actions + 1):
+        u = Settings(fail=n)
+        before = u.state()
+        try:
+            CASE[name](u)
+        except (Lost, dt.Skip):
+            pass
+        assert u.state()[0] == before[0] and u.left == [], f'action {n} of {whole.actions} failed'
+
+
+def test_bpm_taps_the_old_tempo_again_after_a_failure(footswitches):
+    u = Settings()
+    u.knob('BPM Display', 'Font Size').at = 0
+    real = u.read
+    u.read = lambda img=None: [ln for ln in real() if not (u.tapped and ln.text == '120')]
+    with pytest.raises(dt.Fail, match='the tempo reads 0'):
+        CASE['bpm'](u)
+    assert u.tapped == [120, 120]
+
+
+def test_a_setting_that_reads_none_of_its_values_is_not_turned():
+    u = Settings()
+    u.value = lambda knob: 'M7'
+    with pytest.raises(dt.Fail, match="reads 'M7'.*nothing was turned"):
+        with dt.setting(u, 'BPM Display', 1, 'Off', ('XL', 'L', 'M', 'S', 'Off')):
+            pytest.fail('the case ran')
+    assert u.actions == 1 and u.left == []
+
+
+def a_settings_run(monkeypatch, tmp_path, u, cases, **kw):
+    monkeypatch.setattr(dt, 'OUT', str(tmp_path))
+    monkeypatch.setattr(hm, 'Session', lambda **kw: u.s)
+    monkeypatch.setattr(dt, 'Unit', lambda session: u)
+    monkeypatch.setattr(dt, 'CASES', [(name, '', fn) for name, fn in cases.items()])
+    u.stomp_mode, u.restore_mode = lambda: 0, lambda steps: None
+    return dt.run(**kw)
+
+
+def test_a_setting_not_put_back_fails_the_run_beside_the_cases_own_failure(monkeypatch, tmp_path, footswitches):
+    u = Settings(fail=3, stuck=True)
+    results = a_settings_run(monkeypatch, tmp_path, u, {'volume_off': CASE['volume_off']}, names={'volume_off'})
+    assert [(r['case'], r['status']) for r in results] == [('volume_off', 'FAIL'), ('settings', 'FAIL')]
+    assert 'action 3' in results[0]['why'] and 'Ins/Outs' in results[1]['why'] and 'Main+HP not put back' in results[1]['why']
+
+
+def test_a_setting_left_by_a_case_is_put_back_at_the_end_of_the_run(monkeypatch, tmp_path, footswitches):
+    u = Settings(fail=3, stuck=True)
+    before = u.state()
+
+    def heals(u):
+        u.fail = None
+    results = a_settings_run(monkeypatch, tmp_path, u, {'volume_off': CASE['volume_off'], 'heals': heals},
+                             names={'volume_off', 'heals'})
+    assert [(r['case'], r['status']) for r in results] == [('volume_off', 'FAIL'), ('heals', 'PASS')]
+    assert u.state() == before
+
+
+def test_volume_off_runs_only_when_named(monkeypatch, tmp_path, capsys):
+    ran = []
+    cases = {n: lambda u, n=n: ran.append(n) for n in ('harness', 'volume_off')}
+    assert [r['case'] for r in a_run(monkeypatch, tmp_path, Presets(), cases)] == ['harness'] and ran == ['harness']
+    assert dt.main([]) == 0, 'a run without it is a whole one'
+    a_run(monkeypatch, tmp_path, Presets(), cases, names={'volume_off'})
+    assert ran == ['harness', 'harness', 'volume_off'] and dt.NAMED_ONLY == {'volume_off'}
+    assert dt.main(['--list']) == 0 and '(only with --only)' in capsys.readouterr().out
+
+
+def test_a_run_of_no_case_or_an_unknown_one_is_not_green(monkeypatch, tmp_path):
+    with pytest.raises(ValueError, match='no case nope'):
+        a_run(monkeypatch, tmp_path, Presets(), {'a': lambda u: None}, names={'nope'})
+    a_run(monkeypatch, tmp_path, Presets(), {})
+    assert dt.main([]) == 3
+
+
+def test_a_failure_before_the_first_frame_is_reported_without_a_picture(monkeypatch, tmp_path):
+    s = Presets()
+
+    def bad(u):
+        s.last = None
+        raise ValueError('no frame yet')
+
+    def comes(u):
+        s.last = np.zeros((hm.H, hm.W, 3), np.uint8)
+    results = a_run(monkeypatch, tmp_path, s, {'bad': bad, 'next': comes}, mode=2, taps=())
+    assert [r['status'] for r in results] == ['FAIL', 'PASS'] and not (tmp_path / 'bad.png').exists()
+
+
+@pytest.mark.parametrize('error', [dt.Fail('no TAP'), ValueError('the reply was cut')], ids=['fail', 'other'])
+def test_a_footswitch_mode_not_put_back_fails_the_run(error, monkeypatch, tmp_path):
+    def restore(self, steps):
+        raise error
+    monkeypatch.setattr(Modes, 'restore_mode', restore)
+    results = a_run(monkeypatch, tmp_path, Presets(), {'good': lambda u: None})
+    assert [(r['case'], r['status']) for r in results] == [('good', 'PASS'), ('footswitch mode', 'FAIL')]
+    assert json.load(open(tmp_path / 'report.json')) == results and dt.main([]) == 1
+
+
+def test_a_clean_up_that_raises_does_not_end_the_run(monkeypatch, tmp_path):
+    def lost(u):
+        u.stomp_mode = lambda: {}['no reply']
+        raise dt.Fail('x')
+
+    def found(u):
+        del u.stomp_mode
+    results = a_run(monkeypatch, tmp_path, Presets(), {'lost': lost, 'next': found})
+    assert [r['status'] for r in results] == ['FAIL', 'PASS']
+
+
+def test_a_kill_puts_the_unit_back_before_it_ends(monkeypatch, tmp_path, footswitches):
+    u = Settings()
+    before, was = u.state(), signal.getsignal(signal.SIGTERM)
+
+    def killed(u):
+        with dt.setting(u, 'BPM Display', 1, 'Off', ('XL', 'L', 'M', 'S', 'Off')):
+            signal.raise_signal(signal.SIGTERM)
+    a_settings_run(monkeypatch, tmp_path, u, {})
+    monkeypatch.setattr(dt, 'CASES', [('killed', '', killed)])
+    with pytest.raises(SystemExit) as e:
+        dt.main([])
+    assert e.value.code == 143 and u.state() == before and signal.getsignal(signal.SIGTERM) is was

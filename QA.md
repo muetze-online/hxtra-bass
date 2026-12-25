@@ -56,15 +56,16 @@ Each case is a list of `preset_id:model` blocks on path A, or `dry` for a volume
 HX_TUNER=1 HX_TAP_COLOR=1 HX_BPM=1 HX_BREATHING_LINE=1 HX_DSP_METER=1 HX_LONG_PRESS=1 HX_CLICK=1 \
 HX_MORE_SNAPSHOTS=1 HX_REAL_NAMES=1 HX_SCREEN_MIRROR=1 HX_USB_INPUT=1 python3 build.py HX_Stomp_v3.80.0_0x103966115.hxf
 tools/hx_ramrun.sh build/HX_Stomp_v3.80.0_HXtra.hxf
-python3 tools/hx_devtest.py                      # every case, about 2 minutes
+python3 tools/hx_devtest.py                      # every case but volume_off, about 2 minutes
 python3 tools/hx_devtest.py --only bpm,tuner     # some; --list names them all
 python3 tools/hx_devtest.py --record devtest     # and a recording of the run, as hx_mirror.py view --record
 ```
 
 - **What it needs:** a build with `HX_SCREEN_MIRROR=1` (the screen, over USB) and `HX_USB_INPUT=1` (the controls, over USB), on a Mac (it reads the screen's text with macOS's Vision). Close HX Edit. Leave the unit on its Home screen in Stomp footswitch mode, on a preset with a TAP/TUNER footswitch, an empty block and no unsaved changes.
 - **What it checks:** BPM Display (taps move the tempo, Font Size Off hides it), Tap LED Color (the TAP ring turns green), Breathing Line (the divider moves, Type Off stills it), the DSP usage display (the Edit view's total out of 75), Real block names (no stock title the feature renames), the tuner's settings page, Long press's settings, More snapshots (with Snapshot BankSel on Hold, FS2 held then the lit footswitch tapped is 4..6, FS1 held and a tap brings 1..3 back; and with Snapshot BankSel on Tap, the lit footswitch flips to 4..6 and back), and the Metronome, NAM and GR meter blocks, added from the model browser with their knobs read.
-- **What it leaves:** each case puts back every setting it changes, and the run loads the preset again at the end, as it was saved, so its edits are gone. A preset with unsaved changes of yours is not loaded again: the cases that add blocks skip instead. Nothing is saved.
-- **Results:** `PASS`, `FAIL` or `SKIP` a case, `build/devtest/report.json`, and the screen of each failure as `build/devtest/<case>.png`. Exit status 0 when nothing failed.
+- **Only when named:** `--only volume_off` turns Volume Controls to Off, where the phones and Main play at full level whatever the VOLUME knob says. Unplug or turn down what is connected first.
+- **What it leaves:** each case puts back every setting it changes, also when it fails (what can't be put back is a failure of its own, `settings` or `footswitch mode`), and the run loads the preset again at the end, as it was saved, so its edits are gone. A preset with unsaved changes of yours is not loaded again: the cases that add blocks skip instead. Nothing is saved.
+- **Results:** `PASS`, `FAIL` or `SKIP` a case, `build/devtest/report.json`, and the screen of each failure as `build/devtest/<case>.png`. Exit status 0 when every case ran and passed, 1 when one failed or the unit is not back as it was, 3 when none failed but some were skipped.
 - **Not covered:** the GR meter's lights (they need sound through the compressor) and the boot screen (seen only at power-on).
 
 ## The factory-preset sweep (Test A)
