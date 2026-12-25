@@ -72,10 +72,34 @@ def l6ia_end(payload):
         raise SystemExit(f'pack: a cut-off image: its entries end at {end:#x} of {len(payload):#x} bytes')
     return end
 
+def compress(payload):
+    """payload as a level 9 zlib stream. With HXTRA_PACKS naming a directory (the tests: tests/conftest.py) the streams stay there,
+    under the hash of the payload and the zlib that made them, and the next pack of the same payload takes its stream from there
+    once it has unpacked to that payload: level 9 takes 6 s for an image, unpacking 0.1 s."""
+    packs = os.environ.get('HXTRA_PACKS')
+    if not packs:
+        return zlib.compress(payload, 9)
+    path = os.path.join(packs, hashlib.sha256(f'zlib {zlib.ZLIB_RUNTIME_VERSION} level 9\0'.encode() + payload).hexdigest())
+    try:
+        with open(path, 'rb') as f:
+            comp = f.read()
+        if zlib.decompress(comp) == payload:
+            os.utime(path)                      # tests/conftest.py removes the ones not used for longest
+            return comp
+    except (OSError, zlib.error):
+        pass
+    comp = zlib.compress(payload, 9)
+    os.makedirs(packs, exist_ok=True)
+    part = f'{path}.{os.getpid()}.part'
+    with open(part, 'wb') as f:
+        f.write(comp)
+    os.replace(part, path)
+    return comp
+
 def pack(l6ia_path, out_path, donor=None):
     payload = open(l6ia_path, 'rb').read()
     end = l6ia_end(payload)
-    comp = zlib.compress(payload, 9)
+    comp = compress(payload)
     md5 = hashlib.md5(payload).digest()
     # Reuse donor's HEAD/dinf metadata, patching size + md5 + dinf offsets if L6IA length changed; else synthesize.
     if donor:
