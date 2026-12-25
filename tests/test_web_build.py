@@ -438,17 +438,15 @@ def test_release_requires_both_units_for_website_parity():
     assert "--xl-stock" in result.stderr and "required" in result.stderr
 
 
-def test_release_dry_run_writes_both_unit_caches(tmp_path, monkeypatch):
+def test_release_writes_both_unit_caches(tmp_path, monkeypatch):
     import release
 
-    monkeypatch.setattr(release, "ROOT", str(tmp_path))
-    monkeypatch.setattr(release, "check_version", lambda *_: None)
-    monkeypatch.setattr(release, "git", lambda *args: "" if args[0] == "status" or args[0] == "rev-parse" and "-q" in args else "ready")
+    monkeypatch.setattr(release, "check_commit", lambda sha: None)
     monkeypatch.setattr(release.m4cache, "make", lambda stock, tag, n=None, unit=m4cache.UNIT, **kw: {
         "unit": unit, "stock": stock, "release": tag, "modules": {}, "features": []})
-    monkeypatch.setattr(release.shutil, "which", lambda tool: "/bin/" + tool)
     monkeypatch.setattr(release, "pack_check", lambda stock, cache: None)
-    monkeypatch.setattr(sys, "argv", ["release.py", "stomp.hxf", "v1.0.0", "--xl-stock", "xl.hxf", "--dry-run"])
+    monkeypatch.setattr(sys, "argv", ["release.py", "stomp.hxf", "v1.0.0", "--xl-stock", "xl.hxf", "--commit", "abc",
+                                      "--out", str(tmp_path / "build")])
 
     release.main()
     stomp = json.loads((tmp_path / "build/m4cache.json").read_text())
@@ -466,16 +464,14 @@ def test_release_attaches_both_unit_caches(tmp_path, monkeypatch):
     monkeypatch.setattr(release, "git", lambda *args: (
         "" if args[0] == "status" or args[0] == "rev-parse" and "-q" in args else
         "https://github.com/example/hxtra.git" if args[0] == "remote" else "ready"))
-    monkeypatch.setattr(release.m4cache, "make", lambda stock, tag, n=None, unit=m4cache.UNIT, **kw: {
-        "unit": unit, "modules": {}, "features": []})
     monkeypatch.setattr(release.shutil, "which", lambda tool: "/bin/" + tool)
-    monkeypatch.setattr(release, "pack_check", lambda stock, cache: None)
     calls = []
-    monkeypatch.setattr(release.subprocess, "run", lambda command, **kwargs: calls.append((command, kwargs)))
+    monkeypatch.setattr(release.subprocess, "run", lambda command, **kwargs: calls.append((command, kwargs)) or
+                        subprocess.CompletedProcess(command, 0, "", ""))
     monkeypatch.setattr(sys, "argv", ["release.py", "stomp.hxf", "v1.0.0", "--xl-stock", "xl.hxf"])
 
     release.main()
-    command, kwargs = calls[0]
+    command, kwargs = calls[-1]
     assert command[:4] == ["gh", "release", "create", "v1.0.0"]
     assert command[4:6] == [str(tmp_path / "build/m4cache.json"), str(tmp_path / "build/m4cache-xl.json")]
     assert kwargs["check"] is True

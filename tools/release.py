@@ -6,11 +6,14 @@ usage: release.py <HX_Stomp_v3.80.0_0x103966115.hxf> <tag> --xl-stock HX_Stomp_X
                    [--notes "text"] [--dry-run] [--jobs N]
 
 Run it on a Mac (the code is assembled with clang) from a clean checkout of a pushed commit, usually main, with node and npm
-installed. It refuses a tag the boot text doesn't show when that text is a version (tools/features/splash.py TEXT). Each cache is
+installed. The caches are built from a checkout of that commit alone (checkout()), by its own release.py (--commit), so what lies or
+changes in your files meanwhile, hours on some Macs, gets into neither; before each part it checks that the checkout is still the
+commit. It refuses a tag the boot text doesn't show when that text is a version (tools/features/splash.py TEXT). Each cache is
 made with tools/m4cache.py --one-pass --payload, and the page's own Pyodide must pack the HX Stomp's default build to the same
 .hxf as build.py (pack_check). --dry-run makes both caches and stops before the release.
 """
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -48,6 +51,27 @@ const fs = require('fs');
 
 def git(*args):
     return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+
+
+@contextlib.contextmanager
+def checkout(sha):
+    """The path of a checkout of sha alone, detached, in a temporary directory; removed after."""
+    with tempfile.TemporaryDirectory(prefix='hxtra-release-') as d:
+        tree = os.path.join(d, 'hxtra')
+        r = subprocess.run(['git', 'worktree', 'add', '--detach', tree, sha], cwd=ROOT, capture_output=True, text=True)
+        if r.returncode:
+            raise SystemExit(f'release: no checkout of {sha}:\n{r.stderr}')
+        try:
+            yield tree
+        finally:
+            subprocess.run(['git', 'worktree', 'remove', '--force', tree], cwd=ROOT, capture_output=True)
+
+
+def check_commit(sha):
+    """Stop unless this checkout is sha and nothing else: no change and no file git doesn't know (tools/features loads every .py)."""
+    head, changed = git('rev-parse', 'HEAD'), git('status', '--porcelain', '--untracked-files=all')
+    if head != sha or changed:
+        raise SystemExit(f'release: the checkout {ROOT} is no longer {sha} alone: HEAD {head}\n{changed}')
 
 
 def repo(url):
@@ -102,6 +126,26 @@ def pack_check(stock, cache):
     print(f'[+] Pyodide {pyodide_version()} packs the same .hxf as build.py ({want})')
 
 
+def build_caches(a):
+    """--commit: both units' caches from this checkout, into --out."""
+    out = os.path.join(a.out, 'm4cache.json')
+    check_commit(a.commit)
+    cache = m4cache.make(a.stock, a.tag, n=a.jobs, one_pass=True, payload=True)
+    os.makedirs(a.out, exist_ok=True)
+    with open(out, 'w') as f:
+        json.dump(cache, f, separators=(',', ':'), sort_keys=True)
+    print(f'[+] Wrote {out}: {len(cache["modules"])} modules for {", ".join(cache["features"])}')
+    check_commit(a.commit)
+    pack_check(a.stock, out)
+    check_commit(a.commit)
+    xl_out = os.path.join(a.out, 'm4cache-xl.json')
+    xl_cache = m4cache.make(a.xl_stock, a.tag, a.jobs, unit=m4cache.XL_UNIT, one_pass=True, payload=True)
+    with open(xl_out, 'w') as f:
+        json.dump(xl_cache, f, separators=(',', ':'), sort_keys=True)
+    print(f'[+] Wrote {xl_out}: {len(xl_cache["modules"])} modules for {", ".join(xl_cache["features"])}')
+    check_commit(a.commit)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('stock', help='the stock HX Stomp 3.80.0 .hxf')
@@ -110,31 +154,30 @@ def main():
     ap.add_argument('--notes', help='the release notes (default: generated from the pull requests since the last one)')
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--jobs', type=m4cache.job_count, help=f'builds at once (default {m4cache.jobs()}: every core but two)')
+    ap.add_argument('--commit', help=argparse.SUPPRESS)     # its own call, in the checkout: build_caches
+    ap.add_argument('--out', help=argparse.SUPPRESS)
     a = ap.parse_args()
+    if a.commit:
+        return build_caches(a)
     check_version(a.tag, splash.TEXT)
     for tool in ('node', 'npm'):
         if not shutil.which(tool):
             raise SystemExit(f"release: {tool} is needed to check the page's Pyodide pack (pack_check)")
-    if git('status', '--porcelain', '--untracked-files=no'):
+    if git('status', '--porcelain', '--untracked-files=no') or git('status', '--porcelain', '--', 'tools', 'src', 'web'):
         raise SystemExit('release: commit or put away your changes first: the release is of the commit, not the files')
     sha = git('rev-parse', 'HEAD')
     if not git('branch', '-r', '--contains', sha):
         raise SystemExit('release: push this commit first')
     if git('rev-parse', '-q', '--verify', f'refs/tags/{a.tag}'):
         raise SystemExit(f'release: {a.tag} exists already')
-    out = os.path.join(ROOT, 'build', 'm4cache.json')
-    cache = m4cache.make(a.stock, a.tag, n=a.jobs, one_pass=True, payload=True)
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    with open(out, 'w') as f:
-        json.dump(cache, f, separators=(',', ':'), sort_keys=True)
-    print(f'[+] Wrote {out}: {len(cache["modules"])} modules for {", ".join(cache["features"])}')
-    pack_check(a.stock, out)
-    xl_out = os.path.join(ROOT, 'build', 'm4cache-xl.json')
-    xl_cache = m4cache.make(a.xl_stock, a.tag, a.jobs, unit=m4cache.XL_UNIT, one_pass=True, payload=True)
-    with open(xl_out, 'w') as f:
-        json.dump(xl_cache, f, separators=(',', ':'), sort_keys=True)
-    print(f'[+] Wrote {xl_out}: {len(xl_cache["modules"])} modules for {", ".join(xl_cache["features"])}')
-    assets = [out, xl_out]
+    out = os.path.join(ROOT, 'build')
+    with checkout(sha) as tree:
+        r = subprocess.run([sys.executable, os.path.join(tree, 'tools', 'release.py'), os.path.abspath(a.stock), a.tag, '--xl-stock',
+                            os.path.abspath(a.xl_stock), '--commit', sha, '--out', out, *(['--jobs', str(a.jobs)] if a.jobs else [])],
+                           cwd=tree)
+        if r.returncode:
+            raise SystemExit('release: the caches were not built')
+    assets = [os.path.join(out, name) for name in ('m4cache.json', 'm4cache-xl.json')]
     if a.dry_run:
         return
     cmd = ['gh', 'release', 'create', a.tag, *assets, '-R', repo(git('remote', 'get-url', 'origin')), '--target', sha,

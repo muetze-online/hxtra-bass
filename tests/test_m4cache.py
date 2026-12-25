@@ -376,19 +376,16 @@ def test_release_makes_one_pass_payload_caches_and_checks_the_pack(monkeypatch, 
     import sys
     import release
     made, checked = [], []
-    answers = {("rev-parse", "HEAD"): "abc", ("branch", "-r", "--contains", "abc"): "origin/main"}
-    monkeypatch.setattr(release, "git", lambda *a: answers.get(a, ""))
-    monkeypatch.setattr(release, "check_version", lambda tag, text: None)
-    monkeypatch.setattr(release, "ROOT", str(tmp_path))
-    monkeypatch.setattr(release.shutil, "which", lambda tool: "/bin/" + tool)
+    monkeypatch.setattr(release, "check_commit", lambda sha: made.append(sha))
     monkeypatch.setattr(m4cache, "make", lambda stock, tag, n=None, unit=m4cache.UNIT, **kw:
                         made.append((stock, unit, kw)) or {"modules": {}, "features": []})
     monkeypatch.setattr(release, "pack_check", lambda stock, cache: checked.append((stock, cache)))
-    monkeypatch.setattr(sys, "argv", ["release.py", "s.hxf", "v9.9.9", "--xl-stock", "xl.hxf", "--dry-run"])
+    monkeypatch.setattr(sys, "argv", ["release.py", "s.hxf", "v9.9.9", "--xl-stock", "xl.hxf", "--commit", "abc", "--out", str(tmp_path)])
     release.main()
-    assert made == [("s.hxf", m4cache.UNIT, {"one_pass": True, "payload": True}),
-                    ("xl.hxf", m4cache.XL_UNIT, {"one_pass": True, "payload": True})]
-    assert checked == [("s.hxf", str(tmp_path / "build" / "m4cache.json"))]
+    # the checkout is checked before each part and after the last
+    assert made == ["abc", ("s.hxf", m4cache.UNIT, {"one_pass": True, "payload": True}), "abc", "abc",
+                    ("xl.hxf", m4cache.XL_UNIT, {"one_pass": True, "payload": True}), "abc"]
+    assert checked == [("s.hxf", str(tmp_path / "m4cache.json"))]
 
 
 def test_release_needs_node_and_npm(monkeypatch):
