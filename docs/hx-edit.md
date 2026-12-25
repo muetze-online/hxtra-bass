@@ -119,12 +119,15 @@ python3 tools/hxedit_patch.py --stock path/to/Helix_Floor_v3.80.0_0x7d01f5efb.hx
 
 - **One copy per unit and build.** The HX Stomp and the Floor use some preset IDs for different blocks (380 is the MIDI block on the HX Stomp and NAM A2 Lite on the Floor), so a copy made for one doesn't fit the other. `check` and `patch` refuse the mix.
 - **NAM A2 Lite** is a block of its own on the Floor (preset ID 380), listed under **Amp > NAM** with its eight knobs. Model reads as a number from 1 to 128; HX Edit doesn't know the captures' names.
+- **Metronome, MIDI and Phones** are blocks of their own too (preset IDs 381, 518 and 517), listed under Looper, Modulation and Send/Return.
 - **Guitar Pad** shows a preset's level in dB when the build has Instrument Level.
 - **Both block rows** and eight snapshots are stock on the Floor and need no patch.
 - **`probe`** talks to the Floor when it gets a Floor build. It doesn't test NAM A2 Lite.
 - **Import and paste need a Floor build with `store_repair`.** Without it the target preset ends up empty, only its name arrives, with stock HX Edit too: the unit reads other presets into the buffer it is still writing the new one from. `store_repair` gives each open preset file its own buffer. Save, load, export and moving blocks work without it.
 
 Ran on a Helix Floor with HX Edit 3.82 on macOS and a development build installed (NAM A2 Lite, Distortion Mix, GR meter, Instrument Level): `probe` accepted all 7 blocks it tests; NAM, Distortion Mix, the GR meter's knobs and Guitar Pad at -3 dB showed the values set on the unit; saving, reloading and export kept them; moving a NAM and a distortion block kept every value; and with two NAM blocks on a path the copy greyed out a third, which the Floor refuses too. With a development build that has `store_repair` installed: importing a preset with a distortion, NAM A2 Lite, a dynamics block and Guitar Pad at +6 dB, and copying and pasting it, kept every block and value, read back from the unit (once each).
+
+With a later development build installed (NAM A2 Lite, Metronome, MIDI and Phones blocks, FX Loop gate, Input Sidechain, DI Blend, DI Delay, Instrument Level): `probe` accepted all 10 blocks it tests (not the Output block). Metronome, MIDI and Phones went in from HX Edit's browser on both paths, and their knobs, the FX Loop gate, Input Sidechain, DI Blend, DI Delay, NAM and Guitar Pad read back from the unit with the values set in HX Edit; values set on the unit showed right in HX Edit. Saving, reloading, exporting, importing, copying and pasting kept every block and value, and so did moving a Noise Gate and an FX Loop block, the latter to the other path (once each). The Metronome loads off, as on the unit. Some new knobs show their name without spaces (DIBlend, DryThru, GateDecay).
 
 ## Limits
 

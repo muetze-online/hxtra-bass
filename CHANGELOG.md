@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-25
+
+- **HXtra bass Edit for the Helix Floor knows the newer blocks and knobs** (development builds only, [docs/hx-edit.md](docs/hx-edit.md#helix-floor)): the Metronome, MIDI and Phones blocks, the FX Loop gate, Input Sidechain, DI Blend and DI Delay. Ran on a Helix Floor: set from HX Edit on both paths and read back, shown, saved, exported, imported, copied, pasted and moved with every value kept.
+
 ## 2026-12-23
 
 - **HXtra bass Edit for the Helix Floor** (development builds only, [docs/hx-edit.md](docs/hx-edit.md#helix-floor)): `tools/hxedit_patch.py` now patches HX Edit for the HX Stomp and for the Floor. The Floor copy gets NAM A2 Lite under Amp > NAM and Guitar Pad in dB; HX Stomp copies come out the same as before. `check` now reports a block the copy lacks, and `--stock` takes Line 6's own file only. Ran on a Helix Floor: showing, saving, loading, exporting and moving blocks. Importing or pasting a preset leaves the target empty on a Floor build without `store_repair`, with stock HX Edit too; with it, import and paste kept every block and value, NAM A2 Lite and Guitar Pad included.
