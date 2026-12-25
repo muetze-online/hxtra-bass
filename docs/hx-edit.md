@@ -82,6 +82,8 @@ python3 tools/hxedit_patch.py probe path/to/HXtra_v1.2.1-bass.3.hxf
 
 It writes one block for each kind of change and reads it back. The knobs on path A's Output block (DI Blend, DI Delay) are tested in that block, with values other than the defaults; the preset's other blocks stay. "N of N accepted" means the copy fits. Any block dropped: don't use the copy, and check that the `.hxf` is the one installed.
 
+`--all` tests every patched block instead of one for each kind of change. Each takes one preset write, a dropped one two, and the probe stops at 60 writes (`--max-writes N`; it counts its own run only). It reports the rest as "not tested, limit reached", never as dropped, and prints the command that goes on from there (`--from-case N`). Before you run that, restart the unit with the same build and select the empty preset again. Exit status: 0 all accepted; 1 a block was dropped or its kind is unknown; 3 all accepted so far, but the limit left some out.
+
 ## What it changes
 
 If your build has the Metronome block, the copy also gets it: HX Edit lists it under Looper > Mono and its exports and imports keep its values. It takes preset ID 181, which HX Edit uses for an output block of the Helix Floor, so the copy no longer knows that one.

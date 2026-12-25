@@ -8,6 +8,11 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-25
+
+- **`hxedit_patch.py probe` has a write limit** ([docs/hx-edit.md](docs/hx-edit.md#check-it-on-the-unit-first)): `--all` wrote up to two presets for each of 80 and more blocks in one run. The probe now says before it starts how many writes a run can take, stops at 60 (`--max-writes`), reports the blocks left as not tested instead of dropped, with exit status 3, and prints the command that goes on with them after a restart (`--from-case`). Not yet run on an HX Stomp.
+- **`hx_devtest.py` leaves the unit on the preset it found**: a case that ended on another preset left it loaded. The run now compares setlist and preset at the end, also after an error, and loads the first one again. When no footswitch mode shows a TAP/TUNER label, the cases that press footswitches are skipped, since in Preset mode they load presets; the upper knob is only turned once the Home screen is gone. Exit status 3 when cases were skipped. Not yet run on an HX Stomp.
+
 ## 2026-12-23
 
 - **Fix: the setup page's HXtra bass Edit step stopped on Windows** ([docs/hx-edit.md](docs/hx-edit.md)): it reads `HX Edit.exe` for the block rows since 2026-12-21, but did not load `tools/hxedit_rows.py` ("No module named 'hxedit_rows'"). The page on the site is older than that and was not affected.

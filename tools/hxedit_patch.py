@@ -76,6 +76,7 @@ import json
 import os
 import plistlib
 import re
+import shlex
 import shutil
 import struct
 import subprocess
@@ -1897,7 +1898,37 @@ def same_values(got, sent):
         (x == y) if isinstance(y, bool) else abs(float(x) - float(y)) < 1e-4 for x, y in zip(got, sent))
 
 
-def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, python=sys.executable, kinds=None):
+MAX_WRITES = 60                 # preset writes per run of the probe: every write the unit takes since its start counts
+CASE_WRITES = 2                 # a case writes once, a refused one again with the stock knobs
+
+
+class NotReached:
+    """The result of a case the write limit left out, neither accepted nor dropped; case is its number."""
+
+    def __init__(self, case):
+        self.case = case
+
+    def __bool__(self):
+        return False
+
+
+class WriteBudget:
+    """Counts preset writes against a limit."""
+
+    def __init__(self, limit):
+        self.limit, self.used = limit, 0
+
+    def has(self, n):
+        return self.used + n <= self.limit
+
+    def spend(self):
+        if not self.has(1):
+            raise PatchError(f'the limit of {self.limit} preset writes is reached')
+        self.used += 1
+
+
+def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, python=sys.executable, kinds=None,
+          max_writes=MAX_WRITES, from_case=1):
     """Write each case into the edit buffer (current preset; select an empty test preset first) with the patched
     knobs and read it back; a dropped block is tried once more with the stock knobs, to tell a build without the
     knobs (stock accepted) from a wrong model id or block kind (both dropped). Each try is one write.
@@ -1905,7 +1936,10 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
     hx_ctl load-preset. Per kind of change it takes a model the factory presets hold (or kinds={pid: kind});
     a case whose kind is unknown is reported, not written. Path A's Output has a fixed place and an entry of its own
     (output_entry): its case keeps the preset's blocks and replaces that entry.
-    Returns [(name, pid, patched count, accepted or None)]."""
+    Cases are counted from 1, in an order the two images fix; from_case leaves out those before it. A case starts only
+    while max_writes leaves room for both its writes, so the rest is never written and never reads as dropped.
+    Returns [(name, pid, patched count, accepted)], accepted True, False, None (block kind unknown) or a
+    NotReached, for the cases from from_case on."""
     import copy
     import hx_ctl as H
     hx_cli = hx_ctl or os.path.join(TOOLS, 'hx_ctl.py')
@@ -1925,6 +1959,16 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
         if pid_of[n] is not None and pid_of[n] not in kind and len(ks) == 1:
             kind[pid_of[n]] = next(iter(ks))
     kind.update(kinds or {})
+    cases = probe_cases(e3_models(stock), list(models.values()), all_models,
+                        prefer=lambda n: pid_of.get(n) in fac)      # factory-held: kind and tail values known
+    if max_writes < CASE_WRITES:
+        raise PatchError(f'a case takes up to {CASE_WRITES} preset writes: a limit of {max_writes} allows none')
+    if from_case != 1 and not 1 <= from_case <= len(cases):
+        raise PatchError(f'no case {from_case}: this image has {len(cases)}')
+    todo = cases[from_case - 1:]
+    writes = WriteBudget(max_writes)
+    log(f'cases {from_case} to {len(cases)} of {len(cases)}: up to {CASE_WRITES * len(todo)} preset writes, '
+        f'at most {max_writes} in this run')
     results = []
 
     def run(*a):
@@ -1948,6 +1992,7 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
 
         def write(sec):
             json.dump({'magic': magic, 'preset': H.to_json(sec)}, open(put_f, 'w'))
+            writes.spend()
             run('load-preset', put_f)
             g = run('get-preset', '-o', cur)
             if g.returncode != 0:
@@ -1969,8 +2014,11 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
                 return body[11][4]
             return None
 
-        for name, values, stock_values in probe_cases(e3_models(stock), list(models.values()), all_models,
-                                                      prefer=lambda n: pid_of.get(n) in fac):  # factory-held: kind and tail values known
+        for i, (name, values, stock_values) in enumerate(todo):
+            if not writes.has(CASE_WRITES):
+                results += [(n, pid_of.get(n), len(v), NotReached(from_case + j)) for j, (n, v, _) in enumerate(todo) if j >= i]
+                log(f'cases {from_case + i} to {len(cases)}: not tested, limit reached ({writes.used} of {max_writes} preset writes)')
+                break
             pid = pid_of.get(name)
             if pid is None:
                 log(f'{name}: no preset id in the image (not in Table 1)')
@@ -2045,6 +2093,10 @@ def main(argv=None):
     a.add_argument('--all', action='store_true', help='every patched model, not one per kind of change')
     a.add_argument('--kind', action='append', default=[], metavar='PID=KIND',
                    help='block kind of a model no factory preset holds (repeatable)')
+    a.add_argument('--max-writes', type=int, default=MAX_WRITES, metavar='N',
+                   help='preset writes in this run at most (default: %(default)s); the cases left are reported as not tested')
+    a.add_argument('--from-case', type=int, default=1, metavar='N',
+                   help='start at case N: the rest of a run that reached the limit, after a restart of the unit')
     args = ap.parse_args(argv)
     if not args.stock:
         ap.error('--stock (or HX_STOMP_HXF) is needed: the stock 3.80 .hxf of the unit')
@@ -2078,12 +2130,21 @@ def main(argv=None):
             return 1 if bad else 0
         else:
             kinds = {int(a): int(b) for a, b in (kv.split('=') for kv in args.kind)}
-            res = probe(args.image, args.stock, args.slot, args.all, kinds=kinds)
-            bad = [r for r in res if r[3] is False]
-            untested = [r for r in res if r[3] is None]
-            print(f'{len(res) - len(bad) - len(untested)} of {len(res)} accepted'
-                  + (f', {len(untested)} not tested' if untested else '') + ('' if not bad else ': do not use this patch'))
-            return 1 if bad or untested else 0
+            res = probe(args.image, args.stock, args.slot, args.all, kinds=kinds, max_writes=args.max_writes,
+                        from_case=args.from_case)
+            good, bad, untested = ([r for r in res if r[3] is x] for x in (True, False, None))
+            rest = [r for r in res if isinstance(r[3], NotReached)]
+            print(f'{len(good)} of {len(res)} accepted' + (f', {len(untested)} not tested' if untested else '')
+                  + (f', {len(rest)} not tested, limit reached' if rest else '') + ('' if not bad else ': do not use this patch'))
+            if args.from_case > 1:
+                print(f'the {args.from_case - 1} cases before case {args.from_case} are not in this run')
+            if rest:
+                again = ['--stock', args.stock, 'probe', args.image, '--slot', args.slot, *(['--all'] if args.all else []),
+                         *(x for kv in args.kind for x in ('--kind', kv)), '--max-writes', str(args.max_writes),
+                         '--from-case', str(rest[0][3].case)]
+                print('restart the unit with the same build, select the empty preset again, then:\n  python3 '
+                      + shlex.join([sys.argv[0], *again]))
+            return 1 if bad or untested else 3 if rest else 0
     except PatchError as e:
         print(f'hxedit_patch: {e}', file=sys.stderr)
         return 2
