@@ -8,7 +8,9 @@ The input is Line 6's own HX Stomp or HX Stomp XL firmware file, version 3.80.0
 (Line 6 Updater keeps a copy; see README.md). Nothing of it is in this
 repository: the build reads it, adds HXtra features and writes a new .hxf
 (default build/<unit>_v3.80.0_HXtra.hxf) for Line 6 Updater, with NAM A2 Lite on either unit. Its steps write their files in build/,
-or in --work's directory: builds that run at once each need their own (tools/m4cache.py).
+or in --work's directory: builds that run at once each need their own (tools/m4cache.py), and a second one in the same directory
+stops with an error (on macOS and Linux). The HX_ variables switch the features (tools/features): one that nothing reads stops the
+build, and HX_...=0 is off.
 
 NAM A2 Lite runs as up to three blocks at once, each playing its own capture from a User IR slot.
 HX_NAM_SLOTS=3, 2, 1 or 0 sets how many (0: no NAM A2 Lite); unset, the most that
@@ -42,6 +44,7 @@ Steps:
   4. tools/l6ia_verify.py: every checksum of the result
   5. tools/hxf.py pack: the .hxf
 """
+import argparse
 import hashlib
 import os
 import subprocess
@@ -74,7 +77,13 @@ NAM_EQ = [
 STEPS = {"HX_Stomp": NAM_EQ + [["model-int"]], "HX_Stomp_XL": NAM_EQ + [["model-int"]]}
 # The largest Entry 3 an HX Stomp is known to load amps from; at 0xf3888 it drops every amp and preamp [verified on unit]
 E3_MAX = 0xf10f0
+# The HX_ variables read besides the features' own (tools/features): the build's, then the device and HX Edit tools', which may be
+# set in the same shell
+OTHER_VARS = ("HX_NAM_SLOTS", "HX_CLANG", "HX_M4_CACHE", "HX_MIX_SONE", "HX_MIX_P_SHIFT",
+              "HX_STOMP_HXF", "HX_STOMP_XL_HXF", "HX_EDIT_APP", "HX_EDIT_EXE", "HX_MAC_HELPERS", "HX_NO_NOTIFY", "HX_SHOW_NOTIFY")
+OLD_VARS = {"HX_GR": "the GR meter is in every build"}      # no longer read
 HERE = os.path.dirname(os.path.abspath(__file__))
+LOCK = None                         # the open lock file of the work directory (lock()), while a build runs
 
 
 def kernel(unit, slots=3):
@@ -84,53 +93,127 @@ def kernel(unit, slots=3):
 
 def run(*args):
     print("$ " + " ".join(args[1:] if args[0] == sys.executable else args), flush=True)
-    r = subprocess.run(list(args), cwd=HERE, capture_output=True, text=True)
+    r = subprocess.run(list(args), cwd=HERE, capture_output=True, text=True,
+                       pass_fds=(LOCK.fileno(),) if LOCK else ())
     sys.stdout.write(r.stdout)
+    sys.stdout.flush()
+    sys.stderr.write(r.stderr)          # a step that succeeds may warn, e.g. of a feature it left out
     if r.returncode:
-        sys.stderr.write(r.stderr)
         sys.exit(f"build.py: step failed ({args[1]})")
     return r.stdout
 
 
-def main():
-    argv = sys.argv[1:]
-    if not argv or argv[0].startswith("-"):
+def lock(build):
+    """The work directory's lock file, held until it is closed and no step runs any more (each step inherits it): a second build in
+    the same directory would mix its files into this one. The system drops the lock with its processes, so a killed build leaves
+    none. None without fcntl (Windows): no lock there."""
+    try:
+        import fcntl
+    except ImportError:
+        return None
+    f = open(os.path.join(build, ".lock"), "a+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.seek(0)
+        pid = f.read().strip()
+        f.close()
+        sys.exit(f"build.py: another build{f' (process {pid})' if pid else ''} is writing in {build}: "
+                 "wait for it, or give this one its own directory with --work")
+    f.truncate(0)
+    f.write(str(os.getpid()))
+    f.flush()
+    return f
+
+
+def check_switches():
+    """Check the HX_ variables: a name nothing reads stops the build, "0" turns an on/off feature off (any other text turns it on),
+    and what is on is printed."""
+    import features
+    switches, known = set(), set(OTHER_VARS)
+    for feature in features.load():
+        inputs = features.inputs(feature)
+        known.update(inputs)
+        switches.update(f for f in features.flags(feature) if inputs[f] == features.Input(f))
+    unknown = sorted(k for k in os.environ if k.startswith("HX_") and k not in known | set(OLD_VARS))
+    if unknown:
+        sys.exit(f"build.py: no feature or tool reads {', '.join(unknown)}")
+    for var, why in OLD_VARS.items():
+        if var in os.environ:
+            print(f"{var}: {why}, ignored")
+    for var in sorted(switches):
+        if os.environ.get(var) == "0":
+            del os.environ[var]
+            print(f"{var}=0: off")
+    print("switches:", " ".join(f"{v}={os.environ[v]}" for v in sorted(switches) if os.environ.get(v)) or "none")
+
+
+def arguments(argv):
+    if not argv:
         sys.exit(__doc__)
-    stock = os.path.abspath(argv[0])
+    ap = argparse.ArgumentParser(prog="build.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 allow_abbrev=False)
+    ap.add_argument("stock", help="the stock HX Stomp or HX Stomp XL 3.80.0 .hxf")
+    ap.add_argument("-o", dest="out", help="the .hxf to write (default: build/<unit>_v3.80.0_HXtra.hxf)")
+    ap.add_argument("--no-check", action="store_true", help="skip the kernel's check in the simulator")
+    ap.add_argument("--work", help="the directory of the steps' files (default: build/)")
+    ap.add_argument("--splash", help="the boot picture")
+    ap.add_argument("--splash-fit", choices=("fill", "fit"), default="fill")
+    ap.add_argument("--splash-text", help="the boot text")
+    ap.add_argument("--splash-glyph", action="append", default=[], metavar="EMOJI=picture")
+    return ap.parse_args(argv)
+
+
+def main():
+    global LOCK
+    args = arguments(sys.argv[1:])
+    stock = os.path.abspath(args.stock)
     md5 = hashlib.md5(open(stock, "rb").read()).hexdigest()
     if md5 not in STOCK_MD5:
         sys.exit(f"{stock}: MD5 {md5}, not stock HX Stomp or HX Stomp XL 3.80.0 firmware.")
     unit = STOCK_MD5[md5]
     print(f"stock firmware: {unit.replace('_', ' ')} 3.80.0")
+    sys.path.insert(0, os.path.join(HERE, "tools"))
+    check_switches()
     if unit != "HX_Stomp" and os.environ.pop("HX_IO_METER", None):
         print("HX_IO_METER: the I/O meters are HX Stomp only, left out")
-    splash = os.path.abspath(argv[argv.index("--splash") + 1]) if "--splash" in argv else None
-    splash_text = argv[argv.index("--splash-text") + 1] if "--splash-text" in argv else None
-    splash_fit = argv[argv.index("--splash-fit") + 1] if "--splash-fit" in argv else "fill"
-    if splash:
-        os.environ.update(HX_SPLASH=splash, HX_SPLASH_FIT=splash_fit)
-    if splash_text:
-        os.environ["HX_SPLASH_TEXT"] = splash_text
-    glyphs = [argv[i + 1].split("=", 1) for i, a in enumerate(argv) if a == "--splash-glyph"]
+    if args.splash:
+        os.environ.update(HX_SPLASH=os.path.abspath(args.splash), HX_SPLASH_FIT=args.splash_fit)
+    if args.splash_text:
+        os.environ["HX_SPLASH_TEXT"] = args.splash_text
+    glyphs = [g.split("=", 1) for g in args.splash_glyph]
     if any(len(g) != 2 for g in glyphs):
         sys.exit("build.py: --splash-glyph takes EMOJI=picture")
     if glyphs:
         os.environ["HX_SPLASH_GLYPHS"] = ",".join(f"{e}={os.path.abspath(path)}" for e, path in glyphs)
-    out = os.path.abspath(argv[argv.index("-o") + 1]) if "-o" in argv else \
-        os.path.join(HERE, "build", f"{unit}_v3.80.0_HXtra.hxf")
-    build = os.path.abspath(argv[argv.index("--work") + 1]) if "--work" in argv else os.path.join(HERE, "build")
+    out = os.path.abspath(args.out) if args.out else os.path.join(HERE, "build", f"{unit}_v3.80.0_HXtra.hxf")
+    if os.path.exists(out) and os.path.samefile(out, stock):
+        sys.exit("build.py: -o names the stock file")
+    build = os.path.abspath(args.work) if args.work else os.path.join(HERE, "build")
     os.makedirs(build, exist_ok=True)
+    LOCK = lock(build)
+    try:
+        if os.path.exists(out):
+            os.remove(out)          # a build that fails leaves no earlier one under its name
+        steps(unit, stock, out, build, check=not args.no_check)
+    finally:
+        if LOCK:
+            LOCK.close()
+            LOCK = None
+
+
+def steps(unit, stock, out, build, check):
+    """The build itself: each step's files in the directory build, the .hxf to out."""
     asm = os.path.join(build, "nam_lite.asm")
     image = os.path.join(build, "nam_lite.l6ia")
     titled = os.path.join(build, "nam_lite_title.l6ia")
     py = sys.executable
 
-    sys.path.insert(0, os.path.join(HERE, "tools"))
     import block3
     slots = block3.slots()
     print(f"NAM slots: {slots}")
     if slots:
-        run(py, *kernel(unit, slots), "-o", asm, *([] if "--no-check" in argv else ["--check"]))
+        run(py, *kernel(unit, slots), "-o", asm, *(["--check"] if check else []))
     src = stock
     for k, step in enumerate(STEPS[unit] if slots else []):
         dst = os.path.join(build, f"nam_lite_{k}.l6ia")
