@@ -9,11 +9,15 @@
 // Add: each bus reader runs its stock code, then, for each Output block that feeds the bus and isn't Off, adds the block's gain
 // times the capture DB_DLY[o] samples back to what it wrote at I2 (stereo 2 x 16 samples, mono 16), once for each capture and bus
 // (DB_DONE): with Input 1A not running (the tuner) nothing is added.
-// DI Delay: the first add after a whole capture (DB_FRESH) puts it into a ring of RING_N samples in DDR2, as on the HX Stomp
+// Load: DDR2 is slow to read word by word, and beside NAM this code runs from there too (tools/floor_sharc.py), on a DSP two NAM
+// blocks nearly fill. So DB_CAP, on chip, holds the block the buses add, DB_HELD says which: a bus only goes to the ring for a
+// delay other than the last one's. DB_ON has the buses an Output block that isn't Off feeds; without any nothing is captured,
+// and beside NAM the guards (tools/patch_floor_diblend.py) send only those buses, bus 8's writer and armed meters here.
+// DI Delay: the first add after a whole capture (DB_HELD < 0) puts it into a ring of RING_N samples in DDR2, as on the HX Stomp
 // (DB_RING, RING_N, DL_MAX: di_blend.asm's, which tools/patch_floor_diblend.py checks; free between Heap 6's end 0x325df4 and
 // Heap c 0x328000, zero-filled by the build): once per capture whatever buses follow, so a second capture before an add (a silent
 // one) doesn't step the ring. Each block reads its 16 samples DB_DLY[o] back from the capture just written, through circular
-// addressing (B4/L4); 0 reads the capture itself.
+// addressing (B4/L4); 0 is the capture itself, still in DB_CAP.
 // Level and target: USB Input Trim (usbInGain0_1, pid 1 of two Level gains 0x80 of DSP 0) carries a code for each Output block o,
 //   2^21 + (o << 19 | select << 15 | n),  n = 0 Off, else 100 * dB + 16001 (dB -160..+40)
 // select the block's target as its hidden parameter counts it (DB_TARGET: the buses it feeds), dB the DI Blend knob plus Output
@@ -61,9 +65,10 @@ DB_ARM:    .space 1                     // Input 1A's meters still to come: 2 (L
 DB_DONE:   .word 0x3FFF                 // the buses that have this capture (bit = DB_BUS index); all: none waits
 DB_I0:     .space 1
 DB_I2:     .space 1
-DB_FRESH:  .space 1                     // a whole capture not in the ring yet
+DB_HELD:   .space 1                     // what DB_CAP holds: the DI this many samples late; < 0 a whole capture not in the ring yet
 DB_WPOS:   .space 1                     // where the next capture goes in the ring (a multiple of BLOCK)
 DB_SAVE:   .space 11
+DB_ON:     .space 1                     // the buses an Output block that isn't Off feeds
 DB_OUT:    .space 8                     // Output blocks 1A 1B 2A 2B: {linear gain, the buses it feeds}
 DB_DLY:    .space 4                     // their delays, samples
 DB_TARGET:                              // select -> the buses it feeds (Multi and Digital without the stock's bus 6, which no
@@ -82,6 +87,9 @@ ENTRY_25E6:                             // I0 the instance, DM(0, I0) its bus
     R1 = ARM_BUS;
     COMP(R0, R1);
     IF NE JUMP a_out;
+    R0 = DM(DB_ON);
+    R0 = PASS R0;
+    IF EQ JUMP a_out;
     R0 = 2;
     DM(DB_ARM) = R0;
 a_out:
@@ -116,6 +124,8 @@ ENTRY_2390:                             // I1 the meter's 16 samples
     R1 = 1;
     COMP(R0, R1);
     IF EQ JUMP m_r;
+    R1 = RING_N;                        // DB_CAP holds no delay's block from here on
+    DM(DB_HELD) = R1;
     LCNTR = BLOCK, DO m_l UNTIL LCE;    // L: half of it
       F1 = DM(I4, 1);
       F1 = F1 * F3;
@@ -130,8 +140,8 @@ m_r:
 m_rl: DM(I5, 1) = F1;
     R1 = 0;
     DM(DB_DONE) = R1;
-    R1 = 1;
-    DM(DB_FRESH) = R1;
+    R1 = R1 - 1;
+    DM(DB_HELD) = R1;
 m_out:
     R1 = DM(DB_SAVE + 2);
     R2 = DM(DB_SAVE + 3);
@@ -169,28 +179,6 @@ ENTRY_2618:                             // the same with 16 output words
 b_add:                                  // R0 the bus as its bit counts it
     R1 = 0;
     DM(DB_ARM) = R1;                    // an arm the meters didn't take must not catch a later meter
-    R1 = DM(DB_FRESH);
-    R1 = PASS R1;
-    IF EQ JUMP b_bus;
-    R1 = 0;                             // the capture into the ring, once
-    DM(DB_FRESH) = R1;
-    L4 = 0;
-    L5 = 0;
-    I4 = DB_CAP;
-    R1 = DM(DB_WPOS);
-    R2 = DB_RING;
-    R2 = R1 + R2;
-    I5 = R2;
-    LCNTR = BLOCK, DO b_w UNTIL LCE;
-      F2 = DM(I4, 1);
-b_w:  DM(I5, 1) = F2;
-    R2 = BLOCK;
-    R1 = R1 + R2;
-    R2 = RING_N;
-    COMP(R1, R2);
-    IF GE R1 = R1 - R1;
-    DM(DB_WPOS) = R1;
-b_bus:
     R4 = 1;
     R4 = LSHIFT R4 BY R0;
     R2 = DM(DB_DONE);
@@ -198,9 +186,7 @@ b_bus:
     IF NE JUMP b_out;                   // it has this capture
     R2 = R2 OR R4;
     DM(DB_DONE) = R2;
-    R1 = DB_RING;
-    B4 = R1;
-    L4 = RING_N;
+    L4 = 0;
     L5 = 0;
     R1 = DM(DB_OUT + 1);                // 1A
     R1 = R1 AND R4;
@@ -253,7 +239,31 @@ b_out:
     RTS (LR);                           // as the stock kernels return
 
 b_mix:                                  // F3 a block's gain, R2 its delay: its DI onto the words at DB_I2; R0 the bus
-    R1 = DM(DB_WPOS);                   // the capture just written starts at WPOS - BLOCK; R2 samples before it
+    R1 = DM(DB_HELD);
+    COMP(R1, R2);
+    IF EQ JUMP b_held;
+    DM(DB_HELD) = R2;
+    R1 = PASS R1;
+    IF GE JUMP b_load;
+    I4 = DB_CAP;                        // the capture into the ring, once
+    R1 = DM(DB_WPOS);
+    R2 = DB_RING;
+    R2 = R1 + R2;
+    I5 = R2;
+    LCNTR = BLOCK, DO b_w UNTIL LCE;
+      F2 = DM(I4, 1);
+b_w:  DM(I5, 1) = F2;
+    R2 = BLOCK;
+    R1 = R1 + R2;
+    R2 = RING_N;
+    COMP(R1, R2);
+    IF GE R1 = R1 - R1;
+    DM(DB_WPOS) = R1;
+    R2 = DM(DB_HELD);
+    R2 = PASS R2;
+    IF EQ JUMP b_held;                  // no delay: the capture itself
+b_load:                                 // the ring's block R2 samples before the last capture, which starts at WPOS - BLOCK
+    R1 = DM(DB_WPOS);
     R2 = R1 - R2;
     R1 = BLOCK;
     R2 = R2 - R1;
@@ -263,8 +273,16 @@ b_mix:                                  // F3 a block's gain, R2 its delay: its 
 b_pos:
     R1 = DB_RING;
     R2 = R2 + R1;
-    DM(DB_I0) = R2;                     // the start, for the R half (DB_I0 is not needed again)
+    B4 = R1;
+    L4 = RING_N;
     I4 = R2;
+    I5 = DB_CAP;
+    LCNTR = BLOCK, DO b_r1 UNTIL LCE;
+      F2 = DM(I4, 1);
+b_r1: DM(I5, 1) = F2;
+    L4 = 0;
+b_held:
+    I4 = DB_CAP;
     I5 = DM(DB_I2);
     LCNTR = BLOCK, DO b_l UNTIL LCE;    // L half, or the mono bus
       F1 = DM(I4, 1);
@@ -275,7 +293,7 @@ b_l:  DM(I5, 1) = F2;
     R1 = STEREO;
     COMP(R0, R1);
     IF GE JUMP b_mixed;
-    I4 = DM(DB_I0);
+    I4 = DB_CAP;
     LCNTR = BLOCK, DO b_r UNTIL LCE;    // R half
       F1 = DM(I4, 1);
       F1 = F1 * F3;
@@ -367,6 +385,14 @@ c_set:
     I4 = R0;
     DM(0, I4) = R1;
     DM(1, I4) = R4;
+    R0 = 0;                             // the buses of the blocks that aren't Off
+    I4 = DB_OUT;
+    LCNTR = 4, DO c_on UNTIL LCE;
+      R1 = DM(I4, 1);
+      R2 = DM(I4, 1);
+      R1 = PASS R1;
+c_on: IF NE R0 = R0 OR R2;
+    DM(DB_ON) = R0;
 c_ret:
     R0 = 0;
     I12 = DM(M7, I6);

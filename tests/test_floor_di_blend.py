@@ -178,6 +178,12 @@ def test_graph(images):
     for rid, n in ((0x261a, fd_equ('STEREO')), (0x2618, fd_equ('MONO'))):
         at = [(ini[0], i) for i, (_, r, ini) in enumerate(dsp0) if r == rid and ini and ini[0] < n]
         assert sorted(b for b, _ in at) == list(range(n)) and min(i for _, i in at) > meters[1], (hex(rid), at)
+    # an arm nobody took is dropped by the first bus a DI goes to: no meter runs between the first bus reader and that one
+    readers = {(ini[0] + (10 if r == 0x2618 else 0)): i for i, (_, r, ini) in reversed(list(enumerate(dsp0)))
+               if ini and (r == 0x261a and ini[0] < 10 or r == 0x2618 and ini[0] < 4)}
+    for buses in TARGETS[1:]:
+        span = dsp0[min(readers.values()):min(readers[b] for b in buses)]
+        assert not [1 for _, r, _ in span if r == 0x2390], buses
 
 
 def fd_equ(name):
@@ -358,7 +364,7 @@ def test_once_a_capture(dsp):
     dsp.capture()
     assert dsp.read(2)[:16] == near(DI) and dsp.read(2) == [0.0] * 32
     dsp.process(0x25e6, 8, i1=IN)                               # armed, but Input 1A isn't there
-    dsp.read(0)
+    dsp.read(4)                                                 # one of Multi's: beside NAM the others stay on chip (test_graph)
     dsp.put(IN, [0.7] * 16)
     dsp.meter(), dsp.meter()
     assert dsp.read(2) == [0.0] * 32
@@ -489,6 +495,41 @@ def test_two_blocks_two_delays_on_one_bus(images):
     for b in range(12):
         want = [lin(-6.0) * a + c for a, c in zip(late(x, 0, b), late(x, 100, b))]
         assert got[b][0] == near(want) and got[b][1] == near(want), b
+
+
+@pytest.mark.parametrize('delays, blocks', [((0,), 0), ((480,), 1), ((480, 480), 1), ((480, 0), None), ((480, 240, 100, 0), None)])
+def test_the_ring_is_read_once_a_capture(images, monkeypatch, delays, blocks):
+    """A Multi target's five buses take the delayed block from DB_CAP: one read of the ring a capture for blocks with one delay (DDR2
+    word by word for each bus overran a DSP with two NAM blocks, 2026-12-25), none without a delay; different delays still come right."""
+    dsp = Dsp(images[1])
+    for o, d in enumerate(delays):
+        dsp.ctrl(code(o, 1, -6.0 * o)), dsp.ctrl(dl(o, d))
+    reads, rd, x = [], ssim.Sim.rd, []
+    monkeypatch.setattr(ssim.Sim, 'rd', lambda self, a: (reads.append(a) if RING <= a < RING + RING_N else None, rd(self, a))[1])
+    for b in range(70):
+        xl, xr = x_block(b)
+        x += [0.5 * (a + c) for a, c in zip(xl, xr)]
+        dsp.capture(xl, xr)
+        reads.clear()
+        want = [sum(lin(-6.0 * o) * late(x, d, b)[k] for o, d in enumerate(delays)) for k in range(16)]
+        for bus in TARGETS[1]:
+            got = dsp.read(bus)
+            assert got[:16] == near(want) and got[16:] == near(want), (b, bus)
+        assert blocks is None or len(reads) == 16 * blocks
+
+
+def test_a_delay_turned_between_two_buses(images):
+    """The held block follows the knob: the second bus gets the new delay, and back."""
+    dsp = Dsp(images[1])
+    dsp.ctrl(code(0, 1, 0.0))
+    x = []
+    for b in range(12):
+        xl, xr = x_block(b)
+        x += [0.5 * (a + c) for a, c in zip(xl, xr)]
+        dsp.capture(xl, xr)
+        for bus, d in zip(TARGETS[1], (33, 0, 100, 100, 5)):
+            dsp.ctrl(dl(0, d))
+            assert dsp.read(bus)[:16] == near(late(x, d, b)), (b, d)
 
 
 def test_mono_buses_delay_too(images):

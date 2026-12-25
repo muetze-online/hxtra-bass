@@ -60,8 +60,8 @@ NEEDS = {
     # DI Blend (patch_floor_diblend): DSP code in Block 3 and its LDR blocks, M4 code, the knob's records; Entry 4's string
     # section is copied to its end once (105 KB, patch_comp.e3_add_strings): a later feature's strings only add to it.
     # With DI Delay (2026-12-18): Block 3 414 -> 495 W, Entry 2 +336 B (the ring's zero fill among them), Entry 4 +424 B (its
-    # record, meta and strings), M4 980 -> 1 196 B
-    'di_blend': dict(entry2=2_228, meta=105_856, block3=495, m4=1_196),
+    # record, meta and strings), M4 980 -> 1 196 B. The delayed block held on chip (2026-12-25): Block 3 526 W
+    'di_blend': dict(entry2=2_352, meta=105_856, block3=526, m4=1_196),
     # the Metronome (patch_floor_click): kernel in Block 3 and its LDR blocks, the model in Entry 4 (string section moved back
     # home), its blob and composite in Entry 5; measured 2026-12-15 on the stock base, alone and with every other feature
     # (Entry 5 +14 496 / +14 524 B, Blob 0 +3 274 / +3 281 W: the larger). Entry 0's tables go to SDRAM, not the M4 cave
@@ -121,7 +121,7 @@ NEEDS = {
 # Beside the Unbound base's NAM (tools/floor_sharc.py): the DSP code in DDR2 instead of Block 3, with an on-chip guard's flag and
 # LDR block; measured 2026-12-23
 NAM_NEEDS = {
-    'di_blend': dict(entry2=2_300, block3=0),
+    'di_blend': dict(entry2=2_352, block3=0),
     'click': dict(entry2=908, block3=0),
     'fx_gate': dict(entry2=1_036, block3=0),
     'gate_sidechain': dict(entry2=1_284, block3=0),

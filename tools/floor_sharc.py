@@ -13,7 +13,7 @@ takes all of that but 36 words, so there (nam(): the image has its heaps cut for
   dead   code over stock code no graph runs (DEAD), on chip and in DDR2, for a feature that costs Entry 2 no byte: the words change in place
   guards on-chip code over GUARDS, stock primitives 0x0105 and 0x0104 that no graph runs (kit_patch_amp.UNUSED_SHARC_PRIMS):
          every wrapped process function enters one first, which goes straight on to what the wrapper hands on to while the
-         feature is off on this DSP, else to the wrapper. The words are changed in place, so Entry 2 doesn't grow by them
+         feature is off on this DSP, else to the wrapper; DI Blend's look at the bus too (patch_floor_diblend.GUARD). The words are changed in place, so Entry 2 doesn't grow by them
 The SHARC fetches from DDR2 through its 32-entry instruction cache (ADSP-214xx hardware reference, 4-49..4-51): a loop that fits
 runs at full speed after its first turn, straight code waits for the memory, about 3 core cycles an instruction and 22 a jump.
 The wrappers run some 50 times a block whether their feature is in use or not: with all four features some 10 % of a DSP
@@ -48,13 +48,13 @@ class Slot(NamedTuple):
 
 
 SLOTS = {
-    'di_blend': Slot(0xe6702, 65, 0x326800, 0x200, 0x8ea2e, 24, '091dfe601e79fbd9'),
+    'di_blend': Slot(0xe6702, 65, 0x326800, 0x200, 0x8ea2e, 32, '1d5ddc93a4a0b76d'),
     'click': Slot(code=0x326a00, n_code=0x100),
-    'fx_gate': Slot(0x9b9ac, 67, 0x326b00, 0x100, 0x8ea46, 6, '02bb9309e5b90960'),
-    'gate_sidechain': Slot(0x9b9ef, 103, 0x326c00, 0x200, 0x8ea4c, 18, '6c6f622042d74a12'),
+    'fx_gate': Slot(0x9b9ac, 67, 0x326b00, 0x100, 0x8ea4e, 6, '6d947446ebfec937'),
+    'gate_sidechain': Slot(0x9b9ef, 103, 0x326c00, 0x200, 0x8ea54, 18, 'eb5ed7f8cbc34f3b'),
     'overload_guard': Slot(0xe6743, 5),
 }                                                    # its code and io_meter's: DEAD. io_meter's data (patch_floor_iometer.NAM_DATA, no
-                                                     # LDR block): 0x9ba56.. 9 words, 0xe6748.. 2, 0x326e00.. 2. Free: code 0x326e02.., guards 0x8ea5e.. 8
+                                                     # LDR block): 0x9ba56.. 9 words, 0xe6748.. 2, 0x326e00.. 2. Free: code 0x326e02.., no guards
 # Stock code of primitives no graph of either base or of any feature runs, and nothing else enters (workshop repository,
 # Werkzeuge/Firmware/floor_tote_primitive.py on both bases and on both with every feature, 2026-12-24; inferred, as code reached through
 # a computed address does not show). Only of the registry's first table (rows 0..201): the code of 0x50..0x52 from 0x61a57e, in its

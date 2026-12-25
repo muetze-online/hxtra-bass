@@ -107,10 +107,25 @@ def dsp_asm(dm, pm, nexts=None):
     return src
 
 
+# The guards beside NAM (floor_sharc.py), on chip: only bus 8's writer (bit 3: buses 8 and up), a meter while armed and the readers of
+# buses an Output block's DI goes to enter the code in DDR2. In SIMD mode a jump needs both halves: a needless entry is possible, a missed
+# one isn't (S0 and S1 may come back changed, the process code takes nothing in them)
+GUARD = {
+    'ENTRY_25E6': ('DM(DB_SAVE) = R0;', 'R0 = DM(0, I0);', 'BTST R0 BY 3;', 'R0 = DM(DB_SAVE);', 'IF SZ JUMP {idle};'),
+    'ENTRY_2390': ('DM(DB_SAVE) = R0;', 'R0 = DM(DB_ARM);', 'R0 = PASS R0;', 'R0 = DM(DB_SAVE);', 'IF EQ JUMP {idle};'),
+    'ENTRY_261A': ('DM(DB_SAVE) = R0;', 'DM(DB_SAVE + 2) = R1;', 'R1 = DM(0, I0);', 'R0 = DM(DB_ON);', 'BTST R0 BY R1;',
+                   'R0 = DM(DB_SAVE);', 'R1 = DM(DB_SAVE + 2);', 'IF SZ JUMP {idle};'),
+    'ENTRY_2618': ('DM(DB_SAVE) = R0;', 'DM(DB_SAVE + 2) = R1;', 'R1 = DM(0, I0);', 'R0 = DM(DB_ON);', 'R0 = LSHIFT R0 BY -10;',
+                   'BTST R0 BY R1;', 'R0 = DM(DB_SAVE);', 'R1 = DM(DB_SAVE + 2);', 'IF SZ JUMP {idle};'),
+}
+
+
 def nam_asm(dm, pm, nexts=None):
-    """dsp_asm() with its guards beside NAM (floor_sharc.py): on while an Output block has a DI gain."""
-    any_on = '    R0 = DM(DB_OUT);\n' + ''.join(f'    R1 = DM(DB_OUT + {k});\n    R0 = R0 OR R1;\n' for k in (2, 4, 6))
-    return floor_sharc.guarded('di_blend', dsp_asm(dm, pm, nexts), [(r[4], r[3]) for r in ROWS if r[1] == 5], 'c_ret:\n', any_on)
+    """dsp_asm() with its guards beside NAM."""
+    src = dsp_asm(dm, pm, nexts) + f'\n.section pm {floor_sharc.SLOTS["di_blend"].guard:#x}\n'
+    for _, _, _, idle, entry in ROWS[:4]:
+        src += f'G_{entry}:\n' + ''.join(f'    {x.format(idle=idle)}\n' for x in GUARD[entry]) + f'    JUMP {entry};\n'
+    return src
 
 
 def dsp_size():

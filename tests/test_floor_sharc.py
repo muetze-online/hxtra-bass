@@ -253,7 +253,7 @@ def test_wrappers_chain(slots, full):
     for rid, k, _, _, entry in fs.ROWS:
         assert registry_row(e2, rid)[1][k] == sc.get('G_' + entry, sc[entry])
     dsp = ts.Dsp(image(ts, full))
-    dsp.s.wr(di['GUARD_ON'], 1), dsp.s.wr(di['GUARD_ON'] + 1, 1)
+    dsp.s.wr(di['DB_ON'], 1)
     dsp.knob(True)
     dsp.input_a(0, [ts.ramp(0.2), ts.ramp(0.6)])
     cap = [td.u2f(dsp.s.rd(di['DB_CAP'] + k)) for k in range(16)]
@@ -284,16 +284,23 @@ def di_calls(dsp):
 
 @pytest.mark.parametrize('simd', [False, True])
 def test_guard_keeps_every_register(full, simd):
-    """Each guard goes on with every register, both SIMD halves, as it was called: to the row's old code while off, else to ours."""
+    """Each guard goes on with its registers as it was called: to the row's old code while off, else to ours."""
     e2 = fsh.entry2(full)
     im = visa_dis.parse_entry2(e2)
     slots = {n: s for n, s in fsh.SLOTS.items() if s.n_guard}
-    entries = {(n, s.guard + k) for n, s in slots.items() for k in range(0, s.n_guard, 6)}
+    slots.pop('di_blend')
+    di = sasm.assemble(fd.nam_asm(*fsh.place('di_blend')), 'di')[1]
+    entries = {(n, s.guard + k): 6 for n, s in slots.items() for k in range(0, s.n_guard, 6)}
+    # DI Blend's: what its guard reads (None: the bus in the instance) -> (on, off)
+    ours = {'ENTRY_25E6': {None: (8, 3)}, 'ENTRY_2390': {'DB_ARM': (1, 0)}, 'ENTRY_261A': {None: (5, 5), 'DB_ON': (1 << 5, ~(1 << 5) & 0x3fff)},
+            'ENTRY_2618': {None: (3, 3), 'DB_ON': (1 << 13, 0x1fff)}}
+    entries.update({('di_blend', di['G_' + e]): 10 for e in ours})
+    reads = {di['G_' + e]: r for e, r in ours.items()}
     rows = {registry_row(e2, r)[1][5] for r in (0x25e6, 0x2390, 0x261a, 0x2618, fs.CORE)}
     assert rows <= {g for _, g in entries}
     flags = {n: sasm.assemble(STEPS[n].nam_asm(*fsh.place(n)), n)[1]['GUARD_ON'] for n in slots}
-    for n, g in entries:
-        s, on = slots[n], flags[n]
+    for (n, g), size in entries.items():
+        s = fsh.SLOTS[n]
         for flag in (0, 1):
             sim = ssim.Sim()
             sim.pm, sim.dm = dict(im.pm), dict(im.dm)
@@ -301,24 +308,34 @@ def test_guard_keeps_every_register(full, simd):
                 if k < 16 or 0x50 <= k < 0x60:
                     sim.u[k] = 0x1000 + k
             sim.u[ssim.U_MODE1] = ssim.PEYEN if simd else 0
-            sim.wr(on, flag), sim.wr(on + 1, flag)
+            sim.u[0x10] = td.INST
+            for name, v in reads.get(g, {n: (1, 0)}).items():
+                at = td.INST if name is None else flags[n] if n in flags else di[name]
+                sim.wr(at, v[1 - flag])
+                if n in flags or not flag:                      # on: the word behind, the other half in SIMD mode, is anything
+                    sim.wr(at + 1, v[1 - flag])
             before = list(sim.u)
             sim.pc = g
-            for _ in range(8):
+            for _ in range(12):
                 sim.step()
-                if not g <= sim.pc < g + 6:
+                if not g <= sim.pc < g + size:
                     break
             assert (fsh.sw(s.code) <= sim.pc < fsh.sw(s.code + s.n_code)) == bool(flag), (hex(g), flag, hex(sim.pc))
-            regs = list(range(16)) + list(range(0x10, 0x50)) + list(range(0x50, 0x60))
+            # S0 and S1 not where the guard reads the bus through I0 in SIMD mode: ssim's direct loads leave them, the manual's word on
+            # that wasn't checked, and the process code takes nothing in them (its arguments are I0, I1, I2, I8)
+            regs = list(range(16)) + list(range(0x10, 0x50)) + list(range(0x52 if None in reads.get(g, {}) else 0x50, 0x60))
             assert [sim.u[k] for k in regs] == [before[k] for k in regs]
 
 
 def test_nothing_on_nothing_from_ddr2(full, base, ran):
-    """After the boot, and with every feature turned off again, no wrapped primitive fetches from DDR2 and all do as the base's."""
+    """After the boot, and with every feature turned off again, no wrapped primitive fetches from DDR2 and all do as the base's; only
+    bus 8's writer, once a block, looks whether DI Blend is on."""
+    di = sasm.assemble(fd.nam_asm(*fsh.place('di_blend')), 'di')[1]
+    arm = set(range(di['ENTRY_25E6'], di['ENTRY_2390']))
     dsp, stock = td.Dsp(image(td, full)), td.Dsp(image(td, base))
     want = di_calls(stock)
     ran.clear()
-    assert di_calls(dsp) == want and not ddr2(ran)
+    assert di_calls(dsp) == want and ddr2(ran) <= arm
     dsp.ctrl(td.code(0, 2, 0.0))
     assert ddr2(ran)
     di_calls(dsp)
@@ -326,9 +343,22 @@ def test_nothing_on_nothing_from_ddr2(full, base, ran):
     dsp.ctrl(td.code(0, 2, None))
     ran.clear()
     after = di_calls(dsp)
-    assert not ddr2(ran)
+    assert ddr2(ran) <= arm
     di_calls(stock)                                             # as often as ours: it reads what the calls before left
     assert after == di_calls(stock)
+
+
+def test_di_enters_ddr2_for_its_buses_alone(full, ran):
+    """On, the writers of other buses, meters that aren't armed and the readers of buses no DI goes to stay on chip."""
+    dsp = td.Dsp(image(td, full))
+    dsp.ctrl(td.code(0, 1, 0.0))                                # Multi
+    dsp.capture()
+    ran.clear()
+    dsp.process(0x25e6, 3, i1=td.IN), dsp.meter()
+    assert not ddr2(ran)
+    for bus in range(14):
+        dsp.read(bus)
+        assert bool(ddr2(ran)) == (bus in td.TARGETS[1]), bus
 
 
 def test_gates_off_again_leave_ddr2(full, ran):

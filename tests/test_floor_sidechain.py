@@ -135,7 +135,7 @@ def test_needs(images):
     assert both == bud.NEEDS['di_blend']['meta'] + 616     # built: +620 (alignment); partition_guard checks the image
     room = bud.free(images[0].data, fo.BASES['stock'])
     assert not bud.check(room, list(fo.FEATURES)) and 'gate_sc' not in bud.PLANNED
-    assert room['block3'] - sum(bud.NEEDS.get(n, {}).get('block3', 0) for n in fo.FEATURES) == 1_740   # 2 065 before Overload Guard and I/O Meters
+    assert room['block3'] - sum(bud.NEEDS.get(n, {}).get('block3', 0) for n in fo.FEATURES) == 1_709   # 2 065 before Overload Guard and I/O Meters
 
 
 @pytest.mark.parametrize('model', fs.MODELS)
@@ -496,6 +496,7 @@ def test_di_blend_still_captures_input_1a(images):
     """In the full build DI Blend's wrappers run after ours: its capture of Input 1A is (L + R) / 2 as before."""
     dsp = Dsp(images[2])
     _, dsyms = pa.sasm.assemble(fd.dsp_asm(*fd.place()), 'floor_di_blend.asm')
+    dsp.s.wr(dsyms['DB_ON'], 1)                                 # as with a DI Blend knob on
     dsp.knob(True)
     dsp.input_a(0, [ramp(0.2), ramp(0.6)])
     cap = [round(u2f(dsp.s.rd(dsyms['DB_CAP'] + k)), 6) for k in range(16)]
