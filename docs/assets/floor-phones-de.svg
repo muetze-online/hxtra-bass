@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 520" width="760" height="520" font-family="-apple-system, Helvetica, Arial, sans-serif">
+<defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#8a8984"/></marker><marker id="b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#b4530a"/></marker></defs>
+<rect width="760" height="520" fill="#fcfcfb"/>
+<text x="24" y="30" font-size="17" font-weight="600" fill="#0b0b0b" text-anchor="start">Phones-Block am Helix Floor: was am Kopfhörer ankommt</text>
+<text x="24" y="52" font-size="13" font-weight="400" fill="#52514e" text-anchor="start">Eingeschaltet speist der Block den Kopfhörer immer. Phones Monitor wählt nur, was dazu erklingt.</text>
+<rect x="24" y="84" width="80" height="40" rx="7" fill="#ffffff" stroke="#8a8984" stroke-width="1.5"/>
+<text x="64.0" y="109.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">Input</text>
+<rect x="132" y="84" width="80" height="40" rx="7" fill="#ffffff" stroke="#8a8984" stroke-width="1.5"/>
+<text x="172.0" y="109.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">Blöcke</text>
+<rect x="240" y="84" width="120" height="40" rx="7" fill="#fdf1e7" stroke="#b4530a" stroke-width="1.5"/>
+<text x="300.0" y="109.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">Phones-Block</text>
+<rect x="438" y="84" width="80" height="40" rx="7" fill="#ffffff" stroke="#8a8984" stroke-width="1.5"/>
+<text x="478.0" y="109.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">Blöcke</text>
+<rect x="556" y="84" width="180" height="40" rx="7" fill="#ffffff" stroke="#8a8984" stroke-width="1.5"/>
+<text x="646.0" y="109.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">Ausgänge (1/4", XLR …)</text>
+<path d="M104 104H131" fill="none" stroke="#8a8984" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M212 104H239" fill="none" stroke="#8a8984" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M360 104H437" fill="none" stroke="#8a8984" stroke-width="1.5" marker-end="url(#a)"/>
+<path d="M518 104H555" fill="none" stroke="#8a8984" stroke-width="1.5" marker-end="url(#a)"/>
+<text x="399" y="97" font-size="12" font-weight="400" fill="#52514e" text-anchor="middle">Dry Thru</text>
+<rect x="438" y="206" width="150" height="40" rx="7" fill="#ffffff" stroke="#8a8984" stroke-width="1.5"/>
+<text x="513.0" y="231.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">Phones Monitor</text>
+<path d="M646 124V226H589" fill="none" stroke="#8a8984" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M64 124V226H437" fill="none" stroke="#8a8984" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<text x="74" y="219" font-size="12" font-weight="400" fill="#52514e" text-anchor="start">Dry, Input</text>
+<text x="638" y="184" font-size="12" font-weight="400" fill="#52514e" text-anchor="end">Multi, 1/4", XLR</text>
+<circle cx="513" cy="302" r="13" fill="#ffffff" stroke="#b4530a" stroke-width="1.5"/>
+<text x="513" y="308" font-size="17" font-weight="600" fill="#0b0b0b" text-anchor="middle">+</text>
+<path d="M513 246V288" fill="none" stroke="#8a8984" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<path d="M300 124V302H499" fill="none" stroke="#b4530a" stroke-width="2.5" marker-end="url(#b)"/>
+<text x="312" y="294" font-size="12" font-weight="600" fill="#b4530a" text-anchor="start">Level · wenn Block an</text>
+<path d="M526 302H605" fill="none" stroke="#b4530a" stroke-width="2.5" marker-end="url(#b)"/>
+<rect x="606" y="282" width="130" height="40" rx="7" fill="#fdf1e7" stroke="#b4530a" stroke-width="1.5"/>
+<text x="671.0" y="307.0" font-size="13" font-weight="600" fill="#0b0b0b" text-anchor="middle">Kopfhörer</text>
+<text x="24" y="362" font-size="12" font-weight="600" fill="#52514e" text-anchor="start">Phones Monitor</text>
+<text x="176" y="362" font-size="12" font-weight="600" fill="#52514e" text-anchor="start">Im Kopfhörer</text>
+<text x="392" y="362" font-size="12" font-weight="600" fill="#52514e" text-anchor="start">Ändert Dry Thru daran etwas?</text>
+<line x1="24" x2="736" y1="371" y2="371" stroke="#e4e3df"/>
+<text x="24" y="389" font-size="12" font-weight="600" fill="#0b0b0b" text-anchor="start">Multi, 1/4", XLR …</text>
+<text x="176" y="389" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="start">dieser Ausgang + Phones-Block</text>
+<text x="392" y="389" font-size="11" font-weight="400" fill="#0b0b0b" text-anchor="start">ja: bei 0 dB ist das Signal auch im Ausgang, bei −120 dB nicht</text>
+<line x1="24" x2="736" y1="398" y2="398" stroke="#e4e3df"/>
+<text x="24" y="416" font-size="12" font-weight="600" fill="#0b0b0b" text-anchor="start">HP Block</text>
+<text x="176" y="416" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="start">nur der Phones-Block</text>
+<text x="392" y="416" font-size="11" font-weight="400" fill="#0b0b0b" text-anchor="start">nein: Dry Thru speist nur die Ausgänge</text>
+<line x1="24" x2="736" y1="425" y2="425" stroke="#e4e3df"/>
+<text x="24" y="443" font-size="12" font-weight="600" fill="#0b0b0b" text-anchor="start">Dry</text>
+<text x="176" y="443" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="start">trockene Gitarre + Phones-Block</text>
+<text x="392" y="443" font-size="11" font-weight="400" fill="#0b0b0b" text-anchor="start">nein</text>
+<line x1="24" x2="736" y1="452" y2="452" stroke="#e4e3df"/>
+<text x="24" y="470" font-size="12" font-weight="600" fill="#0b0b0b" text-anchor="start">Input</text>
+<text x="176" y="470" font-size="12" font-weight="400" fill="#0b0b0b" text-anchor="start">Input von Pfad 1 + Phones-Block</text>
+<text x="392" y="470" font-size="11" font-weight="400" fill="#0b0b0b" text-anchor="start">nein</text>
+<text x="24" y="504" font-size="13" font-weight="400" fill="#52514e" text-anchor="start">Für Dry oder Input allein den Phones-Block ausschalten.</text>
+</svg>

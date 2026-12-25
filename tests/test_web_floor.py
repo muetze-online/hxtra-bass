@@ -65,6 +65,8 @@ def test_known_files_with_and_without_nam():
 def test_every_offered_feature_has_its_text():
     assert set(fcache.ABOUT) == set(fcache.offered())
     assert all(set(t) == {'en', 'de'} and all(t.values()) for t in fcache.ABOUT.values())
+    assert set(fcache.PICTURES) <= set(fcache.ABOUT)
+    assert all((ROOT / f'docs/assets/{name}-{lang}.svg').exists() for name in fcache.PICTURES.values() for lang in ('en', 'de'))
 
 
 @pytest.mark.parametrize('bases', [('stock',), ('unbound',), ('stock', 'unbound')], ids='+'.join)

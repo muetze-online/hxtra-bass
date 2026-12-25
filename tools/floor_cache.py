@@ -8,7 +8,7 @@ release, as tools/m4cache.py makes the HX Stomp's. The page has no list of the F
 A new feature is data only: floor_choice.CHOICES (its title, `needs`; `web`, `ticked` for the page), and here ABOUT, its text on the page.
 
 What is in it:
-  choices   [{id, title, needs, ticked, about}] of the features the page offers, in the order shown
+  choices   [{id, title, needs, ticked, about, picture}] of the features the page offers, in the order shown
   clashes   the smallest groups that cannot be built from the user's file (floor_choice.clashes): the page greys out what would complete one
   boot      the text under the boot screen's picture
   text      floor_choice.TEXT, the sentences about them
@@ -45,6 +45,7 @@ import patch_floor_splash  # noqa: E402
 UNIT = 'Helix_Floor'
 BASES = tuple(fo.BASES)             # the bases the page can build on, all made from Line 6's file, the one the user drops there
 
+PICTURES = {'phones': 'floor-phones'}        # id -> the picture under its text: docs/assets/<name>-<en or de>.svg
 ABOUT = {                           # id -> what it does, on the page: a sentence or two; a feature without shows its title alone
     'nam': dict(en='Plays captures of real amps (Neural Amp Modeler) as a block under Amp. Up to two per path; each takes about a third of the path’s DSP.',
                 de='Spielt Captures echter Verstärker (Neural Amp Modeler) als Block unter Amp. Bis zu zwei je Pfad; jeder braucht etwa ein Drittel der DSP-Leistung des Pfads.'),
@@ -60,8 +61,8 @@ ABOUT = {                           # id -> what it does, on the page: a sentenc
                            de='Der Block Noise Gate kann auf den Eingang hören statt auf sein eigenes Signal und öffnet und schließt so auch hinter einer Verzerrung sauber.'),
     'click': dict(en='A metronome as a block (Volume/Pan), in the preset’s tempo.',
                   de='Ein Metronom als Block (Volume/Pan), im Tempo des Presets.'),
-    'phones': dict(en='A block (Send/Return) that sends its place in the signal flow to the headphones. Phones Monitor can also be the block alone, the dry guitar or the input.',
-                   de='Ein Block (Send/Return), der seine Stelle im Signalweg auf den Kopfhörer gibt. Phones Monitor kennt außerdem nur diesen Block, die trockene Gitarre oder den Input.'),
+    'phones': dict(en='A block (Send/Return) that sends its place in the signal flow to the headphones, with every Phones Monitor value: Multi, 1/4", XLR and the new Dry (dry guitar) and Input play along with it. With the new HP Block the headphones play the Phones blocks alone. Dry Thru sets what goes on to the outputs, not to the headphones; with Multi they play the outputs too, so it is heard there as well.',
+                   de='Ein Block (Send/Return), der seine Stelle im Signalweg auf den Kopfhörer gibt, und zwar bei jedem Wert von Phones Monitor: Multi, 1/4", XLR und die neuen Werte Dry (trockene Gitarre) und Input erklingen zusätzlich zum Block. Nur beim neuen Wert HP Block spielt der Kopfhörer allein die Phones-Blöcke. Dry Thru regelt, was zu den Ausgängen weitergeht, nicht zum Kopfhörer; bei Multi spielt er die Ausgänge mit, dann ist es auch dort zu hören.'),
     'midi_block': dict(en='A block (Modulation) that sends a MIDI CC or PC when it turns on or off and when the preset loads.',
                        de='Ein Block (Modulation), der einen MIDI-CC oder -PC sendet, wenn er an- oder ausgeht und wenn das Preset lädt.'),
     'transient_shaper': dict(en='Line 6’s hidden Transient Shaper in the model list, under Dynamics.',
@@ -194,7 +195,8 @@ def make(stock, release=None, n=None, quick=False, only=None, also=None):
             'stock': {'file': fo.BASES['stock']['file'], 'md5': fo.BASES['stock']['md5']},
             'boot': patch_floor_splash.TEXT,
             'choices': [{'id': c, 'title': fc.CHOICES[c].title, 'needs': list(fc.CHOICES[c].needs),
-                         'ticked': fc.CHOICES[c].ticked, 'about': ABOUT.get(c, {})} for c in offered()],
+                         'ticked': fc.CHOICES[c].ticked, 'about': ABOUT.get(c, {}),
+                         'picture': PICTURES.get(c, '')} for c in offered()],
             'clashes': fc.clashes(offered(), BASES), 'text': fc.TEXT,
             'md5': {key(c): md5 for c, (md5, _) in zip(every, files)}, 'sources': sorted(sources), 'modules': mods}
 

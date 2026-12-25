@@ -137,7 +137,8 @@ var Floor = (function () {
     return what.map(function (s) { return where + " " + s; }).join(", ") + " { display: none !important; }";
   }
   function columns(where, n) { return where + " nav.steps-nav ol { grid-template-columns: repeat(" + n + ", minmax(0, 1fr)); }"; }
-  var CSS = ".unit-choices.three { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }" +
+  var CSS = ".wiring { display: block; width: 100%; max-width: 760px; height: auto; margin: 8px 0; border-radius: 8px; }" +
+    ".unit-choices.three { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }" +
     "#floor { display: grid; gap: 8px; } #floor .sub { color: var(--muted); font-size: 14.5px; } #floor .cost:empty { display: none; }" +
     hide("body.floor", ["#try-without-installing", "#hx-edit", "#hx-edit ~ *", "li:has(> #nav4)", "[data-i18n='s3.li7']", "[data-i18n='opt.origin']",
                         "details:has([data-i18n='faq.q7'])", "tr:has(> [data-i18n='s5.kMid'])", "tr:has(> [data-i18n='s5.kCut'])"]) +
@@ -183,6 +184,11 @@ var Floor = (function () {
         var ul = feat.appendChild(node("ul"));
         if (about) ul.appendChild(node("li", "", about));
         if (c.needs.length) ul.appendChild(node("li", "", words(lang, "floor.needs").replace("{b}", titles(c.needs, lang))));
+      }
+      if (c.picture) {
+        var img = feat.appendChild(node("img", "wiring"));
+        img.src = "../docs/assets/" + c.picture + (lang === "de" ? "-de" : "-en") + ".svg";
+        img.alt = c.title;
       }
       var reason = feat.appendChild(node("p", "cost", full));
       reason.id = "floor-" + c.id;
