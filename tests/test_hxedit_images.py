@@ -176,7 +176,8 @@ def test_keep_xenomorph(copy, image, stock, hxedit):
 
 # ---------------------------------------------------------------- Helix Floor (floor_overlay builds)
 
-FLOOR_NEW = {'HD2_AmpNAMLite': 380, 'HD2_ClickMetronomeMono': 381}        # preset ids of the models a Floor build may add
+# preset ids of the models a Floor build may add
+FLOOR_NEW = {'HD2_AmpNAMLite': 380, 'HD2_ClickMetronomeMono': 381, 'HD2_Phone': 517, 'HD2_Midi': 518}
 
 
 def test_floor_copy_holds_the_builds_features(copy):
