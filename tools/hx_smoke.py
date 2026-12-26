@@ -321,17 +321,19 @@ def record(seconds, tries=4):
         return None
     path, got = tempfile.mktemp(suffix=".wav"), False
     for _ in range(tries):
+        if os.path.exists(path):
+            os.remove(path)                                  # an earlier try's recording never passes for this one's
         r = subprocess.run([RECORDER, "HX Stomp", str(seconds), path], capture_output=True, timeout=seconds + 30)
         if os.path.exists(path) and os.path.getsize(path) > 1000:
             got = True
-            if r.returncode != 3:                            # 3 = a gap in the time stamps: once more
+            if r.returncode not in (3, 4):                   # 3: a gap in the time stamps, 4: too short: once more
                 return path
-            print("    recording has a gap", flush=True)
+            print("    recording " + ("has a gap" if r.returncode == 3 else "is too short"), flush=True)
             continue
         got = False
         time.sleep(3)
     if got:
-        return path                                          # every take had a gap: the last one
+        return path                                          # every take had a gap or was short: the last one
     raise NoAudio("no audio frames from the unit (power-cycle or re-plug it)")
 
 

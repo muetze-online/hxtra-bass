@@ -5,17 +5,33 @@
 // a "pluck" every 0.5 s on the listed channels (1-based): a 110 Hz sawtooth with a 0.25 s decay,
 // peak LEVEL (default 0.3). Every other channel is silent. With the HX Stomp's input block set to
 // USB 5/6 this reamps the unit with the same signal every time (hx_smoke, record_mac).
+//   ./build/play_mac --file OUT.f32 SECONDS [LEVEL]
+// writes the same samples at 48 kHz to a file (raw float32) and plays nothing.
 import CoreAudio
 import Foundation
 
 let args = CommandLine.arguments
-guard args.count >= 4, let seconds = Double(args[2]) else {
+let toFile = args.count > 1 && args[1] == "--file"
+guard args.count >= 4, let seconds = Double(args[toFile ? 3 : 2]) else {
     FileHandle.standardError.write("usage: play_mac DEVICE-NAME SECONDS CH[,CH..] [LEVEL]\n".data(using: .utf8)!)
     exit(2)
 }
 let want = args[1]
 let chans = args[3].split(separator: ",").compactMap { Int($0) }.map { $0 - 1 }
-let level = args.count > 4 ? Float(args[4]) ?? 0.3 : 0.3
+guard let level = args.count > 4 ? Float(args[4]) : 0.3, level >= 0, level <= 1 else {
+    FileHandle.standardError.write("LEVEL is a peak from 0 to 1, not \(args[4])\n".data(using: .utf8)!)
+    exit(2)
+}
+func pluck(_ t: Int, _ rate: Double) -> Float {
+    let k = t % Int(rate * 0.5)
+    let ph = (Double(k) * 110.0 / rate).truncatingRemainder(dividingBy: 1.0)
+    return Float((2 * ph - 1) * exp(-Double(k) / (rate * 0.25))) * level
+}
+if toFile {
+    let x = (0..<Int(seconds * 48000)).map { pluck($0, 48000) }
+    try x.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: URL(fileURLWithPath: args[2]))
+    exit(0)
+}
 func say(_ s: String) { FileHandle.standardError.write((s + "\n").data(using: .utf8)!) }
 
 func outputDevice(named want: String) -> AudioDeviceID? {
@@ -59,19 +75,16 @@ AudioObjectGetPropertyDataSize(dev, &cfgAddr, 0, nil, &cfgSize)
 let cfg = UnsafeMutableRawPointer.allocate(byteCount: Int(cfgSize), alignment: 16)
 AudioObjectGetPropertyData(dev, &cfgAddr, 0, nil, &cfgSize, cfg)
 let nch = UnsafeMutableAudioBufferListPointer(cfg.assumingMemoryBound(to: AudioBufferList.self)).reduce(0) { $0 + Int($1.mNumberChannels) }
-guard chans.allSatisfy({ $0 >= 0 && $0 < nch }) else { say("the device has \(nch) output channels"); exit(1) }
+guard chans.count == args[3].split(separator: ",").count, chans.allSatisfy({ $0 >= 0 && $0 < nch }) else { say("channels \(args[3]): the device has \(nch) output channels"); exit(1) }
 let on = (0..<nch).map { chans.contains($0) }
 var t: Int = 0
-let period = Int(rate * 0.5), f0 = 110.0
 var proc: AudioDeviceIOProcID?
 let made = AudioDeviceCreateIOProcIDWithBlock(&proc, dev, nil) { _, _, _, outData, _ in
     let bufs = UnsafeMutableAudioBufferListPointer(outData)
     guard let b0 = bufs.first, b0.mNumberChannels > 0 else { return }
     let frames = Int(b0.mDataByteSize) / 4 / Int(b0.mNumberChannels)
     for f in 0..<frames {
-        let k0 = t % period
-        let ph = (Double(k0) * f0 / rate).truncatingRemainder(dividingBy: 1.0)
-        let v = Float((2 * ph - 1) * exp(-Double(k0) / (rate * 0.25))) * level
+        let v = pluck(t, rate)
         var c = 0
         for b in bufs {
             let m = Int(b.mNumberChannels), p = b.mData!.assumingMemoryBound(to: Float.self)
