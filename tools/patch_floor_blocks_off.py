@@ -16,7 +16,8 @@ Two calls put a footswitch node in its list: a preset written over USB lists its
 as packed records (0x280c2194, its call 0x280c21fc). With the first alone a saved preset came up with the block off and the LED on.
 Sites found 2026-12-23 (Ghidra), the second list call 2026-12-26. Checked 2026-12-26: tests/test_floor_blocks_off.py (emulator, on the
 built image). On the unit 2026-12-26, without the second list call: the block loads off, unlit from USB; a trace showed the saved
-preset's node at 0x280c21fc alone, with the same answers to the module's questions. The second call is not yet run on a unit."""
+preset's node at 0x280c21fc alone, with the same answers to the module's questions. With both calls, on the
+unit the same day: a preset saved with the block on and its LED lit loads off and unlit (read back three times over 2 s)."""
 import hashlib
 import os
 
