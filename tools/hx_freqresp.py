@@ -42,7 +42,8 @@ reference; the last line names them. --reanalyse judges the takes in the same wa
 The edit buffer is saved first and written back at the end. Needs the installed firmware to answer hx_ctl
 (stock 3.80.0 or an HXtra build), HX Edit closed. Each case is one preset write, plus the input block and the
 restore: stock 3.80 once stopped answering after about 30 a boot while the notify stream went unread;
-hx_ctl reads it now (80 a boot passed, 3 of 3), so a run refuses more than --max-writes (70).
+hx_ctl reads it now (80 a boot passed, 3 of 3), so a run refuses more
+than --max-writes (70), and more than hx_ctl has left since the unit started (hx_ctl.py writes).
 
 Helpers (built once; HX_MAC_HELPERS names their folder, default build/):
   swiftc -O tools/mac/noise_mac.swift -o build/noise_mac
@@ -51,6 +52,7 @@ Helpers (built once; HX_MAC_HELPERS names their folder, default build/):
 import argparse, csv, glob, json, math, os, struct, subprocess, sys, tempfile, time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hx_ctl
 import hx_smoke as hs
 
 ROOT = hs.ROOT
@@ -494,7 +496,7 @@ def main():
     ap.add_argument("--secs", type=float, default=8.0, help="seconds recorded a case (default 8)")
     ap.add_argument("--expect", help="CSV of expected curves (Hz, then case or case|variant columns, dB)")
     ap.add_argument("--reanalyse", action="store_true", help="analyse the WAVs in OUTDIR, no device")
-    ap.add_argument("--max-writes", type=int, default=70, help="preset writes allowed a run (default 70)")
+    ap.add_argument("--max-writes", type=int, help="preset writes allowed a run (default 70), and since the unit started")
     a = ap.parse_args()
     ref, cases = load_cases(a.cases)
     writes = len(cases) + 2
@@ -505,8 +507,13 @@ def main():
     faults = {}                                              # {case: what is wrong with its take}
     os.makedirs(a.outdir, exist_ok=True)
     if not a.reanalyse:
-        if writes > a.max_writes:
-            sys.exit(f"{writes} preset writes exceed --max-writes {a.max_writes}: split the case file")
+        if writes > (a.max_writes or hx_ctl.WRITE_LIMIT):
+            sys.exit(f"{writes} preset writes exceed --max-writes {a.max_writes or hx_ctl.WRITE_LIMIT}: split the case file")
+        if a.max_writes:
+            os.environ["HX_MAX_WRITES"] = str(a.max_writes)
+        room = ctl("writes", "--need", str(writes))
+        if room.returncode:
+            sys.exit(f"{room.stdout}{room.stderr}".strip())
         for tool in (NOISE, RECORDER):
             if not os.path.exists(tool):
                 sys.exit(f"missing {tool}: build it as the docstring says (HX_MAC_HELPERS names the folder)")

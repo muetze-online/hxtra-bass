@@ -13,7 +13,9 @@ Protocol (as seen from the host and checked on the unit):
   On each stream: select service {u16 1, u16 svc, u32 1, u8 svc}; device replies
   {u16 0, u16 0, u32 1, u8 svc}. Then messages {u16 1, u16 svc, u32 len} + MessagePack
   request {0x66: seq, 0x64: cmd, 0x65: params}; reply {u16 0, u16 svc, u32 len} +
-  {0x66: seq, 0x67: status (0 ok, 255 error), 0x68: result or {0x6f: errcode}}.
+  {0x66: seq, 0x67: status (0 ok, 1 accepted, 255 error), 0x68: result or {0x6f: errcode}}.
+  0x14 and 0x15 are answered with status 1; the notify stream says when they are done, up to a second or
+  so later: {0x69: 0x14, 0x6a: {0x66: seq, 0x67: status, 0x68: result}}.
   Editor commands used here (service 6):
      0x14 load preset {0x6b: setlist, 0x6c: preset}   (switches preset; no flash write)
      0x15 set edit buffer {0x6e: <l6-helix preset blob>} (edit buffer only; no save)
@@ -29,6 +31,14 @@ Protocol (as seen from the host and checked on the unit):
   Librarian (service 2): 0x01 preset list {0x6b: setlist}.
   Nothing here saves to the unit's storage (HX Edit's "save" is a separate command that
   this tool does not send).
+
+Write limit: the edit-buffer writes (0x15, 0x2b) the unit took since it started are counted, over
+every run and program that uses this file, and the tool stops at WRITE_LIMIT; a start is known by its
+USB session (WriteCounter). --max-writes N or HX_MAX_WRITES=N sets another limit (0: none), "writes
+--limit N" one for this start of the unit.
+
+"verified" means that everything written came back (missing()); what the unit filled in itself is listed.
+Exit status: 0 done, 1 error, 3 written but not all of it came back, 4 write limit reached.
 
 Preset blob (l6-helix): fixstr "l6-helix\\0", str16 48-byte offset table (12 x u32 LE),
 then one MessagePack map {7: meta, 0: blocks, 1, 3, 4, 2, 5, 6, 10}. The table holds the
@@ -52,16 +62,19 @@ Examples:
   hx_ctl.py load-preset cur.json
   hx_ctl.py --dry-run set-model --slot 0 --model-id 572 --clear-after
   hx_ctl.py move --from 0:2 --to 0:0    # the block at path A slot 2 to slot 0, as HX Edit drags it
+  hx_ctl.py writes                      # edit-buffer writes since the unit started, and the limit
 """
 
 import argparse
 import contextlib
 import io
 import json
+import math
 import copy
 import os
 import re
 import struct
+import subprocess
 import sys
 import time
 
@@ -74,6 +87,7 @@ LIBRARIAN = dict(local=0x1001, remote=0x03EF, svc=2)
 NOTIFY = dict(local=0x1002, remote=0x03F0, svc=4)
 
 K_SEQ, K_CMD, K_PARAMS, K_STATUS, K_RESULT, K_ERR = 0x66, 0x64, 0x65, 0x67, 0x68, 0x6F
+K_NOTE, K_NOTE_BODY, NOTE_DONE = 0x69, 0x6A, 0x14        # a notification; body {seq, status, result} of the request that is done
 K_SETLIST, K_PRESET, K_NAME, K_PBLOB = 0x6B, 0x6C, 0x6D, 0x6E
 
 CMD_LOAD_PRESET, CMD_SET_EDITBUF, CMD_GET_EDITBUF, CMD_GET_CURRENT = 0x14, 0x15, 0x16, 0x17
@@ -83,6 +97,7 @@ K_SNAPSHOT = 0x5C
 CMD_INPUT = 0x51                       # HXtra builds with HX_USB_INPUT=1: UI events (tools/usb_commands.py, tools/hx_input.py)
 K_MOVE_FROM, K_MOVE_TO = 0x4B, 0x4C
 CMD_LIB_PRESET_LIST = 0x01
+EDIT_WRITES = (CMD_SET_EDITBUF, CMD_MOVE_BLOCK)     # what WriteCounter counts
 
 PATH_A_SLOTS = list(range(1, 9))       # preset[0][22] indices
 PATH_B_SLOTS = list(range(11, 19))
@@ -107,7 +122,157 @@ class HxError(Exception):
     pass
 
 
+class WriteLimit(HxError):
+    """The unit has taken as many edit-buffer writes since it started as the limit allows."""
+
+
+EXIT_DIFFERS, EXIT_LIMIT = 3, 4
+
+PENDING_WAIT = 5.0      # seconds the effect of such a request may take to show
 PENDING = object()      # request accepted (status 1); completion is reported on the notify port
+
+
+# --------------------------------------------------------------------------- write limit
+
+# Edit-buffer writes per start of the unit. 80 and 200 a start passed on an HX Stomp (stock 3.80, 3 of 3
+# each) with the notify stream read; HXtra builds are not measured that far. With HX_NO_NOTIFY=1 the unit
+# hung on the 31st.
+WRITE_LIMIT, WRITE_LIMIT_NO_NOTIFY = 70, 28
+WRITE_WARN = 10                        # say so when this many or fewer are left
+STARTS_KEPT = 20
+
+
+def _ioreg_sessions(text, pids):
+    """[(product id, bus, address, session id)] of the Line 6 devices in `ioreg -p IOUSB -l -w0`."""
+    out = []
+    for block in re.split(r'\n(?=[\s|]*\+-o )', text):
+        v = {k: int(n) for k, n in re.findall(r'"(idVendor|idProduct|locationID|USB Address|sessionID)" = (\d+)', block)}
+        if v.get('idVendor') == hxu.VID_LINE6 and v.get('idProduct') in pids and 'sessionID' in v:
+            out.append((v['idProduct'], v.get('locationID', 0) >> 24, v.get('USB Address'), v['sessionID']))
+    return out
+
+
+def _sysfs_sessions(root, boot_id, pids):
+    """The same from Linux's sysfs: a device gets a new number each time it appears on its bus."""
+    out = []
+    for name in sorted(os.listdir(root)):
+        try:
+            f = {k: open(os.path.join(root, name, k)).read().strip() for k in ('idVendor', 'idProduct', 'busnum', 'devnum')}
+        except OSError:
+            continue                                      # an interface or a hub's port
+        if int(f['idVendor'], 16) == hxu.VID_LINE6 and int(f['idProduct'], 16) in pids:
+            bus, dev = int(f['busnum']), int(f['devnum'])
+            out.append((int(f['idProduct'], 16), bus, dev, '%s-%d-%d' % (boot_id, bus, dev)))
+    return out
+
+
+def unit_start(pid=None, bus=None, address=None):
+    """A name for the unit's present USB session, or None when the system does not tell one (Windows) or the unit
+    is not there or not the only one. It changes when the unit restarts; unplugging the cable changes it too."""
+    pids = (pid,) if pid is not None else (hxu.PID_HX_STOMP, hxu.PID_HX_STOMP_XL)
+    try:
+        if sys.platform == 'darwin':
+            text = subprocess.run(['/usr/sbin/ioreg', '-p', 'IOUSB', '-l', '-w0'], capture_output=True, timeout=10).stdout
+            found = _ioreg_sessions(text.decode('utf-8', 'replace'), pids)
+        elif sys.platform.startswith('linux'):
+            boot = open('/proc/sys/kernel/random/boot_id').read().strip()
+            found = _sysfs_sessions('/sys/bus/usb/devices', boot, pids)
+        else:
+            return None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    if len(found) > 1:
+        found = [f for f in found if (f[1], f[2]) == (bus, address)]
+    return '%04x:%s' % (found[0][0], found[0][3]) if len(found) == 1 else None
+
+
+def _counts_file():
+    base = os.environ.get('XDG_CACHE_HOME') or os.path.join(
+        os.path.expanduser('~'), *(('Library', 'Caches') if sys.platform == 'darwin' else ('.cache',)))
+    return os.environ.get('HX_WRITE_COUNTS') or os.path.join(base, 'hx_ctl', 'writes.json')
+
+
+def limit_from_env():
+    v = os.environ.get('HX_MAX_WRITES')
+    if not v:
+        return None
+    if not v.isdigit():
+        raise HxError('HX_MAX_WRITES=%s: not a number (0: no limit)' % v)
+    return int(v)
+
+
+class WriteCounter:
+    """Edit-buffer writes since the unit started, kept in a file so that every run counts on. start: unit_start();
+    None counts this process only. The limit, 0 for none: `limit`, else HX_MAX_WRITES, else the one set for this
+    start (set_limit), else WRITE_LIMIT."""
+    _process = {}                      # what the file would hold, when the start is unknown
+
+    def __init__(self, start, limit=None, path=None):
+        self.start, self.path = start, path or _counts_file()
+        self.own_limit = limit if limit is not None else limit_from_env()
+
+    def _update(self, change=None):
+        """This start's entry after change(entry), under a lock: two programs do not lose each other's writes."""
+        if self.start is None:
+            e = self._process
+            if change:
+                change(e)
+            return dict(e)
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        with open(self.path + '.lock', 'w') as lock:
+            try:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            except ImportError:
+                pass
+            try:
+                with open(self.path) as f:
+                    starts = json.load(f)
+                if not isinstance(starts, dict):
+                    raise ValueError('not a map')
+            except FileNotFoundError:
+                starts = {}
+            except ValueError as e:
+                raise HxError('%s does not read (%s): how many writes the unit took is unknown. Restart the unit, '
+                              'then delete the file' % (self.path, e))
+            e = starts.pop(self.start, {})
+            if change:
+                change(e)
+                e['time'] = time.strftime('%Y-%m-%d %H:%M:%S')
+                starts[self.start] = e                    # the newest last
+                tmp = '%s.%d' % (self.path, os.getpid())
+                with open(tmp, 'w') as f:
+                    json.dump(dict(list(starts.items())[-STARTS_KEPT:]), f, indent=1)
+                os.replace(tmp, self.path)
+            return dict(e)
+
+    def _limit(self, e):
+        if self.own_limit is not None:
+            return self.own_limit
+        return e.get('limit', WRITE_LIMIT_NO_NOTIFY if os.environ.get('HX_NO_NOTIFY') else WRITE_LIMIT)
+
+    def state(self):
+        """(writes so far, limit or 0, writes left or None without a limit)"""
+        e = self._update()
+        used, limit = e.get('writes', 0), self._limit(e)
+        return used, limit, max(0, limit - used) if limit else None
+
+    def set_limit(self, n):
+        self._update(lambda e: e.update(limit=n))
+
+    def spend(self):
+        """Count one write, before it is sent (one that fails may have reached the unit); WriteLimit at the limit."""
+        def one(e):
+            used, limit = e.get('writes', 0), self._limit(e)
+            if limit and used >= limit:
+                raise WriteLimit('the unit has taken %d preset writes since %s, the limit is %d: nothing sent. Restart the '
+                                 'unit (selecting a preset still works and drops the edit buffer), or raise the limit with '
+                                 '--max-writes' % (used, 'its start' if self.start else 'this run began', limit))
+            e['writes'] = used + 1
+        e = self._update(one)
+        limit = self._limit(e)
+        if limit and limit - e['writes'] <= WRITE_WARN:
+            print('note: %d of %d preset writes since the unit started' % (e['writes'], limit), file=sys.stderr)
 
 
 # --------------------------------------------------------------------------- preset codec
@@ -157,6 +322,17 @@ def raw_sections(blob):
     return out
 
 
+def _identical(a, b):
+    """Equal with the same types: 1, 1.0 and True are three values to the unit."""
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return list(a) == list(b) and all(_identical(v, b[k]) for k, v in a.items())
+    if isinstance(a, list):
+        return len(a) == len(b) and all(map(_identical, a, b))
+    return a == b
+
+
 def encode_preset(magic, sec, like=None):
     """sections dict -> l6-helix blob with a recomputed offset table.
     like: an original blob; sections whose value is unchanged are copied byte for byte
@@ -173,7 +349,7 @@ def encode_preset(magic, sec, like=None):
     offs = {}
     for k, v in sec.items():
         offs[k] = map_off + len(body)
-        vb = raw[k][1] if k in raw and raw[k][0] == v else _pack(v)
+        vb = raw[k][1] if k in raw and _identical(raw[k][0], v) else _pack(v)
         body += _pack(k) + vb
     end = map_off + len(body)
     words = [map_off] + [offs.get(k, end) for k in SECTION_ORDER] + [end, end]
@@ -361,6 +537,9 @@ def set_model(sec, path, pos, model_id, params=None, kind=None, enabled=True, cl
     i = slot_index(path, pos)
     k0, p0 = find_kind_and_params(sec, model_id)
     tpl = find_cab_template(sec, model_id, cab_id) if cab_id is not None or (k0 is None and kind is None) else None
+    if cab_id is not None and tpl is None:
+        raise HxError('no block with model %d and cab %d to copy, in the preset or the factory presets (%s): '
+                      'nothing written' % (model_id, cab_id, FACTORY_PRESETS))
     if tpl is not None:
         if params is not None:
             short = tpl[11][2] - tpl[11][3]
@@ -397,6 +576,59 @@ def _clear(bl, path, pos, clear_after, clear_path_b):
     if clear_path_b:
         for j in PATH_B_SLOTS:
             bl[j] = {19: EMPTY_TYPE, 20: None}
+
+
+# --------------------------------------------------------------------------- read-back
+
+def _same_number(a, b):
+    """The unit keeps 32-bit floats and works some values out again from the knob's range: 0.1 comes back as 0.10000002."""
+    return math.isclose(a, b, rel_tol=1e-5, abs_tol=1e-5)
+
+
+def _assignments(entries):
+    """A block's list in section 4 (footswitch, pedal and snapshot assignments), [{0: running number, 1: assignment}], in
+    an order of its own and without the numbers: the unit turns the list round and counts anew on every write."""
+    def key(a):
+        items = [(k, a[k]) for k in sorted(a, key=str)]
+        return repr([x for x in items if not isinstance(x[1], float)]), [round(v, 3) for _, v in items if isinstance(v, float)]
+    return sorted((e[1] for e in entries), key=key)
+
+
+def missing(sent, got, at='preset'):
+    """(lost, added): what of `sent` did not come back in `got`, and what `got` has beyond it, as lists of texts.
+    A switch is not a number. Values a list has more at its end and keys a map has more were filled in by the unit
+    (a build's added knobs): `added`."""
+    if isinstance(sent, dict) and isinstance(got, dict):
+        lost, added = [], ['%s[%s]' % (at, k) for k in got if k not in sent]
+        sent = dict(sent)
+        if isinstance(sent.get(4), list) and isinstance(got.get(4), list) and isinstance(sent.get(2), int):
+            more = max(0, len(got[4]) - len(sent[4]))              # a values list: 2 and 3 count its values
+            sent.update({k: sent[k] + more for k in (2, 3) if type(sent.get(k)) is int})
+        for k, v in sent.items():
+            if k not in got:
+                lost.append('%s[%s] is gone' % (at, k))
+                continue
+            a, b = missing(v, got[k], '%s[%s]' % (at, k))
+            lost, added = lost + a, added + b
+        return lost, added
+    if isinstance(sent, list) and isinstance(got, list):
+        lost, added = [], []
+        if at.startswith('preset[4][') and all(isinstance(e, dict) and isinstance(e.get(1), dict) for e in sent + got):
+            sent, got = _assignments(sent), _assignments(got)
+        for i, (v, w) in enumerate(zip(sent, got)):
+            a, b = missing(v, w, '%s[%d]' % (at, i))
+            lost, added = lost + a, added + b
+        if len(got) < len(sent):
+            lost.append('%s: %d of %d values came back' % (at, len(got), len(sent)))
+        elif len(got) > len(sent):
+            added.append('%s: %d more values' % (at, len(got) - len(sent)))
+        return lost, added
+    num = (int, float)
+    if isinstance(sent, num) and isinstance(got, num) and isinstance(sent, bool) == isinstance(got, bool):
+        same = _same_number(sent, got)
+    else:
+        same = type(sent) is type(got) and sent == got
+    return ([] if same else ['%s: sent %.60r, came back %.60r' % (at, sent, got)]), []
 
 
 # --------------------------------------------------------------------------- JSON form
@@ -481,6 +713,9 @@ def _routed_poll(self, timeout_ms=100):
 hxu.Stream.poll = _routed_poll
 
 
+MAX_MESSAGE = 1 << 20                  # bytes; a preset has about 5000, a screen 150 KB
+
+
 class Channel:
     """One stream to a device service, with the select-service handshake done."""
 
@@ -488,6 +723,7 @@ class Channel:
         self.link, self.svc, self.verbose, self.timeout = link, svc, verbose, timeout
         self.seq = 0
         self.log = []
+        self.counter = None                     # a WriteCounter: the editor's (HxCtl)
         with _Quiet(verbose):
             self.st = hxu.Stream(link, local, remote, heartbeat=True)
             # the unit keeps a stream that was not closed until its heartbeat timeout
@@ -501,19 +737,35 @@ class Channel:
                         raise
                     self.st = hxu.Stream(link, local, remote, heartbeat=True)
             _STREAMS.append(self.st)
-            self._write(struct.pack('<HHIB', 1, svc, 1, svc))
-            a, s, body = self._read_msg(timeout)
-        if body != bytes([svc]):
-            raise HxError('service %d select: unexpected reply %r' % (svc, (a, s, body)))
+        try:
+            with _Quiet(verbose):
+                self._write(struct.pack('<HHIB', 1, svc, 1, svc))
+                a, s, body = self._read_msg(timeout)
+            if body != bytes([svc]):
+                raise HxError('service %d select: unexpected reply %r' % (svc, (a, s, body)))
+        except BaseException:
+            self.close()
+            raise
+
+    def _check(self):
+        """Raise what went wrong on this stream while another one was reading."""
+        e = getattr(self.st, 'error', None)
+        if e is not None:
+            self.st.error = None
+            raise e
 
     def _write(self, data):
+        self._check()
         mx = (self.st.peer_mtu or 512) - 16
         for i in range(0, len(data), mx):
             self.st.write(data[i:i + mx], 'msg', self.timeout)
 
     def _read_msg(self, timeout):
+        self._check()
         hdr = self.st.read(8, timeout, 'message header')
         a, s, ln = struct.unpack('<HHI', hdr)
+        if ln > MAX_MESSAGE:
+            raise hxu.ProtocolError('service %d: not a message header: %s' % (self.svc, hxu.hexs(hdr)))
         body = b''
         while len(body) < ln:
             body += self.st.read(min(ln - len(body), 0x400), timeout, 'message body')
@@ -522,23 +774,35 @@ class Channel:
             self.st.window_update()
         return a, s, body
 
+    def _reply(self, timeout):
+        """The reply to the last request. A reply to an earlier one, whose completion came after request() stopped
+        waiting, is dropped (and logged): the replies would be off by one from then on."""
+        end = time.monotonic() + timeout
+        while True:
+            a, s, body = self._read_msg(max(0.05, end - time.monotonic()))
+            rep = msgpack.unpackb(body, raw=True, strict_map_key=False)    # strings/buffers -> bytes
+            if not isinstance(rep, dict):
+                raise HxError('service %d: reply is not a map: %r' % (self.svc, rep))
+            if rep.get(K_SEQ) == self.seq:
+                return rep
+            self.log.append(('late', rep.get(K_SEQ), rep.get(K_STATUS)))
+
     def request(self, cmd, params=None, timeout=None, pending_wait=1.5):
         """Send {seq, cmd, params}; return the result (key 0x68) or raise HxError.
         Status 1 means "accepted, completes later": HX Edit
         keeps such a request pending and the completion arrives as a notification on the
-        notify service (0x3F0), which this tool does not open. After a status-1 reply we
+        notify service (0x3F0). After a status-1 reply we
         wait pending_wait seconds for a final reply on this stream and otherwise return
         PENDING; callers verify the effect by reading state back."""
         timeout = timeout or self.timeout
+        if self.counter is not None and cmd in EDIT_WRITES:
+            self.counter.spend()
         self.seq = (self.seq + 1) & 0xFFFF
         # HX Edit's packer writes L6Buffer values as MessagePack str (not bin); do the same
         req = msgpack.packb({K_SEQ: self.seq, K_CMD: cmd, K_PARAMS: params}, use_bin_type=False)
         with _Quiet(self.verbose):
             self._write(struct.pack('<HHI', 1, self.svc, len(req)) + req)
-            a, s, body = self._read_msg(timeout)
-        rep = msgpack.unpackb(body, raw=True, strict_map_key=False)    # strings/buffers -> bytes
-        if not isinstance(rep, dict):
-            raise HxError('cmd 0x%02x: reply is not a map: %r' % (cmd, rep))
+            rep = self._reply(timeout)
         self.log.append((cmd, rep.get(K_SEQ), rep.get(K_STATUS)))
         if rep.get(K_STATUS) == 1:
             end = time.monotonic() + pending_wait
@@ -547,8 +811,7 @@ class Channel:
                     self.st.poll(50)
                 if len(self.st.rxbuf) < 8:
                     return PENDING
-                a, s, body = self._read_msg(timeout)
-            rep = msgpack.unpackb(body, raw=True, strict_map_key=False)
+                rep = self._reply(timeout)
             self.log.append((cmd, rep.get(K_SEQ), rep.get(K_STATUS)))
         if rep.get(K_STATUS) != 0:
             err = rep.get(K_RESULT, {}).get(K_ERR) if isinstance(rep.get(K_RESULT), dict) else None
@@ -572,6 +835,7 @@ class Channel:
         end = time.monotonic() + seconds
         with _Quiet(self.verbose):
             while time.monotonic() < end:
+                self._check()
                 if len(self.st.rxbuf) < 8:
                     self.st.poll(50)
                     continue
@@ -591,29 +855,70 @@ class Channel:
 class HxCtl:
     """Session with the editor (and, on demand, librarian) service of a running HX Stomp."""
 
-    def __init__(self, verbose=False, timeout=3.0, pid=None):
+    def __init__(self, verbose=False, timeout=3.0, pid=None, max_writes=None):
         self.verbose, self.timeout = verbose, timeout
+        self.ed = self._lib = self.nf = None
+        self.notes = []
         with _Quiet(verbose):
             self.link = hxu.UsbLink(pid, int(timeout * 1000), verbose)
+        try:
+            self._open(max_writes)
+        except BaseException:
+            self.close()                        # else the interface stays claimed and the streams open
+            raise
+
+    def _open(self, max_writes):
+        verbose, timeout = self.verbose, self.timeout
+        dev = getattr(self.link, 'dev', None)
+        self.writes = WriteCounter(unit_start(dev.idProduct, dev.bus, dev.address) if dev is not None else None, max_writes)
+        with _Quiet(verbose):
             self.link.purge(0.5)
         self.ed = Channel(self.link, verbose=verbose, timeout=timeout, **EDITOR)
-        self._lib = None
+        self.ed.counter = self.writes
         # HX Edit keeps the notify stream open: 0x14/0x15 complete there, ~9 messages a preset write
         # (completion, block/footswitch/tempo changes). Unread, they piled up in the unit and it hung
         # on the 31st preset write a boot (stock too); read, 41 writes a boot passed (2026-11-01).
         # HX_NO_NOTIFY=1: without it (as before: then reboot within 30 writes)
         self.nf = None if os.environ.get('HX_NO_NOTIFY') else \
             Channel(self.link, verbose=verbose, timeout=timeout, **NOTIFY)
-        self.notes = []
 
     def _complete(self, seconds=2.0):
         """Wait for (and consume) the notify stream's messages after a 0x14/0x15 request."""
         if self.nf is not None:
             self.notes += self.nf.drain(seconds)
 
-    def close(self):
+    def _settle(self, seconds):
         if self.nf is not None:
-            self.notes += self.nf.drain(0.2)
+            self._complete(max(seconds, 1.0))
+        else:
+            self.ed.idle(seconds)
+
+    def _finish(self, r, settle):
+        """After a request answered with r: let the unit settle, and wait for its word that the request is done. False if that
+        does not come (no notify stream); HxError if the request failed."""
+        seen = len(self.notes)
+        end = time.monotonic() + PENDING_WAIT
+        self._settle(settle)
+        if r is not PENDING:
+            return True
+        while self.nf is not None:
+            for m in self.notes[seen:]:
+                body = m.get(K_NOTE_BODY) if isinstance(m, dict) and m.get(K_NOTE) == NOTE_DONE else None
+                if isinstance(body, dict) and body.get(K_SEQ) == self.ed.seq:
+                    if body.get(K_STATUS) != 0:
+                        raise HxError('the unit could not do it: status %s, %s' % (body.get(K_STATUS), body.get(K_RESULT)))
+                    return True
+            if time.monotonic() >= end:
+                break
+            self._complete(0.3)
+        return False
+
+    def close(self):
+        try:
+            if self.nf is not None:
+                self.notes += self.nf.drain(0.2)
+        except Exception:                       # the streams and the interface are given back all the same
+            pass
         if os.environ.get('HX_SHOW_NOTIFY'):
             print('notify: %d message(s): %s' % (len(self.notes), [str(m)[:160] for m in self.notes]))
         for ch in (self._lib, self.ed, self.nf):
@@ -640,11 +945,19 @@ class HxCtl:
                     raw={str(k): to_json(v) for k, v in r.items()})
 
     def select(self, preset, setlist=None, settle=0.5):
+        """Load a preset; returns current(), or raises HxError when the unit is on another one afterwards."""
         if setlist is None:
             setlist = self.current()['setlist']
-        self.ed.request(CMD_LOAD_PRESET, {K_SETLIST: setlist, K_PRESET: preset}, timeout=max(self.timeout, 10))
-        self._complete(max(settle, 1.0)) if self.nf is not None else self.ed.idle(settle)
-        return self.current()
+        r = self.ed.request(CMD_LOAD_PRESET, {K_SETLIST: setlist, K_PRESET: preset}, timeout=max(self.timeout, 10))
+        end = time.monotonic() + (0 if self._finish(r, settle) else PENDING_WAIT)
+        while True:
+            c = self.current()
+            if (c['setlist'], c['preset']) == (setlist, preset):
+                return c
+            if time.monotonic() >= end:
+                raise HxError('the unit is on setlist %s preset %s, not on setlist %s preset %s'
+                              % (c['setlist'], c['preset'], setlist, preset))
+            self._settle(0.3)
 
     def get_preset_blob(self):
         r = self.ed.request(CMD_GET_EDITBUF, timeout=max(self.timeout, 5))
@@ -656,14 +969,27 @@ class HxCtl:
         return decode_preset(self.get_preset_blob())
 
     def set_preset_blob(self, blob, settle=0.5):
+        """Write the edit buffer. False: the unit accepted it, but did not say that it is done (PENDING)."""
         decode_preset(blob)                                   # refuse anything that isn't a preset
-        self.ed.request(CMD_SET_EDITBUF, {K_PBLOB: blob}, timeout=max(self.timeout, 10))
-        self._complete(max(settle, 1.0)) if self.nf is not None else self.ed.idle(settle)
+        r = self.ed.request(CMD_SET_EDITBUF, {K_PBLOB: blob}, timeout=max(self.timeout, 10))
+        return self._finish(r, settle)
+
+    def write_preset(self, blob, settle=0.5):
+        """Write the edit buffer and read it back: (sections read back, lost, added), the last two from missing()."""
+        want = decode_preset(blob)[1]
+        done = self.set_preset_blob(blob, settle)
+        end = time.monotonic() + (0 if done else PENDING_WAIT)
+        while True:
+            got = self.get_preset()[1]
+            lost, added = missing(want, got)
+            if not lost or time.monotonic() >= end:
+                return got, lost, added
+            self._settle(0.3)
 
     def move_block(self, src, dst, settle=0.5):
         """Move the block at grid position src (a preset[0][22] index) to dst, as HX Edit does."""
-        self.ed.request(CMD_MOVE_BLOCK, {K_MOVE_FROM: src, K_MOVE_TO: dst}, timeout=max(self.timeout, 10))
-        self._complete(max(settle, 1.0)) if self.nf is not None else self.ed.idle(settle)
+        r = self.ed.request(CMD_MOVE_BLOCK, {K_MOVE_FROM: src, K_MOVE_TO: dst}, timeout=max(self.timeout, 10))
+        return self._finish(r, settle)
 
     def send_events(self, blob):
         """UI events, 8 bytes each, for the unit to queue as its controls queue theirs (a build with HX_USB_INPUT=1)."""
@@ -707,6 +1033,8 @@ def midi_program_change(program, channel=0, port_name='HX Stomp'):
 def _parse_slot(s, sec=None):
     """POS | PATH:POS | end | PATH:end ('end' = the slot after the last used one)."""
     p, q = s.split(':', 1) if ':' in s else ('0', s)
+    if not (p in ('0', '1') and (q == 'end' or q.isdigit())):
+        raise HxError('--slot %s: POS, PATH:POS, end or PATH:end, with path 0 or 1' % s)
     path = int(p)
     if q == 'end':
         if sec is None:
@@ -754,8 +1082,33 @@ def parse_params(text):
         elif re.fullmatch(r'[-+]?\d+', x):
             out.append(int(x))
         else:
-            out.append(float(x))
+            try:
+                out.append(float(x))
+            except ValueError:
+                raise HxError('--params %s: %r is not a value' % (text, x))
     return out
+
+
+def _print_changes(lost, added, most=12):
+    """What missing() found, on stdout."""
+    for head, items in (('did not come back', lost), ('filled in by the unit', added)):
+        for x in items[:most]:
+            print('  %s: %s' % (head, x))
+        if len(items) > most:
+            print('  %s: %d more' % (head, len(items) - most))
+
+
+def _writes_line(counter):
+    used, limit, left = counter.state()
+    return '%d preset writes since %s, %s' % (
+        used, 'the unit started' if counter.start else 'this run began (the unit\'s start is not known)',
+        'no limit' if not limit else 'limit %d, %d left' % (limit, left))
+
+
+def _count(s):
+    if not s.isdigit():
+        raise argparse.ArgumentTypeError('%s is not a number of writes' % s)
+    return int(s)
 
 
 def main(argv=None):
@@ -766,6 +1119,8 @@ def main(argv=None):
     ap.add_argument('--verbose', action='store_true', help='print every USB transfer')
     ap.add_argument('--timeout', type=float, default=3.0)
     ap.add_argument('--pid', type=lambda s: int(s, 0), default=None)
+    ap.add_argument('--max-writes', type=_count, metavar='N', help='edit-buffer writes the unit may take since its start '
+                    '(default: HX_MAX_WRITES, else the limit set with "writes --limit", else %d; 0: no limit)' % WRITE_LIMIT)
     sub = ap.add_subparsers(dest='cmd', required=True)
 
     sub.add_parser('status', help='current setlist/preset/name and the blocks in the edit buffer')
@@ -802,12 +1157,40 @@ def main(argv=None):
     sp = sub.add_parser('move', help='move a block to another slot (HX Edit\'s drag; the unit rebuilds the chain)')
     sp.add_argument('--from', dest='src', required=True, help='PATH:POS or POS (path A)')
     sp.add_argument('--to', dest='dst', required=True, help='PATH:POS or POS (path A)')
+    sp = sub.add_parser('writes', help='the edit-buffer writes counted since the unit started, and the limit (nothing goes over USB)')
+    sp.add_argument('--limit', type=_count, metavar='N', help='set the limit for this start of the unit (0: none)')
+    sp.add_argument('--need', type=_count, metavar='N', help='exit status %d if fewer than N writes are left' % EXIT_LIMIT)
     args = ap.parse_args(argv)
+    try:
+        return _run(args)
+    except WriteLimit as e:
+        print('error: %s' % e, file=sys.stderr)
+        return EXIT_LIMIT
+    except (HxError, hxu.ProtocolError, OSError) as e:
+        sys.exit('error: %s' % e)
+
+
+def _run(args):
+    if args.cmd == 'writes':
+        counter = WriteCounter(unit_start(args.pid), args.max_writes)
+        if args.limit is not None:
+            if counter.start is None:
+                raise HxError('the unit is not there, or its start is not known: use HX_MAX_WRITES or --max-writes')
+            counter.set_limit(args.limit)
+        print(_writes_line(counter))
+        left = counter.state()[2]
+        if args.need is not None and left is not None and left < args.need:
+            print('error: %d writes needed: restart the unit, or raise the limit (--max-writes)' % args.need, file=sys.stderr)
+            return EXIT_LIMIT
+        return 0
 
     def load_file(path):
         d = open(path, 'rb').read()
         if d[:1] == b'{':
-            j = json.loads(d)
+            try:
+                j = json.loads(d)
+            except ValueError as e:
+                raise HxError('%s: %s' % (path, e))
             if 'preset' in j:
                 return j.get('magic', 'l6-helix\0'), from_json(j['preset'])
             raise HxError('%s: no "preset" key' % path)
@@ -819,11 +1202,8 @@ def main(argv=None):
             magic, sec = load_file(args.from_file)
             path, pos = _parse_slot(args.slot, sec)
             params = parse_params(args.params) if args.params else None
-            try:
-                set_model(sec, path, pos, args.model_id, params, args.kind, not args.disabled,
-                          args.clear_after, args.clear_path_b, args.cab_id)
-            except HxError as e:
-                sys.exit('error: %s' % e)
+            set_model(sec, path, pos, args.model_id, params, args.kind, not args.disabled,
+                      args.clear_after, args.clear_path_b, args.cab_id)
         else:
             magic, sec = load_file(args.file)
         blob = encode_preset(magic, sec)
@@ -842,16 +1222,14 @@ def main(argv=None):
             with HxCtl(args.verbose, args.timeout, args.pid) as hx:
                 hx.ed.idle(0.7)
                 c = hx.current()
-                print('now: setlist %s preset %s "%s"' % (c['setlist'], c['preset'], c['name']))
         except (HxError, hxu.ProtocolError, SystemExit) as e:
-            print('(could not read back over USB: %s)' % e)
+            raise HxError('could not read back over USB: %s' % e)
+        print('now: setlist %s preset %s "%s"' % (c['setlist'], c['preset'], c['name']))
+        if c['preset'] != prog:
+            raise HxError('the unit is on preset %s, not %d (USB MIDI off, or another channel?)' % (c['preset'], prog))
         return 0
 
-    try:
-        hx = HxCtl(args.verbose, args.timeout, args.pid)
-    except hxu.ProtocolError as e:
-        sys.exit('error: %s' % e)
-    try:
+    with HxCtl(args.verbose, args.timeout, args.pid, args.max_writes) as hx:
         if args.cmd == 'status':
             c = hx.current()
             magic, sec = hx.get_preset()
@@ -865,8 +1243,6 @@ def main(argv=None):
             else:
                 c = hx.select(args.preset, args.setlist)
                 print('now: setlist %s preset %s "%s"' % (c['setlist'], c['preset'], c['name']))
-                if c['preset'] != args.preset:
-                    sys.exit('error: the unit reports preset %s, not %d' % (c['preset'], args.preset))
         elif args.cmd == 'presets':
             r = hx.preset_list(args.setlist)
             if args.raw:
@@ -875,6 +1251,10 @@ def main(argv=None):
                 for i, name in preset_names(r):
                     print('%3d  %s' % (i, name))
         elif args.cmd in ('snap-bank', 'snap-select', 'snap-rename'):
+            if args.dry_run and args.cmd != 'snap-bank':
+                print('[dry-run] would send cmd 0x65 {snapshot %d%s}'
+                      % (args.n, ', name %r' % args.name[:10] if args.cmd == 'snap-rename' else ''))
+                return 0
             if args.cmd == 'snap-select':
                 b = hx.snap_select(args.n)
             elif args.cmd == 'snap-rename':
@@ -885,6 +1265,14 @@ def main(argv=None):
                                                                     'AB'[b['live_bank']], b['current'] + 1))
             for i, name in enumerate(b['names']):
                 print('%s %d  %s' % ('*' if i == b['current'] else ' ', i + 1, name))
+            end = time.monotonic() + PENDING_WAIT
+            while args.cmd == 'snap-select' and b['current'] != args.n and time.monotonic() < end:
+                hx.ed.idle(0.3)
+                b = hx.snap_banks()
+            if args.cmd == 'snap-select' and b['current'] != args.n:
+                raise HxError('the unit is on snapshot %d, not %d' % (b['current'] + 1, args.n + 1))
+            if args.cmd == 'snap-rename' and args.name and b['names'][args.n] != args.name[:10]:
+                raise HxError('snapshot %d is named %r' % (args.n + 1, b['names'][args.n]))
         elif args.cmd == 'get-preset':
             c = hx.current()
             blob = hx.get_preset_blob()
@@ -915,14 +1303,23 @@ def main(argv=None):
                 print('[dry-run] would send cmd 0x2b {from %d, to %d} (model %d)'
                       % (slot_index(sp_, sq), slot_index(dp, dq), mid))
                 return 0
-            hx.move_block(slot_index(sp_, sq), slot_index(dp, dq))
-            got_magic, got = hx.get_preset()
+            src, dst = slot_index(sp_, sq), slot_index(dp, dq)
+            end = time.monotonic() + (0 if hx.move_block(src, dst) else PENDING_WAIT)
+            while True:
+                got = hx.get_preset()[1]
+                there = blocks(got)[dst].get(20)
+                moved = _used(blocks(got), dst) and there.get(24, {}).get(25) == mid and (src == dst or not _used(blocks(got), src))
+                if moved or time.monotonic() >= end:
+                    break
+                hx._settle(0.3)
             print('edit buffer after move:')
             _print_summary(got, hx.current())
             had = sorted(b['model_id'] for b in summarize(before))
             has = sorted(b['model_id'] for b in summarize(got))
             if had != has:
                 sys.exit('error: blocks before %s, after %s: the move lost or added a block' % (had, has))
+            if not moved:
+                sys.exit('error: model %d is not at path %d slot %d: the unit did not move it' % (mid, dp, dq))
             print('verified: same blocks (%s), model %d moved' % (has, mid))
         elif args.cmd in ('load-preset', 'set-model'):
             before_blob = hx.get_preset_blob()
@@ -945,26 +1342,26 @@ def main(argv=None):
                       % (len(blob), len(before_blob)))
                 _print_summary(sec)
                 return 0
-            hx.set_preset_blob(blob)
-            got_magic, got = hx.get_preset()
+            got, lost, added = hx.write_preset(blob)
             print('edit buffer after write:')
             _print_summary(got, hx.current())
+            _print_changes(lost, added)
             if args.cmd == 'set-model':
                 e = blocks(got)[slot_index(path, pos)]
                 mid = e.get(20, {}).get(24, {}).get(25) if isinstance(e.get(20), dict) else None
                 if mid != args.model_id:
                     hint = (' The edit buffer came back empty: the unit dropped the preset (a third'
                             ' kind-17 block, amp or preamp, does that; or over the DSP budget).') if not summarize(got) else ''
-                    sys.exit('error: read back model %s at that slot, not %d.%s' % (mid, args.model_id, hint))
-                print('verified: model %d at path %d slot %d' % (mid, path, pos))
-            elif summarize(got) != summarize(sec):
-                sys.exit('error: read-back blocks differ from what was written')
+                    print('error: read back model %s at that slot, not %d.%s' % (mid, args.model_id, hint), file=sys.stderr)
+                    return EXIT_DIFFERS
+            if lost:
+                print('error: read-back differs from what was written: %d value(s), the first: %s' % (len(lost), lost[0]),
+                      file=sys.stderr)
+                return EXIT_DIFFERS
+            if args.cmd == 'set-model':
+                print('verified: model %d at path %d slot %d, and the rest of the preset' % (mid, path, pos))
             else:
-                print('verified: read-back blocks match')
-    except (HxError, hxu.ProtocolError) as e:
-        sys.exit('error: %s' % e)
-    finally:
-        hx.close()
+                print('verified: read-back blocks match, and the rest of the preset')
     return 0
 
 
