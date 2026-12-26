@@ -241,9 +241,8 @@ def test_slots_build(tmp_path, flags):
 
 # ---- Entry 2: the bytes the DSP features add to the boot stream, against its 512 KiB partition
 
-ENTRY2_LEFT = 8             # the worst case's room: a change that takes some of it changes this on purpose
-WORST = (1, ['HX_CLICK', 'HX_FX_GATE', 'HX_GR', 'HX_USB_MONITOR', 'HX_GATE_SC', 'HX_PHONES_BLOCK', 'HX_DIST_XOVER', 'HX_OVERLOAD_GUARD',
-             'HX_DI_BLEND'])
+ENTRY2_LEFT = 76            # the worst case's room: a change that takes some of it changes this on purpose
+WORST = (1, ['HX_HOLD_SUSTAIN', 'HX_DIST_XOVER', 'HX_IO_METER'])
 
 
 def test_entry2_has_every_features_bytes():
