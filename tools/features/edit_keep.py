@@ -1,13 +1,14 @@
 """Edit Keep: the knobs HXtra adds to stock models (the FX Loop gate's, the Noise Gate's Input SC, GR's) keep their values when
 HX Edit writes the whole preset. HX Edit does that when a drag makes another block change places, from its own copy, which has only
 its own model list's knobs, and the unit then leaves the added ones at their defaults (issue #447). src/m4/edit_keep.s notes each
-block's first list of values before that write rebuilds the preset and puts the missing ones into the record of the block whose
-values it holds (docs/research/features/edit-keep.md). In every HX Stomp build, no setting."""
+block's first list of values before that write rebuilds the preset and, when the write has the same blocks, puts the missing ones
+into the record of the block whose values it holds (docs/research/features/edit-keep.md). In every HX Stomp build, no setting."""
 
 STOMP_ONLY = True                   # the HX Stomp XL's addresses are not looked up
 MODULE = 'src/m4/edit_keep.s'
 
 REBUILD_CALL, REBUILD = 0x28df03bc, 0x28df2038      # in 0x28df03a8 (editor command 0x15's parse): its call of the rebuild
+LOAD, LOAD_STOCK = 0x28e0e5d0, bytes.fromhex('2de9f04f')        # (model, path, records): applies the parsed preset; push.w {r4-r11, lr}
 APPLY, APPLY_STOCK = 0x28e0cc80, bytes.fromhex('2de9f04f')      # (model, &{kind, path}, record); push.w {r4-r11, lr}
 # The firmware functions src/m4/edit_keep.s calls, written here only: (its name in keep.inc, address, first bytes, what)
 CALLED = (('CONTEXT', 0x28d92a98, '7cf0 74b8', "the block model's context"),                        # b.w 0x28e0eb84
@@ -27,4 +28,5 @@ def apply(p):
         p.expect(va, bytes.fromhex(stock), what)
     m = p.module(MODULE, inc=keep_inc())
     p.chain_bl(REBUILD_CALL, REBUILD, before=m['ek_arm'], after=m['ek_disarm'])
+    p.chain_entry(LOAD, LOAD_STOCK, before=m['ek_match'])
     p.chain_entry(APPLY, APPLY_STOCK, before=m['ek_apply'])

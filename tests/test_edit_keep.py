@@ -16,7 +16,7 @@ from firmware import built, menu_entry0, reader, stock_e0
 MODS = features.load()
 IDS = setting_ids.by_name()
 
-CODE, RECORD, KIND, MODEL = 0x28e60000, 0x28600000, 0x28610000, 0x28449000
+CODE, RECORD, KIND, MODEL, RECORDS = 0x28e60000, 0x28600000, 0x28610000, 0x28449000, 0x28620000
 CONTEXT, BLOCK_INFO, PARAM_READ, MEMSET = (va for _, va, _, _ in ek.CALLED)     # written in the feature only
 FLOAT, BOOL = 3, 1
 FX_LOOP, NOISE_GATE = 141, 123
@@ -69,6 +69,18 @@ class Keep:
     def disarm(self):
         self.m.call(CODE + self.sym['ek_disarm'])
 
+    def match(self, *blocks):
+        """The write's records, as the loader gets them: at its block positions (type, model) or None for an empty one, the ends and the
+        splits at 0, 9, 10 and 19."""
+        types = {0: 0, 9: 1, 10: 8, 19: 8}
+        raw, blocks = b'', iter(blocks)
+        for k in range(20):
+            kind, pid = (types[k], 0) if k in types else next(blocks, None) or (8, 0)
+            raw += (b'\0' + bytes([kind]) + bytes(5) + struct.pack('<I', pid)).ljust(0x122, b'\0')
+        self.m.write(RECORDS, raw)
+        self.m.call(CODE + self.sym['ek_match'], MODEL, 0, RECORDS)
+        assert self.m.read(RECORDS, len(raw)) == raw
+
     def apply(self, pid, first, vals, kind=6):
         """The record of a block (its values, the first `first` of them its first list) after ek_apply: (count, first, values)."""
         body = b''.join(vals)
@@ -104,7 +116,7 @@ def test_hx_edits_noise_gate_gets_input_sc(keep):
 
 
 def test_a_record_no_note_holds_is_left_alone(keep):
-    """An imported or pasted preset keeps the defaults the load gives it, and the note still serves its own block."""
+    """A block changed since keeps the defaults the load gives it, and the note still serves its own block."""
     theirs = values(-12.0, 0.25, 0.0)
     assert keep.apply(NOISE_GATE, 3, theirs) == (3, 3, theirs)
     theirs = values(-6.0, 0.0, 1.0) + TRAILS
@@ -113,8 +125,51 @@ def test_a_record_no_note_holds_is_left_alone(keep):
 
 
 def test_a_record_with_every_knob_is_left_alone(keep):
-    theirs = values(-6.0, 0.5, 1.0, False)
-    assert keep.apply(NOISE_GATE, 4, theirs) == (4, 4, theirs)
+    """R39-03: with the note's own values, so it is the full list that stops it and not a note that does not match; the block has
+    had its record then, and the note serves no other."""
+    assert keep.apply(NOISE_GATE, 4, GATE) == (4, 4, GATE)
+    assert keep.apply(NOISE_GATE, 3, GATE[:3]) == (3, 3, GATE[:3])
+
+
+def test_a_record_whose_first_list_is_said_longer_than_its_values_is_left_alone(keep):
+    """The first list's count past the values' count: the bytes after the values are no values, even when they match the note."""
+    keep.m.write(RECORD, bytes([6]) + bytes(5) + struct.pack('<I', NOISE_GATE) + bytes(6) + bytes([2, 3]) + b''.join(GATE))
+    before = keep.m.read(RECORD, 0x122)
+    keep.m.call(CODE + keep.sym['ek_apply'], MODEL, KIND, RECORD)
+    assert keep.m.read(RECORD, 0x122) == before
+
+
+OTHER = 200
+
+
+@pytest.mark.parametrize('blocks, own', [
+    ([(6, NOISE_GATE), (6, FX_LOOP)], True), ([None] * 9 + [(6, FX_LOOP), None, (6, NOISE_GATE)], True),
+    ([(6, NOISE_GATE)], False), ([(6, NOISE_GATE), (6, FX_LOOP), (6, OTHER)], False), ([(6, NOISE_GATE), (6, OTHER)], False),
+    ([(6, NOISE_GATE), (6, NOISE_GATE)], False), ([(6, NOISE_GATE | 1 << 16), (6, FX_LOOP)], False), ([], False)],
+    ids=['reordered', 'second-row', 'one-gone', 'one-more', 'another', 'twice', 'high-id', 'empty'])
+def test_only_the_edit_buffer_in_another_order_gets_the_noted_knobs(keep, blocks, own):
+    """R39-01: an imported or pasted preset whose Noise Gate holds the edit buffer's stock values keeps its own defaults."""
+    keep.match(*blocks)
+    assert keep.apply(NOISE_GATE, 3, GATE[:3]) == ((4, 4, GATE) if own else (3, 3, GATE[:3]))
+
+
+def test_a_block_of_another_type_counts_noted_or_not(m4emu):
+    for noted in (True, False):
+        k = Keep(m4emu, {1: (NOISE_GATE, GATE)} | ({2: (OTHER, values(1.0))} if noted else {}))
+        k.arm()
+        k.match((7, OTHER), (6, NOISE_GATE))
+        assert k.apply(NOISE_GATE, 3, GATE[:3]) == (4, 4, GATE), noted
+
+
+def test_the_match_leaves_every_note_to_the_records(m4emu):
+    """Two blocks of one model: matching by model takes no note away from the one whose values it holds."""
+    first, second = GATE, values(-20.0, 0.5, 0.0, False)
+    k = Keep(m4emu, {1: (NOISE_GATE, first), 2: (NOISE_GATE, second)})
+    k.match((6, NOISE_GATE))                # not armed: nothing
+    k.arm()
+    k.match((6, NOISE_GATE), (6, NOISE_GATE))
+    assert k.apply(NOISE_GATE, 3, second[:3]) == (4, 4, second)
+    assert k.apply(NOISE_GATE, 3, first[:3]) == (4, 4, first)
 
 
 def test_nothing_without_the_whole_preset_write(m4emu):
@@ -231,6 +286,7 @@ def test_its_hooks_go_before_the_rebuild_and_the_loader(monkeypatch):
     menu_entry0(stock_e0(), None, {})
     m = modules[ek.MODULE]
     assert seen[ek.REBUILD_CALL] == ('bl', ek.REBUILD, [m['ek_arm']], [m['ek_disarm']])
+    assert seen[ek.LOAD] == ('entry', ek.LOAD_STOCK, [m['ek_match']], [])
     assert seen[ek.APPLY] == ('entry', ek.APPLY_STOCK, [m['ek_apply']], [])
 
 
@@ -261,19 +317,22 @@ def test_the_stock_file_has_those_bytes_and_a_build_without_them_stops(monkeypat
 def test_distortion_mixs_knobs_are_last_in_their_models_first_list():
     """As above for the knobs Distortion Mix adds (bass): ek_apply keeps those too, and a note holds them all."""
     import patch_dist
-    from test_gate import QUIET, entries, stock_l6ia
+    from test_gate import QUIET, entries, stock_l6ia, ui_counts
     stock = stock_l6ia()
-    before, after = entries(stock)[0], entries(patch_dist.patch_dist(stock, **QUIET))[0]
+    image = patch_dist.patch_dist(stock, **QUIET)
+    before, after = entries(stock)[0], entries(image)[0]
     grown, smart = 0, []
     for m in before['models']:
         old, new = m['params'], pa.find_model(after, m['name'])['params']
         if len(new) == len(old):
             continue
         model = m['name']
-        if old[-1]['name'] == 'Smart':      # hidden, and it stays last, after the added ones: no note matches, so they are not kept
+        if old[-1]['name'] == 'Smart':      # hidden, last, and not in a preset: a record and a note end before it (edit-keep.md, R39-02)
             assert new[-1]['name'] == 'Smart' and old[-1]['slot'] == 10000
+            (_, saved, n), (_, saved_new, n_new) = ui_counts(stock, m['words'][2]), ui_counts(image, pa.find_model(after, model)['words'][2])
+            assert (saved, n, saved_new, n_new) == (len(old) - 1, len(old), len(new) - 1, len(new)), model
+            old, new = old[:saved], new[:saved_new]
             smart.append(model)
-            continue
         assert [(p['name'], p['slot']) for p in new[:len(old)]] == [(p['name'], p['slot']) for p in old], model
         assert min(p['slot'] for p in new[len(old):]) > max(p['slot'] for p in old if p['slot'] < 10000), model
         assert len(new) <= FIRST, model

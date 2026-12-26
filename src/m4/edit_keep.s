@@ -8,8 +8,10 @@
 @ (type 6: the model's preset ID at +6, its values' count at +0x10, its first list's at +0x11, the values as {u8 type, u32 value}
 @ from +0x12) whose first list is shorter than the one noted for the same model gets the noted values past its own put in, its
 @ second list moved up, and both counts raised. Each noted block serves one record: the one whose values it holds as far as the
-@ record's first list goes, so two blocks of one model keep their own values when they trade places. A record no note holds (an
-@ imported or pasted preset) is left alone: a block never takes another's values.
+@ record's first list goes, so two blocks of one model keep their own values when they trade places. A record no note holds is left alone.
+@ ek_match, before 0x28e0e5d0(model, path, records), which applies the 20 records of the preset, all parsed by then: a write that is
+@ not the noted preset in another order (its blocks are other models, or more or fewer) is an imported or pasted preset, and
+@ disarms ek_apply. One with the same models still gives a block its noted knobs where the block's own values are the noted ones.
 @ ek_disarm, after that call.
 @ Position independent, assembled by tools/m4asm.py.
 .syntax unified
@@ -23,6 +25,8 @@
 .equ FIRST, 24                      @ the most values of a first list noted: an added knob past them keeps its default
 .equ NOTE, 4 + 5 * FIRST            @ a note: u16 the preset ID, u8 its first list's count, u8 used, the values
 .equ NOTES, 16
+.equ RECORDS, 20                    @ a preset's records: 0x122 bytes each, the record proper from + 1; types 6 an effect, 7 another block, 8 none
+.equ RECORD, 0x122
 .equ MOST, 48                       @ the most values a record may hold after the change (its buffer is 0x122 bytes)
 
 .macro CALL fn
@@ -104,6 +108,76 @@ ek_disarm:
     movs r2, #0
     strb r2, [r1]
     bx lr
+
+@ ek_match(model, path, records): before 0x28e0e5d0
+.thumb_func
+ek_match:
+    adr.w r3, ek_armed
+    ldrb r3, [r3]
+    cmp r3, #0
+    it eq
+    bxeq lr
+    push {r4-r8, lr}
+    movs r4, #RECORDS
+    movs r5, #0                     @ effects
+    movs r6, #0                     @ other blocks, whose record has another form
+1:  ldrb r0, [r2, #1]
+    cmp r0, #7
+    it eq
+    addeq r6, #1
+    cmp r0, #6
+    bne 4f
+    adds r5, #1
+    ldrb r0, [r2, #7]
+    ldrb r1, [r2, #8]
+    orr r0, r0, r1, lsl #8
+    ldrb r1, [r2, #9]
+    ldrb r3, [r2, #10]
+    orrs r1, r3
+    bne 8f
+    adr.w r3, ek_notes              @ a note of its model that no record before took
+    movs r7, #NOTES
+2:  ldrh r1, [r3]
+    cmp r1, r0
+    bne 3f
+    ldrb r1, [r3, #3]
+    cbnz r1, 3f
+    movs r1, #1
+    strb r1, [r3, #3]
+    b 4f
+3:  adds r3, #NOTE
+    subs r7, #1
+    bne 2b
+    b 8f                            @ a model the edit buffer did not have
+4:  add.w r2, r2, #RECORD
+    subs r4, #1
+    bne 1b
+    adr.w r3, ek_notes              @ and no block of the edit buffer is left out
+    movs r7, #NOTES
+    movs r1, #0
+5:  ldrh r0, [r3]
+    cmp r0, #0
+    it ne
+    addne r1, #1
+    adds r3, #NOTE
+    subs r7, #1
+    bne 5b
+    cmp r1, r5
+    beq 9f
+    add r5, r6                      @ the other blocks may be noted too
+    cmp r1, r5
+    beq 9f
+8:  adr.w r3, ek_armed
+    movs r1, #0
+    strb r1, [r3]
+9:  adr.w r3, ek_notes              @ ek_apply takes the notes anew, by their values
+    movs r7, #NOTES
+    movs r1, #0
+6:  strb r1, [r3, #3]
+    adds r3, #NOTE
+    subs r7, #1
+    bne 6b
+    pop {r4-r8, pc}
 
 @ ek_apply(model, &{kind, path}, record): before 0x28e0cc80
 .thumb_func

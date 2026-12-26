@@ -11,6 +11,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 ## 2026-12-26
 
 - **Fix: Home EXP and the I/O Meters beside more than one compressor** ([exp-display.md](docs/research/features/exp-display.md), [io-meters.md](docs/research/features/io-meters.md)): both kept clear of the GR meter's first bar only. With a 3-Band Comp's three bars or a second compressor at Left, Right, Bottom or Middle, or with the meter's number box, the EXP bars and values and the I/O bars and numbers were drawn over the meter. They now go by every bar and number box the meter draws. Checked offline against the meter's own rectangles.
+- **Fix: an imported or pasted preset took added knobs from the preset before it** ([edit-keep.md](docs/research/features/edit-keep.md)): when HX Edit writes a whole preset, Edit Keep gives each block its added knobs back (Distortion Mix, the FX Loop gate and others) by its model and stock values. A block of another preset with the same model and stock values got them too, so an imported FX Loop could come with its gate on. The knobs now come back only when the preset written has the same blocks as the edit buffer, in any order; else they have their defaults. In every HX Stomp build, whose default build has a new MD5.
 
 ## 2026-12-25
 
