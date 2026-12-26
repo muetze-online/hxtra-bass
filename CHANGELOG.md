@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-26
+
+- **A disturbed recording no longer counts as a measurement** ([docs/research/tools.md](docs/research/tools.md)): `tools/hx_freqresp.py` and `tools/hx_xover_resp.py` took an old file for a new take when the recorder had failed, and did not see samples lost near the start or end, silence there, or a recording that was too short. Now every take is checked over its whole length and repeated up to three times; one that stays disturbed is named in the summary and the exit status is 3, and a failed recorder or player ends the run. The block's knobs and the input are read back from the unit. In `hx_xover_resp.py` the peak column says dBFS and is. The recorder for the Mac writes no empty file and reports a short one, and both Mac helpers have tests that need no unit.
+
 ## 2026-12-25
 
 - **`hx_ctl.py` keeps to the write limit and checks all it wrote** ([QA.md](QA.md#driving-the-unit-yourself)): the unit has stopped answering after many preset writes in one start, and only some of the tools counted, each its own run. Now `hx_ctl.py` counts since the unit started, across runs, and refuses the 71st write (`--max-writes`, `writes --limit`). "verified" used to compare the blocks only; now the input, split, output, snapshots and assignments must come back too, else the exit status is 3 and the difference is printed. A late reply is no longer taken for the next request's, a request the unit accepts and then fails is an error, `select` fails when the unit stays on another preset, and `set-model --cab-id` with an unknown cab stops instead of writing the block without its cab. `hxedit_patch.py probe` stops when a write fails; it used to call the block dropped. New tests run it all against a stand-in for the unit.
