@@ -1,27 +1,30 @@
 // floor_io_meter.asm - the I/O meters' DSP side on the Helix Floor: sample peak and K-weighted sum of squares (ITU-R BS.1770) of the input
-// and of the 1/4" output, sent to the M4 (src/m4/floor/floor_io_meter.s). The HX Stomp's src/sharc/io_meter.asm measures both on its one DSP;
+// and of one output, sent to the M4 (src/m4/floor/floor_io_meter.s). The HX Stomp's src/sharc/io_meter.asm measures both on its one DSP;
 // here both DSPs boot this code, and each measures what only it has:
 //   DSP 0  Input 1A as selected, before its gate: the two meters 0x2390 (L, R) of its composite, which run right after the root graph's one
 //          mono bus writer 0x25e6 with bus 8 (as src/sharc/floor_di_blend.asm finds them)
-//   DSP 1  the 1/4" output, stereo bus 2, which Multi feeds too: DSP 1 reads each output bus once a block, by then holding path 1's part
-//          from DSP 0 and its own path 2's
-// Each DSP reads bus 2 once a block (0x261a), and that is the window's clock on both. After WINDOW blocks a DSP writes four words into both of
-// its outgoing frames: TAG | the window's count, the peak, the sum over L and R, and the XOR of the three; under the Overload Guard's word 252,
-// and only when the frame's messages stop before them.
+//   DSP 1  the output that Meters I/O names, by its stereo bus: 2 the 1/4" one, 3 XLR, 4 Digital, 7 USB 1/2; Multi feeds them all. DSP 1
+//          reads each output bus once a block, by then holding path 1's part from DSP 0 and its own path 2's, behind the Output blocks' Level
+// The bus is IO_BUS, 0 for Off: both apps have a parameter for it (tools/patch_floor_iometer.py, app_blobs) that writes control BUS_PID of
+// their reader of bus 2 (0x261a), whose stock control function knows control 1 alone; ENTRY_CTRL_261A keeps the value. At 0 nothing is measured.
+// Each DSP reads that bus once a block (0x261a), and that is the window's clock on both. After WINDOW blocks a DSP writes four words into both of
+// its outgoing frames: TAG | the bus << 16 | the window's count, the peak, the sum over L and R, and the XOR of the three; under the Overload
+// Guard's word 252, and only when the frame's messages stop before them.
 // Registers: the stock's graph runner (0x8cbd1) loads all it uses again after each process call but I7, B7, L7 and the loop stack, and hands on
 // only I0, I1, I2 and I8. The stock process code uses R0..R15 and I4 on without saving them, in SISD mode, and so does this.
 // It calls process code in the first instruction of a counted loop, so what goes back to it does so with RTS (LR), loop reentry, as
 // the stock process code; ssim runs both forms alike.
-// No word needs a boot value: a wrong count ends its window at once, and a sum that is no number clears the filters.
+// No word but IO_BUS (0: the boot's zeros, and the parameter's default) needs a boot value: a wrong count ends its window at once, and a sum that is no number clears the filters.
 // The //@ lines are where a new piece may start: on the stock base all is one, beside NAM each lies over dead stock code of its
 // own (NAM_PIECES), with a jump to `from`'s label where the code before runs on into it.
 // tools/patch_floor_iometer.py puts the K filter's KW_ constants and the data's addresses in front (Block 3, or beside NAM what is free there).
 
-.equ NEXT_25E6, 0x8dc1f                 // what the three entered before: stock process code by default
+.equ NEXT_25E6, 0x8dc1f                 // what the four entered before: stock process code by default
 .equ NEXT_2390, 0x8db5f
 .equ NEXT_261A, 0x8d953
+.equ NEXT_CTRL_261A, 0x610f4f           // 0x261a's control function (compiled C, VISA code in DDR2)
 .equ ARM_BUS, 8
-.equ OUT_BUS, 2                         // the 1/4" output
+.equ BUS_PID, 100
 .equ BLOCK,   16
 .equ WINDOW,  75                        // blocks a window: 1200 samples, 25 ms, so 16 make the 400 ms of momentary loudness
 .equ ROLE,    0xc7360                   // 0: DSP 0, else DSP 1
@@ -40,6 +43,8 @@ ENTRY_25E6:                             // I0 the instance, DM(0, I0) its bus
     R0 = R0 OR R1;
     IF NE JUMP NEXT_25E6;
     R0 = 2;
+    R1 = DM(IO_BUS);
+    R0 = MIN(R0, R1);                   // Off (0) arms nothing; every output's bus is 2 or more
     DM(IO_ARM) = R0;
     JUMP NEXT_25E6;
 
@@ -57,8 +62,10 @@ ENTRY_2390:                             // I1 the meter's 16 samples
 
 //@ entry
 ENTRY_261A:                             // I0 the instance (DM(0, I0) its bus), I2 its 2 x 16 output words, L then R
+    R1 = DM(IO_BUS);
+    R1 = PASS R1;
+    IF EQ JUMP NEXT_261A;               // Off
     R0 = DM(0, I0);
-    R1 = OUT_BUS;
     COMP(R0, R1);
     IF NE JUMP NEXT_261A;
     DM(IO_I2) = I2;
@@ -87,7 +94,10 @@ b_window:                               // a window is full
     R1 = 256;
     R0 = R0 + R1;
     DM(IO_CNT) = R0;
-    R0 = FEXT R0 BY 8:24;
+    R0 = FEXT R0 BY 8:16;
+    R1 = DM(IO_BUS);
+    R1 = LSHIFT R1 BY 16;
+    R0 = R0 OR R1;
     R1 = TAG;
     R0 = R0 OR R1;
     R1 = DM(IO_PEAK);
@@ -181,3 +191,13 @@ kw_end:
     DM(IO_SUM) = F14;
     DM(IO_PEAK) = R4;
     RTS;
+
+//@ ctrl
+ENTRY_CTRL_261A:                        // R4 the control, R8 its value's address, R12 the instance's, all handed on
+    R1 = BUS_PID;
+    COMP(R4, R1);
+    IF NE JUMP NEXT_CTRL_261A;
+    I4 = R8;
+    R1 = DM(0, I4);
+    DM(IO_BUS) = R1;
+    JUMP NEXT_CTRL_261A;                // it leaves a control it does not know alone, and returns as the compiled C does

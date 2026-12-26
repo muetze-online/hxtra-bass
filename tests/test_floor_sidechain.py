@@ -135,7 +135,7 @@ def test_needs(images):
     assert both == bud.NEEDS['di_blend']['meta'] + 616     # built: +620 (alignment); partition_guard checks the image
     room = bud.free(images[0].data, fo.BASES['stock'])
     assert not bud.check(room, list(fo.FEATURES)) and 'gate_sc' not in bud.PLANNED
-    assert room['block3'] - sum(bud.NEEDS.get(n, {}).get('block3', 0) for n in fo.FEATURES) == 1_709   # 2 065 before Overload Guard and I/O Meters
+    assert room['block3'] - sum(bud.NEEDS.get(n, {}).get('block3', 0) for n in fo.FEATURES) == 1_687   # 2 065 before Overload Guard and I/O Meters
 
 
 @pytest.mark.parametrize('model', fs.MODELS)

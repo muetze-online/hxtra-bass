@@ -54,7 +54,7 @@ SLOTS = {
     'gate_sidechain': Slot(0x9b9ef, 103, 0x326c00, 0x200, 0x8ea54, 18, 'eb5ed7f8cbc34f3b'),
     'overload_guard': Slot(0xe6743, 5),
 }                                                    # its code and io_meter's: DEAD. io_meter's data (patch_floor_iometer.NAM_DATA, no
-                                                     # LDR block): 0x9ba56.. 9 words, 0xe6748.. 2, 0x326e00.. 2. Free: code 0x326e02.., no guards
+                                                     # LDR block): 0x9ba56.. 9 words, 0xe6748.. 2, 0x326e00.. 3. Free: code 0x326e03.., no guards
 # Stock code of primitives no graph of either base or of any feature runs, and nothing else enters (workshop repository,
 # Werkzeuge/Firmware/floor_tote_primitive.py on both bases and on both with every feature, 2026-12-24; inferred, as code reached through
 # a computed address does not show). Only of the registry's first table (rows 0..201): the code of 0x50..0x52 from 0x61a57e, in its
@@ -64,8 +64,9 @@ DEAD = {
     'overload_guard': ((0x616498, 241, '4402de45409c2ee3'),),                                   # 0x105
     'io_meter': ((0x8d3c1, 21, '061dc4bba339bce5'), (0x60da78, 103, 'f89c4df38995bb64'),        # 0x209, 0x2392
                  (0x60de64, 123, '2e0d967a893009c9'), (0x60d0cf, 39, '0b6ab68efa071055'),       # 0x209, 0x100
-                 (0x8d0a5, 38, 'ae998841140bd1c3'), (0x60cf7d, 46, 'b6a105c0972df03a')),        # 0x100, 0x100
-}                                                    # free: 0x610a72 102 parcels (0x207), 0x60ed64 66 (0x45e), 0x6163cc 46 (0x105)
+                 (0x8d0a5, 38, 'ae998841140bd1c3'), (0x60cf7d, 46, 'b6a105c0972df03a'),         # 0x100, 0x100
+                 (0x6163cc, 46, 'f8263f88510468ec')),                                           # 0x105
+}                                                    # free: 0x610a72 102 parcels (0x207), 0x60ed64 66 (0x45e)
 # A guard: R0 is saved and loaded in pairs, so in SIMD mode both halves come back and see the same flag
 GUARD = '''
 {g}:

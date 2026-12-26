@@ -47,8 +47,9 @@ VIRTUAL = (   # (virtual ID, container, first bit, bits, '<feature>.<key>' or No
     (0xde, 62, 28, 3, 'long_press.time', ''),
     (0xdf, 57, 9, 2, 'looper.stop_play', ''),
     (0xe0, 57, 11, 2, 'looper.dbl_press', ''),
-    (0xe4, 57, 14, 2, 'io_meter.show', 'bit 15 for further choices'),
+    (0xe4, 57, 14, 2, None, 'io_meter.show until 2026-12-26, Off and On, in test images only'),
     (0xe5, 57, 16, 3, 'io_meter.number', 'bit 18 for further choices'),
+    (0xe6, 57, 19, 3, 'io_meter.show', 'the output: five of eight values used'),
     (0xf8, 57, 28, 1, 'virtual_test.switch', 'the test page; from the top down, so features start at 0xcc and bit 0'),
     (0xf9, 57, 29, 3, 'virtual_test.choice', ''),
 )

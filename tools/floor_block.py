@@ -101,15 +101,16 @@ def add_blob(e5, words=None, b0=None, new=None):
 
 
 INT_INPUT, WRITE, EQUAL = 0xb, 1, 0x43          # parameter map nodes: an integer input, a writer, "is it this constant"
-TO_SWITCH = 0                                   # a writer's kind: a switch of the composite its path names (the switch is on for 1)
+TO_SWITCH, TO_CONTROL = 0, 1                    # a writer's kind: a switch of the composite its path names (on for 1), a member's control
 
 
-def add_switches(b, slot, default, switches):
+def add_int(b, slot, default, switches=(), controls=()):
     """An app's blob with one more integer parameter, slot, that sets switches [(path, control, value)]: control of the composite at
-    path, on while the parameter is value. The tables are written once more behind the parameter map's old ones, whose nested maps so
+    path, on while the parameter is value; and controls [(path, control)] of members, which get the parameter itself. The tables are written once more behind the parameter map's old ones, whose nested maps so
     stay where they are, as patch_comp.blob_add_knobs does for an effect's."""
     po, pl, pin, npin, ini, nini, sub, nsub = b[6], b[7], b[10], b[11], b[4], b[5], b[8], b[9]
-    assert b[0] == 3 and po + pl == pin < ini < sub and sub + 2 * nsub == len(b), 'unexpected blob layout'
+    end = sub + 2 * nsub                        # behind it the values of a parameter added before
+    assert b[0] == 3 and po + pl == pin < ini < sub and end <= len(b), 'unexpected blob layout'
     pm = list(b[po:pin])
     assert patch_comp.pmap_sizes(pm) == pm[12:18], "the parameter map's sizes do not follow its tables"
     nodes, ct, dt, et = ([pm[pm[h] + w * k:pm[h] + w * (k + 1)] for k in range(pm[n])] for h, n, w in ((0, 18, 10), (4, 20, 4), (6, 21, 4), (8, 22, 4)))
@@ -117,7 +118,10 @@ def add_switches(b, slot, default, switches):
     paths = {}
     for r in (b[pin + 4 * k:pin + 4 * k + 4] for k in range(npin)):
         paths[tuple(b[r[0] + 1:r[0] + 1 + b[r[0]]])] = r[0]
-    source, relocs = len(nodes), []
+    for path in sorted({path for path, *_ in (*switches, *controls)} - set(paths)):     # a member no stock writer names
+        paths[path] = po + len(pm)
+        pm += [len(path), *path]
+    source, relocs, writes = len(nodes), [], []
     nodes.append([pm[0], 0, source, INT_INPUT, 1, 2, 0, 0, 1, 0])
     dt.append([source, len(dt), slot, 0])
     et.append([source, len(et), len(et), 0])
@@ -127,16 +131,28 @@ def add_switches(b, slot, default, switches):
         relocs.append(po + len(pm) + 1)
         pm += [value, paths[path], control, TO_SWITCH]
         ct += [[source, k, 0, 0], [k, k + 1, 0, 0]]
+        writes.append((path, control, int(value == default)))
+    for path, control in controls:
+        k = len(nodes)
+        nodes.append([len(pm), 0, k, WRITE, 0, 3, 3, 3, 0, 0])
+        relocs.append(po + len(pm))
+        pm += [paths[path], control, TO_CONTROL]
+        ct.append([source, k, 0, 0])
+        writes.append((path, control, default))
     for h, n, rows in ((0, 18, nodes), (4, 20, ct), (6, 21, dt), (8, 22, et)):
         pm[h], pm[n] = len(pm), len(rows)
         pm += [w for r in rows for w in r]
     pm[12:18] = patch_comp.pmap_sizes(pm)
     out = list(b[:po]) + pm
-    new_pin, n = len(out), 1 + len(switches)
+    new_pin, n = len(out), 1 + len(writes)
     moved = new_pin - pin
-    values = new_pin + 4 * (npin + n) + 2 * (nini + len(relocs) + n) + 2 * nsub
-    out += b[pin:ini] + [paths[(0,)], slot, values, 1]
-    for k, (path, control, value) in enumerate(switches, 1):
+    tail = new_pin + 4 * (npin + n) + 2 * (nini + len(relocs) + n) + 2 * nsub
+    values = tail + len(b) - end
+    for r in (b[pin + 4 * k:pin + 4 * k + 4] for k in range(npin)):
+        assert r[2] < po or r[2] >= end, 'a value inside the tables'
+        out += [*r[:2], r[2] + tail - end if r[2] >= end else r[2], r[3]]
+    out += [paths[(0,)], slot, values, 1]
+    for k, (path, control, _) in enumerate(writes, 1):
         out += [paths[path], control, values + 2 * k, 2]
     new_ini = len(out)
     for t, at in (b[ini + 2 * k:ini + 2 * k + 2] for k in range(nini)):
@@ -144,10 +160,10 @@ def add_switches(b, slot, default, switches):
         out += [t, at + moved if at >= pin else at]
     out += [w for at in relocs + [new_pin + 4 * (npin + k) for k in range(n)] for w in (1, at)]
     new_sub = len(out)
-    assert all(w < po for w in b[sub:]), 'a sub-binding points past the node tree'
-    out += b[sub:]
+    assert all(w < po for w in b[sub:end]), 'a sub-binding points past the node tree'
+    out += b[sub:]                              # and the values behind
     assert len(out) == values
-    out += [1, default] + [w for _, _, value in switches for w in (1, int(value == default))]
+    out += [1, default] + [w for *_, value in writes for w in (1, value)]
     out[4], out[5], out[7], out[8], out[10], out[11] = new_ini, nini + len(relocs) + n, len(pm), new_sub, new_pin, npin + n
     return out
 

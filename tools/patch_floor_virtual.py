@@ -42,7 +42,7 @@ FUNCTIONS = tuple((ids.field(f'long_press.fs{n}')[0], b'Function\nFS%d' % n, FUN
 HOLD_TIME = ((ids.field('long_press.time')[0], b'Hold Time', tuple(b'%d.%d s' % divmod(t, 10) for t in range(4, 11)), 6),)
 LOOPER = ((ids.field('looper.stop_play')[0], b'Stop>Ply\nLooper', (b'Press', b'Release'), 0),
           (ids.field('looper.dbl_press')[0], b'DblPress\nLooper', (b'Release', b'Stock'), 1))
-IO_SETTINGS = ((ids.field('io_meter.show')[0], b'Meters\nI/O', (b'Off', b'On'), 0),
+IO_SETTINGS = ((ids.field('io_meter.show')[0], b'Meters\nI/O', (b'Off', b'1/4"', b'XLR', b'Digital', b'USB'), 0),
                (ids.field('io_meter.number')[0], b'Number\nI/O', (b'Off', b'Live', b'Max 10s'), 0))
 SETTINGS = {'bpm': BPM, 'long_press': HOLDS + FUNCTIONS + HOLD_TIME, 'looper': LOOPER, 'io_meter': IO_SETTINGS,
             'virtual_test': TEST_SETTINGS}      # feature -> ((virtual ID, label, choices or highest value, default), ...)

@@ -1,20 +1,22 @@
 @ floor_io_meter.s - I/O Meters on the Helix Floor's Home screen (tools/patch_floor_iometer.py; the HX Stomp's src/m4/io_meter.s): the
-@ input's peak and the 1/4" output's as two bars of 16 segments between the title bar and the paths, and I/O Number: their K-weighted
+@ input's peak and one output's, by Meters I/O 1/4", XLR, Digital or USB, as two bars of 32 segments between the title bar and the paths, and I/O Number: their K-weighted
 @ momentary loudness (BS.1770, 400 ms) in LUFS, live or the loudest of the last 10 s.
 @   io_frame  before the DSP streams' receive callback: DSP 0's frames carry the input's windows, DSP 1's the output's
 @             (src/sharc/floor_io_meter.asm); a new one's peak and sum go into its channel's rings. It calls nothing
 @   io_tick   before the short message's 100 Hz tick: every REQUEST_US the bars from the windows since; a repaint of the Home view when
 @             they, or the number, would draw something else. No setting read, no float
-@   io_home   the Home view's paint: the paint before ours, then the settings, the loudness, and the strip drawn as a whole
+@   io_home   the Home view's paint: the paint before ours, then the settings, the loudness, and the strip drawn as a whole. It also sends
+@             the output's bus to both DSPs' apps (parameter BUS_SLOT) when the setting changes, 0 for Off, and once more every ASK_US
+@             while windows stay away: an app built anew has its default, Off. Each window names its bus, and only the wanted one counts
 @ The strip (rows ROW on) is drawn by nothing of the stock's: the title bar ends at row 51, a split's upper row of blocks starts at 66.
 @ The input is measured ahead of Instrument Level's gain, so with that feature (io_total) its gain is added here.
-@ Position independent. The build puts VIRTUAL_GET (patch_floor_virtual.head), THRESHOLDS and the LG.. constants in front.
+@ Position independent. The build puts VIRTUAL_GET (patch_floor_virtual.head), THRESHOLDS, BUSES, BUS_SLOT and the LG.. constants in front.
 .syntax unified
 .thumb
 .fpu fpv4-sp-d16
 
 .equ TAG, 0x4e                      @ word WORD's top byte (floor_io_meter.asm)
-.equ WORD, 248                      @ tag and window count, peak, K-weighted sum over both channels and the window, the XOR of the three
+.equ WORD, 248                      @ tag, bus and window count, peak, K-weighted sum over both channels and the window, the XOR of the three
 .equ MAGIC, 0xf00dface              @ word 0, 0xFACEF00D halfword-swapped, as the M4 sees every frame word
 .equ LINK0, 0x2820093c              @ DSP 0's link object, the callback's first argument
 .equ HOME_VIEW, 0x2818c21c          @ its word 0 is 1 while the home view is the active screen
@@ -22,15 +24,20 @@
 .equ CLOCK, 0x28156d11              @ () -> µs
 .equ CUR_REF, 0x281043b5            @ (ref) -> ref {setlist, slot} of the current preset
 .equ CTX, 0x28125f99                @ () -> the DSP model's context: [0] the apps (floor_inst_level.s)
+.equ PARAMS, 0xc                    @ [ctx + PARAMS] + 4: the parameter context (floor_auto_gain.s)
+.equ APP_OF, 0x28116711             @ (parameter context, DSP) -> its app, 0 for none
+.equ PARAM_SEND, 0x281167bd         @ (parameter context, app, slot, {u8 type, u32 value}): queued for the app's DSP, waits for nothing
+.equ INT, 2
 .equ APP_INSTANCE, 0xac8
 .equ PATH_KIND, 9                   @ in the first app: path 1A's block at its head, 4 an Input, and its source: 1 Multi, 2 Guitar
 .equ PATH_SOURCE, 0x2d
 
 .equ REQUEST_US, 45000              @ a look every 5 ticks: 50 ms
 .equ STALE_US, 250000               @ no window for this long darkens a bar
-.equ DECAY_Q8, 77                   @ 30 dB/s: 0.3 of a 5 dB segment a look, in 1/256 segments
-.equ SEGS, 16
-.equ YELLOW_FROM, 12                @ -15 dBFS
+.equ ASK_US, 1000000
+.equ DECAY_Q8, 154                  @ 30 dB/s: 0.6 of a 2.5 dB segment a look, in 1/256 segments
+.equ SEGS, 32
+.equ YELLOW_FROM, 25                @ -15 dBFS
 .equ NONE, -32768
 .equ SLOTS, 100                     @ of 100 ms: 10 s
 
@@ -41,12 +48,12 @@
 .equ X1, 796
 .equ BAR_ROW, 55
 .equ BAR_H, 8
-.equ PITCH, 15
-.equ SEG_W, 13
+.equ PITCH, 8
+.equ SEG_W, 6
 .equ IN_X, 172                      @ the input's bar, its number right of it
-.equ IN_TEXT, 418
-.equ OUT_X, 554                     @ the output's, its number ending left of it
-.equ OUT_TEXT_END, 546
+.equ IN_TEXT, 434
+.equ OUT_X, 540                     @ the output's, its number ending left of it
+.equ OUT_TEXT_END, 532
 .equ CELL, 2                        @ the numbers' glyphs: 3 x 5 cells, as DSP Usage's
 .equ ADV, 4 * CELL
 .equ GREEN, 0x0340
@@ -67,7 +74,8 @@
 .equ C_SUM, 64                      @ 16 windows' sums (float bits)
 .equ C_SLOT, 128                    @ the max ring's next slot
 .equ C_DEAD, 132                    @ io_tick: no window lately
-.equ C_MAX, 136                     @ SLOTS halfwords
+.equ C_BUS, 136                     @ the bus of the last window
+.equ C_MAX, 140                     @ SLOTS halfwords
 .equ C_SIZE, C_MAX + 2 * SLOTS
 .equ D_LAST, 0                      @ io_data: the clock at the last look
 .equ D_WANT, 4                      @ the input's bar | the output's << 8 | bit 31
@@ -77,7 +85,9 @@
 .equ D_NQ, 20                       @ both channels' windows / 8 (100 ms) at the last paint
 .equ D_PRESET, 24                   @ setlist << 16 | slot: a change starts the loudness again
 .equ D_LEVEL, 28                    @ Instrument Level on the input, tenths of a dB
-.equ D_CH, 32
+.equ D_BUS, 32                      @ the output's bus as last sent, 0 Off
+.equ D_ASKED, 36                    @ the clock then
+.equ D_CH, 40
 
 .thumb_func
 .global io_frame
@@ -101,7 +111,7 @@ io_frame:                           @ (link, frame)
     lsrs r5, r2, #24
     cmp r5, #TAG
     bne 9f
-    adr.w r6, io_data + 32         @ D_CH
+    adr.w r6, io_data + 40         @ D_CH
     ldr r5, =LINK0
     cmp r0, r5
     it ne
@@ -109,7 +119,15 @@ io_frame:                           @ (link, frame)
     ldr r5, [r6, #C_SEQ]
     cmp r2, r5
     beq 9f                          @ frames repeat a window's words until the next
+    ubfx r12, r2, #16, #8
+    ldr.w r5, io_data + 32          @ D_BUS
+    cmp r5, r12
+    bne 9f                          @ not the output wanted
     str r2, [r6, #C_SEQ]
+    ldr.w r5, [r6, #C_BUS]
+    str.w r12, [r6, #C_BUS]
+    cmp r5, r12
+    bne 9f                          @ its first window began on the one before
     ror.w r3, r3, #16
     ror.w r4, r4, #16
     ldr r5, [r6, #C_W]
@@ -163,6 +181,8 @@ look:
     ldr r0, [r4, #D_DRAWN]
     cmp r0, r7
     bne 8f
+    bl silent
+    bne 8f                          @ the paint asks the DSPs again
     ldr r0, [r4, #D_NMODE]
     cbz r0, 9f
     bl tenths
@@ -175,6 +195,21 @@ look:
     blx r3
 9:  pop {r4, r5, r6, r7, r8, pc}
 
+silent:                             @ r4 io_data, r8 the clock -> NE when a channel has had no window lately and ASK_US are over
+    ldr.w r0, [r4, #D_CH + C_DEAD]
+    ldr.w r1, [r4, #D_CH + C_SIZE + C_DEAD]
+    orrs r0, r1
+    beq 1f
+    ldr r0, [r4, #D_ASKED]
+    sub.w r0, r8, r0
+    ldr r1, =ASK_US
+    cmp r0, r1
+    ite lo
+    movlo r0, #0
+    movhs r0, #1
+    cmp r0, #0
+1:  bx lr
+
 tenths:                             @ r4 io_data -> r0 both channels' windows / 8: it moves on every 100 ms
     ldr r0, [r4, #D_CH + C_W]
     ldr.w r1, [r4, #D_CH + C_SIZE + C_W]
@@ -182,7 +217,7 @@ tenths:                             @ r4 io_data -> r0 both channels' windows / 
     lsrs r0, r0, #3
     bx lr
 
-bar:                                @ r5 a channel, r6 its thresholds, r8 the clock -> r0 its bar, 0..16
+bar:                                @ r5 a channel, r6 its thresholds, r8 the clock -> r0 its bar, 0..SEGS
     push {r7, lr}
     movs r7, #0                     @ the loudest window's peak
     ldr r0, [r5, #C_R]
@@ -251,6 +286,8 @@ io_home:                            @ (frame, view) -> the result of the paint b
     VIRTUAL_GET r2, r1, IO_METER_NUMBER
     str r0, [r4, #D_MODE]
     str r2, [r4, #D_NMODE]
+    bl choose
+    ldr r0, [r4, #D_MODE]
     cbnz r0, 1f
     ldr r1, [r4, #D_DRAWN]
     cbz r1, 9f
@@ -273,6 +310,53 @@ io_home:                            @ (frame, view) -> the result of the paint b
 9:  ldr r0, [sp, #8]
     add sp, #12
     pop {r4-r11, pc}
+
+choose:                             @ r4 io_data, r0 the setting: its bus to both DSPs, if they have another or are silent
+    push {r5, r6, r7, r8, lr}
+    sub sp, #12
+    adr.w r1, buses
+    ldrb r5, [r1, r0]
+    ldr r0, [r4, #D_BUS]
+    orrs r0, r5
+    beq 9f                          @ Off, and the DSPs know
+    ldr r3, =CLOCK
+    blx r3
+    mov r8, r0
+    ldr r0, [r4, #D_BUS]
+    cmp r0, r5
+    bne 1f
+    cbz r5, 9f
+    bl silent
+    beq 9f
+    b 2f
+1:  str r5, [r4, #D_BUS]
+    mov.w r0, #-1
+    str r0, [r4, #D_PRESET]         @ the loudness starts again, as in another preset
+2:  str.w r8, [r4, #D_ASKED]
+    ldr r3, =CTX
+    blx r3
+    cbz r0, 9f
+    ldr r6, [r0, #PARAMS]
+    cbz r6, 9f                      @ no apps yet: silent asks again
+    adds r6, #4
+    movs r0, #INT
+    strd r0, r5, [sp]
+    movs r7, #1
+3:  mov r0, r6
+    mov r1, r7
+    ldr r3, =APP_OF
+    blx r3
+    cbz r0, 4f
+    mov r1, r0
+    mov r0, r6
+    movs r2, #BUS_SLOT
+    mov r3, sp
+    ldr.w r12, =PARAM_SEND
+    blx r12
+4:  subs r7, #1
+    bpl 3b
+9:  add sp, #12
+    pop {r5, r6, r7, r8, pc}
 
 wipe:                               @ r11 the frame: the strip black
     push {lr}
@@ -595,7 +679,9 @@ io_next_home: .word 0
 io_total: .word 0                   @ Instrument Level's `total` (Thumb), 0 without the feature
 step_down: .word STEP_DOWN          @ 0.5 dB
 step_up: .word STEP_UP
-thresholds:                         @ segment k from -75 + 5 k dBFS: the float bits of its linear peak
+buses:                              @ the setting's values' buses
+    BUSES
+thresholds:                         @ segment k from 2.5 (k - 31) dBFS: the float bits of its linear peak
     THRESHOLDS
 in_thresholds:                      @ the same for the input, ahead of Instrument Level
     THRESHOLDS

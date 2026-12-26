@@ -2,10 +2,11 @@
 images built from both Floor bases (tests/floor_images.py).
 
 The DSP: the built image's code in ssim, entered through its registry rows and handing on to the image's own stock process code,
-alone and behind the wrappers of DI Blend and Input Sidechain: which samples count on which DSP, the K filter against a double-precision
-one, the window, the four frame words. The M4: the built Entry 0 in the emulator, entered through the three literals: windows to bars and
-numbers, when a repaint is asked for, what the strip shows, Instrument Level on the input. Stubbed: the Home view's own paint, the
-redraw request. Not covered: the graph's order of calls (read in the stock image), the look on the screen, the load (a unit)."""
+alone and behind the wrappers of DI Blend and Input Sidechain: which samples count on which DSP and at which output, the K filter against
+a double-precision one, the window, the four frame words. Both apps' parameter for the output, read as the parameter map's test does. The M4:
+the built Entry 0 in the emulator, entered through the three literals: the output sent to the DSPs, windows to bars and numbers, when a repaint
+is asked for, what the strip shows, Instrument Level on the input. Stubbed: the Home view's own paint, the redraw request, the app lookup and
+the parameter send. Not covered: the graph's order of calls (read in the stock image), the look on the screen, the load (a unit)."""
 import random
 import struct
 
@@ -21,7 +22,9 @@ import patch_floor_iometer as io
 import patch_floor_overload as po
 import sasm
 import ssim
+import test_click as tc
 import test_floor_bpm as tfb
+import test_floor_phones as tp
 import visa_dis
 from patch_autogain import registry_row
 from test_floor_mirror import machine
@@ -57,16 +60,16 @@ def e2s(base):
 # ------------------------------------------------------------------ Entry 2
 @pytest.mark.parametrize('k', (0, 2))
 def test_dsp_memory(base, e2s, k):
-    """Entry 2 differs in the meters' own words, word 5 of the three rows and nothing else; each row's old target is handed on to."""
+    """Entry 2 differs in the meters' own words, four words of three rows and nothing else; each word's old target is handed on to."""
     a, b = (visa_dis.parse_entry2(e) for e in e2s[k:k + 2])
     dm, pm = io.place(base == 'unbound')
     rows = {rid: (registry_row(e2s[k], rid), registry_row(e2s[k + 1], rid)) for rid, *_ in io.ROWS}
-    secs, syms = io.assembled(dm, pm, {name: rows[rid][0][1][5] for rid, _, name, _ in io.ROWS})
+    secs, syms = io.assembled(dm, pm, {name: rows[rid][0][1][word] for rid, word, _, name, _ in io.ROWS})
     codes = [s for s in secs if s.kind == 'pm']
-    for rid, _, _, entry in io.ROWS:
-        (at, old), (at2, new) = rows[rid]
-        assert at == at2 and new == old[:5] + [syms[entry]] + old[6:]
-    own = {at + 5 for (at, _), _ in rows.values()}
+    for rid, ((at, old), (at2, new)) in rows.items():
+        ours = {word: syms[entry] for r, word, _, _, entry in io.ROWS if r == rid}
+        assert at == at2 and new == [ours.get(k, w) for k, w in enumerate(old)]
+    own = {rows[rid][0][0] + word for rid, word, *_ in io.ROWS}
     if base == 'unbound':
         assert [s.addr for s in codes] == [at for at, *_ in fsh.DEAD[io.NAME]]
         for x, y, own_code in ((a.sw, b.sw, {s.addr + i: v for s in codes if s.addr >= fsh.DDR_VISA for i, v in enumerate(fsh.parcels(s))}),
@@ -103,7 +106,7 @@ def test_only_once(base):
 
 def test_visa_keeps_the_instructions():
     secs = [s for s in io.assembled(*io.place(True))[0] if s.addr >= fsh.DDR_VISA]
-    assert len(secs) == 4
+    assert len(secs) == 5
     for sec in secs:
         sw = {sec.addr + k: v for k, v in enumerate(fsh.parcels(sec))}
         got = visa_dis.disasm(sw, sec.addr, sec.addr + 3 * len(sec.words))
@@ -112,7 +115,7 @@ def test_visa_keeps_the_instructions():
 
 
 def test_pieces_beside_nam():
-    """In six pieces the code is the one piece of the stock base with a jump more where a piece runs on into the next; no two features'
+    """In seven pieces the code is the one piece of the stock base with a jump more where a piece runs on into the next; no two features'
     pieces overlap, and none goes over the code of the registry's second table (its 0x50..0x52: the Floor hung, 2026-12-24)."""
     one, = (s for s in io.assembled(*io.place(False))[0] if s.kind == 'pm')
     many = io.assembled(*io.place(True))[0]
@@ -126,6 +129,41 @@ def test_needs(base, e2s):
     need = {**bud.NEEDS['io_meter'], **(bud.NAM_NEEDS['io_meter'] if base == 'unbound' else {})}
     assert [len(e2s[1]) - len(e2s[0]), len(e2s[3]) - len(e2s[2])] == [need['entry2']] * 2
     assert need['block3'] in (0, io.cost()) and need['m4'] == len(io.module()[0])
+    grown = []
+    for before in ([], ['phones']):
+        a = im.fo.overlay(im.base(base), before) if before else im.base(base)
+        x, y = (len(kp.get_entry_swapped(i, kp.FLOOR_DB.DB)) for i in (a, io.patch(a, QUIET)))
+        grown.append(y - x)
+    assert need['db'] - 1_024 < max(grown) <= need['db'], grown      # Unbound's own Entry 5 has a hole the first change closes
+
+
+# ------------------------------------------------------------------ Entry 5
+@pytest.mark.parametrize('features', ('io_meter', 'phones,io_meter'))
+def test_both_apps_send_the_output_to_their_reader(base, features):
+    """Slot 65 writes control 100 of the member that reads bus 2, Off by default; every other parameter keeps its ways and values."""
+    data = im.base(base)
+    before = [f for f in features.split(',') if f != 'io_meter']
+    a, b = tp.Image(im.fo.overlay(data, before) if before else data), tp.Image(im.fo.overlay(data, features.split(',')))
+
+    def values(blob):
+        """{(path, control or slot, kind): the start value's words}"""
+        return {(tuple(blob[p + 1:p + 1 + blob[p]]), c, k): tuple(blob[v:v + 2])
+                for p, c, v, k in (blob[blob[10] + 4 * i:][:4] for i in range(blob[11]))}
+    for app, comp in io.APPS:
+        old, new = a.blob(app), b.blob(app)
+        assert len(new) <= io.BLOB_MAX
+        pm, nodes, edges, slots = tc.pmap(new)
+        tc.check_counts(pm, nodes, edges)
+        writer, = (nodes[e[1]] for e in edges if e[0] == slots[io.SLOT])
+        at, control, kind = writer[3]
+        path = tuple(new[at + 1:at + 1 + new[at]])
+        assert (control, kind) == (io.BUS_PID, 1) and path == io.reader(b.b0, comp)
+        was, now = values(old), values(new)
+        assert {k: v for k, v in now.items() if k not in was} == {((0,), io.SLOT, 1): (1, 0), (path, io.BUS_PID, 2): (1, 0)}
+        assert all(now[k] == v for k, v in was.items())
+        _, nodes_old, edges_old, slots_old = tc.pmap(old)
+        assert {k: slots[k] for k in slots_old} == slots_old and set(slots) - set(slots_old) == {io.SLOT}
+        assert all(nodes[k] == v for k, v in nodes_old.items()) and all(e in list(edges) for e in edges_old)
 
 
 # ------------------------------------------------------------------ the DSP
@@ -133,24 +171,24 @@ ROLE, FRAME0, FRAME_STEP = 0xc7360, 0xc745d, 0xc745f
 F0, STEP, WORD, TAG = 0xc3eb6, 0x100, 248, 0x4E
 I0, I1, I2, MODE1 = 0x10, 0x11, 0x12, sasm.UREG_CODE['MODE1']
 IRPTEN = 0x1000
-INST, IN_L, IN_R, OUT, OTHER = 0xe8100, 0xe8200, 0xe8220, 0xe8240, 0xe8280      # words nothing here uses
+INST, IN_L, IN_R, OUT, OTHER, VALUE = 0xe8100, 0xe8200, 0xe8220, 0xe8240, 0xe8280, 0xe82c0     # words nothing here uses
 WINDOW = 75
 
 
 class Dsp:
     """The image's code as a graph calls it. Its stock process code and wrappers run; what they read and write besides is a stand-in's:
-    0x261a's stock code is replaced by one that puts self.bus at I2, 0x25e6's and 0x2390's by a return."""
+    0x261a's stock code is replaced by one that puts self.bus at I2, the others' by a return."""
 
-    def __init__(self, e2, base, role=0, frame0=F0, lengths=(10, 10), garbage=False):
-        self.rows = {rid: registry_row(e2, rid)[1][5] for rid, *_ in io.ROWS}
+    def __init__(self, e2, base, role=0, frame0=F0, lengths=(10, 10), garbage=False, out=2):
+        self.rows = {(rid, word): registry_row(e2, rid)[1][word] for rid, word, *_ in io.ROWS}
         self.bus, self.nexts = [0.0] * 32, []
         self.image = visa_dis.parse_entry2(e2)
         dm, pm = io.place(base == 'unbound')
 
-        def back(rid):
+        def back(row):
             def f(s):
-                self.nexts.append(rid)
-                if rid == 0x261a:
+                self.nexts.append(row)
+                if row == (0x261a, io.PROCESS):
                     for k, v in enumerate(self.bus):
                         s.wr(s.u[I2] + k, f2u(v))
                 for r in range(16):
@@ -158,7 +196,7 @@ class Dsp:
                 s.pc = s.pcstk.pop() if s.pcstk else None
                 return s.pc is not None         # a jump here: the wrapper's caller is next
             return f
-        self.s = s = ssim.Sim(hle={stock: back(rid) for rid, stock, *_ in io.ROWS})
+        self.s = s = ssim.Sim(hle={stock: back((rid, word)) for rid, word, stock, *_ in io.ROWS})
         s.pm.update(self.image.pm)
         s.pm.update(fsh.code_words(self.image))
         if base == 'unbound':
@@ -166,7 +204,7 @@ class Dsp:
                 s.pm.update({a: self.image.sw[a] << 32 | self.image.sw[a + 1] << 16 | self.image.sw[a + 2]
                              for a in range(sec.addr, sec.addr + 3 * len(sec.words), 3) if a >= fsh.DDR_VISA})
         s.dm.update(self.image.dm)
-        self.at = io.NAM_DATA if dm is None else dict(zip((n for n, _ in io.DATA), (dm, dm + 8, dm + 9, dm + 10, dm + 11, dm + 12)))
+        self.at = io.NAM_DATA if dm is None else {n: dm + sum(w for _, w in io.DATA[:k]) for k, (n, _) in enumerate(io.DATA)}
         if garbage:
             for name, words in io.DATA:
                 for i in range(words):
@@ -175,36 +213,47 @@ class Dsp:
         for k, length in enumerate(lengths):
             s.wr(F0 + k * STEP + 1, 0x12340000 | length)
         s.u[MODE1] = IRPTEN
+        self.control(io.BUS_PID, out)
 
-    def call(self, rid, i0, i1=0, i2=0):
+    def call(self, rid, i0, i1=0, i2=0, word=io.PROCESS):
         s = self.s
         s.u[I0], s.u[I1], s.u[I2] = i0, i1, i2
-        s.call(self.rows[rid])
-        assert self.nexts.pop() == rid and not self.nexts and s.u[MODE1] == IRPTEN
+        s.call(self.rows[rid, word])
+        assert self.nexts.pop() == (rid, word) and not self.nexts and s.u[MODE1] == IRPTEN
+
+    def control(self, pid, value):
+        """The parameter map's write to 0x261a: control pid, its value's address, the instance."""
+        s = self.s
+        s.wr(VALUE, value)
+        s.u[4], s.u[8], s.u[12] = pid, VALUE, INST + 3
+        self.call(0x261a, 0, word=io.CONTROL)
+        self.out = value if pid == io.BUS_PID else self.out
 
     def put(self, at, xs):
         for k, x in enumerate(xs):
             self.s.wr(at + k, f2u(x))
 
     def block(self, left=None, right=None, bus=None, arm=8):
-        """A block's calls: the mono bus writer and Input A's two meters, another block's meter, bus 1's reader, bus 2's."""
+        """A block's calls: the mono bus writer and Input A's two meters, another block's meter, the readers of each output bus: bus is what
+        the one asked for holds."""
         self.put(IN_L, left or [0.0] * 16), self.put(IN_R, right or [0.0] * 16)
         self.put(OTHER, [0.99] * 16)
-        self.s.wr(INST, 3), self.s.wr(INST + 1, arm), self.s.wr(INST + 2, 1), self.s.wr(INST + 3, 2)
+        self.s.wr(INST, 3), self.s.wr(INST + 1, arm)
         self.call(0x25e6, INST, OTHER)
         self.call(0x2390, INST + 8, OTHER) if arm != 8 else None
         self.call(0x25e6, INST + 1, OTHER)
         self.call(0x2390, INST + 8, IN_L), self.call(0x2390, INST + 9, IN_R)
         self.call(0x2390, INST + 10, OTHER)
-        self.bus = [0.98] * 32
-        self.call(0x261a, INST + 2, 0, OUT)
-        self.bus = bus or [0.0] * 32
-        self.call(0x261a, INST + 3, 0, OUT)
+        for k in range(1, 8):
+            self.s.wr(INST + 2, k)
+            self.bus = (bus or [0.0] * 32) if k == self.out else [0.98] * 32
+            self.call(0x261a, INST + 2, 0, OUT)
 
     def sent(self, k=0):
         w = [self.s.rd(F0 + k * STEP + WORD + i) for i in range(4)]
         assert w[3] == w[0] ^ w[1] ^ w[2]
-        return w[0] >> 24, w[0] & 0xffffff, u2f(w[1]), u2f(w[2])
+        assert w[0] >> 24 == TAG
+        return w[0] >> 16 & 0xff, w[0] & 0xffff, u2f(w[1]), u2f(w[2])
 
 
 def k_sum(xs, state):
@@ -222,10 +271,10 @@ def k_sum(xs, state):
 
 
 @pytest.mark.parametrize('k', (1, 3))
-@pytest.mark.parametrize('role', (0, 1))
-def test_each_dsp_measures_its_own(base, e2s, role, k):
-    """DSP 0 the input's two channels, DSP 1 the output's; peak and K-weighted sum of three windows, state carried over."""
-    d, rnd = Dsp(e2s[k], base, role), random.Random(1)
+@pytest.mark.parametrize('role,out', ((0, 2), (0, 7), (1, 2), (1, 3), (1, 4), (1, 7)))
+def test_each_dsp_measures_its_own(base, e2s, role, out, k):
+    """DSP 0 the input's two channels, DSP 1 the asked output's; peak and K-weighted sum of three windows, state carried over."""
+    d, rnd = Dsp(e2s[k], base, role, out=out), random.Random(1)
     states = [0.0] * 6, [0.0] * 6
     for window in range(1, 4):
         peak = total = 0.0
@@ -236,8 +285,8 @@ def test_each_dsp_measures_its_own(base, e2s, role, k):
             peak = max(peak, *map(abs, a + b))
             total += k_sum(a, states[0]) + k_sum(b, states[1])
         for f in (0, 1):
-            tag, count, got, s = d.sent(f)
-            assert (tag, count) == (TAG, window) and got == peak and s == pytest.approx(total, rel=1e-4)
+            bus, count, got, s = d.sent(f)
+            assert (bus, count) == (out, window) and got == peak and s == pytest.approx(total, rel=1e-4)
 
 
 def test_only_input_1a(base, e2s):
@@ -249,6 +298,28 @@ def test_only_input_1a(base, e2s):
     for _ in range(WINDOW):
         d.block([0.25] * 16, [-0.5] * 16)
     assert d.sent()[1:3] == (2, 0.5)
+
+
+@pytest.mark.parametrize('role', (0, 1))
+def test_off_measures_and_sends_nothing(base, e2s, role):
+    d = Dsp(e2s[1], base, role, out=0)
+    before = {a: d.s.rd(a) for name, n in io.DATA for a in range(d.at[name], d.at[name] + n)}
+    for _ in range(2 * WINDOW):
+        d.block([0.5] * 16, [0.5] * 16)
+    assert not any(d.s.rd(F0 + k * STEP + WORD + i) for k in (0, 1) for i in range(4))
+    assert {a: d.s.rd(a) for a in before} == before
+
+
+def test_only_its_control_sets_the_output(base, e2s):
+    """The stock's control 1 goes on and changes nothing here; another output counts from the next block, under its own name."""
+    d = Dsp(e2s[1], base, 1)
+    d.control(1, 5)
+    assert d.s.rd(d.at['IO_BUS']) == 2
+    for out in (2, 4):
+        d.control(io.BUS_PID, out)
+        for _ in range(WINDOW):
+            d.block(bus=[out / 8] * 32)
+        assert d.sent()[0] == out and d.sent()[2] == out / 8
 
 
 @pytest.mark.parametrize('lengths,written', (((246, 246), (True, True)), ((247, 10), (False, True))))
@@ -286,6 +357,10 @@ def test_cycles(base, e2s):
     at = d.s.cycles
     d.block()
     assert d.s.cycles - at < 1_500
+    d.control(io.BUS_PID, 0)
+    at = d.s.cycles
+    d.block()
+    assert d.s.cycles - at < 200
 
 
 # ------------------------------------------------------------------ the M4
@@ -293,13 +368,15 @@ RX_LIT, TICK_LIT, HOME_LIT = (lit[0] for lit in io.LITERALS)
 RX, TICK, HOME = (lit[1] & ~1 for lit in io.LITERALS)
 LINKS = 0x2820093c, 0x2820093c + 0x98
 HOME_VIEW, REDRAW, CLOCK, CUR_REF, CTX = 0x2818c21c, 0x2808a060, 0x28156d10, 0x281043b4, 0x28125f98
-FB, FRAME, MODEL, APPS = 0x29d00000, 0x29f00000, 0x29f10000, 0x29e00000
+APP_OF, SEND = 0x28116710, 0x281167bc
+FB, FRAME, MODEL, APPS, PARAMS = 0x29d00000, 0x29f00000, 0x29f10000, 0x29e00000, 0x29f20000
 W, H = 800, 480
 MAGIC = 0xf00dface
 OFF, LIVE, MAX10 = 0, 1, 2
-IN_X, OUT_X, PITCH, SEG_W, BAR = 172, 554, 15, 13, (55, 63)
+IN_X, OUT_X, PITCH, SEG_W, BAR = 172, 540, 8, 6, (55, 63)
+SEGS = 32
 STRIP = 168, 54, 796, 64
-IN_TEXT, MID = 418, 482
+IN_TEXT, MID, OUT_END = 434, 483, 532
 GREEN, YELLOW, RED, UNLIT, WHITE = 0x0340, 0x7b00, 0x7c00, 0x18c6, 0x7fff
 GLYPHS = {'111101101101111': '0', '010110010010111': '1', '111001111100111': '2', '111001111001111': '3', '101101111001001': '4',
           '111100111001111': '5', '111100111101111': '6', '111001001001001': '7', '111101111101111': '8', '111101111001111': '9',
@@ -322,19 +399,34 @@ class Unit:
             m.stub(f)
         m.stub(HOME, lambda m: m.reg('r0', 0x77))
         m.stub(CUR_REF, lambda m: m.write(m.reg('r0'), struct.pack('<2I', *self.preset)))
+        m.write(MODEL, struct.pack('<4I', 0, 0, 0, PARAMS))
+        m.stub(CTX, lambda m: m.reg('r0', MODEL))
+        self.apps, self.sent, self.bus = [0x50, 0x51], [], [0, 0]       # each DSP's app, what the M4 sent, the bus a DSP then has
+        m.stub(APP_OF, lambda m: m.reg('r0', self.apps[m.reg('r1')] if m.reg('r0') == PARAMS + 4 else 0xbad))
+        m.stub(SEND, self.send)
         self.setting('show', show), self.setting('number', number)
         m.u32(HOME_VIEW, 1)
         m.write(FB, bytes(2 * W * H))
         self.paint()
+        if show:
+            self.frame(0), self.frame(1)        # a bus's first window does not count
+
+    def send(self, m):
+        kind, value = struct.unpack('<2I', m.read(m.reg('r3'), 8))
+        assert (m.reg('r0'), m.reg('r2'), kind) == (PARAMS + 4, io.SLOT, 2)
+        dsp = self.apps.index(m.reg('r1'))
+        self.sent.append((dsp, value))
+        self.bus[dsp] = value
+        m.reg('r0', 0)
 
     def setting(self, key, value):
         _, cid, bit, bits = ids.field(f'io_meter.{key}')
         at, mask = ids.STORE + ids.RECORD * cid + ids.VALUE, (1 << bits) - 1 << bit
         self.m.u32(at, self.m.u32(at) & ~mask | value << bit)     # defaults 0, the container's stock default 0: plain
 
-    def frame(self, dsp, peak=0.0, total=0.0, tag=TAG, length=10, magic=MAGIC, spoil=0, new=True):
+    def frame(self, dsp, peak=0.0, total=0.0, tag=TAG, length=10, magic=MAGIC, spoil=0, new=True, bus=None):
         self.n[dsp] += new
-        w = [tag << 24 | self.n[dsp], f2u(peak), f2u(total)]
+        w = [tag << 24 | (self.bus[dsp] if bus is None else bus) << 16 | self.n[dsp], f2u(peak), f2u(total)]
         w.append(w[0] ^ w[1] ^ w[2] ^ spoil)
         m = self.m
         m.u32(FRAME, magic), m.u32(FRAME + 4, rot(length))
@@ -372,26 +464,25 @@ class Unit:
         px, out = self.px(), []
         for x0 in (IN_X, OUT_X):
             colours = []
-            for k in range(16):
+            for k in range(SEGS):
                 seg = {px[y * W + x] for y in range(*BAR) for x in range(x0 + PITCH * k, x0 + PITCH * k + SEG_W)}
                 assert len(seg) == 1
                 colours.append(seg.pop())
             lit = [c for c in colours if c != UNLIT]
-            assert colours == ([GREEN] * 12 + [YELLOW] * 3 + [RED])[:len(lit)] + [UNLIT] * (16 - len(lit))
+            assert colours == ([GREEN] * 25 + [YELLOW] * 6 + [RED])[:len(lit)] + [UNLIT] * (SEGS - len(lit))
             out.append(len(lit))
         return out
 
     def texts(self):
         px, out = self.px(), []
-        for lo, hi in ((IN_X + 16 * PITCH, MID), (MID, OUT_X)):
+        for lo, hi in ((IN_X + SEGS * PITCH, MID), (MID, OUT_X)):
             cols = [x for x in range(lo, hi) if any(px[y * W + x] == WHITE for y in range(54, 64))]
             text = ''
             if cols:
-                left = IN_TEXT if lo < MID else min(546 - 8 * n + 2 for n in range(1, 7) if 546 - 8 * n + 2 <= cols[0])
-                left = left if lo < MID else 548 - 8 * round((548 - cols[0]) / 8 + .3)
+                left = IN_TEXT if lo < MID else OUT_END + 2 - 8 * round((OUT_END + 2 - cols[0]) / 8 + .3)
                 for x in range(left, cols[-1] + 1, 8):
                     text += GLYPHS[''.join(str(int(px[y * W + c] == WHITE)) for y in range(54, 64, 2) for c in range(x, x + 6, 2))]
-                assert lo < MID or left + 8 * len(text) - 2 == 546
+                assert lo < MID or left + 8 * len(text) - 2 == OUT_END
             out.append(text)
         return out
 
@@ -421,15 +512,87 @@ def test_entry0(base):
 
 def test_off_does_nothing(make):
     u = make(show=0, number=LIVE)
+    u.bus = [2, 2]
     u.play(8, (1.0, 1.0), (1.0, 1.0))
     u.paint()
-    assert u.redraws() == 0 and not any(u.px())
+    assert u.redraws() == 0 and not any(u.px()) and not u.sent
+
+
+# ------------------------------------------------------------------ the output asked for
+@pytest.mark.parametrize('value', range(1, len(io.OUTPUTS)))
+def test_the_setting_names_the_output(make, value):
+    """Both DSPs hear its bus once, at the next paint; the windows of the one before, and its first own one, no longer count."""
+    u = make(show=1 if value != 1 else 2, number=LIVE)
+    u.play(24, (0.5, k_total(-10)), (0.5, k_total(-10)))
+    old, u.sent[:] = u.bus[1], []
+    u.setting('show', value)
+    u.paint()
+    bus = io.OUTPUTS[value][1]
+    assert u.sent == [(1, bus), (0, bus)] and u.texts() == ['--.-', '--.-']
+    n = u.redraws()
+    u.tick(30)                                  # the bars go dark
+    u.paint()
+    for _ in range(4):
+        u.frame(0, 1.0, bus=old), u.frame(1, 1.0, bus=old)
+        u.tick(5)
+    u.frame(0, 1.0), u.frame(1, 1.0)
+    u.tick(5)
+    u.paint()
+    assert u.bars() == [0, 0] and u.redraws() > n
+    u.play(24, (0.1, k_total(-20)), (0.1, k_total(-30)))
+    assert u.texts() == ['-20.0', '-30.0']
+    assert set(u.sent) == {(1, bus), (0, bus)}
+
+
+def test_off_is_sent_once(make):
+    u = make()
+    u.sent.clear()
+    u.setting('show', 0)
+    for _ in range(3):
+        u.paint(), u.tick(120)
+    assert u.sent == [(1, 0), (0, 0)]
+
+
+def test_an_app_built_anew_is_asked_again(make):
+    """A DSP that lost the value sends nothing: the paint asks once a second until windows come; none while they do."""
+    u = make()
+    u.play(80, (0.5, 0), (0.5, 0))
+    u.sent.clear()
+    u.play(80, (0.5, 0), (0.5, 0))
+    assert not u.sent
+    for _ in range(300):                        # 3 s
+        u.frame(0, 0.5) if not u.us % 30_000 else None
+        before = u.redraws()
+        u.tick()
+        u.paint() if u.redraws() != before else None
+    assert u.sent in ([(1, 2), (0, 2)] * n for n in (2, 3, 4))
+    u.sent.clear()
+    u.play(80, (0.5, 0), (0.5, 0))
+    assert not u.sent and u.bars() == [29, 29]
+
+
+def test_no_app_yet(make):
+    u = make(show=0)
+    u.setting('show', 1)
+    u.m.u32(MODEL + 12, 0)
+    u.paint()
+    assert not u.sent
+    u.m.u32(MODEL + 12, PARAMS)
+    u.apps[1] = 0
+    u.tick(150), u.paint()
+    assert u.sent == [(0, 2)]
+    u.apps[1] = 0x51
+    u.tick(150), u.paint()
+    assert u.sent == [(0, 2), (1, 2), (0, 2)]
+
+
+# ------------------------------------------------------------------ bars and numbers
 
 
 def test_bars(make):
     u = make()
     assert u.bars() == [0, 0]
-    for db_in, db_out in ((-75, -20.1), (-0.1, 0), (3, -15), (-76, -74.9)):
+    for db_in, db_out in ((-75, -20.1), (-0.1, 0), (3, -15), (-78, -77.4), (-18, -38)):
         u.play(120), u.play(3, (amp(db_in) * 1.0001, 0), (amp(db_out) * 1.0001, 0))
         want = [sum(d <= db + 1e-3 for d in io.DB) for db in (db_in, db_out)]
         assert u.bars() == want, (db_in, db_out)
@@ -457,14 +620,14 @@ def test_off_takes_it_away_once(make):
 def test_it_falls_30_db_a_second_and_goes_dark_without_windows(make):
     u = make()
     u.play(3, (1.0, 0), (1.0, 0))
-    u.play(40)                                  # 1 s: 30 dB, 6 segments
-    assert all(abs(b - 10) <= 1 for b in u.bars())
+    u.play(40)                                  # 1 s: 30 dB, 12 segments
+    assert all(abs(b - 20) <= 1 for b in u.bars())
     u.play(3, (1.0, 0), (1.0, 0))
     u.tick(35)
     u.paint()
     assert u.bars() == [0, 0]
     u.play(3, (1.0, 0), (1.0, 0))
-    assert u.bars() == [16, 16]
+    assert u.bars() == [SEGS, SEGS]
 
 
 def test_repaints_only_for_a_change(make):
@@ -546,8 +709,7 @@ def test_another_preset_starts_the_maximum_again(make):
 # ------------------------------------------------------------------ beside the other features
 def level(u, steps, source):
     m = u.m
-    m.write(MODEL, struct.pack('<4I', APPS, 0, 0, 0))
-    m.stub(CTX, lambda m: m.reg('r0', MODEL))
+    m.u32(MODEL, APPS)
     m.u32(APPS + 0xac8, 1)
     m.u8(APPS + 9, 4), m.u8(APPS + 0x2d, source)
     m.u32(ids.STORE + 40 * il.LEVEL + 12, (steps & 63) ^ 1), m.u32(ids.STORE + 40 * il.ACTIVE + 12, 100)
@@ -558,7 +720,7 @@ def test_instrument_level_counts_on_the_input(make, steps, source, db):
     u = make(number=LIVE, features='inst_level,io_meter')
     level(u, steps, source)
     u.play(24, (amp(-31), k_total(-20)), (amp(-31), k_total(-20)))
-    assert u.bars() == [sum(d <= -31 + db for d in io.DB), 9]
+    assert u.bars() == [sum(d <= x for d in io.DB) for x in (-31 + db, -31)]
     assert abs(float(u.texts()[0]) - (-20 + db)) < 0.11 and u.texts()[1] == '-20.0'
 
 
@@ -566,7 +728,7 @@ def test_the_converters_full_scale_is_red_at_any_level(make):
     u = make(features='inst_level,io_meter')
     level(u, -12, 2)
     u.play(3, (1.0, 0), (0, 0))
-    assert u.bars()[0] == 16
+    assert u.bars()[0] == SEGS
 
 
 ALL = 'dsp_meter,bpm,gr,preset_color,breathing_line,inst_level,overload_guard,io_meter,label_color'

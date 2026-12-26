@@ -87,7 +87,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              the sum goes to the input gain of every path whose source is Guitar or Multi. After auto_gain (setter, reset) and the
              features with value texts, before menu, which gives its settings their range.
   io_meter   Global Settings > HXtra > Meters > Meters I/O and Number I/O (tools/patch_floor_iometer.py; the Stomp's I/O Meters): the peak of
-             Input 1A and of the 1/4" output as bars on the Home screen, beside them their loudness in LUFS. After di_blend,
+             Input 1A and of the output picked (1/4", XLR, Digital, USB; behind the Output blocks' Level) as bars on the Home screen,
+             beside them their loudness in LUFS. After di_blend,
              gate_sidechain and overload_guard (it wraps what their rows run, under them in Block 3), after every feature on the Home paint and
              after inst_level, whose level it adds to the input. Both bases.
   virtual    virtual Global Settings (tools/patch_floor_virtual.py; the Stomp's engine): settings beyond the store's spare IDs, each a

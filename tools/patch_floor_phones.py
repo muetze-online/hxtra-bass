@@ -20,7 +20,7 @@ DSP 0's has 12 left):
           Each feed is behind a switch of its own; no member of the root moves, and no path into it
           (The DSP takes the first buffer of a member's list and counts on from there: a list has to be buffers in a row. Until 2026-12-25
           the guitar went into the ramp as a third input, [4, 5, 14], which is 4, 5, 6 to the DSP: Dry was silent on the unit)
-  Entry 5 DSP 0's app gets one more integer parameter, slot SLOT, that sets the two switches (floor_block.add_switches)
+  Entry 5 DSP 0's app gets one more integer parameter, slot SLOT, that sets the two switches (floor_block.add_int)
   M4      the setter of the I/O settings sends Phones Monitor to DSP 1 alone: behind it, floor_phones.s sends it to DSP 0 as well;
           the signal flow takes the picture of a Send/Return block from a table by the model's kind, Send, Return or FX Loop, and read
           the Phones block's out of the text in front of it (no picture): any kind before Send now is a Send (ICONS, in place)
@@ -237,7 +237,7 @@ def app0(l6ia_bytes):
     k = kit.find_model(kit.parse_entry3_full(kit.get_entry_swapped(l6ia_bytes, db.META)), APP0)['blob_index']
     e5 = kit.get_entry_swapped(l6ia_bytes, db.DB)
     b = list(kit.entry4_blob.blob(struct.unpack('<%dI' % (len(e5) // 4), e5), k))
-    return {k: floor_block.add_switches(b, SLOT, 1, FEEDS)}
+    return {k: floor_block.add_int(b, SLOT, 1, FEEDS)}
 
 
 def send_to_both(e0):
