@@ -989,8 +989,8 @@ def test_freq_constants_are_capped_and_on_the_grids():
     for name, fc in pdist.MIX_FREQ.items():
         curves = [fc['p_full']] + ([fc['p_xover']] if 'p_xover' in fc else [])
         for c, d in ((fc['p_full'], fc.get('g_full')), (fc.get('p_xover', pdist.MIX_P_XOVER), fc.get('g_xover'))):
-            assert d is None or len(d) == 2 and all(len(r) == 9 for r in d), name
-            curves += [[round(a + b, 2) for a, b in zip(c, r)] for r in d or ()]     # the exponent at gain 0 and gain 1
+            assert all(len(a) == len(b) == 9 and a[4] == 0.0 for a, b in d or ()), name
+            curves += [[round(c[j] + sum(a[i] * b[j] for a, b in d or ()), 2) for j in range(9)] for i in range(9)]
         assert all(len(c) == 9 and all(0.1 - 1e-9 <= x <= 2.0 for x in c) for c in curves), name
         if 'e' in fc:
             assert len(fc['e']) == 3 and all(len(r) == 9 and max(r) <= pdist.MIX_FREQ_CAP for r in fc['e']), name
@@ -1008,10 +1008,7 @@ def _p_want(fc, md, g, f):
         c, d, x = fc.get('p_xover', pdist.MIX_P_XOVER), fc.get('g_xover'), f / 1000
     else:
         c, d, x = fc['p_full'], fc.get('g_full'), pt.curve_at(pdist.MIX_WARP, f / 1000) if 'e' in fc else f / 1000
-    p = pt.curve_at(c, x)
-    if d:
-        p += max(1 - 2 * g, 0) * pt.curve_at(d[0], x) + max(2 * g - 1, 0) * pt.curve_at(d[1], x)
-    return p
+    return pt.curve_at(c, x) + sum(pt.curve_at(a, g) * pt.curve_at(b, x) for a, b in d or ())
 
 
 def _mixer(p, ro, rn):

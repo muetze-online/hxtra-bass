@@ -889,9 +889,10 @@ if MIX_P_SHIFT:
     MIX_P_XOVER = _sh(MIX_P_XOVER)
 # Fourth step of the exponents (2026-12-26): every auto-gain model measured again at Mix 50 % with Auto-Gain On and Dry
 # Align, now also with Freq on at gains 0 and 1. The rest above the aim is taken out exactly, dp = rest / 3.0103: dlaw at
-# Freq Off (gains 0, 1/2, 1), dp_full and dp_xover at gain 1/2, on top of everything above (MIX_P_SHIFT too). g_full and
-# g_xover are what the exponent with Freq on is off from there at gain 0 and gain 1 ([d0, d1], nine points each on the
-# grid of p_full and p_xover): p(g, f) = p(1/2, f) + E_HATS[0](g) d0(f) + E_HATS[2](g) d1(f). Computed for k = 0.6667
+# Freq Off, dp_full and dp_xover at gain 1/2, on top of everything above (MIX_P_SHIFT too). g_full and g_xover make the
+# exponent with Freq on follow the gain too: pairs (a, b) of nine points each, a on the gain knob (0 at gain 1/2), b on
+# the grid of p_full or p_xover: p(g, f) = p(1/2, f) + sum a(g) b(f), the rank-2 fit of the exponents wanted at the
+# gains 0, 1/4, 1/2, 3/4, 1. Computed for k = 0.6667
 MIX_GAIN_P = {
 }
 if MIX_SONE_K:
@@ -905,7 +906,7 @@ if MIX_SONE_K:
             _fc['p_xover'] = _p(_fc.get('p_xover', MIX_P_XOVER), _v['dp_xover'])
         for _k in ('g_full', 'g_xover'):
             if _k in _v:
-                _fc[_k] = [[round(_s * x, 3) for x in d] for d in _v[_k]]
+                _fc[_k] = [(a, [round(_s * x, 3) for x in b]) for a, b in _v[_k]]
 # -- end MIX_GAIN_P
 MIX_RISE = [math.sin(math.pi * min(k / 8, 0.5)) for k in range(9)]
 MIX_NAMES = ('Mix', 'Blend')                           # Entry 3 name: Blend where the model has a Mix of its own
@@ -1563,9 +1564,9 @@ def mix_exprs(plan):
         kp = ('curve', kk(pv), g)
         e = None
 
-        def on_gain(c, d, x, scale=1.0):                   # the exponent's curve c plus its two gain terms (MIX_GAIN_P)
+        def on_gain(c, d, x, scale=1.0):                   # the exponent's curve c plus its gain terms (MIX_GAIN_P)
             return _sum([c] + [('mul', ('curve', z(h), g), ('curve', z([round(scale * v, 6) for v in r]), x))
-                               for h, r in zip((E_HATS[0], E_HATS[2]), d or ()) if any(r)])
+                               for h, r in d or () if any(r)])
         fc = plan.get('freq')
         if fc:
             kf = ('knob', plan['slots']['freq'])
