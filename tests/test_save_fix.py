@@ -16,7 +16,7 @@ import pytest
 
 import patch_amp as pa
 from features import save_fix as sf
-from firmware import branch_target, built, built_e0, reader, stock_e0
+from firmware import branch_target, built, built_e0, built_modules, chain_at, reader, stock_e0
 
 # Stock HX Stomp 3.80 M4 app (disassembly of the stock file)
 CAPTURE, CAPTURE_END = 0x28de3924, 0x28de3c08   # 0x28de3924(manager): the save's snapshot capture
@@ -139,12 +139,12 @@ def test_a_read_value_is_stored_with_and_without_the_fix(m4emu, kind, ok, image)
 
 @pytest.mark.firmware
 def test_the_fix_is_in_every_build_and_only_adds_handlers():
-    read, on = built({})
-    assert 'save_fix' in on
-    stock = reader(stock_e0())
-    for site, fn in ((sf.VALUE_CALL, sf.READ_VALUE), (sf.SETTING_CALL, sf.READ_SETTING)):
-        assert branch_target(site, stock(site, 4)) == fn, f'stock calls {fn:#x} at {site:#x}'
-        assert branch_target(site, read(site, 4)) != fn, f'the build hooks {site:#x}'
+    read, on, modules = built_modules({}, [sf])
+    assert on == ['save_fix']
+    m = modules[sf.MODULE]
+    assert chain_at(read, sf.VALUE_CALL, 'bl', sf.READ_VALUE) == ([m['save_fix_value']], [])
+    assert chain_at(read, sf.SETTING_CALL, 'bl', sf.READ_SETTING) == ([m['save_fix_setting']], [])
+    assert 'save_fix' in built({})[1]
 
 
 @pytest.mark.firmware

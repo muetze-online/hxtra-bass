@@ -18,7 +18,7 @@ import setting_ids
 import patch_menu as pm
 import patch_midi
 from features import midi_block as mb
-from firmware import branch_target, built, built_e0, reader, stock_e0
+from firmware import branch_target, built, built_e0, built_modules, chain_at, reader, stock_e0
 
 ROOT = Path(__file__).resolve().parent.parent
 MODS = features.load()
@@ -391,19 +391,16 @@ def test_off_unless_asked_for():
 
 @pytest.mark.firmware
 def test_firmware(m4emu):
-    read, on = built({'HX_MIDI_BLOCK': '1'}, MODS)
+    read, on, modules = built_modules({'HX_MIDI_BLOCK': '1'}, MODS)
     assert 'midi_block' in on
-    assert read(mb.POST, 4) != mb.POST_STOCK and branch_target(mb.POST, read(mb.POST, 4)) > mb.POST
-    code, sym = assemble(m4emu)
-    stub = branch_target(mb.LOADED_POST, read(mb.LOADED_POST, 4))
-    module_at = branch_target(stub + 6, read(stub + 6, 4)) - sym['midi_block_loaded']     # push, ldm, then the before handler
-    assert read(module_at, len(code)) == code
-    for site, original, before, after in ((mb.LOADED_POST, mb.GROUP_POST, ['midi_block_loaded'], []),
-                                          (mb.BOOTED, mb.SET_CALLBACKS, [], ['midi_block_booted']),
-                                          *((w, mb.GROUP_POST, ['midi_block_write'], []) for w in mb.WRITE_POSTS)):
-        stub = branch_target(site, read(site, 4))
-        cave = pm.chain_cave(stub, original, [module_at + sym[h] for h in before], [module_at + sym[h] for h in after])
-        assert read(site, 4) == pm.bl(site, stub) and read(stub, len(cave)) == cave, hex(site)
+    m = modules['src/m4/midi_block.s']
+    code, _ = assemble(m4emu)
+    assert read(m.va, len(code)) == code
+    assert chain_at(read, mb.POST, 'entry', mb.POST_STOCK) == ([m['midi_block_post']], [])
+    assert chain_at(read, mb.LOADED_POST, 'bl', mb.GROUP_POST) == ([m['midi_block_loaded']], [])
+    assert chain_at(read, mb.BOOTED, 'bl', mb.SET_CALLBACKS) == ([], [m['midi_block_booted']])
+    for site in mb.WRITE_POSTS:
+        assert chain_at(read, site, 'bl', mb.GROUP_POST) == ([m['midi_block_write']], []), hex(site)
 
 
 EDIT_WRITE, EDIT_WRITE_END = 0x28df03a8, 0x28df0430      # (blob, length): command 0x15's load of the edit buffer, in the stock app

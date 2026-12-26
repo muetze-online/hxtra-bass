@@ -9,7 +9,7 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import label_color, splash, tuner
-from firmware import branch_target, reader
+from firmware import branch_target, jumps, reader
 from test_tuner import FLATS
 
 IDS = setting_ids.by_name()
@@ -43,13 +43,18 @@ def test_xl_tuner_hooks_and_three_settings_match_stock(monkeypatch):
                                        {'HX_TUNER': '1', 'HX_LABEL_COLOR': '1'}, IDS, layout=pm.XL_MENU)
     assert tuner in enabled and label_color in enabled
     read = reader(entries[0])
-    for site in (tuner.XL.tap_site, tuner.XL.turn, *tuner.XL.reset_sites, tuner.XL.paint_switch,
-                 tuner.XL.next_read, tuner.XL.prev_read, tuner.XL.page_store, tuner.XL.dots_read, tuner.XL.note_read):
-        assert branch_target(site, read(site, 4)) >= pm.XL_MENU.base
-    assert read(tuner.XL.page_dots, 2) == bytes([tuner.PAGES, 0x20])
     m, inc = placed['src/m4/tuner.s']
+    for site, handler in ((tuner.XL.tap_site, 'tuner_tap'), (tuner.XL.turn, 'tuner_turn_hook'),
+                          *((site, f'tuner_reset{knob}') for site, knob in tuner.XL.reset_sites.items()),
+                          (tuner.XL.paint_switch, 'tuner_switch'), (tuner.XL.next_read, 'tuner_next_page'),
+                          (tuner.XL.prev_read, 'tuner_prev_page'), (tuner.XL.page_store, 'tuner_store_page'),
+                          (tuner.XL.dots_read, 'tuner_dots'), (tuner.XL.note_read, 'tuner_note')):
+        assert jumps(read, site) == m[handler], (hex(site), handler)
+    assert read(tuner.XL.reset_ret, 2) == bytes.fromhex('38bd'), 'where the reset cases return: pop {r3-r5,pc}'
+    assert read(tuner.XL.next_page, 2) == bytes([tuner.PAGE - 1, 0x2b])
+    assert {read(site, 2) for site in tuner.XL.page_clamps} == {bytes([tuner.PAGE, 0x2b])}
+    assert read(tuner.XL.page_dots, 2) == bytes([tuner.PAGES, 0x20])
     assert inc['tuner.inc'] == tuner.tuner_inc(tuner.XL, placed[tuner.LABEL_COLOR][0]['label_any']), "the XL's addresses"
-    assert branch_target(tuner.XL.note_read, read(tuner.XL.note_read, 4)) == m['tuner_note']
     e7, e8 = entries[7], entries[8]
     stock_count = struct.unpack_from('<I', load(7), 0x18)[0]
     sharps = [i for i in range(stock_count, struct.unpack_from('<I', e7, 0x18)[0])

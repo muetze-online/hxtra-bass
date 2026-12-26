@@ -179,6 +179,16 @@ def test_a_feature_registers_a_key_once_and_only_a_free_one():
             p.preset_key(k, 3, 4)
 
 
+def test_a_sixth_key_fails_the_build():
+    """Stock's 10 keys and six more would count 0x8a + 6 = 0x90, an empty array."""
+    p = pm.Patch.__new__(pm.Patch)
+    p.owner = 'one'
+    for k in range(0x50, 0x56):
+        p.preset_key(k, 1, 2)
+    with pytest.raises(SystemExit, match='6 keys to the preset file; its map has room for 5'):
+        pm.add_preset_keys(p)
+
+
 @pytest.mark.firmware
 def test_without_a_key_the_preset_file_sites_stay_stock():
     read, _ = built({'HX_BPM': '1'})

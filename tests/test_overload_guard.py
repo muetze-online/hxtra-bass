@@ -56,8 +56,8 @@ def image():
     return visa_dis.parse_entry2(entry2(stock()))
 
 
-def wait(image, bucket, third=True, worker_busy=False, frame0=F0, lengths=(10, 10)):
-    """(sim, symbols) after ay_wait called with the semaphore's count at 1: stopped where the audio task runs, or sleeps."""
+def wait(image, bucket, third=True, worker_busy=False, frame0=F0, lengths=(10, 10), released=1):
+    """(sim, symbols) after ay_wait called with the semaphore's count at released: stopped where the audio task runs, or sleeps."""
     secs, syms = po.assembled(DM_AT, PM_AT)
     s = Clock(hle={RUN: lambda c: False, SLEEP: lambda c: False})
     s.load(secs)
@@ -68,7 +68,7 @@ def wait(image, bucket, third=True, worker_busy=False, frame0=F0, lengths=(10, 1
     s.u[M5], s.u[M6], s.u[M7], s.u[M13], s.u[M14], s.u[MODE1] = 0, 1, 0xFFFFFFFF, 0, 1, IRPTEN
     s.u[EMU] = 2_000_000
     s.wr(syms['AY_L'], 1_850_000)
-    s.wr(SEM, 1), s.wr(SEM + 1, 1), s.wr(0xc75ef, 0xc4cf8), s.wr(0xc4cf8, 0x5a)
+    s.wr(SEM, released), s.wr(SEM + 1, 1), s.wr(0xc75ef, 0xc4cf8), s.wr(0xc4cf8, 0x5a)
     s.wr(WORKER_Q, WORKER_Q if worker_busy else 0xc4d06)
     s.wr(READY, 0xc4cfa), s.wr(0xc4cfa, 0xc7660), s.wr(0xc7660, 0xc1002 if third else READY), s.wr(0xc1002, READY)
     s.wr(syms['AY_B'], bucket & 0xFFFFFFFF)
@@ -118,6 +118,16 @@ def test_drops_counts_and_tells_the_m4(image):
     assert len(again) == 2 and again[1] > frames[-1] and s.log[again[1]][2] & IRPTEN
 
 
+def test_a_dropped_block_takes_the_releases_already_counted_with_it(image):
+    s, _ = wait(image, 5, released=2)
+    assert s.pc == SLEEP and s.rd(SEM) == 0
+
+
+def test_the_bucket_is_capped(image):
+    s, syms = wait(image, 2_000_000)
+    assert s.pc == RUN and s.rd(syms['AY_B']) == 1_280_000
+
+
 def test_no_link_no_write(image):
     s, syms = wait(image, 5, frame0=0)
     assert s.pc == SLEEP
@@ -139,8 +149,12 @@ def test_nobody_waiting_resets_the_bucket(image):
 
 
 def test_worker_time_is_not_credited(image):
-    s, syms = wait(image, 5, worker_busy=True)
-    assert s.pc == SLEEP
+    """The busy time before the wait costs 150000 / 16 = 9375: from 9360 the few cycles of the wait itself pay the rest, unless
+    the FFT worker was at work in them."""
+    s, syms = wait(image, 9360)
+    assert s.pc == RUN and 0 < signed(s.rd(syms['AY_B'])) < 1000
+    s, syms = wait(image, 9360, worker_busy=True)
+    assert s.pc == SLEEP and signed(s.rd(syms['AY_B'])) == 9360 - 9375
     assert s.rd(syms['AY_N']) == 1
 
 

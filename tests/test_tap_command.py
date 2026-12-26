@@ -13,7 +13,7 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import tap_color as tc, tap_command as cmd
-from firmware import branch_target, built, menu_entry0, reader, stock_e0
+from firmware import branch_target, built, built_xl, calls, menu_entry0, reader, stock_e0
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -134,17 +134,10 @@ def test_xl_a_type_9_outside_the_fs_slots_fires_as_stock(xl_tap, slot):
 
 @pytest.mark.firmware
 def test_xl_build_installs_all_tap_command_hooks_and_tables():
-    path = os.environ.get('HX_STOMP_XL_HXF')
-    if not path:
-        pytest.skip('HX_STOMP_XL_HXF is not set')
-    archive = pa.load_l6ia_from_any(path)[0]
-    load = lambda n: pa.get_entry_swapped(archive, n)
-    entries, enabled = pm.menu_entries(load, MODS, {cmd.FLAG: '1', tc.FLAG: '1', 'HX_BPM': '1'}, IDS,
-                                       layout=pm.XL_MENU)
-    assert cmd in enabled and tc in enabled and 'bpm' in {features.name(feature) for feature in enabled}
-    read, stock = reader(entries[0]), reader(load(0))
-    for site, original, _ in cmd.XL.hook_calls:
-        assert read(site, 4) != stock(site, 4), hex(site)
+    read, on, modules = built_xl({cmd.FLAG: '1', tc.FLAG: '1', 'HX_BPM': '1'}, MODS, IDS)
+    assert {'tap_command', 'tap_color', 'bpm'} <= set(on)
+    for site, _, handler in cmd.XL.hook_calls:
+        assert calls(read, site) == modules[cmd.MODULE][handler], (hex(site), handler)
     assert read(cmd.XL.names + 8 * cmd.TAP, 8) == b'Tap\0\0\0\0\0'
     assert read(cmd.XL.counts + cmd.TAP, 1) == b'\x01'
     assert all(read(cmd.XL.choices + 4 * slot, 4) == (cmd.XL.choice_count + 1).to_bytes(4, 'little')

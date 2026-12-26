@@ -321,6 +321,26 @@ def test_init_binds_added_objects_to_fx5_on(patched, fail_id, live):
         assert bytes(emu.uc.mem_read(eobj(m, i), OBJ)) == b'\0' * OBJ, 'an unbound object is left zeroed'
 
 
+def test_the_chains_run_their_handlers_around_the_stock_functions(patched):
+    e0, m = patched
+    read, mb = firmware.reader(e0), more_blocks
+    for fn, stock, before, after in ((mb.SET_BLOCK_FN, mb.SET_BLOCK_STOCK, None, 'mb_added'),
+                                     (mb.CLEAR_FN, mb.CLEAR_STOCK, 'mb_clear', 'mb_bind'),
+                                     (mb.LAYOUT_FN, mb.LAYOUT_STOCK, None, 'mb_rows'),
+                                     (mb.PICTURES_FN, mb.PICTURES_STOCK, None, 'mb_rows'),
+                                     (mb.EDIT_PAINT_FN, mb.EDIT_PAINT_STOCK, 'mb_rows_erase', 'mb_rows_draw'),
+                                     (mb.HOME_LAYOUT_FN, mb.HOME_LAYOUT_STOCK, None, 'mb_home_rows'),
+                                     (mb.HOME_PICTURES_FN, mb.HOME_PICTURES_STOCK, None, 'mb_home_rows'),
+                                     (mb.HOME_PAINT_FN, mb.HOME_PAINT_STOCK, 'mb_home_erase', 'mb_home_draw')):
+        want = [m[before]] if before else [], [m[after]]
+        assert firmware.chain_at(read, fn, 'entry', stock) == want, (hex(fn), before, after)
+    assert firmware.chain_at(read, mb.TOTAL_CALL, 'bl', mb.TOTAL_FN) == ([], [m['mb_total']])
+    assert firmware.chain_at(read, mb.LOAD_CALL, 'bl', mb.APPLY_FN) == ([m['mb_load']], [m['mb_loaded']])
+    for site in mb.SPLIT_GONE_CALLS:
+        assert firmware.chain_at(read, site, 'bl', mb.SPLIT_GONE_FN) == ([], [m['mb_split_gone']]), hex(site)
+    assert firmware.calls(read, mb.NORM_CALL) == m['mb_norm']
+
+
 def test_writes_stay_inside_the_hooked_sites(stock, patched):
     """Outside the hooked sites the stock code is unchanged."""
     e0, _ = patched

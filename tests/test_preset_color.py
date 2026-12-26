@@ -13,7 +13,8 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import more_snapshots as ms, preset_color as pc, tap_color as tc
-from firmware import assert_virtual, branch_target, built, built_e0, reader, stock_e0, stock_entry, without_gr
+from firmware import (assert_virtual, branch_target, built, built_e0, calls, chain_at, reader, stock_e0, stock_entry,
+                      without_gr)
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -369,10 +370,13 @@ def test_xl_preset_color_patches_hooks_and_appends_tile_entries():
     patch.finish_chains()
     output = patch.output()
     xl_module = patch.modules['src/m4/preset_color_xl.s']
-    assert branch_target(pc.XL['ring'][0], patch.read(pc.XL['ring'][0], 4)) == xl_module['preset_ring_xl']
-    assert branch_target(pc.XL['icons'][0], patch.read(pc.XL['icons'][0], 4)) == xl_module['preset_icon_xl']
-    assert branch_target(pc.XL['dim_icons'][0], patch.read(pc.XL['dim_icons'][0], 4)) == xl_module['preset_icon_dim_xl']
-    assert patch.u32(pc.XL['paint_pointer'][0]) != pc.XL['paint_pointer'][1]
+    read = reader(output[0])
+    assert calls(read, pc.XL['ring'][0]) == xl_module['preset_ring_xl']
+    assert calls(read, pc.XL['dim_ring']) == xl_module['preset_ring_dim_xl']
+    assert {calls(read, site) for site in pc.XL['icons']} == {xl_module['preset_icon_xl']}
+    assert {calls(read, site) for site in pc.XL['dim_icons']} == {xl_module['preset_icon_dim_xl']}
+    lit, stock = pc.XL['paint_pointer']
+    assert chain_at(read, lit, 'ptr', stock) == ([], [xl_module['preset_paint_xl']])
     assert {0, 7, 8} == set(output)
 
 

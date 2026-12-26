@@ -1149,6 +1149,9 @@ def add_virtual(p, virt, packing):
     return m
 
 
+PRESET_KEYS_MAX = 5                 # the preset file is a fixmap, 15 keys at most, and stock writes 9 or 10
+
+
 def preset_keys_inc(keys, layout=STOMP_MENU, callbacks=None):
     """The text of preset_keys.inc for src/m4/preset_keys.s: each key's writer and finder, in the order they were registered."""
     words = lambda i: '\n'.join(f'    .word {h[i] | 1:#x}' for h in keys.values())
@@ -1175,6 +1178,9 @@ def add_preset_keys(p):
     set edit buffer's call of the snapshot parser, owned by HXtra, sent to src/m4/preset_keys.s. Returns the module."""
     if not p.preset_keys:
         return None
+    if len(p.preset_keys) > PRESET_KEYS_MAX:
+        raise SystemExit(f'patch-menu: {", ".join(who for who, _, _ in p.preset_keys.values())} add {len(p.preset_keys)} keys to the '
+                         f'preset file; its map has room for {PRESET_KEYS_MAX}')
     owner, p.owner = p.owner, 'HXtra'
     layout = getattr(p, 'layout', STOMP_MENU)
     m = p.module('src/m4/preset_keys.s', inc={'preset_keys.inc': preset_keys_inc(p.preset_keys, layout,
