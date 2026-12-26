@@ -20,6 +20,7 @@ IDS = setting_ids.by_name()
 MODULE, FRAME = 0x28e60000, 0x28e80000
 FB = 0x28d1ce98                     # framebuffer 0: 320 columns of 240 pixels, bottom-up
 NODES, GRDATA = 0x28f10000, 0x28f20000
+GRMETER = {'data': GRDATA, 'btab': GRDATA + 0x100, 'nbox': GRDATA + 0x200}
 GIVE, DRAW = 0x28f30000, 0x28f30100     # stand-ins for numbox.s's entries
 REDRAW = 0x28db8508
 LIST_A, LIST_B = 0x281f35b8, 0x281f3d2c
@@ -53,7 +54,7 @@ class IO:
     def __init__(self, m4emu, mode=BOTH, number=OFF, level=None):
         key = 'io' if level is None else 'level'        # level: Instrument Level built, its dB as inst_level.s writes it
         if key not in _code:
-            _code[key] = m4emu.assemble(io.MODULE, MODS, IDS, inc=io.inc({'data': GRDATA}, True, {'numbox_give': GIVE, 'numbox_draw': DRAW},
+            _code[key] = m4emu.assemble(io.MODULE, MODS, IDS, inc=io.inc(GRMETER, True, {'numbox_give': GIVE, 'numbox_draw': DRAW},
                                                              level=level is not None))
         code, self.sym = _code[key]
         self.m = m4emu.M4(code, MODULE)
@@ -447,13 +448,25 @@ def test_a_change_of_view_leaves_the_old_views_pixels(u):
     assert u.screen() == drawn(fresh, V_EDIT, [bars(0.5)] * 2)
 
 
-@pytest.mark.parametrize('shown, layout, yields', [
-    (1, 15 << 24, True), (1, 20 << 24, True), (1, 10 << 24, False), (1, 20 << 24 | 1 << 8, False), (0, 20 << 24, False),
-    (1, 3 << 24 | gr.STACK, True), (1, 7 << 24 | gr.STACK, True), (1, 7 << 24 | gr.STACK | 1 << 8, False)],
-    ids=['middle-L', 'middle-XL', 'middle-M', 'top-XL', 'hidden', 'stack-S', 'stack-XL', 'stack-top'])
-def test_home_gives_way_to_a_gr_middle_band_over_its_rows(u, shown, layout, yields):
+def gr_bars(u, *bars, shown=1):
+    """gr.s's bars on Home: (Position, px, offset) each."""
+    for k in range(gr.BARS):
+        pos, t, off = bars[k] if k < len(bars) else (0, 0, 0)
+        u.m.u32(GRMETER['btab'] + gr.BAR * k, 1 << 31 | t << 24 | pos << 8 if t else 0)
+        u.m.u32(GRMETER['btab'] + gr.BAR * k + gr.BAR_OFFSET, off & 0xffffffff)
     u.m.u32(GRDATA + gr.SHOWN, shown)
-    u.m.u32(GRDATA + gr.LAYOUT, layout)
+
+
+@pytest.mark.parametrize('shown, rows, yields', [
+    (1, [(0, 15, 0)], True), (1, [(0, 20, 0)], True), (1, [(0, 10, 0)], False), (1, [(1, 20, 0)], False), (0, [(0, 20, 0)], False),
+    (1, [(0, 3, -5), (0, 3, 0), (0, 3, 5)], True), (1, [(0, 7, -5), (0, 7, 4), (0, 7, 13)], True),
+    (1, [(1, 7, 0), (1, 7, 9), (1, 7, 18)], False), (1, [(1, 5, 0), (0, 15, 0)], True), (1, [(0, 5, 0), (0, 5, 7)], False),
+    (1, [(0, 10, 0), (0, 20, 12)], False)],
+    ids=['middle-L', 'middle-XL', 'middle-M', 'top-XL', 'hidden', 'stack-S', 'stack-XL', 'stack-top', 'second-middle-L',
+         'two-middle-S', 'second-over-M'])
+def test_home_gives_way_to_a_gr_middle_band_over_its_rows(u, shown, rows, yields):
+    """R22-01: any bar at Middle counts, not the first compressor's alone."""
+    gr_bars(u, *rows, shown=shown)
     u.frame(0.5, 0.5)
     u.request()
     u.paint(V_HOME)
@@ -462,6 +475,20 @@ def test_home_gives_way_to_a_gr_middle_band_over_its_rows(u, shown, layout, yiel
     u.views(EDIT_A)
     u.paint(V_EDIT)
     assert u.screen() == drawn(home, V_EDIT, [bars(0.5)] * 2), 'Edit goes by what GR drew there, here nothing'
+
+
+@pytest.mark.parametrize('rows, numbers', [
+    ([(0, 5, 0)], [0, 1]), ([(0, 5, 0), (0, 5, 7)], []), ([(1, 5, 0), (2, 5, 0)], [1]), ([(4, 5, 0), (2, 5, 0)], [])],
+    ids=['middle-S', 'two-middle-S', 'second-left', 'both-sides'])
+def test_a_number_on_home_gives_way_to_any_bar_over_it(m4emu, rows, numbers):
+    u = IO(m4emu, number=LIVE_N)
+    gr_bars(u, *rows)
+    windows(u, (4.0, 0.5), 16)
+    u.request()
+    u.m.log.clear()
+    u.paint(V_HOME)
+    assert u.screen() == drawn(u.background, V_HOME, [bars(0.5)] * 2)
+    assert [c[1] for c in u.boxes() if c[0] == 'draw'] == numbers
 
 
 # I/O Number
@@ -726,6 +753,8 @@ def test_the_edit_view_shows_both_numbers_whatever_the_exp_readouts(m4emu):
 # GR Meter's lights and box (gr.s's data + 48, the layout it drew on this screen this paint)
 
 def gr_drew(u, position=0, box=False, size=15):
+    if position:
+        gr_bars(u, (position, size, 0))
     u.m.u32(GRDATA + io.GR_DRAWN_AT, 1 << 31 | size << 24 | position << 8 | (0x10 if box else 0) | 5)
 
 

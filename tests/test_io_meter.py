@@ -31,7 +31,8 @@ BUS[20] = -0.6                      # the loudest output word is a negative one
 X_L = [0.5 * ((-1) ** k) * (k + 1) / 16 for k in range(16)]
 X_L[3] = -0.75
 X_R = [0.25 * (k % 4) for k in range(16)]
-SAVED = tuple(range(15)) + (0x10, 0x11, 0x12, 0x14, 0x15)  # R0..R14, I0, I1, I2, I4, I5: the stand-ins use R15
+SAVED = tuple(range(15)) + (0x10, 0x11, 0x12, 0x14, 0x15, 0x34)  # R0..R14, I0, I1, I2, I4, I5, L4: the stand-ins use R15
+MODE1 = ssim.CBUFEN | ssim.BDCST9 | 0x1000                 # as the graph may call: 0x1000 is IRPTEN
 WIN = 75                            # blocks a window
 
 
@@ -59,6 +60,7 @@ def build():
     src += counter(NEXT_A, 0) + counter(NEXT_M, 1) + counter(BUS_RD, 2, fill)
     secs, syms = sasm.assemble(src, 'io_meter_test')
     s = ssim.Sim()
+    s.strict_cbufen = True
     s.load(secs)
     for k in range(16):
         s.wr(IN_L + k, f2u(X_L[k]))
@@ -84,7 +86,7 @@ def dsp():
     return build()
 
 
-def call(s, syms, entry, i0=None, i1=None, i2=None):
+def call(s, syms, entry, i0=None, i1=None, i2=None, mode1=MODE1):
     """One instance as the graph calls it; checks that the registers it uses come back."""
     for r, v in ((0x10, i0), (0x11, i1), (0x12, i2)):
         if v is not None:
@@ -92,9 +94,12 @@ def call(s, syms, entry, i0=None, i1=None, i2=None):
     for r in SAVED:
         if r not in (0x10, 0x11, 0x12):
             s.u[r] = 0x200 + r
+    s.u[0x34] = 7
+    s.u[ssim.U_MODE1] = mode1
     kept = {r: s.u[r] for r in SAVED}
     s.call(syms[entry])
     assert {r: s.u[r] for r in SAVED} == kept, 'registers come back'
+    assert s.u[ssim.U_MODE1] == mode1, 'MODE1 back as it came'
 
 
 def usb_out(s, syms, ch):
@@ -110,6 +115,23 @@ def meters(s, syms):
 def bus(s, syms, idx):
     s.wr(CTX + 30 + idx, idx)
     call(s, syms, 'ENTRY_261A', i0=CTX + 30 + idx, i2=OUT)
+
+
+def test_every_entry_gives_mode1_back_from_simd(dsp):
+    """call() checks MODE1 and the registers after each entry with PEYEN on, on each of its ways through: armed and not, both
+    buses, and the window's end."""
+    s, syms = dsp
+    mode1 = MODE1 | ssim.PEYEN
+    for n in range(WIN + 1):
+        for ch in (5, 0, 5):                # path B's channel 5, then path A's, which arms its two meters
+            s.wr(CTX + ch, ch)
+            call(s, syms, 'ENTRY_2AAC', i0=CTX + ch, i1=0x6400, mode1=mode1)
+        for i1 in (IN_L, IN_R, IN_L):
+            call(s, syms, 'ENTRY_2390', i0=CTX + 20, i1=i1, mode1=mode1)
+        for idx in (1, 2):
+            s.wr(CTX + 30 + idx, idx)
+            call(s, syms, 'ENTRY_261A', i0=CTX + 30 + idx, i2=OUT, mode1=mode1)
+    assert u2f(sent(s)[1]) > 0, 'a window went out, with the armed meters\' peak'
 
 
 def path_b(s, syms):
@@ -415,20 +437,14 @@ def test_edit_rows_sit_over_the_gr_band_and_under_the_second_path():
     assert row > gr.middle_rows(max(gr.SIZES))[1] and row + h - 1 < 137
 
 
-def test_home_gives_way_to_gr_middle_from_mtr_size_l():
-    assert io.yield_from() == 15
-    row, h = io.HOME_ROWS
-    assert gr.middle_rows(15)[0] <= row + h - 1 < gr.middle_rows(10)[0]
-
-
 def test_decay_is_30_db_a_second():
     assert io.DECAY_Q8 / 256 * 5 * 1000 / io.REQUEST_MS == pytest.approx(30, rel=0.02)
 
 
 def test_inc_names_gr_words_only_with_the_meter():
     assert '.equ GR_SHOWN, 0x0\n' in io.inc()['io.inc']
-    text = io.inc({'data': 0x1000})['io.inc']
-    assert f'.equ GR_SHOWN, {0x1000 + gr.SHOWN:#x}\n' in text and f'.equ GR_LAYOUT, {0x1000 + gr.LAYOUT:#x}\n' in text
+    text = io.inc({'data': 0x1000, 'btab': 0x2000, 'nbox': 0x3000})['io.inc']
+    assert f'.equ GR_SHOWN, {0x1000 + gr.SHOWN:#x}\n' in text and '.equ GR_BARS, 0x2000\n' in text
     assert f'.equ IO_WORD, {4 * 219:#x}\n' in text
 
 
@@ -473,14 +489,15 @@ def test_the_wrappers_enter_ours_and_hand_on(monkeypatch, di):
 
 @pytest.mark.firmware
 def test_build_hooks_and_serves_the_setting():
-    import patch_menu as pm
-    from firmware import assert_virtual, built_e0, reader, stock_e0
+    from firmware import assert_virtual, built_e0, built_modules, chain_at
+    read, _, modules = built_modules({io.FLAG: '1'})
+    m, g = modules[io.MODULE], modules[gr.MODULE]           # the GR meter, in every build, hangs on the same four pointers first
+    assert chain_at(read, io.RX_CB_LIT, 'ptr', io.RX_CB) == ([g['frame'], m['io_frame']], [])
+    assert chain_at(read, io.LED_TICK_CALL, 'bl', io.LED_SLEEP) == ([], [m['io_tick']])
+    assert chain_at(read, io.HOME_PAINT_LIT, 'ptr', io.HOME_PAINT) == ([g['erase']], [g['draw'], m['io_home']])
+    assert chain_at(read, io.EDIT_PAINT_LIT, 'ptr', io.EDIT_PAINT) == ([], [g['edit_top'], m['io_edit_top']])
+    assert chain_at(read, io.VIEW_PAINT_LIT, 'ptr', io.VIEW_PAINT) == ([], [g['edit_params'], m['io_edit_params']])
     new = built_e0({io.FLAG: '1'})
-    read, stock = reader(new), reader(stock_e0())
-    for lit in (io.RX_CB_LIT, io.HOME_PAINT_LIT, io.EDIT_PAINT_LIT, io.VIEW_PAINT_LIT):
-        assert read(lit, 4) != stock(lit, 4), hex(lit)
-    assert stock(io.LED_TICK_CALL, 4) == pm.bl(io.LED_TICK_CALL, io.LED_SLEEP)
-    assert read(io.LED_TICK_CALL, 4) != stock(io.LED_TICK_CALL, 4)
     for setting in io.SETTINGS:
         assert_virtual(new, io, setting)
 
@@ -533,9 +550,11 @@ def test_edits_number_boxes_keep_off_the_block_title_and_the_second_path():
 
 
 def test_homes_number_boxes_clear_grs_middle_band_wherever_the_bars_do():
-    """Below Mtr Size L the band (rows middle_rows(t)) stays under the boxes; from L the whole display gives way anyway."""
-    home = io.NUM_ROWS[0]
-    assert all(gr.middle_rows(t)[1] < home for t in gr.SIZES if t < io.yield_from())
+    """Below Mtr Size L the band (rows middle_rows(t)) stays under the boxes; from L it covers the bars' rows, so the whole display
+    gives way anyway."""
+    home, over = io.NUM_ROWS[0], sum(io.HOME_ROWS)
+    assert [t for t in gr.SIZES if gr.middle_rows(t)[0] < over] == [15, 20]
+    assert all(gr.middle_rows(t)[1] < home for t in gr.SIZES if gr.middle_rows(t)[0] >= over)
 
 
 def test_only_path_as_input_block_feeds_the_meters(dsp):

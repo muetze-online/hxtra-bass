@@ -191,7 +191,7 @@ SLOTS_BUILT_MD5 = {
     'HX_NAM_SLOTS=0 HX_GR HX_GATE_SC': '6124f7f3a12398fc9b0c698cdf5f0be5',
     'HX_NAM_SLOTS=0 HX_FX_GATE HX_GATE_SC': 'b1b25de4d085edca93372802255bf395',      # patch_sidechain.py's strings, after patch_gate.py's
     # the page's default with the overload guard every HX Stomp page build carries
-    'HX_NAM_SLOTS=2 HX_CLICK HX_FX_GATE HX_USB_MONITOR HX_IO_METER HX_OVERLOAD_GUARD': 'a5222a9163aa8e89939dcbfbd045222c',
+    'HX_NAM_SLOTS=2 HX_CLICK HX_FX_GATE HX_USB_MONITOR HX_IO_METER HX_OVERLOAD_GUARD': 'bb80839a1c78b0e63c47ff768d526813',
 }
 
 

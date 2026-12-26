@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-26
+
+- **Fix: Home EXP and the I/O Meters beside more than one compressor** ([exp-display.md](docs/research/features/exp-display.md), [io-meters.md](docs/research/features/io-meters.md)): both kept clear of the GR meter's first bar only. With a 3-Band Comp's three bars or a second compressor at Left, Right, Bottom or Middle, or with the meter's number box, the EXP bars and values and the I/O bars and numbers were drawn over the meter. They now go by every bar and number box the meter draws. Checked offline against the meter's own rectangles.
+
 ## 2026-12-25
 
 - **Auto-Gain fits Clawthorn Drive, Deez One Mod and Prize Drive as they load** ([web/features.html](web/features.html#distortion-crossover)): the three were measured with their switches off (Low Boost and Fuzz, Clipping, Bass Cut), but a new block has them on. With Dist Mix Auto-Gain On, Clawthorn Drive was up to 19 dB too loud at low Gain and 3.5 dB at full Gain, Deez One Mod 2 to 4 dB too loud, Prize Drive up to 1 dB too quiet. All their Auto-Gain values, with Frequency and at Mix 50% too, are now measured with the switches on and checked on an HX Stomp: within 0.2 dB at the calibrated settings, up to 1.5 dB off at Mix 50% with Frequency on and Gain at 0 or 10; with them off, the loudness is off by about as much the other way. The balance at Mix 50% changes a little with Auto-Gain Off too, Mix 0% and 100% do not.
