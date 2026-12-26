@@ -5,18 +5,34 @@
 // white noise (xorshift32, fixed seed, uniform, so the same signal every run) at RMS LEVEL dBFS
 // (default -40) on the listed channels (1-based); every other channel is silent. For transfer
 // function measurements with tools/hx_freqresp.py: a low level keeps drive blocks in their linear range.
+//   ./build/noise_mac --file OUT.f32 SECONDS [LEVEL]
+// writes the same samples at 48 kHz to a file (raw float32) and plays nothing.
 import CoreAudio
 import Foundation
 
 let args = CommandLine.arguments
-guard args.count >= 4, let seconds = Double(args[2]) else {
+let toFile = args.count > 1 && args[1] == "--file"
+guard args.count >= 4, let seconds = Double(args[toFile ? 3 : 2]) else {
     FileHandle.standardError.write("usage: noise_mac DEVICE-NAME SECONDS CH[,CH..] [LEVEL_DBFS]\n".data(using: .utf8)!)
     exit(2)
 }
 let want = args[1]
 let chans = args[3].split(separator: ",").compactMap { Int($0) }.map { $0 - 1 }
-let levelDb = args.count > 4 ? Double(args[4]) ?? -40 : -40
+guard let levelDb = args.count > 4 ? Double(args[4]) : -40, levelDb <= -4.78 else {      // its peak is RMS + 4.77 dB
+    FileHandle.standardError.write("LEVEL is a number up to -4.78 dBFS, not \(args[4])\n".data(using: .utf8)!)
+    exit(2)
+}
 let amp = Float(pow(10.0, levelDb / 20.0) * 3.0.squareRoot())   // uniform in [-a, a] has RMS a / sqrt(3)
+var state: UInt32 = 0x9e3779b9
+func next() -> Float {
+    state ^= state << 13; state ^= state >> 17; state ^= state << 5
+    return (Float(state) / Float(UInt32.max) * 2 - 1) * amp
+}
+if toFile {
+    let x = (0..<Int(seconds * 48000)).map { _ in next() }
+    try x.withUnsafeBufferPointer { Data(buffer: $0) }.write(to: URL(fileURLWithPath: args[2]))
+    exit(0)
+}
 func say(_ s: String) { FileHandle.standardError.write((s + "\n").data(using: .utf8)!) }
 
 func outputDevice(named want: String) -> AudioDeviceID? {
@@ -62,15 +78,13 @@ AudioObjectGetPropertyData(dev, &cfgAddr, 0, nil, &cfgSize, cfg)
 let nch = UnsafeMutableAudioBufferListPointer(cfg.assumingMemoryBound(to: AudioBufferList.self)).reduce(0) { $0 + Int($1.mNumberChannels) }
 guard chans.allSatisfy({ $0 >= 0 && $0 < nch }) else { say("the device has \(nch) output channels"); exit(1) }
 let on = (0..<nch).map { chans.contains($0) }
-var state: UInt32 = 0x9e3779b9
 var proc: AudioDeviceIOProcID?
 let made = AudioDeviceCreateIOProcIDWithBlock(&proc, dev, nil) { _, _, _, outData, _ in
     let bufs = UnsafeMutableAudioBufferListPointer(outData)
     guard let b0 = bufs.first, b0.mNumberChannels > 0 else { return }
     let frames = Int(b0.mDataByteSize) / 4 / Int(b0.mNumberChannels)
     for f in 0..<frames {
-        state ^= state << 13; state ^= state >> 17; state ^= state << 5
-        let v = (Float(state) / Float(UInt32.max) * 2 - 1) * amp
+        let v = next()
         var c = 0
         for b in bufs {
             let n = Int(b.mNumberChannels), p = b.mData!.assumingMemoryBound(to: Float.self)
