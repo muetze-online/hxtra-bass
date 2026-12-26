@@ -991,7 +991,7 @@ def test_freq_constants_are_capped_and_on_the_grids():
         for c, d in ((fc['p_full'], fc.get('g_full')), (fc.get('p_xover', pdist.MIX_P_XOVER), fc.get('g_xover'))):
             assert all(len(a) == len(b) == 9 and a[4] == 0.0 for a, b in d or ()), name
             curves += [[round(c[j] + sum(a[i] * b[j] for a, b in d or ()), 2) for j in range(9)] for i in range(9)]
-        assert all(len(c) == 9 and all(0.1 - 1e-9 <= x <= 2.0 for x in c) for c in curves), name
+        assert all(len(c) == 9 and all(0.07 <= x <= 2.03 for x in c) for c in curves), name      # 0.1..2, 0.02 for rounding
         if 'e' in fc:
             assert len(fc['e']) == 3 and all(len(r) == 9 and max(r) <= pdist.MIX_FREQ_CAP for r in fc['e']), name
         for g in (k / 8 for k in range(9)):
@@ -1009,6 +1009,17 @@ def _p_want(fc, md, g, f):
     else:
         c, d, x = fc['p_full'], fc.get('g_full'), pt.curve_at(pdist.MIX_WARP, f / 1000) if 'e' in fc else f / 1000
     return pt.curve_at(c, x) + sum(pt.curve_at(a, g) * pt.curve_at(b, x) for a, b in d or ())
+
+
+@pytest.mark.parametrize('name', sorted(pdist.MIX_GAIN_P))
+def test_the_exponent_with_freq_on_starts_from_the_off_curve(name):
+    """Toward 0 Hz the high-pass takes nothing away: the Full exponent goes to the one at Freq Off, at every measured gain, so
+    turning Freq from Off to 20 Hz makes no step; in Xover the dry signal is gone there and p is at its low end."""
+    fc = pdist.MIX_FREQ[name]
+    for g in (0.0, 0.25, 0.5, 0.75, 1.0):
+        off = pt.curve_at(pdist.MIX_LAWS[name], g)
+        assert _p_want(fc, 0, g, 0.0) == pytest.approx(off, abs=0.1), g          # 0.3 dB
+        assert _p_want(fc, 1, g, 0.0) == pytest.approx(0.1, abs=0.1), g
 
 
 def _mixer(p, ro, rn):

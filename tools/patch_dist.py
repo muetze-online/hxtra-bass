@@ -892,7 +892,9 @@ if MIX_P_SHIFT:
 # Freq Off, dp_full and dp_xover at gain 1/2, on top of everything above (MIX_P_SHIFT too). g_full and g_xover make the
 # exponent with Freq on follow the gain too: pairs (a, b) of nine points each, a on the gain knob (0 at gain 1/2), b on
 # the grid of p_full or p_xover: p(g, f) = p(1/2, f) + sum a(g) b(f), the rank-2 fit of the exponents wanted at the
-# gains 0, 1/4, 1/2, 3/4, 1. Computed for k = 0.6667
+# gains 0, 1/4, 1/2, 3/4, 1. Below 100 Hz, the lowest Freq measured, p used to hold its value there and jumped by up to
+# 1 from Off to 20 Hz; now it runs to the Off curve's value at 0 Hz (Full, where the high-pass takes nothing away) and
+# to 0.1 (Xover, where the dry signal is gone). Computed for k = 0.6667
 MIX_GAIN_P = {
 }
 if MIX_SONE_K:
@@ -1088,8 +1090,9 @@ def plan_model(fw, m):
         if GAIN[gain[0]['type']] == 'lin':                 # the legacy models' 0x225: linear gain, its 9 points in dB
             ref = pt.curve_at(table, lv['default'])        # the dry gain interpolates it linearly as the unit does
             plan['level_lin'] = [round(v / ref, 6) + 0.0 for v in table]
-            table = [20 * math.log10(v) if v > 1e-6 else -120.0 for v in table]
-        ref = pt.curve_at(table, lv['default'])
+            table, ref = [20 * math.log10(v) if v > 1e-6 else -120.0 for v in table], 20 * math.log10(ref)
+        else:
+            ref = pt.curve_at(table, lv['default'])
         plan['level'] = (lv['slot'], [v - ref for v in table])
     else:
         assert lv['min'] < 0.0 <= lv['max'] and lv['default'] == 0.0, f"{m['name']}: Level in dB, default not 0"
