@@ -1,9 +1,9 @@
 """floor_overlay feature blocks_off (tools/patch_floor_blocks_off.py, src/m4/floor/floor_blocks_off.s) on the stock Floor base, as
 tests/test_blocks_off.py on the Stomp: the Metronome loads off and snapshots leave it alone.
-The built image's own Entry 0 runs in the emulator from what each of the five stock calls now goes to; the functions the module
+The built image's own Entry 0 runs in the emulator from what each of the six stock calls now goes to; the functions the module
 asks and the ones it goes on into are stubbed, the colour lookup is the image's own (with click's hook). The stock code
-around the five calls is checked by its bytes and calls.
-Not covered: a preset load, a snapshot, the menu on the unit (muetze's test). Checked 2026-12-23."""
+around the six calls is checked by its bytes and calls.
+Not covered: a preset load, a snapshot, the menu on the unit (muetze's test). Checked 2026-12-26."""
 import struct
 
 import pytest
@@ -16,11 +16,12 @@ from test_floor_mirror import machine
 pytestmark = pytest.mark.firmware
 CASES = ['click,blocks_off', 'click,gate_sidechain,long_press,save_fix,blocks_off,edit_keep,label_color']
 GRAPH, BLOCK_INFO, BYPASSED, COLOUR, RGB = 0x28114a1c, 0x28148ccc, 0x2813a7ec, 0x28147a14, 0x2808ad58
-APPLY_AT, NODE_AT, SELECT_AT, PAINT_AT, TURN_AT = (site for site, *_ in bo.SITES)
+APPLY_AT, NODE_AT, STORED_NODE_AT, SELECT_AT, PAINT_AT, TURN_AT = (site for site, *_ in bo.SITES)
 REC, NODE, LIST = 0x29f00000, 0x29f00400, 0x29f00800
 GRAPH_OBJ, HANDLE, METRONOME_CATEGORY = 0x1234, 7, 0x19
 CLICK = click.PRESET_ID
 OTHERS = (181, 380, 382, 0, 0x10000 + CLICK, -1)
+STORE_OBJ, PACKED, STORE, SWITCH = 0x280928d4, 0x280c2194, 0x29f10000, 7     # the footswitches' object, a packed record's reader
 LIT = b'\x06\xff\x00'
 
 
@@ -77,21 +78,22 @@ def test_a_metronome_saved_on_is_applied_off(unit):
         assert unit.m.read(REC, len(rec)) == rec[:0xf] + bytes([want]) + rec[0x10:], (typ, pid)
 
 
-def node(unit, typ=1, lit=1):
+def node(unit, typ=1, lit=1, at=NODE_AT):
     raw = bytearray(0x38)
     raw[9], raw[0x20], raw[0x21:0x24] = typ, lit, LIT
     struct.pack_into('<I', raw, 0xc, HANDLE)
     unit.m.write(NODE, raw)
-    assert unit.at(NODE_AT, LIST, NODE) == 0x77
+    assert unit.at(at, LIST, NODE) == 0x77
     assert [r[:2] for r in unit.m.calls(bo.LIST_ADD)] == [(LIST, NODE)]
     return bytes(raw), unit.m.read(NODE, 0x38)
 
 
-def test_its_footswitch_comes_up_unlit_in_the_colour_a_press_leaves(unit):
+@pytest.mark.parametrize('at', [NODE_AT, STORED_NODE_AT])
+def test_its_footswitch_comes_up_unlit_in_the_colour_a_press_leaves(unit, at):
     m = unit.m
     unlit = m.read(m.call(RGB, METRONOME_CATEGORY, 0), 3)
     assert unlit != m.read(m.call(RGB, METRONOME_CATEGORY, 1), 3) and unlit != LIT
-    was, now = node(unit)
+    was, now = node(unit, at=at)
     assert now == was[:0x20] + b'\0' + unlit + was[0x24:]
 
 
@@ -149,3 +151,20 @@ def test_only_the_calls_and_the_window_change():
     runs = fi.changed(fi.entry0('stock', 'click'), fi.entry0('stock', 'click,blocks_off'))
     windows = [(bo.CODE_TOP - bo.ROOM, bo.CODE_TOP)] + [(site, site + 4) for site, *_ in bo.SITES]
     assert runs and all(any(lo <= x and y <= hi for lo, hi in windows) for x, y in runs), runs
+
+
+def test_a_stored_presets_packed_footswitch_comes_up_unlit(unit):
+    """The stock function that takes a stored preset's packed record (0x280c2194), as a whole: header (its node count at +0x15), then a
+    node of 0x2c bytes from +0x18, whose LED, type, colour, and block it copies."""
+    m, rec = unit.m, bytearray(0x18 + 0x2c)
+    rec[0x15], rec[0x18], rec[0x19], rec[0x1a:0x1d] = 1, 1, 1, LIT
+    struct.pack_into('<I', rec, 0x2c, HANDLE)
+    m.stub(STORE_OBJ, lambda m: m.reg('r0', STORE))
+    for block, want in (((CLICK, False), b'\0' + m.read(m.call(RGB, METRONOME_CATEGORY, 0), 3)), ((OTHERS[0], False), b'\1' + LIT)):
+        unit.blocks = {HANDLE: block}
+        m.write(REC, bytes(rec))
+        m.log.clear()
+        assert m.call(PACKED, SWITCH, REC) == 0
+        at = STORE + 0x1c0 * (SWITCH + 1)
+        assert [r[:2] for r in m.calls(bo.LIST_ADD)] == [(STORE + 0x20 + 0x20 * SWITCH, at)]
+        assert (m.read(at + 9, 1), struct.unpack('<I', m.read(at + 0xc, 4))[0], m.read(at + 0x20, 4)) == (b'\1', HANDLE, want), block

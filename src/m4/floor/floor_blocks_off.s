@@ -3,7 +3,8 @@
 @ and its footswitch unlit, as a press that turned it off would leave them; snapshot select leaves its on/off as it is; and its
 @ menu shows no Snapshot Bypass, as the Output block's. Each entry stands in a stock bl.
 @   bo_apply   a preset load's apply of a block record (0x28146dec)
-@   bo_node    its footswitch section putting each node it loaded in its list (0x280c1c54)
+@   bo_node    its footswitch section putting each node it loaded in its list: of a preset sent over USB (0x280c1c54), and of a stored
+@              one, whose footswitches are packed records (0x280c21fc)
 @   bo_select  snapshot select's on/off of a block (0x280db338)
 @   bo_hidden  the Output test of the Snapshot Bypass item's paint (0x280aced2) and turn (0x280ae842)
 .syntax unified

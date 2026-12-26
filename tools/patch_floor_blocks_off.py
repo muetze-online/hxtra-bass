@@ -9,11 +9,14 @@ so a footswitch that also turns other blocks on comes up with them out of step w
 as it is, whatever the block's Snapshot Bypass says, and the block's action menu has no Snapshot Bypass on Knob 5, as the Output
 block's has none.
 
-Each of the five stock calls goes to src/m4/floor/floor_blocks_off.s, which goes on into the function called. The Floor loads the
+Each of the six stock calls goes to src/m4/floor/floor_blocks_off.s, which goes on into the function called. The Floor loads the
 signal flow before the footswitches (0x280fdeb4), as the Stomp, so the node's block is there to ask. The module sits in the unused
 Entry 2 copy right under Save Fix's window. Hold Sustain, the Stomp's other such block, is not on the Floor.
-Sites found 2026-12-23 (Ghidra). Checked 2026-12-23: tests/test_floor_blocks_off.py (emulator, on the built image). Not yet run on
-a unit."""
+Two calls put a footswitch node in its list: a preset written over USB lists its footswitches as maps (0x280c1c54), one saved on the unit
+as packed records (0x280c2194, its call 0x280c21fc). With the first alone a saved preset came up with the block off and the LED on.
+Sites found 2026-12-23 (Ghidra), the second list call 2026-12-26. Checked 2026-12-26: tests/test_floor_blocks_off.py (emulator, on the
+built image). On the unit 2026-12-26, without the second list call: the block loads off, unlit from USB; a trace showed the saved
+preset's node at 0x280c21fc alone, with the same answers to the module's questions. The second call is not yet run on a unit."""
 import hashlib
 import os
 
@@ -32,6 +35,7 @@ APPLY, LIST_ADD, SET_BYPASS, IS_OUTPUT = 0x28144f50, 0x28107ba8, 0x281483d0, 0x2
 SITES = (                                       # (stock bl, the function it calls, the module's entry, what it is)
     (0x28146dec, APPLY, 'bo_apply', "a preset load's apply of a block record"),
     (0x280c1c54, LIST_ADD, 'bo_node', "a preset load's footswitch node put in its list"),
+    (0x280c21fc, LIST_ADD, 'bo_node', "a stored preset's, from its packed record"),
     (0x280db338, SET_BYPASS, 'bo_select', "snapshot select's on/off of a block"),
     (0x280aced2, IS_OUTPUT, 'bo_hidden', "the Output test of the Snapshot Bypass item's paint"),
     (0x280ae842, IS_OUTPUT, 'bo_hidden', "the Output test of the Snapshot Bypass item's turn"),
@@ -52,7 +56,7 @@ ROOM_MD5 = '8e55fcbd9394b4fb15187363b1f5a4f6'   # its stock bytes (Entry 2's, as
 
 
 def patch(l6ia_bytes, log=print):
-    """The image with the five calls going through the module (Entry 0, nothing else)."""
+    """The image with the six calls going through the module (Entry 0, nothing else)."""
     e0 = bytearray(kp.get_entry_swapped(l6ia_bytes, 0))
 
     def rd(va, n):
