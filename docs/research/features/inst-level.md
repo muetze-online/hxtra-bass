@@ -20,7 +20,7 @@ A level for each of seven instruments, picked in Global Settings, and a preset's
 ## The names
 
 - A press on Active Instr. opens the stock name editor in a mode of its own (4), which only `inst_names.s` answers. `in_click` owns the press (`0x28dcee60`), as the stock one would go back to Inst 1. OK writes the texts of Active Instr. in place, Cancel leaves them.
-- They are kept in the main store's records of IDs 33..44 (Variax settings, which the store write refuses and no preset takes): 60 characters in base 81, five to a record, the last four a check. The stock Globals file holds them, so there is no second file, and a backup of the Global Settings from HX Edit brings them back.
+- They are kept in the main store's records of IDs 33..44 (Variax settings, which the store write refuses and no preset takes): 60 characters in base 81, five to a record, the last four a check. The stock Globals file holds them, so there is no second file. A restore that writes the records back bit for bit as integers brings the names back [verified offline: `tests/test_inst_names.py`]. Whether HX Edit's restore does is not tried, and what it wrote to records 35 and 36 on 2026-12-17 speaks against it: values one float step off ([m4/settings.md](../m4/settings.md)), which a name's integer of up to 32 bits does not survive.
 - Restore Global Settings puts the first names back.
 
 ## Measured on the unit [2026-12-22, from RAM, a test image that takes USB 5/6 as the instrument]
