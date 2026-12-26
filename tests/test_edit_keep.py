@@ -47,9 +47,8 @@ class Keep:
 
     def info(self, m):
         block = self.blocks.get(m.reg('r1'))
-        if block is None:
-            return m.reg('r0', -1)
-        m.write(m.reg('r2') + 1, struct.pack('<H', block[0]))
+        # an empty position is no error in the firmware (0x28e0fe94 -> 0x28e0fafc): 0, with ~0 for the model
+        m.write(m.reg('r2') + 1, struct.pack('<I', 0xffffffff if block is None else block[0]))
         m.reg('r0', 0)
 
     def param(self, m):

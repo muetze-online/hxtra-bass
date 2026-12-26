@@ -19,7 +19,7 @@
 
 .include "keep.inc"                 @ the stock functions, from tools/features/edit_keep.py CALLED, which asserts their bytes:
                                     @ CONTEXT () -> the block model's context
-                                    @ BLOCK_INFO (context, position, &info[0x34]): < 0 for none; the model's preset ID at info + 1
+                                    @ BLOCK_INFO (context, position, &info[0x34]): the model's preset ID, a u32 at info + 1; an empty position returns 0 too, its ID ~0
                                     @ PARAM_READ (context, position, &{-2, index, u8 list}, &{u8 type, u32 value}, [sp] 0, [sp + 4] 0)
                                     @ MEMSET (dst, byte, count)
 .equ FIRST, 24                      @ the most values of a first list noted: an added knob past them keeps its default
@@ -58,6 +58,10 @@ ek_arm:
     CALL BLOCK_INFO
     cmp r0, #0
     blt 4f
+    ldrb.w r0, [sp, #0x43]
+    ldrb.w r1, [sp, #0x44]
+    orrs r0, r1
+    bne 4f                          @ an empty position: no note, or ek_match counts it as a block
     ldrb.w r0, [sp, #0x41]
     ldrb.w r1, [sp, #0x42]
     orr r0, r0, r1, lsl #8
