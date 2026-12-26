@@ -1,5 +1,5 @@
-"""tools/mac/record_mac.swift and noise_mac.swift, compiled and run without a device: the sample formats, the exit
-status of a gap, a short and an empty recording, and the noise against the one the tools compute."""
+"""tools/mac/record_mac.swift, noise_mac.swift and play_mac.swift, compiled and run without a device: the sample
+formats, the exit status of a gap, a short and an empty recording, and the two signals against the ones computed here."""
 import os
 import shutil
 import subprocess
@@ -53,7 +53,7 @@ def test_the_recorder(tmp_path_factory, tmp_path):
     assert r.returncode == 1 and "no audio" in r.stderr and not os.path.exists(wav)
 
 
-def test_the_player(tmp_path_factory, tmp_path):
+def test_the_noise(tmp_path_factory, tmp_path):
     """Its noise is the one the tools compute; a level that clips or is no number is refused."""
     player, f = _build(tmp_path_factory, "noise_mac"), str(tmp_path / "n.f32")
     assert subprocess.run([player, "--file", f, "0.5", "-24"]).returncode == 0
@@ -61,5 +61,18 @@ def test_the_player(tmp_path_factory, tmp_path):
     assert len(x) == 24000 and np.max(np.abs(x - fr.noise(24000, -24.0))) < 1e-7
     os.remove(f)
     for level in ("-4", "loud"):
+        r = subprocess.run([player, "--file", f, "0.1", level], capture_output=True)
+        assert r.returncode == 2 and not os.path.exists(f)
+
+
+def test_the_plucks(tmp_path_factory, tmp_path):
+    """Two a second, a 110 Hz sawtooth that has decayed to 1/e after 0.25 s."""
+    player, f = _build(tmp_path_factory, "play_mac"), str(tmp_path / "p.f32")
+    assert subprocess.run([player, "--file", f, "1.25", "0.5"]).returncode == 0
+    k = np.arange(60000) % 24000
+    want = 0.5 * (2 * (k * 110 / 48000 % 1) - 1) * np.exp(-k / 12000)
+    assert np.max(np.abs(np.fromfile(f, "<f4") - want)) < 1e-6
+    os.remove(f)
+    for level in ("1.5", "-0.1", "loud"):
         r = subprocess.run([player, "--file", f, "0.1", level], capture_output=True)
         assert r.returncode == 2 and not os.path.exists(f)

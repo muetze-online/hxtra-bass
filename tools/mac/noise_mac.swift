@@ -76,7 +76,7 @@ AudioObjectGetPropertyDataSize(dev, &cfgAddr, 0, nil, &cfgSize)
 let cfg = UnsafeMutableRawPointer.allocate(byteCount: Int(cfgSize), alignment: 16)
 AudioObjectGetPropertyData(dev, &cfgAddr, 0, nil, &cfgSize, cfg)
 let nch = UnsafeMutableAudioBufferListPointer(cfg.assumingMemoryBound(to: AudioBufferList.self)).reduce(0) { $0 + Int($1.mNumberChannels) }
-guard chans.allSatisfy({ $0 >= 0 && $0 < nch }) else { say("the device has \(nch) output channels"); exit(1) }
+guard chans.count == args[3].split(separator: ",").count, chans.allSatisfy({ $0 >= 0 && $0 < nch }) else { say("channels \(args[3]): the device has \(nch) output channels"); exit(1) }
 let on = (0..<nch).map { chans.contains($0) }
 var proc: AudioDeviceIOProcID?
 let made = AudioDeviceCreateIOProcIDWithBlock(&proc, dev, nil) { _, _, _, outData, _ in
