@@ -5,12 +5,14 @@ It tests the build already running on the unit and never boots, flashes or resta
 HX_SCREEN_MIRROR=1 HX_USB_INPUT=1 (hxboot), close HX Edit, put the unit on its Home screen (the run puts it in Stomp footswitch
 mode, and back in the mode it found at the end), then:
 
-  hx_devtest.py                     # every case
+  hx_devtest.py                     # every case but volume_off
   hx_devtest.py --only bpm,tuner    # by case name
+  hx_devtest.py --only volume_off   # LOUD: the phones and Main go to full level; unplug or turn down what is connected
   hx_devtest.py --list
   hx_devtest.py --record devtest    # also records the run (build/recordings/devtest.mov, as hx_mirror.py view --record)
 
-Each case starts and ends on the Home screen and puts back every setting it changes; nothing is saved to the unit. The preset the
+Each case starts and ends on the Home screen and puts back every setting it changes, also when it fails (a setting that
+can't be put back is a failure of its own, "settings"); nothing is saved to the unit. The preset the
 run began on is loaded again at the end if another one is loaded by then. Without a TAP/TUNER label in any footswitch mode the run
 can't tell Stomp mode, and the cases that need it are skipped: in Preset mode their footswitches would load presets.
 
@@ -24,6 +26,7 @@ import functools
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -122,6 +125,7 @@ class Unit:
         os.makedirs(OUT, exist_ok=True)
         self.shot = os.path.join(OUT, 'screen.png')
         self.start = None
+        self.left = []              # undo()'s: the settings a case could not put back
 
     # -- the screen
 
@@ -467,16 +471,57 @@ def knob_under(x):
 # -- the cases: each takes a Unit, starts and ends on the Home screen, and raises Fail or Skip
 
 CASES = []
+NAMED_ONLY = set()                  # the cases that run only when named (--only)
 NEEDS_STOMP = set()                 # the cases that press footswitches or read the TAP label: only in a Stomp mode told for sure
 
 
-def case(name, what, stomp=False):
+def case(name, what, stomp=False, named=False):
     def add(fn):
         CASES.append((name, what, fn))
         if stomp:
             NEEDS_STOMP.add(name)
+        if named:
+            NAMED_ONLY.add(name)
         return fn
     return add
+
+
+def undo(u, what, fn, tries=2):
+    """Runs fn, which puts what back as the case found it, again if it fails (a value misread). What still isn't back is left to the
+    end of the run (run), so it hides neither the case's own failure nor the other settings' way back."""
+    why = None
+    for _ in range(tries):
+        try:
+            fn()
+            return
+        except Exception as e:  # noqa: BLE001 (kept in u.left and reported)
+            why = str(e) or repr(e)
+    u.left.append((what, fn, why))
+
+
+@contextlib.contextmanager
+def setting(u, section, at, want, values, knob=None):
+    """A Global Settings value on want for the with block, and back after. at is the knob on section's first page, its label
+    (label_knob), or a function of u that pages to it; knob is the knob if its page is open already. The value it had is read before
+    the first turn, so a turn that fails halfway is undone too."""
+    def find():
+        return at if isinstance(at, int) else label_knob(u, at) if isinstance(at, (str, re.Pattern)) else at(u)
+    if knob is None:
+        u.global_settings(section)
+        knob = find()
+    was = u.value(knob)
+    if norm(was) not in {norm(v) for v in values}:
+        raise Fail(f'{section}: knob {knob} reads {was!r}, not one of {values}; nothing was turned')
+
+    def back():
+        u.global_settings(section)
+        u.dial(find(), was, values)
+        u.home()
+    try:
+        u.dial(knob, want, values)
+        yield
+    finally:
+        undo(u, f'{section}: {at if isinstance(at, str) else "knob " + str(knob)}, {was}', back)
 
 
 def tap_footswitch(u):
@@ -535,23 +580,18 @@ def t_bpm(u):
     ln = u.see(re.compile(r'^(\d{2,3}|--)'), region, what='the tempo at the top left')
     tap = tap_footswitch(u)
     old = int(re.match(r'\d+', ln.text).group()) if re.match(r'\d+', ln.text) else None
-    taps(u, tap, 120)
-    end = time.monotonic() + 3
-    while not 115 <= tempo(u, region) <= 125:
-        if time.monotonic() > end:
-            raise Fail(f'the tempo reads {tempo(u, region)} after taps 0.5 s apart, not about 120')
-    if old:
-        taps(u, tap, old)
-    font = ('XL', 'L', 'M', 'S', 'Off')
-    u.global_settings('BPM Display')
-    was = u.dial(1, 'Off', font)
-    u.home()
     try:
-        u.gone(re.compile(r'^\d{2,3}'), region)
+        taps(u, tap, 120)
+        end = time.monotonic() + 3
+        while not 115 <= tempo(u, region) <= 125:
+            if time.monotonic() > end:
+                raise Fail(f'the tempo reads {tempo(u, region)} after taps 0.5 s apart, not about 120')
     finally:
-        u.global_settings('BPM Display')
-        u.dial(1, was, font)
+        if old:
+            taps(u, tap, old)
+    with setting(u, 'BPM Display', 1, 'Off', ('XL', 'L', 'M', 'S', 'Off')):
         u.home()
+        u.gone(re.compile(r'^\d{2,3}'), region)
 
 
 @case('tap_color', 'Tap LED Color: the TAP ring takes the colour picked in Global Settings > Displays', stomp=True)
@@ -560,10 +600,7 @@ def t_tap_color(u):
     k = int(tap_footswitch(u)[2]) - 1
     if k > 2:
         raise Skip('TAP is on FS4/FS5, which have no ring')
-    colours = tap_colours()
-    u.global_settings('Displays')
-    was = u.dial(label_knob(u, TAP_LED), 'Green', colours)
-    try:
+    with setting(u, 'Displays', TAP_LED, 'Green', tap_colours()):
         u.home()
         end = time.monotonic() + 3
         while True:
@@ -574,10 +611,6 @@ def t_tap_color(u):
             if time.monotonic() > end:
                 raise Fail(f'the TAP ring is {c:06x} (0xBBGGRR), not green')
             u.s.wait(0.1)
-    finally:
-        u.global_settings('Displays')
-        u.dial(label_knob(u, TAP_LED), was, colours)
-        u.home()
 
 
 @case('breathing_line', 'Breathing Line: the Home divider moves; Type Off stills it')
@@ -592,17 +625,11 @@ def t_breathing_line(u):
     if not moving():
         raise Fail('the divider does not change in 0.5 s')
     types = ('Off', 'Steady', 'Breathe', 'Cylon', 'Comet', 'Heart', 'Sparkle')
-    u.global_settings('Breathing Line')
-    was = u.dial(2, 'Off', types)
-    try:
+    with setting(u, 'Breathing Line', 2, 'Off', types):
         u.home()
         u.s.wait(0.5)
         if moving():
             raise Fail('the divider still moves with Type Off')
-    finally:
-        u.global_settings('Breathing Line')
-        u.dial(2, was, types)
-        u.home()
 
 
 def meter_total(text):
@@ -744,17 +771,10 @@ def steady_tap(u):
         knob = None
     colours = tap_colours()
     was = u.value(knob) if knob else None
-    was = was if was and norm(was) in ('rainbow', 'random') else None
-    try:
-        if was:
-            u.dial(knob, 'Red', colours)
+    changes = was and norm(was) in ('rainbow', 'random')
+    with setting(u, 'Displays', TAP_LED, 'Red', colours, knob) if changes else contextlib.nullcontext():
         u.home()
         yield
-    finally:
-        if was:
-            u.global_settings('Displays')
-            u.dial(label_knob(u, TAP_LED), was, colours)
-            u.home()
 
 
 def steadied(fn):
@@ -784,6 +804,41 @@ def step_to(u, knob, want, way, steps=16):
     raise Fail(f'knob {knob} did not reach {want!r}; it reads {own_value(u, knob)!r}')
 
 
+@contextlib.contextmanager
+def fs6_function(u, want):
+    """Footswitches > FS6 Function on want for the with block, and back after."""
+    from features import long_press
+    values = [norm(v.decode()) for v in long_press.FUNCTIONS[0].values]
+    default = values[long_press.FUNCTIONS[0].default]
+
+    def turn(to):
+        u.global_settings('Footswitches')
+        knob = label_knob(u, 'FS6')
+        now = norm(own_value(u, knob))
+        if now not in values:
+            raise Fail(f'FS6 Function reads {now!r}, not one of {values}')
+        if now != to and to == default:
+            u.press(f'knob{knob}', settle=0.6)      # a knob press resets to the default, Stomp 6
+            if norm(own_value(u, knob)) != to:
+                raise Fail(f'a press of knob {knob} left FS6 Function on {own_value(u, knob)!r}, not {to!r}')
+        elif now != to:
+            step_to(u, knob, to, 1 if values.index(to) > values.index(now) else -1)
+        return now
+
+    def back():
+        turn(was)
+        u.home()
+    u.global_settings('Footswitches')
+    was = norm(own_value(u, label_knob(u, 'FS6')))
+    if was not in values:
+        raise Fail(f'FS6 Function reads {was!r}, not one of {values}; it was not turned')
+    try:
+        turn(norm(want))
+        yield
+    finally:
+        undo(u, f'Footswitches: FS6 Function, {was}', back)
+
+
 def other_rings(u, tap):
     """The rings now but TAP's (its index, or None), which blinks with the tempo whatever its colour."""
     return [r for k, r in enumerate(u.leds()) if k != tap]
@@ -806,13 +861,7 @@ def t_global_eq(u):
     tap = u.find(TAP, TAP_LABELS)               # a hold of TAP opens the tuner, so the case holds another footswitch
     tap = int(tap.cx // (hm.W / 3)) if tap else None
     fs = next(f'fs{k}' for k in (1, 2, 3) if k - 1 != tap)
-    u.global_settings('Footswitches')
-    knob = label_knob(u, hold_label(int(fs[2])))
-    hold_was = u.dial(knob, 'FS6', holds)
-    fn = label_knob(u, 'FS6')
-    fn_was = own_value(u, fn)
-    try:
-        step_to(u, fn, 'GlobalEQ', 1)
+    with setting(u, 'Footswitches', hold_label(int(fs[2])), 'FS6', holds), fs6_function(u, 'GlobalEQ'):
         for leave in ('fs1', 'fs2', 'fs3'):
             u.home()
             rings = other_rings(u, tap)
@@ -852,16 +901,6 @@ def t_global_eq(u):
         u.see('global eq', what=f'Global EQ after a hold of {fs} in the Edit view')
         u.press(fs, settle=0.6)
         until_home(u)
-    finally:
-        u.home()
-        u.global_settings('Footswitches')
-        u.dial(label_knob(u, hold_label(int(fs[2]))), hold_was, holds)
-        fn = label_knob(u, 'FS6')
-        if norm(fn_was) == norm(long_press.FUNCTIONS[0].values[1].decode()):
-            u.press(f'knob{fn}', settle=0.6)    # a knob press resets to the default, Stomp 6
-        else:
-            step_to(u, fn, fn_was, -1)
-        u.home()
 
 
 @case('hold_blink', 'Long press blink: a hold that presses FS6 puts the held footswitch\'s ring on the blink mode, then gives it '
@@ -875,13 +914,7 @@ def t_hold_blink(u):
     tap = int(tap.cx // (hm.W / 3)) if tap else None
     fs = next(f'fs{k}' for k in (1, 2, 3) if k - 1 != tap)
     k = int(fs[2]) - 1
-    u.global_settings('Footswitches')
-    hold_was = u.dial(label_knob(u, hold_label(int(fs[2]))), 'FS6', holds)
-    fn = label_knob(u, 'FS6')
-    fn_was = own_value(u, fn)
-    try:
-        if norm(fn_was) != norm(stomp):
-            u.press(f'knob{fn}', settle=0.6)    # a knob press resets to the default, Stomp 6
+    with setting(u, 'Footswitches', hold_label(int(fs[2])), 'FS6', holds), fs6_function(u, stomp):
         u.home()
         for _ in range(2):                      # twice, so the blocks on FS6 end as they were
             before = u.leds()[k]
@@ -899,13 +932,6 @@ def t_hold_blink(u):
             after = u.leds()[k]
             if after != before:
                 raise Fail(f'{fs}\'s ring is {after} after the blink, {before} before')
-    finally:
-        u.home()
-        u.global_settings('Footswitches')
-        u.dial(label_knob(u, hold_label(int(fs[2]))), hold_was, holds)
-        if norm(fn_was) != norm(stomp):
-            step_to(u, label_knob(u, 'FS6'), fn_was, -1)
-        u.home()
 
 
 @case('preset_color', 'Preset LED Color: in Preset footswitch mode the current preset\'s ring takes the colour picked in '
@@ -915,33 +941,31 @@ def t_preset_color(u):
     colours = ('Red', 'DkOrange', 'LtOrange', 'Yellow', 'Green', 'Teal', 'Blue', 'Violet', 'Pink', 'White')
     green = lambda c, mode: mode == 1 and (c >> 8 & 0xff) > 2 * max(c & 0xff, c >> 16)
     blue = lambda c, mode: mode == 1 and (c >> 16) > 2 * max(c & 0xff, c >> 8 & 0xff)
-    u.global_settings('Displays')
-    u.page_to('Preset')
-    was = u.dial(1, 'Green', colours)
-    u.home()
+
+    def at(u):
+        u.page_to('Preset')
+        return 1
     presses, k = 0, None
     try:
-        for _ in range(4):                      # PAGE◀ steps the footswitch mode; Preset mode lights one ring, the current preset's
-            lit = [i for i, (c, mode) in enumerate(u.leds()) if mode]
-            if len(lit) == 1 and green(*u.leds()[lit[0]]):
-                k = lit[0]
-                break
-            u.press('page_left', settle=0.6)
-            presses += 1
-        if k is None:
-            raise Fail(f'no footswitch mode lit one green ring: {u.leds()}')
-        u.global_settings('Displays')
-        u.page_to('Preset')
-        u.dial(1, 'Blue', colours)
-        u.home()
-        c, _ = ring(u, k, want=blue)
-        if not blue(c, 1):
-            raise Fail(f'after Preset LED Color went to Blue, FS{k + 1}\'s ring is {c:06x} (0xBBGGRR)')
+        with setting(u, 'Displays', at, 'Green', colours):
+            u.home()
+            for _ in range(4):                  # PAGE◀ steps the footswitch mode; Preset mode lights one ring, the current preset's
+                lit = [i for i, (c, mode) in enumerate(u.leds()) if mode]
+                if len(lit) == 1 and green(*u.leds()[lit[0]]):
+                    k = lit[0]
+                    break
+                u.press('page_left', settle=0.6)
+                presses += 1
+            if k is None:
+                raise Fail(f'no footswitch mode lit one green ring: {u.leds()}')
+            u.global_settings('Displays')
+            u.page_to('Preset')
+            u.dial(1, 'Blue', colours)
+            u.home()
+            c, _ = ring(u, k, want=blue)
+            if not blue(c, 1):
+                raise Fail(f'after Preset LED Color went to Blue, FS{k + 1}\'s ring is {c:06x} (0xBBGGRR)')
     finally:
-        u.global_settings('Displays')
-        u.page_to('Preset')
-        u.dial(1, was, colours)
-        u.home()
         for _ in range(presses):
             u.press('page_right', settle=0.6)
 
@@ -992,29 +1016,15 @@ def t_more_snapshots(u):
     def back(fs):
         foot_hold(u, 'fs1', settle=1.5)         # in 4..6: the footswitches stay on 1..3 until the tap, not just after the hold
         foot_tap(u, fs, settle=0.6)
-    sel = ('Hold', 'Tap')
-    u.global_settings('Footswitches')
-    was = u.dial(label_knob(u, 'BankSel'), 'Hold', sel)
-    try:
+    with setting(u, 'Footswitches', 'BankSel', 'Hold', ('Hold', 'Tap')):
         snapshot_flips(u, there, back)
-    finally:
-        u.global_settings('Footswitches')
-        u.dial(label_knob(u, 'BankSel'), was, sel)
-        u.home()
 
 
 @case('more_snapshots_tap', 'More snapshots, Snapshot BankSel on Tap: in Snapshot mode the lit footswitch again flips to 4..6 '
       'and back', stomp=True)
 def t_more_snapshots_tap(u):
-    sel = ('Hold', 'Tap')
-    u.global_settings('Footswitches')
-    was = u.dial(label_knob(u, 'BankSel'), 'Tap', sel)
-    try:
+    with setting(u, 'Footswitches', 'BankSel', 'Tap', ('Hold', 'Tap')):
         snapshot_flips(u, lambda fs, unchanged: foot_tap(u, fs, settle=0.6), lambda fs: foot_tap(u, fs, settle=0.6))
-    finally:
-        u.global_settings('Footswitches')
-        u.dial(label_knob(u, 'BankSel'), was, sel)
-        u.home()
 
 
 LIT_NAMES = ('Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot')    # snapshots 1..6, named so Vision reads FS1's label
@@ -1227,17 +1237,12 @@ VOLUME_CONTROLS = re.compile(r'volume(controls)?$')
 VOLUME_VALUES = ('Phones', 'Main+HP', 'Off')
 
 
-@case('volume_off', 'Volume Off: Ins/Outs > Volume Controls reads Phones, Main+HP or Off and turns to each')
+@case('volume_off', 'Volume Off: Ins/Outs > Volume Controls reads Phones, Main+HP or Off and turns to each. LOUD: with Off the phones '
+      'and Main play at full level, whatever the VOLUME knob; unplug or turn down what is connected', named=True)
 def t_volume_off(u):
-    u.global_settings('Ins/Outs')
-    knob = label_knob(u, VOLUME_CONTROLS)
-    was = u.dial(knob, 'Off', VOLUME_VALUES)
-    try:
-        for want in VOLUME_VALUES:
-            u.dial(knob, want, VOLUME_VALUES)
-    finally:
-        u.dial(knob, was, VOLUME_VALUES)
-        u.home()
+    with setting(u, 'Ins/Outs', VOLUME_CONTROLS, 'Phones', VOLUME_VALUES):
+        for want in ('Main+HP', 'Off'):
+            u.dial(label_knob(u, VOLUME_CONTROLS), want, VOLUME_VALUES)
 
 
 ACTIVE_INSTR, INSTR_LEVEL = re.compile(r'^active(instr)?$'), re.compile(r'^(instr)?level$')
@@ -1256,18 +1261,29 @@ def t_instrument_level(u):
     u.global_settings('Instrument')
     active, level = label_knob(u, ACTIVE_INSTR), label_knob(u, INSTR_LEVEL)
     name, was = u.value(active), u.value(level)
-    way = step(level, 1)
+
+    def seek(knob, want, steps=32):                 # value by value, one way, then the other
+        for go in (-4, 4):
+            for _ in range(steps):
+                if u.value(knob) == want:
+                    return
+                u.turn(f'knob{knob}', go, settle=0.4)
+        if u.value(knob) != want:
+            raise Fail(f'knob {knob} reads {u.value(knob)!r}, not {want!r}')
+
+    def back():
+        u.global_settings('Instrument')
+        seek(label_knob(u, ACTIVE_INSTR), name)     # first: the level is the active instrument's
+        seek(label_knob(u, INSTR_LEVEL), was)
+        u.home()
     try:
+        step(level, 1)
         now = u.value(level)
-        back = -step(active, 1)
-        step(active, back)
+        step(active, -step(active, 1))
         if (u.value(active), u.value(level)) != (name, now):
             raise Fail(f'back at {u.value(active)!r} with {u.value(level)!r}, not {name!r} with {now!r}')
     finally:
-        u.turn(f'knob{level}', -4 * way, settle=0.4)
-    if u.value(level) != was:
-        raise Fail(f'Instr. Level is back at {u.value(level)!r}, not {was!r}')
-    u.home()
+        undo(u, f'Instrument: {name}, Instr. Level {was}', back)
 
 
 def warn(what, why):
@@ -1275,9 +1291,17 @@ def warn(what, why):
 
 
 def run(names=None, record=None, stop=False):
-    """Runs the cases (names, or all) and puts the unit back as found: preset, footswitch mode. Returns [{case, status, why,
-    seconds}], with a failed 'preset' at the end if the preset the run began on could not be loaded again."""
+    """Runs the cases (names, or all but NAMED_ONLY) and puts the unit back as found: settings, preset, footswitch mode. Returns
+    [{case, status, why, seconds}], with a failed 'settings', 'preset' or 'footswitch mode' at the end for what is not back."""
+    names = {n for n, _, _ in CASES} - NAMED_ONLY if names is None else set(names)
+    unknown = names - {n for n, _, _ in CASES}
+    if unknown:
+        raise ValueError(f'no case {", ".join(sorted(unknown))}')
     results = []
+
+    def not_back(what, why):
+        results.append({'case': what, 'status': 'FAIL', 'why': why, 'seconds': 0.0})
+        os.write(1, f'FAIL  {what:16s} {why}\n'.encode())
     with hm.Session(window=False, record=record, render=False) as s:
         Fail.session = s
         u = Unit(s)
@@ -1292,7 +1316,7 @@ def run(names=None, record=None, stop=False):
                 no_stomp = str(e)
                 warn('footswitch mode', no_stomp)
             for name, what, fn in CASES:
-                if names and name not in names:
+                if name not in names:
                     continue
                 t0 = time.monotonic()
                 try:
@@ -1311,34 +1335,38 @@ def run(names=None, record=None, stop=False):
                 except Exception as e:  # noqa: BLE001 (every failure is reported, the run goes on)
                     status, why = 'FAIL', str(e) if isinstance(e, Fail) else traceback.format_exc(limit=3)
                     shot = e.screen if isinstance(e, Fail) and e.screen is not None else s.last
-                    with open(os.path.join(OUT, f'{name}.png'), 'wb') as f:
-                        f.write(hm.png(shot, SCALE))
+                    if shot is not None:        # None before the first frame
+                        with open(os.path.join(OUT, f'{name}.png'), 'wb') as f:
+                            f.write(hm.png(shot, SCALE))
                     try:
                         u.home()
                         if mode is not None:
                             u.stomp_mode()      # a case that failed in another footswitch mode
                             no_stomp = ''
-                    except Fail as e2:
-                        no_stomp = no_stomp or str(e2)
+                    except Exception as e2:  # noqa: BLE001 (the next footswitch case looks for Stomp mode again)
+                        no_stomp = no_stomp or str(e2) or repr(e2)
                 results.append({'case': name, 'status': status, 'why': why, 'seconds': round(time.monotonic() - t0, 1)})
                 os.write(1, f'{status}  {name:16s} {why}\n'.encode())
                 if stop and status == 'FAIL':
                     break
         finally:
+            left, u.left = u.left, []
+            for what, back, _ in left:
+                undo(u, what, back, tries=1)    # once more, now that the cases are done
+            for what, _, why in u.left:
+                not_back('settings', f'{what} not put back: {why}')
             try:                                # before the footswitch mode, which the found preset's TAP label tells
                 said = u.put_back(found, edited)
                 if said:
                     warn('preset', said)
             except Exception as e:  # noqa: BLE001 (the footswitch mode and the report still follow)
-                why = str(e) or repr(e)
-                results.append({'case': 'preset', 'status': 'FAIL', 'why': why, 'seconds': 0.0})
-                os.write(1, f'FAIL  {"preset":16s} {why}\n'.encode())
+                not_back('preset', str(e) or repr(e))
             try:
                 u.home()
                 if mode is not None:
                     u.restore_mode(mode)
-            except Fail as e:
-                warn('footswitch mode', f'not put back: {e}')
+            except Exception as e:  # noqa: BLE001 (the report still follows)
+                not_back('footswitch mode', f'not put back: {str(e) or repr(e)}')
         u.ocr.stdin.close()
         Fail.session = None
     with open(os.path.join(OUT, 'report.json'), 'w') as f:
@@ -1355,18 +1383,22 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.list:
         for name, what, _ in CASES:
-            print(f'{name:16s} {what}')
+            print(f'{name:16s} {what}' + (' (only with --only)' if name in NAMED_ONLY else ''))
         return 0
     names = set(args.only.split(',')) if args.only else None
     unknown = (names or set()) - {n for n, _, _ in CASES}
     if unknown:
         sys.exit(f'hx_devtest: no case {", ".join(sorted(unknown))}')
     record = os.path.join(hm.RECORDINGS, args.record + '.mov') if args.record and os.sep not in args.record else args.record
-    results = run(names, record, args.stop)
+    was = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))   # a kill puts the unit back too, as Ctrl-C does
+    try:
+        results = run(names, record, args.stop)
+    finally:
+        signal.signal(signal.SIGTERM, was)
     passed, skipped, failed = ([r['case'] for r in results if r['status'] == status] for status in ('PASS', 'SKIP', 'FAIL'))
     print(f'{len(passed)} of {len(results)} passed' + (f'; skipped, not tested: {", ".join(skipped)}' if skipped else '')
           + (f'; failed: {", ".join(failed)}' if failed else ''))
-    return 1 if failed else 3 if skipped else 0
+    return 1 if failed else 3 if skipped or not results else 0
 
 
 if __name__ == '__main__':
