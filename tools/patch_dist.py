@@ -887,6 +887,26 @@ if MIX_P_SHIFT:
             if _k in _fc:
                 _fc[_k] = _sh(_fc[_k])
     MIX_P_XOVER = _sh(MIX_P_XOVER)
+# Fourth step of the exponents (2026-12-26): every auto-gain model measured again at Mix 50 % with Auto-Gain On and Dry
+# Align, now also with Freq on at gains 0 and 1. The rest above the aim is taken out exactly, dp = rest / 3.0103: dlaw at
+# Freq Off (gains 0, 1/2, 1), dp_full and dp_xover at gain 1/2, on top of everything above (MIX_P_SHIFT too). g_full and
+# g_xover are what the exponent with Freq on is off from there at gain 0 and gain 1 ([d0, d1], nine points each on the
+# grid of p_full and p_xover): p(g, f) = p(1/2, f) + E_HATS[0](g) d0(f) + E_HATS[2](g) d1(f). Computed for k = 0.6667
+MIX_GAIN_P = {
+}
+if MIX_SONE_K:
+    for _n, _v in MIX_GAIN_P.items():
+        _fc = MIX_FREQ[_n]
+        if 'dlaw' in _v:
+            MIX_LAWS[_n] = _p(MIX_LAWS[_n], _v['dlaw'])
+        if 'dp_full' in _v:
+            _fc['p_full'] = _p(_fc['p_full'], _v['dp_full'])
+        if 'dp_xover' in _v:
+            _fc['p_xover'] = _p(_fc.get('p_xover', MIX_P_XOVER), _v['dp_xover'])
+        for _k in ('g_full', 'g_xover'):
+            if _k in _v:
+                _fc[_k] = [[round(_s * x, 3) for x in d] for d in _v[_k]]
+# -- end MIX_GAIN_P
 MIX_RISE = [math.sin(math.pi * min(k / 8, 0.5)) for k in range(9)]
 MIX_NAMES = ('Mix', 'Blend')                           # Entry 3 name: Blend where the model has a Mix of its own
 GAIN_KNOBS = ('Gain', 'Drive', 'Fuzz', 'Sustain', 'Grit', 'Dist')   # D's knob: the first of these the model has
@@ -1065,8 +1085,10 @@ def plan_model(fw, m):
         assert (lv['min'], lv['max']) == (0.0, 1.0), f"{m['name']}: Level is not a 0..1 knob"
         table = terms[0][1]
         if GAIN[gain[0]['type']] == 'lin':                 # the legacy models' 0x225: linear gain, its 9 points in dB
+            ref = pt.curve_at(table, lv['default'])        # the dry gain interpolates it linearly as the unit does
+            plan['level_lin'] = [round(v / ref, 6) + 0.0 for v in table]
             table = [20 * math.log10(v) if v > 1e-6 else -120.0 for v in table]
-        ref = pt.curve_at(table, lv['default'])            # legacy: within 0.85 dB of the linear curve from 1/8 up
+        ref = pt.curve_at(table, lv['default'])
         plan['level'] = (lv['slot'], [v - ref for v in table])
     else:
         assert lv['min'] < 0.0 <= lv['max'] and lv['default'] == 0.0, f"{m['name']}: Level in dB, default not 0"
@@ -1524,7 +1546,7 @@ def mix_exprs(plan):
     measured delta): the wet signal lowered by D at every Mix, so the block stays as loud as its input at the
     reference level; else the dry signal raised by D along MIX_RISE. plan['freq'] (MIX_FREQ): with Freq on, the wet
     signal raised by E_cap(g, Freq) (the drive path lost the lows below Freq) and the exponent p taken from Freq and
-    Mode (p_full, MIX_P_XOVER) in place of the Off curve; Bitcrusher adds its BitDepth term (plan['bits']) below
+    Mode (p_full, MIX_P_XOVER, with g_full and g_xover also from the gain) in place of the Off curve; Bitcrusher adds its BitDepth term (plan['bits']) below
     MIX_BITS_TOP. All three (D, E, the BitDepth term) only with Auto-Gain On (AG_KEY). Freq Off leaves both gains as they
     were."""
     m = ('in',)
@@ -1540,6 +1562,10 @@ def mix_exprs(plan):
         p = ('curve', z(pv), g)                            # the exponent at Freq Off
         kp = ('curve', kk(pv), g)
         e = None
+
+        def on_gain(c, d, x, scale=1.0):                   # the exponent's curve c plus its two gain terms (MIX_GAIN_P)
+            return _sum([c] + [('mul', ('curve', z(h), g), ('curve', z([round(scale * v, 6) for v in r]), x))
+                               for h, r in zip((E_HATS[0], E_HATS[2]), d or ()) if any(r)])
         fc = plan.get('freq')
         if fc:
             kf = ('knob', plan['slots']['freq'])
@@ -1555,6 +1581,9 @@ def mix_exprs(plan):
                 pairs, x, pf = zip(fc['e_gain'], fc['e_freq']), t, ('curve', z(fc['p_full']), t)
                 px = ('curve', fc['p_xover'], t)
                 kf_, kx_ = ('curve', kk(fc['p_full']), t), ('curve', kk(fc['p_xover']), t)
+            gf, gx = fc.get('g_full'), fc.get('g_xover')
+            pf, px = on_gain(pf, gf, x), on_gain(px, gx, t)
+            kf_, kx_ = on_gain(kf_, gf, x, -3.0103), on_gain(kx_, gx, t, -3.0103)
             e = _sum([('mul', ('curve', z(a), g), ('curve', z(b), x)) for a, b in pairs if any(b)])
             # Mode (an int, 0 Full, 1 Xover) as the select's condition, as its own writes take it
             p = ('sel', on, p, ('sel', ('knob', plan['slots']['mode']), pf, px))
@@ -1597,7 +1626,9 @@ def mix_exprs(plan):
         dry = ('add', ('todb', ('curve', dcur, m)), ('mul', ('curve', MIX_RISE, m), delta))
     lv = plan['level']
     if lv is not None:
-        dry = ('add', dry, ('knob', lv[0]) if lv[1] is None else ('curve', lv[1], ('knob', lv[0])))
+        kl = ('knob', lv[0])
+        dry = ('add', dry, kl if lv[1] is None else ('todb', ('curve', plan['level_lin'], kl)) if plan.get('level_lin')
+               else ('curve', lv[1], kl))
     return ('expr', wet), ('expr', dry)
 
 

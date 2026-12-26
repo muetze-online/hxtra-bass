@@ -465,6 +465,9 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     lv = next(q for q in rn['params'] if q['slot'] == p['level'][0])
     top_db = lv['max'] if p['level'][1] is None else p['level'][1][-1]
     assert at(0.0, {lv['slot']: lv['max']})[1] == pytest.approx(top_db, abs=1e-3) and top_db > 0
+    if p.get('level_lin'):                               # a linear gain (legacy): half the amplitude half way up to 1/8
+        lo, hi = (at(0.0, {lv['slot']: x})[1] for x in (1 / 16, 1 / 8))
+        assert lo - hi == pytest.approx(-6.02, abs=0.01)
 
 
 @pytest.mark.firmware
@@ -985,6 +988,9 @@ def test_freq_constants_are_capped_and_on_the_grids():
     assert len(w) == 9 and w[0] == 0.0 and w[-1] == 1.0 and all(a < b for a, b in zip(w, w[1:]))
     for name, fc in pdist.MIX_FREQ.items():
         curves = [fc['p_full']] + ([fc['p_xover']] if 'p_xover' in fc else [])
+        for c, d in ((fc['p_full'], fc.get('g_full')), (fc.get('p_xover', pdist.MIX_P_XOVER), fc.get('g_xover'))):
+            assert d is None or len(d) == 2 and all(len(r) == 9 for r in d), name
+            curves += [[round(a + b, 2) for a, b in zip(c, r)] for r in d or ()]     # the exponent at gain 0 and gain 1
         assert all(len(c) == 9 and all(0.1 - 1e-9 <= x <= 2.0 for x in c) for c in curves), name
         if 'e' in fc:
             assert len(fc['e']) == 3 and all(len(r) == 9 and max(r) <= pdist.MIX_FREQ_CAP for r in fc['e']), name
@@ -994,6 +1000,18 @@ def test_freq_constants_are_capped_and_on_the_grids():
     bits = pdist.MIX_FREQ['HD2_DistBitcrusherMono']['bits']
     assert bits['knob'] == 'BitDepth' and all(len(r) == 9 and r[-1] == 0.0 for r in bits['e'])
     assert [n for n, fc in pdist.MIX_FREQ.items() if 'bits' in fc] == ['HD2_DistBitcrusherMono']
+
+
+def _p_want(fc, md, g, f):
+    """The exponent with Freq on from the constants, computed apart from mix_exprs: p at gain 1/2 plus MIX_GAIN_P's terms."""
+    if md:
+        c, d, x = fc.get('p_xover', pdist.MIX_P_XOVER), fc.get('g_xover'), f / 1000
+    else:
+        c, d, x = fc['p_full'], fc.get('g_full'), pt.curve_at(pdist.MIX_WARP, f / 1000) if 'e' in fc else f / 1000
+    p = pt.curve_at(c, x)
+    if d:
+        p += max(1 - 2 * g, 0) * pt.curve_at(d[0], x) + max(2 * g - 1, 0) * pt.curve_at(d[1], x)
+    return p
 
 
 def _mixer(p, ro, rn):
@@ -1009,7 +1027,7 @@ def _mixer(p, ro, rn):
 @pytest.mark.parametrize('name', sorted(pdist.MIX_FREQ))
 def test_freq_on_raises_the_wet_signal_by_e_and_takes_the_exponent_of_freq_and_mode(full, name, monkeypatch):
     """With Auto-Gain On and Freq on the wet signal is E(g, f) louder than at Off, in both Modes; at Freq Off as before (-D);
-    the exponent at Mix 50 % follows p_full (Full) and the Xover curve (Mode 1) instead of the gain curve. With Auto-Gain Off
+    the exponent at Mix 50 % follows p_full (Full) and the Xover curve (Mode 1), each with its gain terms, instead of the Off curve. With Auto-Gain Off
     neither: Mix 100 % is the stock level at every Freq and Gain."""
     import pmap
     monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 1.0)
@@ -1032,9 +1050,7 @@ def test_freq_on_raises_the_wet_signal_by_e_and_takes_the_exponent_of_freq_and_m
             e = _e_want(fc, g, f)
             for md in (0, 1):
                 assert ev(wet, f, 1.0, md) + d == pytest.approx(e, abs=0.01), (k, f, md)
-            u = pt.curve_at(pdist.MIX_WARP, f / 1000) if 'e' in fc else f / 1000
-            pf = pt.curve_at(fc['p_full'], u)
-            px = pt.curve_at(fc.get('p_xover', pdist.MIX_P_XOVER), f / 1000)
+            pf, px = _p_want(fc, 0, g, f), _p_want(fc, 1, g, f)
             assert ev(dry, f, 0.5, 0) == pytest.approx(pf * c45, abs=1e-3), (k, f)
             assert ev(dry, f, 0.5, 1) == pytest.approx(px * c45, abs=1e-3), (k, f)
             assert ev(wet, f, 0.5, 0) - ev(wet, f, 1.0, 0) == pytest.approx(pf * c45, abs=1e-3), (k, f)
