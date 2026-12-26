@@ -10,7 +10,7 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import long_press, more_snapshots as ms
-from firmware import branch_target, reader
+from firmware import branch_target, built_xl, calls, jumps, reader
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -79,8 +79,6 @@ def test_xl_more_snapshots_registers_native_hooks_and_builds_through_gate():
     assert engine is not None
     assert [branch_target(site, read(site, 4)) for site, _, handler in pm.XL_MENU.preset_calls] == [
         engine[handler] for _, _, handler in pm.XL_MENU.preset_calls]
-    for site, stock in ms.XL.select_sites:
-        assert branch_target(site, read(site, 4)) != stock
     module = patch.modules[ms.XL_MODULE]
     assert struct.pack('<I', snapshot_action | 1) in read(long_press_module.va, long_press_size)
     assert branch_target(ms.XL.next_cur[0], read(ms.XL.next_cur[0], 4)) == module['snaps_next_cur']
@@ -90,6 +88,65 @@ def test_xl_more_snapshots_registers_native_hooks_and_builds_through_gate():
     output, enabled = pm.menu_entries(load, MODS, {'HX_MORE_SNAPSHOTS': '1'}, IDS, layout=pm.XL_MENU)
     assert 'more_snapshots' in [features.name(feature) for feature in enabled]
     assert set(output) == {0, 7, 8}
+
+
+@pytest.mark.firmware
+def test_xl_build_sends_each_snapshot_hook_to_its_handler():
+    read, _, modules = built_xl({'HX_MORE_SNAPSHOTS': '1'}, MODS, IDS)
+    m = modules[ms.XL_MODULE]
+    for site, _ in ms.XL.select_sites:
+        assert calls(read, site) == m['snaps_select'], hex(site)
+    assert calls(read, ms.XL.snapshot_button[0]) == m['snaps_xl_button']
+    assert jumps(read, ms.XL.snapshot_mode_branch[0]) == m['snaps_xl_mode_branch']
+    assert jumps(read, ms.XL.cc_range) == m['snaps_xl_cc69'] and read(ms.XL.cc_range + 4, 2) == bytes.fromhex('00bf')
+    for site, _ in ms.XL_PLAY_SET_CALLS:
+        assert calls(read, site) == m['snaps_xl_play_set'], hex(site)
+    assert calls(read, ms.XL_PLAY_LOOKUP[0]) == m['snaps_xl_play_lookup']
+    assert calls(read, ms.XL_PLAY_LOOKUP_MEDIUM[0]) == m['snaps_xl_play_lookup_medium']
+    assert calls(read, ms.XL_CC69_OUT_CALL) == m['snaps_cc69_out']
+    for site, _, handler in ms.XL.sends:
+        assert calls(read, site) == m[handler], hex(site)
+
+
+FLIPPED = 4                         # in snaps_data: a Snapshot-mode button press flipped the bank
+
+
+def xl_snapshots(m4emu, current=1, bank=0, flipped=0):
+    """The XL module in unicorn, bank live and the preset holding a bank B -> (machine, address of a symbol, the stock selects)."""
+    code, symbols = m4emu.assemble(ms.XL_MODULE, MODS, IDS,
+                                   inc={'snapshots.inc': ms.snapshots_inc()}, layout=pm.XL_MENU)
+    at = lambda name: 0x28e60000 + symbols[name]
+    machine, selected = m4emu.M4(code, 0x28e60000), []
+    machine.stub(ms.XL.select, lambda m: selected.append((m.reg('r0'), m.reg('r1'))))
+    machine.stub(0x28dbb630)            # the repaint request
+    machine.u8(0x28470000 + ms.XL.cur, current)
+    machine.write(at('snaps_data'), bytes([bank, 1]))
+    machine.u8(at('snaps_data') + FLIPPED, flipped)
+    return machine, at, selected
+
+
+@pytest.mark.parametrize('index, flips', [(0, False), (1, True), (3, False), (4, False), (7, False)])
+@pytest.mark.parametrize('bank', [0, 1])
+def test_xl_a_snapshot_button_notes_only_a_bank_flip(m4emu, index, flips, bank):
+    """The current snapshot's button flips the bank and says so to the mode branch; another's selects it, and one past the
+    snapshots is stock's."""
+    machine, at, selected = xl_snapshots(m4emu, current=1, bank=bank)
+    machine.call(at('snaps_xl_button'), 0x28470000, index)
+    assert selected == [(0x28470000, index)]
+    assert machine.read(at('snaps_data'), 1)[0] == bank ^ flips
+    assert machine.read(at('snaps_data') + FLIPPED, 1)[0] == flips
+
+
+@pytest.mark.parametrize('flipped', [0, 1])
+@pytest.mark.parametrize('r3', [0, 1])
+def test_xl_the_mode_branch_stays_in_snapshot_mode_after_a_flip(m4emu, flipped, r3):
+    machine, at, _ = xl_snapshots(m4emu, flipped=flipped)
+    _, _, stays, leaves = ms.XL.snapshot_mode_branch
+    machine.stub(stays)
+    machine.stub(leaves)
+    machine.call(at('snaps_xl_mode_branch'), 0, 0, 0, r3)
+    assert [to for to, _ in machine.log] == [stays if r3 or flipped else leaves], 'stock bar the flip: a bne on r3'
+    assert machine.read(at('snaps_data') + FLIPPED, 1)[0] == 0, 'one press only'
 
 
 @pytest.mark.firmware

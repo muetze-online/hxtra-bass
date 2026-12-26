@@ -18,7 +18,7 @@ import patch_amp as pa
 import patch_phones
 import setting_ids
 from features import phones_block as pb
-from firmware import assert_virtual, branch_target, built, built_e0
+from firmware import assert_virtual, built_e0, built_modules, chain_at
 from test_metronome import assert_hooks_name_the_metronome
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -209,17 +209,22 @@ def test_off_unless_asked_for():
 @pytest.mark.parametrize('usb', (False, True))
 def test_firmware(usb):
     env = {'HX_PHONES_BLOCK': '1'} | ({'HX_USB_MONITOR': '1'} if usb else {})
-    read, on = built(env, MODS)
+    read, on, modules = built_modules(env, MODS)
     assert 'phones_block' in on and ('usb_monitor' in on) == usb
-    for fn, stock in ((pb.DEST_SEND, pb.DEST_SEND_STOCK), (pb.CHANGED, pb.CHANGED_STOCK), (pb.PAGE, pb.PAGE_STOCK)):
-        assert read(fn, 4) != stock and branch_target(fn, read(fn, 4)) > fn, f'{fn:#x} is hooked'
+    m = modules['src/m4/phones_block.s']
+    if not usb:                         # with USB monitoring its own sender takes DEST_SEND
+        assert chain_at(read, pb.DEST_SEND, 'entry', pb.DEST_SEND_STOCK) == (
+            [m['phones_block_dest_before']], [m['phones_block_dest_after']])
+    for fn, stock, handler in ((pb.CHANGED, pb.CHANGED_STOCK, 'phones_block_changed'), (pb.PAGE, pb.PAGE_STOCK, 'phones_block_page')):
+        before, after = chain_at(read, fn, 'entry', stock)
+        assert before == [] and after.count(m[handler]) == 1, f'{fn:#x} runs {handler}'
     assert_virtual(built_e0(env, MODS), pb, pb.SETTINGS[0])
 
 
 PHONES_BUILT_MD5 = {
-    'HX_PHONES_BLOCK': '348bc895bc5d25b886ffefe12385e88e',
-    'HX_PHONES_BLOCK HX_USB_MONITOR': '6895d67edc4f88f90cd1e32a63fd1174',
-    'HX_PHONES_BLOCK HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=2': 'b60ac96026608180da46b90822b09ae5',  # every DSP option
+    'HX_PHONES_BLOCK': 'b9e61b245589f3f9bc28f0c3286e847f',
+    'HX_PHONES_BLOCK HX_USB_MONITOR': '5d2509f2288de764a086a78a3ddb2994',
+    'HX_PHONES_BLOCK HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=2': '13cbf1ffe8205a4227912f40fb7e9df4',  # every DSP option
 }
 
 

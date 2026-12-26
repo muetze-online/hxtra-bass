@@ -13,7 +13,7 @@ A preset written over USB in that state does stop it. The M4's 1 KB send buffer 
 The audio task's wait is the `CJUMP 0x8eaf4 (DB)` at VISA `0x1763a7`. A tag-3 LDR block points it at `ay_wait` in `src/sharc/overload_guard.asm`, which calls the stock wait and then decides whether to run the block it was released for.
 
 - `AY_B` is a bucket of cycles (`EMUCLK`). Each wait adds the cycles the tasks under the audio task got while it slept, and takes off 1/16 of the cycles the audio task was busy before it. It is capped at 128 blocks' worth.
-- While the FFT worker was busy (`0xc4d18` not its own address), the time it took is its own and adds nothing.
+- While the FFT worker was busy (`0xc4d18` holds its own address: nobody waits on its semaphore), the time it took is its own and adds nothing.
 - With the bucket at 0 or less and a third task ready (audio and idle always are), the block is given away: the task sleeps again, with the semaphore set to 0, so a release already counted goes too. With nobody else ready the bucket is set to at least 16 blocks' worth.
 - Each block given away adds one to `AY_N`. Its low 16 bits go to the M4 in word 252 of both outgoing SPI frames, high half `0x0F5A`, unless the frame's payload reaches that word. Interrupts are off for the two writes.
 

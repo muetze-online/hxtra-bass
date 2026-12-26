@@ -63,6 +63,8 @@
 .equ CHANGED, 96
 .equ POSITION, 104
 .equ HELD, 108                      @ a byte per controller: a MIDI CC 1/2 moved it since the last load
+.equ BOXES, 112                     @ GR Meter's numbers this paint's places are clear of
+.equ BOX_LOW, 60                    @ a number under this row is at the bars' foot, else over their top
 
 exp_event:
     ldrb r1, [r0, #1]
@@ -364,6 +366,9 @@ exp_after:
 6:  ldr r0, [r5, #SHOWING]
     tst r0, #2
     beq 4f                          @ the bank view: the readouts' boxes are its
+    ldr.w r12, [r7, #WANT + 4]
+    cmp.w r12, #0
+    beq 4f                          @ no room for the readout beside GR's bars and numbers
     cmp.w r9, #STALE
     ite eq
     moveq r0, #LIVE
@@ -376,9 +381,8 @@ exp_after:
     str r0, [r1, #CONTENT]
     cmp r0, r2
     bne 7f
-    ldr r0, [r7, #WANT + 4]
     ldr r1, [r7, #DRAWN + 4]
-    cmp r0, r1
+    cmp r12, r1
     beq 8f                          @ the same readout in place: drawn again over itself, as a wipe first could show for a frame
 7:  ldr r0, [r7, #WANT + 4]
     movs r1, #1
@@ -441,6 +445,19 @@ exp_after:
 4:  adds r6, #1
     cmp r6, #2
     bne 1b
+.if GR_SHOWN
+    ldr r0, [sp, #32]
+    cbnz r0, 5f
+    bl boxes                        @ GR Meter drew its numbers since: one that came, went or moved asks for one more paint
+    ldrd r2, r3, [r5, #BOXES]
+    eors r0, r2
+    eors r1, r3
+    orrs r0, r1
+    beq 5f
+    ldr r1, =GR_REPAINT
+    movs r0, #1
+    str r0, [r1]
+.endif
 5:  add sp, #40
     pop {r3-r11, pc}
 
@@ -508,9 +525,9 @@ painted:
     moveq r0, #0
 3:  bx lr
 
-geometry:
-    push {r4, r6-r9, lr}
-    movs r4, #0
+geometry:                           @ WANT for this paint -> r0 nonzero while a GR bar is at Middle
+    push {r4, r6-r11, lr}
+    movs r4, #0                     @ 1 a GR bar at Middle, 2 the small font, 4 no readout
     movs r0, #0
     str r0, [r5, #WANT]
     str r0, [r5, #WANT + 4]
@@ -519,72 +536,176 @@ geometry:
     ldr r0, [r5, #SHOWING]
     cmp r0, #0
     beq 9f
-    movs r6, #0
-    movs r7, #116
-    movs.w r8, #0
-    movw r9, #314
-    movs r2, #1
-    movw r3, #318
+    movs r6, #0                     @ the bars' lowest row
+    movs r7, #116                   @ and their highest
+    mov.w r8, #0                    @ the columns GR's bars take at Left
+    mov.w r9, #0                    @ and at Right
 .if GR_SHOWN
+    bl boxes
+    strd r0, r1, [r5, #BOXES]
     ldr r0, =GR_SHOWN
     ldr r0, [r0]
-    cbz r0, 5f
-    ldr r0, =GR_LAYOUT
-    ldr r0, [r0]
-    ubfx r1, r0, #24, #7
-    and lr, r0, #GR_STACK
-    ubfx r0, r0, #8, #8
     cmp r0, #0
-    bne 1f
-    movs r4, #1
-    cmp.w lr, #0
-    beq 4f
-    movs r4, #3                     @ a 3-Band Comp's stack: higher and lower than one bar
-    movs r7, #STACK_TOP
-    b 5f
-4:  sub.w r7, r7, r1, lsr #1
-    cmp r1, #SMALL_FROM
-    it hs
-    movhs r4, #3
-    b 5f
-1:  cmp r0, #2
+    beq 5f
+    ldr r0, =GR_BARS
+    movs r1, #GR_BAR_COUNT
+1:  ldr r2, [r0, #0]                @ a bar's layout, 0 for none
+    cbz r2, 4f
+    ldr r3, [r0, #GR_BAR_OFFSET]    @ and how far from the edge, or up from a single bar's place at Middle, it starts
+    ubfx lr, r2, #24, #7
+    ubfx r2, r2, #8, #8
+    cmp r2, #0
     bne 2f
-    add.w r8, r1, #1
-    add.w r2, r1, #2
-    b 5f
-2:  cmp r0, #3
+    orr r4, r4, #1
+    add.w r12, lr, #1               @ Middle: its lowest row, as gr.py's middle_rows
+    rsb.w r12, lr, r12, lsr #1
+    adds r3, #118
+    add r12, r3
+    sub.w r3, r12, #2
+    cmp r7, r3
+    it gt
+    movgt r7, r3
+    add r12, lr
+    sub.w r12, r12, #1              @ its highest
+    cmp.w r12, #BIG_CLEAR
+    it hi
+    orrhi r4, r4, #2
+    cmp.w r12, #STACK_CLEAR
+    it hi
+    orrhi r4, r4, #4
+    b 4f
+2:  add r3, lr                      @ an edge: the rows or columns from it that the bar and those before it take
+    cmp r2, #2
     bne 3f
-    adds r6, r1, #1
-    b 5f
-3:  cmp r0, #4
-    bne 5f
-    movw r9, #313
-    sub.w r9, r9, r1
-    movw r3, #317
-    subs r3, r3, r1
+    cmp r8, r3
+    it lo
+    movlo r8, r3
+3:  cmp r2, #4
+    bne 3f
+    cmp r9, r3
+    it lo
+    movlo r9, r3
+3:  cmp r2, #3
+    bne 4f
+    adds r3, #1
+    cmp r6, r3
+    it lo
+    movlo r6, r3
+4:  adds r0, #GR_BAR_SIZE
+    subs r1, #1
+    bne 1b
 .endif
-5:  lsl.w r12, r6, #9
-    orr.w r12, r12, r7, lsl #17
-    orr r12, r12, #0x80000000
-    and lr, r4, #2
-    lsl.w lr, lr, #8
-    orr lr, lr, #0x80000000
-    ldr r0, [r5, #SIDES]
-    tst r0, #0xff
+5:  ldrb r0, [r5, #SIDES]
+    cbz r0, 7f
+    movs.w r10, #0
+    movs.w r11, #1
+    cmp.w r8, #0
     beq 6f
-    orr.w r1, r12, r8
-    str r1, [r5, #WANT]
-    orr.w r1, r2, lr
-    str r1, [r5, #WANT + 4]
-6:  tst r0, #0xff00
-    beq 9f
-    orr.w r1, r12, r9
-    str r1, [r5, #WANT + 8]
-    sub.w r1, r3, #(BOX_W - 1)
-    orr.w r1, r1, lr
-    str r1, [r5, #WANT + 12]
-9:  mov r0, r4
-    pop {r4, r6-r9, pc}
+    add.w r10, r8, #1
+    add.w r11, r8, #2
+6:  mov r0, r8
+    bl side
+    strd r0, r1, [r5, #WANT]
+7:  ldrb r0, [r5, #(SIDES + 1)]
+    cbz r0, 9f
+    movw r10, #314
+    movw r11, #(318 - (BOX_W - 1))
+    cmp.w r9, #0
+    beq 8f
+    rsb.w r10, r9, #312
+    add.w r10, r10, #1
+    add.w r11, r10, #(4 - (BOX_W - 1))
+8:  mov r0, r9
+    bl side
+    strd r0, r1, [r5, #WANT + 8]
+9:  and r0, r4, #1
+    pop {r4, r6-r11, pc}
+
+side:                               @ r0 the columns GR's bars take there, r10 the bar's x, r11 the readout's -> r0, r1 their WANT
+    push {r4, r6, r7, lr}
+.if GR_SHOWN
+    cmp r0, #ROOM_MAX
+    it hi
+    orrhi r4, r4, #4                @ the readout would reach the signal flow
+    add.w r3, r5, #BOXES            @ GR's numbers: the bar ends clear of one over its columns, the readout above it
+    mov.w r12, #2
+1:  ldr r0, [r3], #4
+    cbz r0, 4f
+    uxth r1, r0
+    add.w r2, r1, r0, lsr #24
+    ubfx r0, r0, #16, #8
+    add.w lr, r10, #BAR_W
+    cmp r1, lr
+    bhs 3f
+    cmp r2, r10
+    bls 3f
+    cmp r0, #BOX_LOW
+    bhs 2f
+    add.w lr, r0, #(GR_BOX_H + 1)
+    cmp r6, lr
+    it lo
+    movlo r6, lr
+    b 3f
+2:  sub.w lr, r0, #2
+    cmp r7, lr
+    it hi
+    movhi r7, lr
+3:  add.w lr, r11, #BOX_W
+    cmp r1, lr
+    bhs 4f
+    cmp r2, r11
+    bls 4f
+    cmp r0, #LABEL_TOP
+    bhi 4f
+    adds r0, #(GR_BOX_H - 1)
+    cmp r0, #BIG_CLEAR
+    it hi
+    orrhi r4, r4, #2
+    cmp r0, #SMALL_CLEAR
+    it hi
+    orrhi r4, r4, #4
+4:  subs.w r12, r12, #1
+    bne 1b
+.endif
+    orr.w r0, r10, r6, lsl #9
+    orr.w r0, r0, r7, lsl #17
+    orr r0, r0, #0x80000000
+    movs r1, #0
+    lsls r2, r4, #29
+    bmi 5f
+    orr r1, r11, #0x80000000
+    lsls r2, r4, #30
+    it mi
+    orrmi r1, r1, #0x200
+5:  pop {r4, r6, r7, pc}
+
+.if GR_SHOWN
+boxes:                              @ -> r0, r1 GR's two numbers as they are on the screen: x | row << 16 | width << 24, 0 for none
+    push {r4, lr}
+    ldr r1, =GR_SHOWN
+    ldr r1, [r1]
+    movs r0, #0
+    cbz r1, 1f
+    ldr r0, =GR_BOXES
+    bl box
+    mov r4, r0
+    ldr r0, =(GR_BOXES + GR_BOX_ROOM)
+    bl box
+    mov r1, r0
+    mov r0, r4
+1:  pop {r4, pc}
+
+box:
+    ldr r1, [r0, #NB_DRAWN]
+    cbz r1, 1f
+    ldr r1, [r0, #NB_X]
+    ldr r2, [r0, #NB_ROW]
+    ldr r3, [r0, #NB_W]
+    orr.w r1, r1, r2, lsl #16
+    orr.w r1, r1, r3, lsl #24
+1:  mov r0, r1
+    bx lr
+.endif
 
 state:
     push {r4-r8, lr}
@@ -921,7 +1042,7 @@ HXTRA_SETTING_GET
 .ltorg
 .balign 4
 exp_data:
-    .space 112
+    .space 120
 exp_glyphs:                         @ 3x5, bit 14 the top left pixel, rows of 3 bits: E, X, P, 1, 2, -
     .hword 0b111100110100111, 0b101101010101101, 0b110101110100100, 0b010110010010111, 0b111001111100111, 0b000000111000000
 exp_fonts:
