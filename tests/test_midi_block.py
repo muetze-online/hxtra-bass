@@ -384,6 +384,18 @@ def test_preset_id_matches_the_model():
     assert mb.MIDI_PID == patch_midi.PRESET_ID
 
 
+@pytest.mark.firmware
+def test_the_blocks_declare_no_less_than_the_stock_volume_block():
+    # measured on the unit each takes as much of the DSP as Volume, or more (docs/research/features/midi-block.md, phones-block.md)
+    import hxedit_patch
+    import patch_phones
+    stock = os.environ.get('HX_STOMP_HXF')
+    if not stock:
+        pytest.skip('HX_STOMP_HXF is not set')
+    volume = hxedit_patch.dsp_costs(stock)[260]
+    assert volume == patch_midi.DSP_COST < patch_phones.DSP_COST
+
+
 def test_off_unless_asked_for():
     assert mb not in features.enabled(MODS, {})
     assert mb in features.enabled(MODS, {'HX_MIDI_BLOCK': '1'})
@@ -474,8 +486,8 @@ def test_hx_edits_load_through_more_blocks_raises_the_flag_too(m4emu, callbacks)
 
 
 MIDI_BUILT_MD5 = {
-    'HX_MIDI_BLOCK': 'ee2264e6188f5fd17d08cb3eb1c75414',
-    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': 'f096eb870a1b2a444611a7c95e66716b',  # beside every DSP option
+    'HX_MIDI_BLOCK': 'c8156e3d34e5d10112345cb8ea4c6bcb',
+    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': '833740214fc1f2a8a849c8a4c9bad6fb',  # beside every DSP option
 }
 
 
