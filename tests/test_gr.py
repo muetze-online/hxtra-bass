@@ -132,8 +132,8 @@ def test_comp_patch_refuses_a_second_run(comp_patched):
 # ---- the whole GR build, pinned as tests/test_firmware.py pins the default one
 
 GR_BUILT_MD5 = {
-    'HX_GR': '8d1ae28b1f6ceea7d1613580cb5d96bb',
-    'HX_GR HX_CLICK': '8b6041de67e967ab8fae0a077dae8783',    # patch_click.py adds a model, which would drop knobs written before it
+    'HX_GR': 'c3cb589e72e137ea958b664509f8293e',
+    'HX_GR HX_CLICK': 'ba8dc50ef53ee4f287cc7eb2fb247209',    # patch_click.py adds a model, which would drop knobs written before it
 }
 
 
@@ -2104,6 +2104,23 @@ def two(m4emu, knobs, dbs, small=0, show=1, names=(COMP_NAMES[0], COMP_NAMES[2])
         e.call('layout')
     home(e)
     return e
+
+
+def test_what_the_displays_beside_the_meter_read(m4emu):
+    """gr.reader_inc: EXP display and I/O Meters read every bar's record and both numbers' boxes where gr.s keeps them."""
+    import numbox
+    import features.gr as gr
+    e = two(m4emu, ((1, 0, 2), (2, 0, 3)), (6.0, 12.0), events={0x501: EVENT_NAMES[1:]}, names=(COMP_NAMES[0], COMP_NAMES[12]))
+    meter = {name: MODULE + e.sym[name] for name in ('data', 'btab', 'nbox')}
+    at = {k: int(v, 16) for k, v in (line[5:].split(', ') for line in gr.reader_inc(meter).splitlines())}
+    recs = [at['GR_BARS'] + at['GR_BAR_SIZE'] * k for k in range(at['GR_BAR_COUNT'])]
+    got = [(w >> 8 & 0xff, w >> 24 & 0x7f, e.m.u32(r + at['GR_BAR_OFFSET'])) for r in recs if (w := e.m.u32(r))]
+    assert got == [(1, 10, 0), (2, 6, 0), (2, 6, 8), (2, 6, 16)]
+    assert e.sym['ebufs'] - e.sym['btab'] == at['GR_BAR_COUNT'] * at['GR_BAR_SIZE']
+    assert e.m.u32(at['GR_SHOWN']) == 1
+    boxes = [tuple(e.m.u32(at['GR_BOXES'] + at['GR_BOX_ROOM'] * k + at[f'NB_{f}']) for f in ('DRAWN', 'X', 'ROW', 'W')) for k in range(2)]
+    assert boxes == [(1, *place(1, 0, 10, 65), 65), (1, *place(2, 0, 6, 65, 0, 16), 65)]
+    assert e.m.u32(at['GR_BOXES'] + numbox.FIELDS['H']) == at['GR_BOX_H']
 
 
 def boxes_apart(*rects):

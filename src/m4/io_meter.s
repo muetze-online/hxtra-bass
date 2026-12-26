@@ -240,6 +240,7 @@ painted:                            @ r0 a view list's head -> r0 the view of it
 3:  bx lr
 
 target:                             @ r0 a view -> r0 what a paint draws there: WANT with bit 31, or 0 for nothing
+    push {r4, r5, lr}               @ the tick calls it: 12 bytes at most (tests/test_io_meter_m4.py TICK_STACK)
     adr.w r2, io_data
     ldr r1, [r2, #MODE]
     tst r1, r0
@@ -259,21 +260,61 @@ target:                             @ r0 a view -> r0 what a paint draws there: 
     ldr r1, =GR_SHOWN
     ldr r1, [r1]
     cbz r1, 1f
-    ldr r1, =GR_LAYOUT
-    ldr r1, [r1]
-    tst r1, #0xff00
-    bne 1f                          @ GR away from Middle
-    tst r1, #GR_STACK
-    bne 0f                          @ a 3-Band Comp's bars reach them at every Mtr Size
-    ubfx r1, r1, #24, #7
-    cmp r1, #YIELD_FROM
-    bhs 0f                          @ GR's Middle band covers Home's meter rows: the meters give way
+    ldr r1, =GR_BARS
+    movs r4, #GR_BAR_COUNT
+3:  ldr r3, [r1, #0]                @ a bar's layout, 0 for none
+    cbz r3, 4f
+    ubfx r5, r3, #8, #8
+    cbnz r5, 4f
+    ubfx r5, r3, #24, #7            @ at Middle: its lowest row, as gr.py's middle_rows, up by its offset
+    adds r2, r5, #1
+    rsb.w r5, r5, r2, lsr #1
+    ldr r2, [r1, #GR_BAR_OFFSET]
+    add r5, r2
+    adds r5, #118
+    cmp r5, #(HOME_ROW + HOME_H)
+    blt 0f                          @ it covers Home's meter rows: the meters give way
+4:  adds r1, #GR_BAR_SIZE
+    subs r4, #1
+    bne 3b
+    adr.w r2, io_data
 .endif
 1:  ldr r0, [r2, #WANT]
     orr r0, r0, #0x80000000
-    bx lr
+    pop {r4, r5, pc}
 0:  movs r0, #0
-    bx lr
+    pop {r4, r5, pc}
+
+.if GR_SHOWN
+grbars:                             @ -> GR's bars on Home: r0 a bit per Position one is at, r1 the highest row of those at Middle (0:
+    push {r4-r7, lr}                @ none there)
+    movs r0, #0
+    movs r1, #0
+    ldr r3, =GR_SHOWN
+    ldr r3, [r3]
+    cbz r3, 3f
+    ldr r3, =GR_BARS
+    movs r4, #GR_BAR_COUNT
+1:  ldr r5, [r3, #0]
+    cbz r5, 2f
+    ubfx r6, r5, #24, #7
+    ubfx r5, r5, #8, #8
+    movs r7, #1
+    lsls r7, r5
+    orrs r0, r7
+    cbnz r5, 2f
+    adds r7, r6, #1
+    ldr r5, [r3, #GR_BAR_OFFSET]
+    add.w r7, r5, r7, lsr #1
+    adds r7, #117
+    cmp r1, r7
+    it lo
+    movlo r1, r7
+2:  adds r3, #GR_BAR_SIZE
+    subs r4, #1
+    bne 1b
+3:  pop {r4-r7, pc}
+.endif
 
 .thumb_func
 io_home:                            @ r0 the framebuffer, after the Home paint
@@ -659,15 +700,26 @@ boxes:                              @ r6 the view, r7 what the bars drew, r10 io
 6:
 .endif
 .if GR_SHOWN
-    ldr r0, =GR_DRAWN
+    cmp r6, #V_HOME
+    bne 6f
+    bl grbars
+    cmp r1, #NUM_HOME_ROW
+    bhs 4f                          @ a second GR bar over the first at Middle reaches the numbers' rows
+    b 7f
+6:  ldr r0, =GR_DRAWN
     ldr r0, [r0]
-    ubfx r0, r0, #8, #8
-    cmp r4, #0
+    ubfx r1, r0, #8, #8
+    movs r2, #1
+    cmp r0, #0
+    ite ne
+    lslne.w r0, r2, r1
+    moveq r0, #0
+7:  cmp r4, #0
     ite eq
-    moveq r1, #2
-    movne r1, #4
-    cmp r0, r1
-    beq 4f                          @ GR's lights run up this side's edge (Left: input, Right: output): the number gives way
+    moveq r1, #(1 << 2)
+    movne r1, #(1 << 4)
+    tst r0, r1
+    bne 4f                          @ GR's lights run up this side's edge (Left: input, Right: output): the number gives way
 .endif
     cmp r6, #V_HOME
     ite eq

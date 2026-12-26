@@ -18,7 +18,7 @@ import setting_ids
 import patch_menu as pm
 import patch_midi
 from features import midi_block as mb
-from firmware import branch_target, built, built_e0, reader, stock_e0
+from firmware import branch_target, built, built_e0, built_modules, chain_at, reader, stock_e0
 
 ROOT = Path(__file__).resolve().parent.parent
 MODS = features.load()
@@ -384,6 +384,18 @@ def test_preset_id_matches_the_model():
     assert mb.MIDI_PID == patch_midi.PRESET_ID
 
 
+@pytest.mark.firmware
+def test_the_blocks_declare_no_less_than_the_stock_volume_block():
+    # measured on the unit each takes as much of the DSP as Volume, or more (docs/research/features/midi-block.md, phones-block.md)
+    import hxedit_patch
+    import patch_phones
+    stock = os.environ.get('HX_STOMP_HXF')
+    if not stock:
+        pytest.skip('HX_STOMP_HXF is not set')
+    volume = hxedit_patch.dsp_costs(stock)[260]
+    assert volume == patch_midi.DSP_COST < patch_phones.DSP_COST
+
+
 def test_off_unless_asked_for():
     assert mb not in features.enabled(MODS, {})
     assert mb in features.enabled(MODS, {'HX_MIDI_BLOCK': '1'})
@@ -391,19 +403,16 @@ def test_off_unless_asked_for():
 
 @pytest.mark.firmware
 def test_firmware(m4emu):
-    read, on = built({'HX_MIDI_BLOCK': '1'}, MODS)
+    read, on, modules = built_modules({'HX_MIDI_BLOCK': '1'}, MODS)
     assert 'midi_block' in on
-    assert read(mb.POST, 4) != mb.POST_STOCK and branch_target(mb.POST, read(mb.POST, 4)) > mb.POST
-    code, sym = assemble(m4emu)
-    stub = branch_target(mb.LOADED_POST, read(mb.LOADED_POST, 4))
-    module_at = branch_target(stub + 6, read(stub + 6, 4)) - sym['midi_block_loaded']     # push, ldm, then the before handler
-    assert read(module_at, len(code)) == code
-    for site, original, before, after in ((mb.LOADED_POST, mb.GROUP_POST, ['midi_block_loaded'], []),
-                                          (mb.BOOTED, mb.SET_CALLBACKS, [], ['midi_block_booted']),
-                                          *((w, mb.GROUP_POST, ['midi_block_write'], []) for w in mb.WRITE_POSTS)):
-        stub = branch_target(site, read(site, 4))
-        cave = pm.chain_cave(stub, original, [module_at + sym[h] for h in before], [module_at + sym[h] for h in after])
-        assert read(site, 4) == pm.bl(site, stub) and read(stub, len(cave)) == cave, hex(site)
+    m = modules['src/m4/midi_block.s']
+    code, _ = assemble(m4emu)
+    assert read(m.va, len(code)) == code
+    assert chain_at(read, mb.POST, 'entry', mb.POST_STOCK) == ([m['midi_block_post']], [])
+    assert chain_at(read, mb.LOADED_POST, 'bl', mb.GROUP_POST) == ([m['midi_block_loaded']], [])
+    assert chain_at(read, mb.BOOTED, 'bl', mb.SET_CALLBACKS) == ([], [m['midi_block_booted']])
+    for site in mb.WRITE_POSTS:
+        assert chain_at(read, site, 'bl', mb.GROUP_POST) == ([m['midi_block_write']], []), hex(site)
 
 
 EDIT_WRITE, EDIT_WRITE_END = 0x28df03a8, 0x28df0430      # (blob, length): command 0x15's load of the edit buffer, in the stock app
@@ -477,8 +486,8 @@ def test_hx_edits_load_through_more_blocks_raises_the_flag_too(m4emu, callbacks)
 
 
 MIDI_BUILT_MD5 = {
-    'HX_MIDI_BLOCK': '05828a4549e977cab0135f7a9d98e9d3',
-    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': 'd10cc760bce15e37a9492b7493f29ac8',  # beside every DSP option
+    'HX_MIDI_BLOCK': 'c8156e3d34e5d10112345cb8ea4c6bcb',
+    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': '833740214fc1f2a8a849c8a4c9bad6fb',  # beside every DSP option
 }
 
 

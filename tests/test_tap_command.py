@@ -13,7 +13,7 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import tap_color as tc, tap_command as cmd
-from firmware import branch_target, built, menu_entry0, reader, stock_e0
+from firmware import branch_target, built, built_xl, calls, menu_entry0, reader, stock_e0
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -134,17 +134,10 @@ def test_xl_a_type_9_outside_the_fs_slots_fires_as_stock(xl_tap, slot):
 
 @pytest.mark.firmware
 def test_xl_build_installs_all_tap_command_hooks_and_tables():
-    path = os.environ.get('HX_STOMP_XL_HXF')
-    if not path:
-        pytest.skip('HX_STOMP_XL_HXF is not set')
-    archive = pa.load_l6ia_from_any(path)[0]
-    load = lambda n: pa.get_entry_swapped(archive, n)
-    entries, enabled = pm.menu_entries(load, MODS, {cmd.FLAG: '1', tc.FLAG: '1', 'HX_BPM': '1'}, IDS,
-                                       layout=pm.XL_MENU)
-    assert cmd in enabled and tc in enabled and 'bpm' in {features.name(feature) for feature in enabled}
-    read, stock = reader(entries[0]), reader(load(0))
-    for site, original, _ in cmd.XL.hook_calls:
-        assert read(site, 4) != stock(site, 4), hex(site)
+    read, on, modules = built_xl({cmd.FLAG: '1', tc.FLAG: '1', 'HX_BPM': '1'}, MODS, IDS)
+    assert {'tap_command', 'tap_color', 'bpm'} <= set(on)
+    for site, _, handler in cmd.XL.hook_calls:
+        assert calls(read, site) == modules[cmd.MODULE][handler], (hex(site), handler)
     assert read(cmd.XL.names + 8 * cmd.TAP, 8) == b'Tap\0\0\0\0\0'
     assert read(cmd.XL.counts + cmd.TAP, 1) == b'\x01'
     assert all(read(cmd.XL.choices + 4 * slot, 4) == (cmd.XL.choice_count + 1).to_bytes(4, 'little')
@@ -532,8 +525,8 @@ def test_builds_alongside_every_other_feature():
 
 # HX Stomp Entry 0 with Tap Command as before the XL port: its XL code sits under .if XL_TAP_COMMAND, so re-pin only on purpose
 STOMP_E0_MD5 = {
-    ('HX_CC_TAP',): '9e18ec8f06f6838a77675c13fb7cd2ce',
-    ('HX_CC_TAP', 'HX_TAP_COLOR'): 'c6bf287bab03b670e2b4b2ca21cafc65',
+    ('HX_CC_TAP',): '82e82b421ff8f3bd09f3a5996663fdb6',
+    ('HX_CC_TAP', 'HX_TAP_COLOR'): 'bfc352c3f5e0d68d99a1b3e6594e4056',
 }
 
 

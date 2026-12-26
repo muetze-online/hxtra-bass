@@ -10,7 +10,8 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import long_press, more_snapshots
-from firmware import assert_virtual, branch_target, built, built_e0, menu_entry0, reader, stock_e0, without_gr
+from firmware import (assert_virtual, branch_target, built, built_e0, built_modules, built_xl, calls, chain_at, goes_on, jumps,
+                      menu_entry0, reader, stock_e0, without_gr)
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -307,6 +308,143 @@ def test_xl_long_press_registers_through_the_feature_gate():
     output, on = pm.menu_entries(load, MODS, {'HX_LONG_PRESS': '1', 'HX_PRESET_COLOR': '1'}, IDS, layout=pm.XL_MENU)
     assert {'long_press', 'preset_color'} <= {features.name(module) for module in on}
     assert set(output) == {0, 7, 8}
+
+
+@pytest.mark.firmware
+def test_xl_build_sends_each_hook_to_its_handler():
+    read, _, modules = built_xl({'HX_LONG_PRESS': '1'}, MODS, IDS)
+    m = modules[long_press.XL_MODULE]
+    assert jumps(read, long_press.XL_HANDLER) == m['xl_hold_event']
+    assert calls(read, long_press.XL_HOLD_CMP) == m['lp_hold_cmp']
+    assert read(long_press.XL_MIDI_IN_FIRST, 2) == bytes([20, 0x22]), 'MIDI In: the first step up from Off is FS9\'s CC 20'
+    assert {site: calls(read, site) for site, _, _ in long_press.XL_ASSIGNMENT_CALLS} == {
+        0x28dbe73e: m['vfs_cc_text'], 0x28dbed7a: m['vfs_cc_text'], 0x28d926fc: m['vfs_cc_text'],
+        0x28dbe74e: m['vfs_label_redraw'], 0x28dbed8a: m['vfs_label_refresh']}
+
+
+class XlHold:
+    """xl_hold_event with FS1 Hold = hold and FS9..FS13's Functions = function: the events stock got, and what the stock functions
+    the actions call were given, in order. view is the view on screen, expression the pedal, preset the current one, bypassed the
+    All Bypass state."""
+    PEDALS, STREAM = 0x28460000, 0x28450000
+    VIEW, PANEL, SET_PEDAL, GET_PEDAL = 0x28d98eec, 0x28d98f4c, 0x28d99514, 0x28d99508
+    BYPASSED, BYPASS, GET_PRESET, SET_PRESET = 0x28d994d8, 0x28d99520, 0x28df6284, 0x28df6338
+    BANKS = {0x28dd9620: 'bank up', 0x28dd9686: 'bank down'}
+    PEDAL_OBJ, POPUP, POPUP_TIME, REDRAW, REPAINT = 0x28d98c44, 0x28dd5228, 0x28dd529c, 0x28d9905c, 0x28dd89cc
+
+    def __init__(self, m4emu, hold, function=0, view=HOME_VIEW, expression=1, preset=5, bypassed=0):
+        code, self.sym = m4emu.assemble('src/m4/long_press_xl.s', MODS, IDS, inc={
+            'long_press_xl.inc': long_press.xl_long_press_inc()}, layout=pm.XL_MENU)
+        self.m = m = m4emu.M4(code, CODE)
+        self.view, self.seen, self.did = view, [], []
+        settings = {FS_MODE: 0, HOLD_IDS[0]: hold, **{pid: function for pid in FUNCTION_IDS}}
+
+        def get_setting(m):
+            pid, output = m.reg('r0'), m.reg('r1')
+            if pid not in settings:
+                m.reg('r0', -1)
+                return
+            m.u8(output, 2)
+            m.u32(output + 4, settings[pid])
+            m.reg('r0', 0)
+
+        def did(name, result=0):
+            def run(m):
+                self.did.append((name, m.reg('r0'), m.reg('r1')))
+                m.reg('r0', result)
+            return run
+        m.stub(pm.XL_MENU.get, get_setting)
+        m.stub(0x28d98ce4, lambda m: m.reg('r0', int(m.reg('r0') == self.view)))
+        m.stub(0x28d98c0c, lambda m: m.reg('r0', 0x28470000))
+        m.u8(0x28470000 + 4, 2)
+        m.stub(0x28de05ac, lambda m: m.reg('r0', 0))
+        xl_commands(m)
+        xl_blocks(m)
+        m.stub(long_press.XL_HANDLER + 4, lambda m: self.seen.append(struct.unpack('<BBxxI', m.read(m.reg('r0'), 8))[1:]),
+               code=bytes.fromhex('bde8f083'))
+        m.stub(self.VIEW, lambda m: self.did.append(('view', m.reg('r0'))))
+        m.stub(self.PANEL, lambda m: self.did.append(('panel', m.reg('r0'))))
+        m.stub(self.GET_PEDAL, lambda m: m.reg('r0', expression))
+        m.stub(self.SET_PEDAL, lambda m: self.did.append(('pedal', m.reg('r0'))))
+        m.stub(self.PEDAL_OBJ, lambda m: m.reg('r0', self.PEDALS))
+        m.stub(self.POPUP, did('popup'))
+        m.stub(self.POPUP_TIME, did('popup time'))
+        m.stub(self.REDRAW, lambda m: self.did.append(('redraw',)))
+        m.stub(self.REPAINT, did('repaint'))
+        m.stub(self.BYPASSED, lambda m: m.reg('r0', bypassed))
+        m.stub(self.BYPASS, lambda m: self.did.append(('all bypass', m.reg('r0'))))
+        m.stub(self.GET_PRESET, lambda m: m.u32(m.reg('r1'), preset))
+        m.stub(self.SET_PRESET, lambda m: self.did.append(('preset', m.reg('r0'), m.reg('r1'))))
+        for at, name in self.BANKS.items():     # the stock cases, entered in the handler's frame: add sp,#0x1c; pop {r4-r7,pc}
+            m.stub(at, lambda m, name=name: self.did.append((name, m.reg('r6'))), code=bytes.fromhex('07b0 f0bd'))
+        m.stub(0x28d98c1c, lambda m: m.reg('r0', CONTROLLERS))
+        m.stub(0x28e2ae80)
+        m.stub(0x28e2aef8)
+        m.stub(0x28de40d0, lambda m: self.did.append(('cc', m.reg('r2'), m.reg('r3'))))
+
+    def event(self, *kinds, code=17):
+        for kind in kinds:
+            self.m.write(EVENT, bytes([1, code, 0, 0]) + struct.pack('<I', kind))
+            self.m.call(CODE + self.sym['xl_hold_event'], EVENT, OBJ, 0)
+
+
+@pytest.mark.parametrize('hold, code', [(7, 20), (8, 21)], ids=['FS4', 'FS5'])
+def test_xl_hold_fs4_or_fs5_taps_that_switch(m4emu, hold, code):
+    u = XlHold(m4emu, hold)
+    u.event(PRESS, HOLD)
+    assert u.seen == [(code, PRESS), (code, RELEASE)] and u.did == []
+    u.event(RELEASE)
+    assert u.seen[2:] == [(17, RELEASE)]
+
+
+XL_VIRTUAL = 2                      # Hold = FS9
+XL_HOME, XL_EQ = 8, 5               # the views GlobalEQ opens from, and opens
+
+
+@pytest.mark.parametrize('function, unit, did', [
+    (4, {'view': XL_HOME}, [('view', XL_EQ), ('panel', 7)]),
+    (5, {'preset': 5}, [('preset', 0, 6)]),
+    (5, {'preset': 127}, [('preset', 0, 0)]),
+    (6, {'preset': 5}, [('preset', 0, 4)]),
+    (6, {'preset': 0}, [('preset', 0, 127)]),
+    (5, {'preset': 0xffffffff}, []),
+    (7, {}, [('bank up', OBJ)]),
+    (8, {}, [('bank down', OBJ)]),
+    (9, {'bypassed': 0}, [('all bypass', 1)]),
+    (9, {'bypassed': 1}, []),
+    (10, {'expression': 1}, [('pedal', 2), ('popup', XlHold.PEDALS, 0x28e42b80), ('popup time', XlHold.PEDALS, 500), ('redraw',),
+                             ('repaint', OBJ, 1), ('cc', 20, ON)]),
+    (10, {'expression': 2, 'view': 4}, [('pedal', 1), ('popup', XlHold.PEDALS, 0x28e42b90), ('popup time', XlHold.PEDALS, 500),
+                                        ('redraw',), ('cc', 20, ON)]),
+], ids=['eq', 'preset-up', 'preset-up-wraps', 'preset-down', 'preset-down-wraps', 'no-preset', 'bank-up', 'bank-down', 'bypass',
+        'bypassed', 'exp2', 'exp1'])
+def test_xl_virtual_footswitch_functions(m4emu, function, unit, did):
+    """The Function of the virtual footswitch a Hold runs: what it asks of stock, with the hold kept from the switch itself."""
+    u = XlHold(m4emu, XL_VIRTUAL, function, **unit)
+    u.event(PRESS)
+    assert u.seen == [] and u.did == [], 'held back'
+    u.event(HOLD)
+    assert u.did == did and u.seen == []
+
+
+def test_xl_global_eq_outside_the_home_view_is_a_tap(m4emu):
+    u = XlHold(m4emu, XL_VIRTUAL, 4, view=4)
+    u.event(PRESS, HOLD)
+    assert u.did == [] and u.seen == [(17, PRESS), (17, RELEASE)]
+
+
+@pytest.mark.parametrize('code', [17, 20, 26])
+def test_xl_a_press_leaves_the_global_eq(m4emu, code):
+    """Any footswitch's press in the Global EQ opens the Home view, whatever its Hold; that press, its hold and its release go
+    nowhere else, and the next press is the switch's own."""
+    u = XlHold(m4emu, 0, view=XL_EQ)
+    u.event(PRESS, code=code)
+    assert u.did == [('view', XL_HOME), ('panel', 0)]
+    u.view = XL_HOME
+    u.event(HOLD, RELEASE, code=code)
+    assert u.seen == [] and len(u.did) == 2
+    u.event(PRESS, RELEASE, code=code)
+    assert u.seen == [(code, PRESS), (code, RELEASE)] and len(u.did) == 2
 
 
 def test_xl_holds_default_off_and_pass_all_native_switch_events(m4emu):
@@ -1450,7 +1588,8 @@ def test_each_label_entry_reads_its_callers_node(h, m4emu):
 
 @pytest.mark.firmware
 def test_build_owns_the_handler_and_hands_lp_event_the_stock_handler():
-    read, on = built({'HX_LONG_PRESS': '1'}, without_gr())     # GR, in every build, chains the same paints
+    read, on, modules = built_modules({'HX_LONG_PRESS': '1'}, without_gr())     # GR, in every build, chains the same paints
+    m = modules[long_press.MODULE]
     assert on == ['edit_keep', 'fs_xl_ids', 'hang_guard', 'long_press', 'nam_title', 'save_fix', 'splash']
     veneer = branch_target(long_press.HANDLER, read(long_press.HANDLER, 4))
     hw = struct.unpack('<4H', read(veneer, 8))
@@ -1458,19 +1597,16 @@ def test_build_owns_the_handler_and_hands_lp_event_the_stock_handler():
     assert (hw[0] & 0xfbf0, hw[2] & 0xfbf0, (hw[1] >> 8) & 0xf, (hw[3] >> 8) & 0xf) == (0xf240, 0xf2c0, 2, 2)
     stock = imm(hw[0], hw[1]) | imm(hw[2], hw[3]) << 16
     assert stock & 1
-    assert read(stock & ~1, 4) == long_press.HANDLER_STOCK
-    assert branch_target((stock & ~1) + 4, read((stock & ~1) + 4, 4)) == long_press.HANDLER + 4
-    lp_event = branch_target(veneer + 8, read(veneer + 8, 4))
-    assert read(lp_event, 2) == bytes.fromhex('2de9')    # push.w {r4-r8,lr}
+    goes_on(read, stock & ~1, long_press.HANDLER, long_press.HANDLER_STOCK)
+    assert jumps(read, veneer + 8) == m['lp_event']
+    assert calls(read, long_press.HOLD_CMP) == m['lp_hold_cmp']
     assert read(HOME_CTOR_CALL, 4) == pm.bl(HOME_CTOR_CALL, HOME_CTOR), 'no boot hook: unset virtual settings read their defaults'
     assert read(long_press.SWITCH, len(long_press.SWITCH_STOCK)) == long_press.SWITCH_STOCK, 'the dispatch stays stock: lp enters it'
     assert read(long_press.MIDI_IN_FIRST, 2) == bytes([20, 0x22]), 'MIDI In: the first step up from Off is FS6\'s CC 20'
-    lp_midi_cc = branch_target(long_press.MIDI_DRIVE_CALL, read(long_press.MIDI_DRIVE_CALL, 4))
-    assert read(lp_midi_cc, 4) == bytes.fromhex('a2f1140c'), 'the MIDI receive\'s drive goes to lp_midi_cc (sub.w r12, r2, #20)'
+    assert calls(read, long_press.MIDI_DRIVE_CALL) == m['lp_midi_cc'], 'the MIDI receive\'s drive'
     for site in long_press.CC_TEXT_CALLS:
-        assert read(site, 4) != pm.bl(site, long_press.ITOA), f'the CC text at {site:#x} is chained'
-    for site, mov in zip((0x28dbb6c2, 0x28dbbce6), (MOV_R2_R5, MOV_R2_R4)):
-        assert read(branch_target(site, read(site, 4)), 2) == mov, f'the label call at {site:#x} goes to its lp_label entry'
+        assert chain_at(read, site, 'bl', long_press.ITOA) == ([], [m['lp_cc_text']]), f'the CC text at {site:#x}'
+    assert [calls(read, site) for site in (0x28dbb6c2, 0x28dbbce6)] == [m['lp_label_redraw'], m['lp_label_refresh']]
 
 
 @pytest.mark.firmware

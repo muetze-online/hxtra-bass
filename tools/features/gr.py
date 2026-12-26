@@ -21,11 +21,15 @@ SETTINGS = (     # a label's last line shows on top
 XL_SETTINGS = ()                    # the XL meter keeps its lights alone
 ORDER = 90                          # before the breathing line and EXP display, which read this module's state
 MODULE = 'src/m4/gr.s'
+REPAINT = 16                        # data + 16: nonzero asks for a repaint
 SHOWN = 20                          # data + 20 in the module: nonzero while the meter shows
 LAYOUT = 40                         # data + 40, while SHOWN: Position (POSITIONS) in bits 8..15, Mtr Size in px in bits 24..30
 DRAWN = 48                          # data + 48: the layout on the screen this paint (a bar at Middle first; 0x10 with the number), or 0
 STACK, STACK_DROP = 0x80, 5         # the layout's bit for a 3-Band Comp's bars; at Middle they start that far under a single bar
 HELD = 64                           # data + 64 (HX Stomp): nonzero while Footswitch View's screen shows; the repaint waits
+BARS, BAR, BAR_OFFSET = 6, 32, 8     # btab in the module (NBAR, BAR): a bar's layout, 0 for none, and at + 8 its offset on Home
+BOX = (86, 22)                      # nbox (HX Stomp): each compressor's number, NBOX_W x NBOX_H, BOX_ROOM bytes with its text
+BOX_ROOM = numbox.size(*BOX) + 12
 POSITIONS = ('Middle', 'Top', 'Left', 'Bottom', 'Right')
 SIZES = (5, 10, 15, 20)             # Mtr Size S, M, L and XL in px
 STACK_SIZES = (3, 5, 6, 7)          # each bar of a 3-Band Comp's stack, 2 px apart
@@ -130,6 +134,18 @@ def inc(names, knobs=None, events=None):
                       f'.equ COMP_COUNT, {len(names)}\n.macro COMP_NAMES\n    .hword {", ".join(map(str, names))}\n.endm\n'
                       f'.macro COMP_KNOBS\n    .byte {", ".join(map(str, knobs))}\n.endm\n'
                       f'.equ EV_COUNT, {len(events)}\n.macro EVENTS\n    .hword {", ".join(map(str, events))}\n.endm\n'}
+
+
+def reader_inc(meter=None, boxes=True):
+    """What a module that draws beside the meter reads of it, on the HX Stomp (meter: gr.s's Module; None: a build without it, all 0):
+    its bars (btab: GR_BAR_COUNT records, the layout first, 0 for none), its numbers' boxes (nbox, numbox.s) and the word that asks
+    for a repaint. Every bar counts: GR_LAYOUT is the first one's alone."""
+    at = {'GR_SHOWN': ('data', SHOWN), 'GR_REPAINT': ('data', REPAINT), 'GR_BARS': ('btab', 0), 'GR_BOXES': ('nbox', 0)}
+    values = {name: meter[sym] + off if meter else 0 for name, (sym, off) in at.items()}
+    values.update({'GR_BAR_COUNT': BARS, 'GR_BAR_SIZE': BAR, 'GR_BAR_OFFSET': BAR_OFFSET, 'GR_BOX_ROOM': BOX_ROOM, 'GR_BOX_H': BOX[1]})
+    if boxes:                       # a module with numbox.inc has these
+        values.update({f'NB_{k}': numbox.FIELDS[k] for k in ('DRAWN', 'X', 'ROW', 'W')})
+    return ''.join(f'.equ {k}, {v:#x}\n' for k, v in values.items())
 
 
 def profile_inc(profile):

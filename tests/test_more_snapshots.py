@@ -14,7 +14,7 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import Setting, long_press, more_snapshots as ms
-from firmware import assert_virtual, branch_target, built, built_e0, reader, stock_e0, without_gr
+from firmware import assert_virtual, branch_target, built, built_e0, chain_at, reader, stock_e0, without_gr
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -3526,21 +3526,6 @@ def module_of(read, sym):
     return branch_target(ms.FS_SELECT_CALL, read(ms.FS_SELECT_CALL, 4)) - sym['snaps_select']
 
 
-def chain_handlers(read, stub, before, after):
-    """The handlers a chain stub (tools/patch_menu.py chain_cave) calls before and after the original."""
-    at = stub + 2
-    befores = []
-    for _ in range(before):
-        befores.append(branch_target(at + 4, read(at + 4, 4)))
-        at += 8
-    at += 4 + 8 + 6
-    afters = []
-    for _ in range(after):
-        afters.append(branch_target(at + 4, read(at + 4, 4)))
-        at += 8
-    return befores, afters
-
-
 @pytest.mark.firmware
 def test_build_sends_the_snapshot_footswitch_to_the_module_and_wraps_load_and_save(m4emu):
     code, sym = m4emu.assemble('src/m4/more_snapshots.s', MODS, IDS, inc=USB_INC)
@@ -3563,18 +3548,15 @@ def test_build_sends_the_snapshot_footswitch_to_the_module_and_wraps_load_and_sa
              (ms.LED_CUR_CALL, 'snaps_layout_cur'), (ms.LED_COLOUR_CALL, 'snaps_layout_colour'),
              *((s, h) for s, _, h in ms.SENDS), (ms.CC69_OUT_CALL, 'snaps_cc69_out'))
     assert [branch_target(s, read(s, 4)) for s, _ in hooks] == [module + sym[h] for _, h in hooks]
-    for fn, before, after in ((ms.SELECT, 'snaps_selecting', None), (ms.PARSE, 'snaps_loaded', None), (ms.REMOVE, 'snaps_removing', None),
-                              *((fn, 'snaps_saving', 'snaps_saved') for fn, _ in ms.SERIALIZERS)):
-        stub = branch_target(fn, read(fn, 4))
-        assert chain_handlers(read, stub, 1, int(bool(after))) == ([module + sym[before]], [module + sym[after]] if after else [])
-    for site, before, after in ((ms.PARSED_CALL, 'snaps_parsed', None), (ms.PENDING_SELECT_CALL, 'snaps_load_pending', None),
-                                (ms.LOAD_CALL, None, 'snaps_load_end'), (ms.BUFFER_CALL, 'snaps_buffer_start', 'snaps_buffer_end')):
-        stub = branch_target(site, read(site, 4))
-        assert stub != ms.PARSED and chain_handlers(read, stub, int(bool(before)), int(bool(after))) == (
-            [module + sym[before]] if before else [], [module + sym[after]] if after else [])
-    tick = struct.unpack('<I', read(ms.TICK_LIT, 4))[0]
-    assert tick & 1 and tick != ms.TICK
-    assert chain_handlers(read, tick & ~1, 0, 1) == ([], [module + sym['snaps_tick']])
+    for site, kind, stock, before, after in (
+            (ms.SELECT, 'entry', ms.SELECT_STOCK, 'snaps_selecting', None), (ms.PARSE, 'entry', ms.PARSE_STOCK, 'snaps_loaded', None),
+            (ms.REMOVE, 'entry', ms.REMOVE_STOCK, 'snaps_removing', None),
+            *((fn, 'entry', stock, 'snaps_saving', 'snaps_saved') for fn, stock in ms.SERIALIZERS),
+            (ms.PARSED_CALL, 'bl', ms.PARSED, 'snaps_parsed', None), (ms.PENDING_SELECT_CALL, 'bl', ms.SELECT, 'snaps_load_pending', None),
+            (ms.LOAD_CALL, 'bl', ms.LOAD, None, 'snaps_load_end'),
+            (ms.BUFFER_CALL, 'bl', ms.BUFFER, 'snaps_buffer_start', 'snaps_buffer_end'), (ms.TICK_LIT, 'ptr', ms.TICK, None, 'snaps_tick')):
+        assert chain_at(read, site, kind, stock) == (
+            [module + sym[before]] if before else [], [module + sym[after]] if after else []), hex(site)
 
 
 @pytest.mark.firmware
@@ -3661,11 +3643,7 @@ def test_build_draws_the_numbers_after_the_top_and_home_paints(m4emu):
     read, _ = built({'HX_MORE_SNAPSHOTS': '1'}, without_gr())     # GR, in every build, chains the Home paint first
     module = module_of(read, sym)
     for lit, fn, handler in ((ms.TOP_PAINT_LIT, ms.TOP_PAINT, 'snaps_paint'), (ms.HOME_PAINT_LIT, ms.HOME_PAINT, 'snaps_home_paint')):
-        stub = struct.unpack('<I', read(lit, 4))[0]
-        assert stub & 1 and stub != fn
-        stub &= ~1
-        at = stub + len(pm.chain_cave(stub, stub, [], [stub])) - 12
-        assert branch_target(at, read(at, 4)) == module + sym[handler]
+        assert chain_at(read, lit, 'ptr', fn) == ([], [module + sym[handler]])
 
 
 @pytest.mark.firmware
@@ -3673,9 +3651,7 @@ def test_build_hooks_the_preset_lists_paint_text_and_clear_snapshot_name(m4emu):
     code, sym = m4emu.assemble('src/m4/more_snapshots.s', MODS, IDS, inc=USB_INC)
     read, _ = built({'HX_MORE_SNAPSHOTS': '1'})
     module = module_of(read, sym)
-    stub = struct.unpack('<I', read(ms.LIST_PAINT_LIT, 4))[0]
-    assert stub & 1 and stub != ms.LIST_PAINT
-    assert chain_handlers(read, stub & ~1, 0, 1) == ([], [module + sym['snaps_list_paint']])
+    assert chain_at(read, ms.LIST_PAINT_LIT, 'ptr', ms.LIST_PAINT) == ([], [module + sym['snaps_list_paint']])
     for site, handler in ((ms.LIST_CC_CALL, 'snaps_list_cc'), (ms.CLEAR_NUMBER_CALL, 'snaps_clear_number')):
         assert branch_target(site, read(site, 4)) == module + sym[handler]
 

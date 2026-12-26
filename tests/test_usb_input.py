@@ -17,7 +17,7 @@ import setting_ids
 import usb_commands
 from features import usb_input as ui
 from features import screen_mirror as sm
-from firmware import branch_target, menu_entry0, reader, stock_e0
+from firmware import branch_target, calls, chain_at, menu_entry0, reader, stock_e0, stock_xl_entry
 from hx_mirror import STOMP
 
 REGISTER, NO_PARAMS, SEND = 0x28e165f0, 0x28e19205, 0x28e15b30
@@ -138,25 +138,24 @@ def test_xl_menu_builds_usb_input_and_screen_mirror_together():
 
 
 @pytest.mark.firmware
-def test_xl_diagnostic_handlers_share_editor_registration(m4emu):
-    path = os.environ.get('HX_STOMP_XL_HXF')
-    if not path:
-        pytest.skip('HX_STOMP_XL_HXF is not set')
-    archive = pa.load_l6ia_from_any(path)[0]
-    e0 = pa.get_entry_swapped(archive, 0)
-    patch = pm.Patch(e0, [sm, ui], {}, layout=pm.XL_MENU)
+@pytest.mark.parametrize('profile, layout, stock', [(ui.STOMP, pm.STOMP_MENU, stock_e0), (ui.XL, pm.XL_MENU, lambda: stock_xl_entry(0))],
+                         ids=['stomp', 'xl'])
+def test_diagnostic_handlers_share_editor_registration(m4emu, profile, layout, stock):
+    patch = pm.Patch(stock(), [sm, ui], {}, layout=layout)
     for feature in (sm, ui):
         patch.owner = features.name(feature)
         feature.apply(patch)
     patch.finish_chains()
     e0 = patch.entry0()
+    read, modules = reader(e0), patch.modules
+    assert chain_at(read, profile.register_all_call, 'bl', profile.register_all) == (
+        [], [modules['src/m4/screen_mirror.s']['sm_register'], modules['src/m4/usb_input.s']['ui_register']])
     _, off, size, base, _ = pa._parse_e0_segments(e0)[6]
     m = m4emu.M4(e0[off:off + size], base)
-    m.stub(ui.XL.register_all)
-    m.stub(ui.XL.called[0])
-    read = reader(e0)
-    m.call(branch_target(ui.XL.register_all_call, read(ui.XL.register_all_call, 4)))
-    assert [call[0] for call in m.calls(ui.XL.called[0])] == [sm.CMD, ui.CMD]
+    m.stub(profile.register_all)
+    m.stub(profile.called[0])
+    m.call(calls(read, profile.register_all_call))
+    assert [call[0] for call in m.calls(profile.called[0])] == [sm.CMD, ui.CMD]
 
 
 def test_events_are_put_in_order_whatever_head_their_string_has(unit):
@@ -188,6 +187,17 @@ def test_a_parameter_that_is_not_events_is_refused_and_nothing_put(unit, params)
 @pytest.mark.parametrize('events, cut', [(1, 1), (8, 1), (8, 64 + 1), (8, 64 + 2)], ids=['fixstr', 'str16', 'str16-count', 'str16-head'])
 def test_a_parameter_cut_short_is_refused(unit, events, cut):
     assert unit.request(FS2_DOWN * events, cut=cut) == -3 and unit.put == []
+
+
+@pytest.mark.parametrize('head', [b'', b'\xd9', b'\xc4'], ids=['no-parameter', 'str8-head', 'bin8-head'])
+def test_a_request_that_ends_before_its_parameters_count_is_refused(unit, head):
+    """What follows in the buffer would do as a parameter: only the request's own length tells."""
+    blob = msgpack.packb({0x66: 1, 0x64: ui.CMD}, use_bin_type=False) + b'\x65'
+    after = (b'\xa8' if not head else b'\x08') + FS2_DOWN
+    unit.m.write(BYTES, blob + head + after)
+    unit.m.write(REQUEST, struct.pack('<IIIH', BYTES, len(blob + head), len(blob), 1))
+    assert unit.m.call(MOD + unit.sym['ui_cmd'], STREAM, REQUEST) == 0xfffffffd
+    assert unit.put == [] and unit.sent == []
 
 
 def test_a_full_queue_is_waited_for(unit):
