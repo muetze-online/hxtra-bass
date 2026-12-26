@@ -355,6 +355,11 @@
     <p class="note" data-i18n="rel.bass.note">Added by muetze in this fork, since <a href="https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2">v1.2.1-bass.2</a>.</p>
     <section class="card feat" id="instrument-level">
       <h2><img class="ico" src="../docs/assets/icons/instrument-level.svg" width="28" height="28" alt=""><span data-i18n="instrument-level.name">Instrument Level + Preset Input Level</span></h2>
+      <!-- demo: instrument-level -->
+      <div class="demos two">
+        <figure><video src="https://github.com/user-attachments/assets/5266591e-ccdd-49ff-b01b-d988adf33442" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+        <figure><video src="https://github.com/user-attachments/assets/199e5263-063b-40d3-8a62-bf0bc60bca04" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
       <p data-i18n="instrument-level.p1"><strong>Swap basses, keep your sound.</strong> The hot active bass slams your drive, the vintage passive one barely wakes it up, and the only cure was to edit preset after preset. Not any more: set each instrument once, pick the one in your hands, and every drive and compressor gets about the level you dialled it in for. A second level belongs to the preset alone. It takes no block and no DSP, and until you turn a knob, everything sounds exactly as on stock firmware.</p>
   <ul>
   <li data-i18n="instrument-level.li1"><strong>One level per instrument, for all your presets.</strong> Global Settings &gt; Instrument remembers seven basses or guitars, each with its own level from −15 to +15 dB. Pick one in <strong>Active Instr.</strong>, and every preset follows at once. Press the knob under <strong>Active Instr.</strong> to give it a name, up to eight characters.</li>
@@ -448,6 +453,10 @@
     </section>
     <section class="card feat" id="hx-edit">
       <h2><img class="ico" src="../docs/assets/icons/hx-edit.svg" width="28" height="28" alt=""><span data-i18n="hx-edit.name">HXtra bass Edit: HX Edit with HXtra bass knobs</span></h2>
+      <!-- demo: hx-edit -->
+      <div class="demos">
+        <figure><img src="https://github.com/user-attachments/assets/07e3ec98-cc9c-46d2-808a-53cb1175bfb2" width="2224" height="1240" alt="HXtra bass Edit with the drive Teemah!: the added knobs Frequency, Mode (Full, Xover) and Mix, at 60 %, below its own" data-i18n-alt="hx-edit.alt1" loading="lazy"></figure>
+      </div>
       <p data-i18n="hx-edit.p1">HX Edit knows each block's knobs from its own list, so it doesn't show the knobs HXtra bass adds, and its exports (<code>.hlx</code>, <code>.hls</code>) drop them. The setup page (<a href="index.html#hx-edit">step 5</a>, on a Mac) or <code>tools/hxedit_patch.py</code> reads the knobs from your <code>.hxf</code> and adds them to a copy of HX Edit named HXtra bass Edit, with its own icon; the installed HX Edit stays as it is. The copy shows the Distortion Mix, GR meter, FX Loop gate and Input Sidechain knobs, lists the Metronome under Looper &gt; Mono, MIDI under Modulation &gt; Mono, Phones under Send/Return &gt; Mono and Hold Sustain under Pitch/Synth &gt; Mono, and its exports and imports keep them all. It also counts DSP as your build does, so it never lets through a preset the HX Stomp would refuse.</p>
   <ul>
   <li data-i18n="hx-edit.li1"><strong>Only for your build:</strong> the copy fits the <code>.hxf</code> it was patched for. Run <code>probe</code> before you use it: firmware without the patched knobs drops a whole preset the copy sends. After an HX Edit update or a new build, patch a new copy.</li>
@@ -494,6 +503,10 @@
     </section>
     <section class="card feat" id="di-blend">
       <h2><img class="ico" src="../docs/assets/icons/di-blend.svg" width="28" height="28" alt=""><span data-i18n="di-blend.name">DI Blend</span></h2>
+      <!-- demo: di-blend -->
+      <div class="demos">
+        <figure><video src="https://github.com/user-attachments/assets/5eb8ad83-84e3-489c-b80c-9f988e632849" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
       <p data-i18n="di-blend.p1">A third knob on path A's Output block, on one page with Pan and Level, mixes the HX Stomp's input, before any block, under the processed sound: the clean DI that a bass player often records next to the amp, now inside the HX Stomp. It is Off until you turn it up.</p>
   <ul>
   <li data-i18n="di-blend.li1"><strong>Level:</strong> the DI's level is DI Blend plus Output Level, so turning Output Level down turns the DI down too and the balance stays.</li>
@@ -548,6 +561,10 @@
     </section>
     <section class="card feat" id="transient-shaper">
       <h2><img class="ico" src="../docs/assets/icons/transient-shaper.svg" width="28" height="28" alt=""><span data-i18n="transient-shaper.name">Transient Shaper</span></h2>
+      <!-- demo: transient-shaper -->
+      <div class="demos">
+        <figure><video src="https://github.com/user-attachments/assets/07cf4a70-ba9f-4c39-91cd-b31354842b02" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
       <p data-i18n="transient-shaper.p1">The stock firmware 3.80 holds a complete Transient Shaper, Line 6's own code and knobs, but lists it in no block browser: it can't be added, and a preset that holds it doesn't load. This build lists it under Dynamics, at the end of the mono and stereo lists.</p>
   <ul>
   <li data-i18n="transient-shaper.li1"><strong>Knobs:</strong> Attack and Sustain from −30 to +30 dB (more or less of each note's start and of its tail), Gain ±12 dB, Sensitivity, Mix, and Level from −60 to +6 dB.</li>
@@ -673,10 +690,9 @@
     <section class="card feat" id="gr-meter">
       <h2><img class="ico" src="../docs/assets/icons/gr-meter.svg" width="28" height="28" alt=""><span data-i18n="gr-meter.name">Compressor Gain Reduction Meter</span></h2>
       <!-- demo: gr-meter -->
-      <div class="demos">
-        <figure><video src="https://github.com/user-attachments/assets/d9d43156-bc7b-49a9-b43a-c0428bffae8a" width="1280" height="914" controls preload="metadata" playsinline></video></figure>
-        <figure><video src="https://github.com/user-attachments/assets/e0d67677-7a52-4199-a4e5-ef7b0e14b515" width="1280" height="914" controls preload="metadata" playsinline></video></figure>
-        <figure><video src="https://github.com/user-attachments/assets/8ab05ed0-1df8-478c-9502-7fc7fd6ef281" width="1280" height="914" controls preload="metadata" playsinline></video></figure>
+      <div class="demos two">
+        <figure><video src="https://github.com/user-attachments/assets/a4d85d28-8547-41d0-b2b3-e9bbdaf54713" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+        <figure><video src="https://github.com/user-attachments/assets/cefdf659-8d41-4186-86c6-cc3fe80c7764" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
       </div>
       <p data-i18n="gr-meter.p1">A gain-reduction meter on the Home screen and in the compressor's Edit view, a bar for each compressor you turn it on in, so you can see how hard each is working: the first two compressors of the preset on the HX Stomp, up to three on the HX Stomp XL (not verified on an XL). In every build.</p>
   <ul>
@@ -729,6 +745,10 @@
 
     <section class="card feat" id="exp-display">
       <h2><img class="ico" src="../docs/assets/icons/exp-display.svg" width="28" height="28" alt=""><span data-i18n="exp-display.name">EXP Display</span></h2>
+      <!-- demo: exp-display -->
+      <div class="demos">
+        <figure><video src="https://github.com/user-attachments/assets/58e7e9af-9772-488d-aca2-f2f7fd87d0a0" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
       <p data-i18n="exp-display.p1">Where your expression pedals are, at a glance: a bar at each edge of the Home screen, from 0 at the bottom of the screen to 100 just under the line across the middle, and above that line, beside the signal flow, EXP1 or EXP2 over the value from 0 to 100. Both are in the pedal's colour: EXP 1 red, EXP 2 green, as TogglEXP lights them. Both sides start Off: pick a pedal for each in Global Settings &gt; Displays. HX Stomp only.</p>
   <ul>
   <li data-i18n="exp-display.li1"><strong>The value</strong> is the one your blocks get from EXP 1 or EXP 2, in the HX Stomp's 1% steps. MIDI CC 1 and 2, which move EXP 1 and EXP 2, move it too. A pedal reads 0 (100 with its Polarity Inverted) until you first sweep it after plugging it in, as the HX Stomp sends that to your blocks. With EXP 1 or EXP 2 Position saved per preset or per snapshot (Global Settings &gt; EXP Pedals), changing preset, or snapshot when it is per snapshot, gives your blocks the saved position: the bar then shows only its outline, in the pedal's colour, until you move the pedal, while the value shows where the pedal is. The outline is about your blocks: a Command Center EXP MIDI CC has no saved position, and a preset change sends nothing for it.</li>
@@ -766,6 +786,10 @@
 
     <section class="card feat" id="io-meters">
       <h2><img class="ico" src="../docs/assets/icons/io-meter.svg" width="28" height="28" alt=""><span data-i18n="io-meters.name">I/O Meters</span></h2>
+      <!-- demo: io-meters -->
+      <div class="demos">
+        <figure><video src="https://github.com/user-attachments/assets/84fb6309-e5d9-4777-829b-5668de469ec4" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
       <p data-i18n="io-meters.p1">Two peak meters side by side: the input on the left, the Main output on the right. Each has 16 segments from −75 dBFS to 0 dBFS in 5 dB steps: green, yellow from −15 dBFS, and red at 0 dBFS, a full-scale sample. They start Off: pick where they show in Global Settings &gt; Displays.</p>
   <ul>
   <li data-i18n="io-meters.li1"><strong>Input</strong> is what reaches path A's Input block, before its gate: the guitar input or USB, as the Input block picks. <strong>Output</strong> is the Main output as USB 1/2 record it, before Global EQ and the volume knob, so the knob does not move it.</li>
@@ -886,7 +910,7 @@
       <h2><img class="ico" src="../docs/assets/icons/long-press.svg" width="28" height="28" alt=""><span data-i18n="long-press.name">Foot Switch Long Press</span></h2>
       <!-- demo: long-press -->
       <div class="demos two">
-        <figure><img src="https://github.com/user-attachments/assets/6f839e48-dc1f-4ad2-a67e-d5c203f5107e" width="480" height="360" alt="Holding FS1 turns the block on FS6 off, and holding it again turns it back on" data-i18n-alt="long-press.alt1" loading="lazy"></figure>
+        <figure><video src="https://github.com/user-attachments/assets/56e36880-8039-4e54-b473-7215cf7d1952" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
         <figure><img src="https://github.com/user-attachments/assets/dda82971-c7d5-4ac3-93a4-598f3714dead" width="480" height="360" alt="Holding FS2, its Hold set to Tuner, opens the tuner" data-i18n-alt="long-press.alt2" loading="lazy"></figure>
       </div>
       <p data-i18n="long-press.p1">Each of FS1–FS5 can have a Hold action (Global Settings &gt; Footswitches, pages 2 and 3: FS1 Hold Function … FS5 Hold Function). It works while the switch is a Stomp switch, for FS1–FS3 only outside the Preset and Snapshot footswitch modes and for FS4 and FS5 in every mode. Holding the switch for 1 s runs it; a tap still toggles the switch's own blocks, on release instead of on press, since the press can't tell yet whether it will become a hold. A switch with a looper on it (1 Switch Looper or Shuffling Looper) ignores its Hold action and works as stock, so the looper keeps its own press, undo and clear.</p>
@@ -1031,6 +1055,10 @@
 
     <section class="card feat" id="looper">
       <h2><img class="ico" src="../docs/assets/icons/looper.svg" width="28" height="28" alt=""><span data-i18n="looper.name">Looper</span></h2>
+      <!-- demo: looper -->
+      <div class="demos">
+        <figure><video src="https://github.com/user-attachments/assets/e448447a-1621-465c-9802-9b920b050007" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
       <p data-i18n="looper.p1">On a stock HX Stomp, pressing the 1 Switch Looper's footswitch while the loop is stopped plays it at once, and a hold clears the loop only when that press started it, so holding the footswitch to clear a stopped loop plays it for a second first. With <strong>Stop&gt;Ply</strong> on <strong>Release</strong>, a stopped loop starts when the footswitch comes up instead. The HX Stomp XL port has been tested offline, but not yet on an XL unit.</p>
   <ul>
   <li data-i18n="looper.li1"><strong>A tap</strong> on a stopped loop plays it as you lift the footswitch: later than on stock, by as long as your foot is down.</li>
@@ -1121,7 +1149,8 @@
     <section class="card feat" id="more-snapshots">
       <h2><img class="ico" src="../docs/assets/icons/snapshots.svg" width="91" height="28" alt=""><span data-i18n="more-snapshots.name">More Snapshots</span></h2>
       <!-- demo: snapshots -->
-      <div class="demos">
+      <div class="demos two">
+        <figure><video src="https://github.com/user-attachments/assets/e8e5110e-fbe2-489f-939a-6ccf48294934" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
         <figure><img src="https://github.com/user-attachments/assets/03f0b74e-2b60-4abf-936d-90660fc1d9f7" width="480" height="360" alt="Snapshots 1 to 3, the lit footswitch again for 4 to 6, and again back to 1 to 3 (Snapshot BankSel on Tap)" data-i18n-alt="more-snapshots.alt1" loading="lazy"></figure>
       </div>
       <p data-i18n="more-snapshots.p1">With Footswitch Mode on Snapshot, the three footswitches select snapshots 1–3 as usual, and the same footswitches can select a second bank of three, snapshots 4–6. <strong>Snapshot BankSel</strong> (Global Settings &gt; Footswitches, page 6; page 3 in a build without <a href="#long-press">Foot Switch Long Press</a>) sets how you get to them:</p>
@@ -1182,6 +1211,10 @@
 
     <section class="card feat" id="more-blocks">
       <h2><img class="ico" src="../docs/assets/icons/more-blocks.svg" width="28" height="28" alt=""><span data-i18n="more-blocks.name">More Blocks</span></h2>
+      <!-- demo: more-blocks -->
+      <div class="demos">
+        <figure><video src="https://github.com/user-attachments/assets/0d4333df-e078-4a98-8c3d-332207629503" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
       <p data-i18n="more-blocks.p1">A stock HX Stomp holds 8 blocks a preset. Set <strong>More Blocks</strong> (Global Settings &gt; More Blocks) to <strong>On</strong> and it holds up to 16, on the two rows of eight the Edit view already has: the top row, and the bottom row between the Split and the Merge. HX Stomp only.</p>
   <ul>
   <li data-i18n="more-blocks.li1"><strong>Parallel</strong>, as stock: the two rows play side by side. Between the Split and the Merge, the Upper Knob stops on both rows' cells, empty ones too, so you can put a block on either row there from the model list; elsewhere it stops as on stock. To make the bottom row longer, move a block down with the Path knob in move mode, as on stock.</li>
@@ -1216,6 +1249,10 @@
 
     <section class="card feat" id="nam-a2-lite">
       <h2><img class="ico" src="../docs/assets/icons/nam.svg" width="28" height="28" alt=""><span data-i18n="nam-a2-lite.name">NAM A2 Lite</span></h2>
+      <!-- demo: nam-a2-lite -->
+      <div class="demos">
+        <figure><video src="https://github.com/user-attachments/assets/cca13ad9-eb4b-4ed5-a233-57d3fb8a86a3" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
       <p data-i18n="nam-a2-lite.p1">From upstream <a href="https://github.com/nocaseguy/hx-stomp-nam-lite">hx-stomp-nam-lite</a>, unchanged in this fork but for how the Model knob reads: <a href="https://www.neuralampmodeler.com">Neural Amp Modeler</a> A2 Lite captures running on the HX Stomp's own DSP. The setup page converts your <code>.nam</code> files into User IRs the block reads.</p>
   <ul>
   <li data-i18n="nam-a2-lite.li1"><strong>Where:</strong> Amp &gt; NAM, a block with ten knobs and a tone stack. It sits on Xenomorph Fuzz Mono's preset ID 555 (that stock model is removed), so HX Edit keeps NAM blocks, and presets made with either build open with the other.</li>
@@ -1393,6 +1430,10 @@
 
     <section class="card feat" id="usb-monitoring">
       <h2><img class="ico" src="../docs/assets/icons/usb-monitor.svg" width="28" height="28" alt=""><span data-i18n="usb-monitoring.name">USB &amp; Send Routing</span></h2>
+      <!-- demo: usb-monitoring -->
+      <div class="demos">
+        <figure><img src="https://github.com/user-attachments/assets/3561762e-71ea-4347-8765-e8256e696962" width="640" height="480" alt="Global Settings &gt; Ins/Outs: Path A Out on Main L/R, beside it USB In 3/4 Trim at 0.0 dB" data-i18n-alt="usb-monitoring.alt1" loading="lazy"></figure>
+      </div>
       <p data-i18n="usb-monitoring.p1">The HX Stomp always plays what you play straight to its outputs and phones, and sends the same sound to the computer on USB 1/2: hardware monitoring. To monitor through a DAW instead (software monitoring: hearing your tone with the DAW's plugins on it), set <strong>Path A Out</strong> (Global Settings &gt; Ins/Outs) to <strong>Send/USB</strong>. Path A's Output block then goes to the computer on USB 3/4 instead of to Main L/R, and Main and the phones play only what the computer sends back on USB 1/2. Record and monitor USB 3/4 in the DAW.</p>
           <p data-i18n="usb-monitoring.xl">
             The HX Stomp XL USB In 3/4 Trim port has been tested offline, but not yet on an XL unit.
@@ -1436,6 +1477,10 @@
 
     <section class="card feat" id="footswitch-view">
       <h2><img class="ico" src="../docs/assets/icons/footswitch-view.svg" width="28" height="28" alt=""><span data-i18n="footswitch-view.name">Footswitch View</span></h2>
+      <!-- demo: footswitch-view -->
+      <div class="demos">
+        <figure><video src="https://github.com/user-attachments/assets/9748fc97-acf1-4b21-8963-ffeaa077bfbf" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
       <p data-i18n="footswitch-view.p1">Press <strong>VIEW</strong> to go from the Play view to the Edit view, then to the Footswitches screen, then back to Play. The screen shows the preset's number and name over two rows of tiles laid out like an HX Stomp XL's switches: FS6, FS7 and FS8 on top, FS1, FS2 and FS3 below. HX Stomp only.</p>
   <ul>
   <li data-i18n="footswitch-view.li1"><strong>Each tile</strong> shows its block's name, lit in the block's category colour while the block is on and dimmed while it is off. FS1–FS3 show what the Play view's own labels show: for a Command Center command, its name, or the preset number a Preset command selects.</li>
@@ -1450,6 +1495,10 @@
 
     <section class="card feat" id="midi-block">
       <h2><img class="ico" src="../docs/assets/icons/midi-block.svg" width="28" height="28" alt=""><span data-i18n="midi-block.name">MIDI Block</span></h2>
+      <!-- demo: midi-block -->
+      <div class="demos">
+        <figure><img src="https://github.com/user-attachments/assets/4f1ee415-b1c9-4312-9d9a-855e08726b12" width="640" height="480" alt="The MIDI block in the Edit view: Chan 1, Type CC, Num 0" data-i18n-alt="midi-block.alt1" loading="lazy"></figure>
+      </div>
       <p data-i18n="midi-block.p1">Add it from the model browser, Modulation &gt; MIDI &gt; MIDI. Your sound passes through it unchanged. When the block turns on or off (with a footswitch, Bypass Assign or a snapshot), and when you load a preset that has it, it sends a MIDI message out of the MIDI Out jack and USB, the way the HX Stomp's own MIDI goes out: to switch another pedal or an amp's channel along with your blocks. HX Stomp only.</p>
   <ul>
   <li data-i18n="midi-block.li1"><strong>CC</strong>: turning on sends CC Num with the On value, turning off sends it with the Off value.</li>
@@ -1501,6 +1550,11 @@
 
     <section class="card feat" id="phones-block">
       <h2><img class="ico" src="../docs/assets/icons/phones-block.svg" width="28" height="28" alt=""><span data-i18n="phones-block.name">Phones Block</span></h2>
+      <!-- demo: phones-block -->
+      <div class="demos two">
+        <figure><img src="https://github.com/user-attachments/assets/a32668c2-dfe9-4d07-96da-1ba6f85dfb14" width="640" height="480" alt="The Phones block in the Edit view: Level and Dry Thru, both at 0.0 dB" data-i18n-alt="phones-block.alt1" loading="lazy"></figure>
+        <figure><img src="https://github.com/user-attachments/assets/a3da23e8-1135-4b6b-a1e9-596d04743b94" width="640" height="480" alt="Global Settings &gt; Ins/Outs: Phones Monitor on Input" data-i18n-alt="phones-block.alt2" loading="lazy"></figure>
+      </div>
       <p data-i18n="phones-block.p1">Set <strong>Phones Monitor</strong> (Global Settings &gt; Ins/Outs) to <strong>HP Block</strong> and put a Phones block (Send/Return &gt; Phones &gt; Phones) where the headphones should hear from. The phones then play what the Phones blocks send them and nothing else, still through the Volume knob, while Main L/R, the Send jacks and USB play as usual: for example a click or a backing track only you hear, or your amp before the effects the audience gets. HX Stomp only.</p>
   <ul>
   <li data-i18n="phones-block.li1"><strong>Level</strong> is what the block sends to the phones, on both sides; <strong>Dry Thru</strong> is what it passes on down the chain. At −60 dB each is off: with Dry Thru off the block is a dead end, as a Send block is.</li>
@@ -1544,7 +1598,7 @@
       <h2><img class="ico" src="../docs/assets/icons/long-press.svg" width="28" height="28" alt=""><span data-i18n="virtual-footswitches.name">Virtual Footswitches</span></h2>
       <!-- demo: virtual-footswitches -->
       <div class="demos">
-        <figure><img src="https://github.com/user-attachments/assets/f0261c29-ef31-4527-8d96-21ef176b67aa" width="480" height="360" alt="A block's Bypass Assign: MIDI In set to the virtual footswitch FS6, then holding FS2 toggles it" data-i18n-alt="virtual-footswitches.alt1" loading="lazy"></figure>
+        <figure><video src="https://github.com/user-attachments/assets/56e36880-8039-4e54-b473-7215cf7d1952" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
       </div>
       <p data-i18n="virtual-footswitches.p1">FS6–FS10 are five more footswitches with no switch of their own. Hold a real one to press one (<a href="#long-press">Foot Switch Long Press</a>), or send MIDI CC 20–24. Each has a function (Global Settings &gt; Footswitches, pages 4 and 5: FS6 Function … FS10 Function).</p>
           <p data-i18n="virtual-footswitches.xl">
@@ -1580,6 +1634,10 @@
 
     <section class="card feat" id="volume-off">
       <h2><img class="ico" src="../docs/assets/icons/volume-off.svg" width="28" height="28" alt=""><span data-i18n="volume-off.name">Volume Off</span></h2>
+      <!-- demo: volume-off -->
+      <div class="demos">
+        <figure><img src="https://github.com/user-attachments/assets/a3da23e8-1135-4b6b-a1e9-596d04743b94" width="640" height="480" alt="Global Settings &gt; Ins/Outs: Volume Controls, here on Phones, beside Phones Monitor" data-i18n-alt="volume-off.alt1" loading="lazy"></figure>
+      </div>
       <p data-i18n="volume-off.p1">Set <strong>Volume Controls</strong> (Global Settings &gt; Ins/Outs) to <strong>Off</strong> and the VOLUME knob does nothing: the phones and Main L/R both play at unity (0 dB), the level they have with the knob fully up. With Phones Monitor it makes the HX Stomp a signal splitter that needs no block, and a bumped knob can't change your levels on stage.</p>
   <ul>
   <li data-i18n="volume-off.li1"><strong>Phones and Main+HP</strong> are the stock choices and work as before. Switching back from Off brings the level back to where the knob is.</li>
@@ -1609,6 +1667,10 @@
     </section>
     <section class="card feat" id="cycling-snapshots">
       <h2><img class="ico" src="../docs/assets/icons/snapshots.svg" width="91" height="28" alt=""><span data-i18n="cycling-snapshots.name">Lit Snapshot Switches</span></h2>
+      <!-- demo: lit-snapshots -->
+      <div class="demos">
+        <figure><video src="https://github.com/user-attachments/assets/786c1fbf-644d-43e1-be0e-86c5375e4e4b" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
       <p data-i18n="cycling-snapshots.p1">In Stomp mode a footswitch can call snapshots through the Command Center (Command <strong>Snpsht</strong>). Give it a different Press value in each snapshot, say 2 in snapshot 1, 3 in snapshot 2 and 1 in snapshot 3, and each press steps to the next. Stock lights such a switch for the snapshot its next press calls, dimmed, so you can't see which one is playing. With HXtra its LED and label show the snapshot that is playing, lit in that snapshot's colour, whenever that switch calls it.</p>
   <ul>
   <li data-i18n="cycling-snapshots.li1"><strong>Press and Release</strong>: a switch with one snapshot on Press and another on Release (Prs/Rel or Prs/Hld) is lit while either of them plays. Stock lights it only for the Press one.</li>
@@ -1695,6 +1757,7 @@ var LANGS = {
     "tap-led-color.xl": "En HX Stomp XL, TAP es un interruptor dedicado sin icono ni etiqueta TAP en pantalla. El aro y la sincronización del ajuste aún no se han verificado en el XL.",
     "breathing-line.xl": "En HX Stomp XL, Views usa Both de forma predeterminada; elige Play o Edit para limitar la línea a una pantalla.",
     "virtual-footswitches.xl": "En HX Stomp XL, los footswitches virtuales son FS9–FS13 y usan MIDI CC 20–24. FS7 y FS8 siguen siendo footswitches externos. Las instrucciones siguientes describen el HX Stomp.",
+    "usb-monitoring.alt1": "Global Settings > Ins/Outs: Path A Out en Main L/R y, al lado, USB In 3/4 Trim a 0.0 dB",
     "usb-monitoring.xl": "La adaptación de USB In 3/4 Trim para HX Stomp XL se ha probado sin conexión, pero aún no en una unidad XL.",
     "long-press.alt2": "Mantener FS2, con su Hold en Tuner, abre el afinador",
     "long-press.desc": "Mantener un segundo un interruptor Stomp de FS1–FS5 hace otra cosa: abre el afinador, pulsa FS4 o FS5, o conmuta un footswitch virtual (por defecto, FS1 conmuta FS6, y así hasta FS5 y FS10). FS4 y FS5 lo hacen en todos los modos de footswitch.",
@@ -1819,7 +1882,6 @@ var LANGS = {
     "tuner-settings.what1": "Un footswitch asignado a TAP/Tunr normalmente marca el tempo, y al mantenerlo se abre el afinador. En <strong>Press</strong>, pulsarlo abre el afinador al instante y ya no marca el tempo. Sigue la asignación, así que funciona en cualquier footswitch que tenga TAP/Tunr.",
     "tuner-settings.what2": "On impide que cambien los demás ajustes del afinador (Output, Refrnc, Type, Trails, Offsets): se ignoran los giros de perilla y las pulsaciones de perilla que devuelven un elemento a su valor por defecto. Se puede seguir pasando de página, y las perillas de esta página siguen girando, así que Lock se puede desactivar donde se activó.",
     "tuner-settings.what3": "Cómo nombra el afinador las cinco notas que quedan entre dos letras. <strong>Flats</strong> las nombra como de fábrica, con la letra de arriba y un bemol (Db, Eb, Gb, Ab, Bb); <strong>Sharps</strong>, con la letra de abajo y un sostenido (C#, D#, F#, G#, A#).",
-    "long-press.alt1": "Mantener FS1 apaga el bloque de FS6, y mantenerlo otra vez lo vuelve a encender",
     "long-press.p1": "Cada uno de FS1–FS5 puede tener una acción Hold (Global Settings &gt; Footswitches, páginas 2 y 3: FS1 Hold Function … FS5 Hold Function). Funciona mientras el footswitch es un interruptor Stomp, en FS1–FS3 solo fuera de los modos de footswitch Preset y Snapshot y en FS4 y FS5 en todos los modos. Mantener el footswitch 1 s la ejecuta; un toque sigue activando y desactivando los bloques del propio footswitch, al soltarlo en vez de al pulsarlo, porque al pulsar aún no se sabe si será una pulsación larga. Un footswitch con un looper (1 Switch Looper o Shuffling Looper) ignora su acción Hold y funciona como de serie, así el looper conserva su propia pulsación, deshacer y borrar.",
     "long-press.li1": "<strong>Tuner</strong> abre el afinador, como al mantener TAP.",
     "long-press.li2": "<strong>FS4, FS5</strong> pulsan ese footswitch, como lo haría un interruptor externo.",
@@ -1957,7 +2019,6 @@ var LANGS = {
     "usb-monitoring.li8": "El firmware original solo puede llegar a esa misma salida desde el path B: pon un bloque en el path B, mueve el merge al final (su salida pasa a ser Send L/R) y baja el Output Level del path A.",
     "usb-monitoring.what1": "Adónde va el bloque Output del path A. Send/USB lo envía al ordenador por USB 3/4 en lugar de a Main L/R, para monitorizarlo en un DAW; Main y los auriculares solo suenan con lo que vuelve por USB 1/2. Las salidas Send llevan el mismo sonido. USB Only lo envía solo al ordenador, con las salidas Send en silencio. Main+Snd lo mantiene en Main L/R y copia Main también a las salidas Send y a USB 3/4.",
     "usb-monitoring.what2": "El nivel de la reproducción del ordenador por USB 3/4 en las salidas Send, y en los auriculares mientras Phones Monitor está en Send, como USB In 1/2 Trim ajusta el de USB 1/2. A 0 dB el sonido queda como antes.",
-    "virtual-footswitches.alt1": "Bypass Assign de un bloque: MIDI In en el footswitch virtual FS6, y luego mantener FS2 lo activa y desactiva",
     "virtual-footswitches.p1": "FS6–FS10 son cinco footswitches más sin interruptor propio. Mantén uno real para pulsar uno de ellos (<a href=\"#long-press\">Pulsación larga de footswitch</a>), o envía MIDI CC 20–24. Cada uno tiene una función (Global Settings &gt; Footswitches, páginas 4 y 5: FS6 Function … FS10 Function).",
     "virtual-footswitches.li1": "<strong>FS6 … FS10</strong> son footswitches virtuales. Cada uno activa y desactiva los bloques que le asignes: en el Bypass Assign de un bloque, pon MIDI In en FS6 … FS10 (los cinco primeros pasos por encima de Off; la etiqueta de la perilla dice FootswIn mientras está en uno de ellos). La asignación se guarda en el preset, y los parámetros asignados al mismo footswitch con Controller Assign también lo siguen. Por debajo son MIDI CC 20–24, que es como los ven HX Edit y otros equipos MIDI. El Command Center solo tiene ranuras para FS1–FS5: para enviar MIDI desde un footswitch virtual, asígnale un <a href=\"#midi-block\">Bloque MIDI</a>.",
     "virtual-footswitches.li2": "<strong>FS6 Function … FS10 Function</strong> dan a un footswitch virtual las mismas opciones que FS3 … FS5 Function dan a uno real, con <strong>Tuner</strong> (abre el afinador) en lugar de TAP/Tunr, ya que una pulsación larga no sirve para marcar el tempo. <strong>Stomp</strong>, el valor por defecto, activa y desactiva sus bloques como se indica arriba. Las demás hacen lo que esa función hace al pulsar y soltar un footswitch real: <strong>Bank Up/Dn</strong> abre el banco en modo Preset, <strong>PresetUp/Dn</strong> y <strong>SnpshtUp/Dn</strong> pasan al preset o snapshot siguiente o anterior, <strong>FS Mode&gt; / &lt;FS Mode</strong> cambian el modo de footswitch, <strong>AllBypas</strong> pone todo en bypass y <strong>TogglEXP</strong> alterna EXP 1/2 y activa o desactiva los bloques del footswitch virtual. <strong>GlobalEQ</strong>, que ningún footswitch real ofrece, abre el Global EQ para corregir la sala o el escenario; no hace nada mientras el afinador está abierto. Mientras el Global EQ está abierto, llegues como llegues, pulsar cualquier footswitch vuelve a la pantalla de inicio, igual que al salir del afinador, y no conmuta nada. Las pulsaciones largas de FS1 y FS2 solo actúan en modo Stomp, así que tras una función que sale de él (FS Mode, Bank), vuelve con un footswitch real, con el menú o con una pulsación larga de FS4 o FS5, que actúan en todos los modos de footswitch. Cada mensaje MIDI CC 20–24 desde fuera pulsa una vez el footswitch virtual, sea cual sea su valor. Stomp y TogglEXP activan y desactivan sus bloques, y Tuner y GlobalEQ cierran el afinador o Global EQ si está abierto; con las demás funciones, los bloques de ese CC siguen el valor.",
@@ -1974,6 +2035,7 @@ var LANGS = {
     "footswitch-view.li1": "<strong>Cada casilla</strong> muestra el nombre de su bloque, iluminada en el color de la categoría del bloque mientras está activo y atenuada mientras está apagado. FS1–FS3 muestran lo mismo que las etiquetas de la vista Play: para un comando del Command Center, su nombre, o el número del preset que elige un comando Preset.",
     "footswitch-view.li2": "<strong>FS6–FS8</strong> son los <a href=\"#virtual-footswitches\">footswitches virtuales</a>: cada casilla muestra el bloque cuyo Bypass Assign tiene MIDI In en FS6, FS7 o FS8 (MIDI CC 20–22).",
     "footswitch-view.li3": "<strong>Los footswitches y los mandos</strong> funcionan como en la vista Play mientras la pantalla está visible.",
+    "midi-block.alt1": "El bloque MIDI en la vista Edit: Chan 1, Type CC, Num 0",
     "midi-block.name": "Bloque MIDI",
     "midi-block.desc": "Un bloque que envía un CC o PC de MIDI por MIDI Out y USB cuando se activa o se apaga, o cuando se carga un preset que lo tiene.",
     "midi-block.floc": "Navegador de modelos: Modulation &gt; MIDI",
@@ -1988,6 +2050,8 @@ var LANGS = {
     "midi-block.what3": "El número de CC o el número de programa.",
     "midi-block.what4": "El valor del CC cuando el bloque se activa.",
     "midi-block.what5": "El valor del CC cuando el bloque se apaga.",
+    "phones-block.alt1": "El bloque Phones en la vista Edit: Level y Dry Thru, ambos a 0.0 dB",
+    "phones-block.alt2": "Global Settings > Ins/Outs: Phones Monitor en Input",
     "phones-block.name": "Bloque Phones",
     "phones-block.desc": "Un bloque que envía su entrada solo a los auriculares, y opciones de Phones Monitor: HP Block, con la que los auriculares reproducen los bloques Phones y nada más, Dry, las entradas de guitarra, e Input, el bloque Input de la ruta A.",
     "phones-block.floc": "Navegador de modelos: Send/Return &gt; Phones",
@@ -2000,6 +2064,7 @@ var LANGS = {
     "phones-block.what1": "Lo que el bloque envía a los auriculares.",
     "phones-block.what2": "Lo que deja pasar por la cadena.",
     "phones-block.what3": "Lo que reproducen los auriculares: Main L/R o Send como de fábrica, con HP Block solo los bloques Phones, con Dry las entradas de guitarra, con Input el bloque Input de la ruta A.",
+    "volume-off.alt1": "Global Settings > Ins/Outs: Volume Controls, aquí en Phones, junto a Phones Monitor",
     "volume-off.name": "Volume Off",
     "volume-off.desc": "Una tercera opción de Volume Controls, Off: el mando VOLUME no hace nada, y los auriculares y Main suenan a ganancia unitaria, como con el mando al máximo.",
     "volume-off.floc": "El mando VOLUME, los auriculares y Main L/R",
@@ -2009,6 +2074,7 @@ var LANGS = {
     "volume-off.li2": "<strong>Al encender</strong> Off se mantiene: el mando se ignora desde el principio, esté donde esté.",
     "volume-off.li3": "<strong>HX Edit</strong> muestra Volume Controls como Phones mientras está en Off; elegir Main+HP allí termina Off.",
     "volume-off.what1": "Lo que ajusta el mando VOLUME: solo los auriculares (Phones), los auriculares y Main (Main+HP), o nada, con ambos a ganancia unitaria (Off).",
+    "hx-edit.alt1": "HXtra bass Edit con el drive Teemah!: los controles añadidos Frequency, Mode (Full, Xover) y Mix, al 60 %, debajo de los suyos",
     "hx-edit.name": "HXtra bass Edit: HX Edit con los controles de HXtra bass",
     "hx-edit.desc": "Una copia parcheada de HX Edit que muestra los controles que añade tu build y los bloques Metronome, MIDI, Phones y Hold Sustain, y los conserva al exportar e importar.",
     "hx-edit.floc": "Una copia de HX Edit en el Mac",
@@ -2151,6 +2217,7 @@ var LANGS = {
     "tap-led-color.xl": "No HX Stomp XL, TAP é um footswitch dedicado sem ícone ou etiqueta TAP na tela. O anel e a sincronização da configuração ainda não foram verificados no XL.",
     "breathing-line.xl": "No HX Stomp XL, Views usa Both por padrão; escolha Play ou Edit para limitar a linha a uma tela.",
     "virtual-footswitches.xl": "No HX Stomp XL, os footswitches virtuais são FS9–FS13 e usam MIDI CC 20–24. FS7 e FS8 continuam sendo externos. As instruções abaixo descrevem o HX Stomp.",
+    "usb-monitoring.alt1": "Global Settings > Ins/Outs: Path A Out em Main L/R e, ao lado, USB In 3/4 Trim em 0.0 dB",
     "usb-monitoring.xl": "A adaptação do USB In 3/4 Trim para HX Stomp XL foi testada offline, mas ainda não em uma unidade XL.",
     "long-press.alt2": "Segurar FS2, com o Hold em Tuner, abre o afinador",
     "long-press.desc": "Segurar por um segundo um botão Stomp de FS1–FS5 faz outra coisa: abre o afinador, pressiona FS4 ou FS5, ou aciona um footswitch virtual (por padrão, FS1 aciona FS6, e assim por diante até FS5 e FS10). FS4 e FS5 fazem isso em todos os modos de footswitch.",
@@ -2275,7 +2342,6 @@ var LANGS = {
     "tuner-settings.what1": "Um footswitch com TAP/Tunr normalmente marca o andamento, e segurá-lo abre o afinador. Em <strong>Press</strong>, pressioná-lo abre o afinador na hora e o andamento deixa de ser marcado. Segue a atribuição, então funciona em qualquer footswitch que tenha TAP/Tunr.",
     "tuner-settings.what2": "On impede que os outros ajustes do afinador (Output, Refrnc, Type, Trails, Offsets) mudem: giros de knob e os toques no knob que voltam um item ao padrão são ignorados. A troca de página continua funcionando, e os knobs desta página continuam girando, então dá para desligar o Lock onde ele foi ligado.",
     "tuner-settings.what3": "Como o afinador nomeia as cinco notas que ficam entre duas letras. <strong>Flats</strong> nomeia como o afinador original, com a letra de cima e um bemol (Db, Eb, Gb, Ab, Bb); <strong>Sharps</strong>, com a letra de baixo e um sustenido (C#, D#, F#, G#, A#).",
-    "long-press.alt1": "Segurar FS1 desliga o bloco do FS6, e segurar de novo o liga outra vez",
     "long-press.p1": "Cada um de FS1–FS5 pode ter uma ação de Hold (Global Settings &gt; Footswitches, páginas 2 e 3: FS1 Hold Function … FS5 Hold Function). Ela funciona enquanto o footswitch é um botão Stomp, em FS1–FS3 só fora dos modos de footswitch Preset e Snapshot e em FS4 e FS5 em todos os modos. Segurar o footswitch por 1 s a executa; um toque ainda liga e desliga os blocos do próprio footswitch, mas ao soltar em vez de ao pressionar, já que no momento da pressão ainda não dá para saber se ele vai ser segurado. Um footswitch com um looper (1 Switch Looper ou Shuffling Looper) ignora sua ação de Hold e funciona como de fábrica, assim o looper mantém seu próprio toque, desfazer e apagar.",
     "long-press.li1": "<strong>Tuner</strong> abre o afinador, como segurar o TAP.",
     "long-press.li2": "<strong>FS4, FS5</strong> pressionam esse footswitch, como faria um footswitch externo.",
@@ -2413,7 +2479,6 @@ var LANGS = {
     "usb-monitoring.li8": "O firmware original só consegue chegar à mesma saída pelo path B: ponha um bloco no path B, mova o merge para o final (a saída dele passa a ser Send L/R) e abaixe o Output Level do path A.",
     "usb-monitoring.what1": "Para onde vai o bloco Output do path A. Send/USB o manda ao computador pelo USB 3/4 em vez de Main L/R, para uma DAW monitorá-lo; Main e os fones tocam só o que volta pelo USB 1/2. As saídas Send levam o mesmo som. USB Only o manda só ao computador, com as saídas Send em silêncio. Main+Snd o mantém em Main L/R e copia Main também para as saídas Send e o USB 3/4.",
     "usb-monitoring.what2": "O nível da reprodução do computador pelo USB 3/4 nas saídas Send, e nos fones enquanto Phones Monitor está em Send, como o USB In 1/2 Trim ajusta o do USB 1/2. Em 0 dB o som fica como antes.",
-    "virtual-footswitches.alt1": "Bypass Assign de um bloco: MIDI In no footswitch virtual FS6, depois segurar FS2 o liga e desliga",
     "virtual-footswitches.p1": "FS6–FS10 são mais cinco footswitches, sem chave própria. Segure um real para pressionar um deles (<a href=\"#long-press\">Pressão longa nos footswitches</a>), ou envie MIDI CC 20–24. Cada um tem uma função (Global Settings &gt; Footswitches, páginas 4 e 5: FS6 Function … FS10 Function).",
     "virtual-footswitches.li1": "<strong>FS6 … FS10</strong> são footswitches virtuais. Cada um liga e desliga os blocos atribuídos a ele: no Bypass Assign de um bloco, ajuste MIDI In para FS6 … FS10 (os cinco primeiros passos acima de Off; o rótulo do knob mostra FootswIn enquanto está num deles). A atribuição fica salva no preset, e os parâmetros atribuídos ao mesmo footswitch pelo Controller Assign também o seguem. Por baixo, eles são MIDI CC 20–24, e é assim que o HX Edit e outros equipamentos MIDI os veem. O Command Center só tem slots para FS1–FS5: para enviar MIDI de um footswitch virtual, atribua a ele um <a href=\"#midi-block\">Bloco MIDI</a>.",
     "virtual-footswitches.li2": "<strong>FS6 Function … FS10 Function</strong> dão a um footswitch virtual as mesmas opções que FS3 … FS5 Function dão a um real, com <strong>Tuner</strong> (abre o afinador) no lugar de TAP/Tunr, já que marcar o andamento não faz sentido num footswitch acionado por hold. <strong>Stomp</strong>, o padrão, liga e desliga os blocos como acima. Os outros fazem o que essa função faz ao pressionar e soltar um footswitch real: <strong>Bank Up/Dn</strong> abre o banco no modo Preset, <strong>PresetUp/Dn</strong> e <strong>SnpshtUp/Dn</strong> avançam ou voltam o preset ou o snapshot, <strong>FS Mode&gt; / &lt;FS Mode</strong> trocam o modo de footswitch, <strong>AllBypas</strong> coloca tudo em bypass e <strong>TogglEXP</strong> alterna EXP 1/2 e liga e desliga os blocos do footswitch virtual. <strong>GlobalEQ</strong>, que nenhum footswitch real oferece, abre o Global EQ para corrigir a sala ou o palco; ele não faz nada enquanto o afinador está aberto. Com o Global EQ aberto, não importa como você chegou lá, pressionar qualquer footswitch volta para a tela inicial, como ao sair do afinador, e não liga nem desliga nada. Os holds de FS1 e FS2 só funcionam no modo Stomp, então depois de uma função que sai dele (FS Mode, Bank), volte com um footswitch real, pelo menu ou com um hold de FS4 ou FS5, que funcionam em todos os modos de footswitch. Cada mensagem MIDI CC 20–24 vinda de fora pressiona o footswitch virtual uma vez, seja qual for o valor. Stomp e TogglEXP ligam e desligam os blocos dele, e Tuner e GlobalEQ fecham o afinador ou o Global EQ se estiver aberto; com as outras funções, os blocos desse CC seguem o valor.",
@@ -2430,6 +2495,7 @@ var LANGS = {
     "footswitch-view.li1": "<strong>Cada quadro</strong> mostra o nome do seu bloco, aceso na cor da categoria do bloco enquanto ele está ligado e escurecido enquanto está desligado. FS1–FS3 mostram o mesmo que as etiquetas da visão Play: para um comando do Command Center, o nome dele, ou o número do preset que um comando Preset escolhe.",
     "footswitch-view.li2": "<strong>FS6–FS8</strong> são os <a href=\"#virtual-footswitches\">footswitches virtuais</a>: cada quadro mostra o bloco cujo Bypass Assign tem MIDI In em FS6, FS7 ou FS8 (MIDI CC 20–22).",
     "footswitch-view.li3": "<strong>Os footswitches e os knobs</strong> funcionam como na visão Play enquanto a tela está aberta.",
+    "midi-block.alt1": "O bloco MIDI na tela Edit: Chan 1, Type CC, Num 0",
     "midi-block.name": "Bloco MIDI",
     "midi-block.desc": "Um bloco que envia um CC ou PC de MIDI pelo MIDI Out e pelo USB quando liga ou desliga, ou quando um preset com ele é carregado.",
     "midi-block.floc": "Navegador de modelos: Modulation &gt; MIDI",
@@ -2444,6 +2510,8 @@ var LANGS = {
     "midi-block.what3": "O número do CC ou o número do programa.",
     "midi-block.what4": "O valor do CC quando o bloco liga.",
     "midi-block.what5": "O valor do CC quando o bloco desliga.",
+    "phones-block.alt1": "O bloco Phones na tela Edit: Level e Dry Thru, ambos em 0.0 dB",
+    "phones-block.alt2": "Global Settings > Ins/Outs: Phones Monitor em Input",
     "phones-block.name": "Bloco Phones",
     "phones-block.desc": "Um bloco que envia sua entrada só para os fones, e opções do Phones Monitor: HP Block, com a qual os fones tocam os blocos Phones e mais nada, Dry, as entradas de guitarra, e Input, o bloco Input do caminho A.",
     "phones-block.floc": "Navegador de modelos: Send/Return &gt; Phones",
@@ -2456,6 +2524,7 @@ var LANGS = {
     "phones-block.what1": "O que o bloco envia aos fones.",
     "phones-block.what2": "O que ele passa adiante na cadeia.",
     "phones-block.what3": "O que os fones tocam: Main L/R ou Send como no original, com HP Block só os blocos Phones, com Dry as entradas de guitarra, com Input o bloco Input do caminho A.",
+    "volume-off.alt1": "Global Settings > Ins/Outs: Volume Controls, aqui em Phones, ao lado de Phones Monitor",
     "volume-off.name": "Volume Off",
     "volume-off.desc": "Uma terceira opção do Volume Controls, Off: o knob VOLUME não faz nada, e os fones e o Main tocam em ganho unitário, como com o knob no máximo.",
     "volume-off.floc": "O knob VOLUME, os fones e o Main L/R",
@@ -2465,6 +2534,7 @@ var LANGS = {
     "volume-off.li2": "<strong>Ao ligar</strong> o Off continua valendo: o knob é ignorado desde o início, onde quer que esteja.",
     "volume-off.li3": "O <strong>HX Edit</strong> mostra o Volume Controls como Phones enquanto está em Off; escolher Main+HP nele encerra o Off.",
     "volume-off.what1": "O que o knob VOLUME ajusta: só os fones (Phones), os fones e o Main (Main+HP), ou nada, com os dois em ganho unitário (Off).",
+    "hx-edit.alt1": "HXtra bass Edit com o drive Teemah!: os knobs adicionados Frequency, Mode (Full, Xover) e Mix, em 60 %, abaixo dos originais",
     "hx-edit.name": "HXtra bass Edit: HX Edit com os controles do HXtra bass",
     "hx-edit.desc": "Uma cópia do HX Edit com patch que mostra os controles que o seu build adiciona e os blocos Metronome, MIDI, Phones e Hold Sustain, e os mantém ao exportar e importar.",
     "hx-edit.floc": "Uma cópia do HX Edit no Mac",
@@ -2607,6 +2677,7 @@ var LANGS = {
     "tap-led-color.xl": "Sur HX Stomp XL, TAP est un footswitch dédié sans icône ni étiquette TAP à l'écran. L'anneau et la synchronisation du réglage n'ont pas encore été vérifiés sur le XL.",
     "breathing-line.xl": "Sur HX Stomp XL, Views utilise Both par défaut ; choisissez Play ou Edit pour limiter la ligne à un seul écran.",
     "virtual-footswitches.xl": "Sur HX Stomp XL, les footswitchs virtuels sont FS9–FS13 et utilisent MIDI CC 20–24. FS7 et FS8 restent externes. Les instructions ci-dessous concernent le HX Stomp.",
+    "usb-monitoring.alt1": "Global Settings > Ins/Outs : Path A Out sur Main L/R, à côté USB In 3/4 Trim à 0.0 dB",
     "usb-monitoring.xl": "L'adaptation de USB In 3/4 Trim pour HX Stomp XL a été testée hors ligne, mais pas encore sur un appareil XL.",
     "long-press.alt2": "Maintenir FS2, son Hold sur Tuner, ouvre l'accordeur",
     "long-press.desc": "Maintenir une seconde un footswitch Stomp parmi FS1–FS5 fait autre chose : ouvrir l'accordeur, appuyer sur FS4 ou FS5, ou actionner un footswitch virtuel (par défaut, FS1 actionne FS6, et ainsi de suite jusqu'à FS5 et FS10). FS4 et FS5 le font dans tous les modes de footswitch.",
@@ -2731,7 +2802,6 @@ var LANGS = {
     "tuner-settings.what1": "Un footswitch assigné à TAP/Tunr bat normalement le tempo, et le maintenir ouvre l'accordeur. Sur <strong>Press</strong>, un appui ouvre l'accordeur aussitôt et le tempo n'est plus battu. Le réglage suit l'assignation : il fonctionne sur n'importe quel footswitch assigné à TAP/Tunr.",
     "tuner-settings.what2": "On empêche les autres réglages de l'accordeur (Output, Refrnc, Type, Trails, Offsets) de changer : les rotations de potentiomètre et les appuis qui remettent un élément à sa valeur par défaut sont ignorés. Le changement de page fonctionne toujours, et les potentiomètres de cette page tournent toujours : Lock peut donc être désactivé là où il a été activé.",
     "tuner-settings.what3": "Le nom que l'accordeur donne aux cinq notes situées entre deux lettres. <strong>Flats</strong> les nomme comme d'origine, avec la lettre du dessus et un bémol (Db, Eb, Gb, Ab, Bb) ; <strong>Sharps</strong>, avec la lettre du dessous et un dièse (C#, D#, F#, G#, A#).",
-    "long-press.alt1": "Maintenir FS1 coupe le bloc de FS6, et le maintenir à nouveau le rallume",
     "long-press.p1": "Chacun des FS1–FS5 peut avoir une action Hold (Global Settings &gt; Footswitches, pages 2 et 3 : FS1 Hold Function … FS5 Hold Function). Elle agit tant que le footswitch est un footswitch Stomp, pour FS1–FS3 seulement hors des modes de footswitch Preset et Snapshot, et pour FS4 et FS5 dans tous les modes. Maintenir le footswitch 1 s la déclenche ; un appui bref active ou désactive toujours les blocs du footswitch, mais au relâchement plutôt qu'à l'appui, car au moment de l'appui on ne sait pas encore s'il deviendra un maintien. Un footswitch qui porte un looper (1 Switch Looper ou Shuffling Looper) ignore son action Hold et fonctionne comme d'origine : le looper garde sa propre pression, son annulation et son effacement.",
     "long-press.li1": "<strong>Tuner</strong> ouvre l'accordeur, comme le maintien de TAP.",
     "long-press.li2": "<strong>FS4, FS5</strong> appuient sur ce footswitch, comme le ferait un footswitch externe.",
@@ -2869,7 +2939,6 @@ var LANGS = {
     "usb-monitoring.li8": "Le firmware d'origine ne peut atteindre la même sortie que depuis le path B : placez un bloc sur le path B, déplacez le merge à la fin (sa sortie est alors Send L/R) et baissez l'Output Level du path A.",
     "usb-monitoring.what1": "Où va le bloc Output du path A. Send/USB l'envoie à l'ordinateur sur USB 3/4 au lieu de Main L/R, pour l'écouter dans un DAW ; Main et le casque ne jouent que ce qui revient sur USB 1/2. Les sorties Send transportent le même son. USB Only l'envoie à l'ordinateur seul, sorties Send muettes. Main+Snd le garde sur Main L/R et copie aussi Main vers les sorties Send et USB 3/4.",
     "usb-monitoring.what2": "Le niveau de la lecture de l'ordinateur sur USB 3/4 aux sorties Send, et au casque quand Phones Monitor est sur Send, comme USB In 1/2 Trim règle celui d'USB 1/2. À 0 dB, le son reste comme avant.",
-    "virtual-footswitches.alt1": "Bypass Assign d'un bloc : MIDI In réglé sur le footswitch virtuel FS6, puis le maintien de FS2 l'active ou le désactive",
     "virtual-footswitches.p1": "FS6–FS10 sont cinq footswitchs supplémentaires sans interrupteur physique. Maintenez un vrai footswitch pour en actionner un (<a href=\"#long-press\">Appui long sur les footswitchs</a>), ou envoyez les MIDI CC 20–24. Chacun a une fonction (Global Settings &gt; Footswitches, pages 4 et 5 : FS6 Function … FS10 Function).",
     "virtual-footswitches.li1": "<strong>FS6 … FS10</strong> sont des footswitchs virtuels. Chacun active ou désactive les blocs que vous lui assignez : dans le Bypass Assign d'un bloc, réglez MIDI In sur FS6 … FS10 (les cinq premiers crans après Off ; l'étiquette du potentiomètre affiche FootswIn tant qu'il est sur l'un d'eux). L'assignation est enregistrée dans le preset, et les paramètres assignés au même footswitch via Controller Assign le suivent aussi. Ce sont en réalité les MIDI CC 20–24, et c'est ainsi que HX Edit et les autres appareils MIDI les voient. Le Command Center n'a d'emplacements que pour FS1–FS5 : pour envoyer du MIDI depuis un footswitch virtuel, assignez-lui un <a href=\"#midi-block\">Bloc MIDI</a>.",
     "virtual-footswitches.li2": "<strong>FS6 Function … FS10 Function</strong> offrent à un footswitch virtuel les mêmes choix que FS3 … FS5 Function à un vrai, avec <strong>Tuner</strong> (ouvre l'accordeur) à la place de TAP/Tunr, puisqu'un maintien n'a que faire d'un tap. <strong>Stomp</strong>, le choix par défaut, active ou désactive ses blocs comme ci-dessus. Les autres font ce que fait cette fonction à l'appui puis au relâchement d'un vrai footswitch : <strong>Bank Up/Dn</strong> ouvre la banque en mode Preset, <strong>PresetUp/Dn</strong> et <strong>SnpshtUp/Dn</strong> passent au preset ou au snapshot suivant ou précédent, <strong>FS Mode&gt; / &lt;FS Mode</strong> changent de mode de footswitch, <strong>AllBypas</strong> désactive tout, et <strong>TogglEXP</strong> bascule entre EXP 1/2 et active ou désactive les blocs du footswitch virtuel. <strong>GlobalEQ</strong>, qu'aucun vrai footswitch ne propose, ouvre le Global EQ pour corriger la pièce ou la scène ; il ne fait rien tant que l'accordeur est ouvert. Tant que le Global EQ est ouvert, quelle que soit la façon dont vous y êtes arrivé, un appui sur n'importe quel footswitch ramène à l'écran d'accueil, comme on quitte l'accordeur, et n'active ni ne désactive rien. Les maintiens de FS1 et FS2 n'agissent qu'en mode Stomp : après une fonction qui en sort (FS Mode, Bank), revenez-y avec un vrai footswitch, le menu ou un maintien de FS4 ou FS5, qui agit dans tous les modes de footswitch. Chaque message MIDI CC 20–24 venu de l'extérieur actionne une fois le footswitch virtuel, quelle que soit sa valeur. Stomp et TogglEXP activent ou désactivent ses blocs, et Tuner et GlobalEQ ferment l'accordeur ou Global EQ s'il est ouvert ; avec les autres fonctions, les blocs de ce CC suivent la valeur.",
@@ -2886,6 +2955,7 @@ var LANGS = {
     "footswitch-view.li1": "<strong>Chaque case</strong> affiche le nom de son bloc, allumée dans la couleur de la catégorie du bloc quand il est actif et atténuée quand il est coupé. FS1–FS3 affichent la même chose que les étiquettes de la vue Play : pour une commande du Command Center, son nom, ou le numéro du preset qu'une commande Preset choisit.",
     "footswitch-view.li2": "<strong>FS6–FS8</strong> sont les <a href=\"#virtual-footswitches\">footswitches virtuels</a> : chaque case montre le bloc dont le Bypass Assign a MIDI In sur FS6, FS7 ou FS8 (MIDI CC 20–22).",
     "footswitch-view.li3": "<strong>Les footswitches et les boutons</strong> fonctionnent comme dans la vue Play tant que l'écran est affiché.",
+    "midi-block.alt1": "Le bloc MIDI dans la vue Edit : Chan 1, Type CC, Num 0",
     "midi-block.name": "Bloc MIDI",
     "midi-block.desc": "Un bloc qui envoie un CC ou un PC MIDI par MIDI Out et USB quand il s'active ou se coupe, ou quand un preset qui le contient est chargé.",
     "midi-block.floc": "Navigateur de modèles : Modulation &gt; MIDI",
@@ -2900,6 +2970,8 @@ var LANGS = {
     "midi-block.what3": "Le numéro de CC ou le numéro de programme.",
     "midi-block.what4": "La valeur du CC quand le bloc s'active.",
     "midi-block.what5": "La valeur du CC quand le bloc se coupe.",
+    "phones-block.alt1": "Le bloc Phones dans la vue Edit : Level et Dry Thru, tous deux à 0.0 dB",
+    "phones-block.alt2": "Global Settings > Ins/Outs : Phones Monitor sur Input",
     "phones-block.name": "Bloc Phones",
     "phones-block.desc": "Un bloc qui envoie son entrée au casque seulement, et des choix de Phones Monitor : HP Block, avec lequel le casque joue les blocs Phones et rien d'autre, Dry, les entrées guitare, et Input, le bloc Input du chemin A.",
     "phones-block.floc": "Navigateur de modèles : Send/Return &gt; Phones",
@@ -2912,6 +2984,7 @@ var LANGS = {
     "phones-block.what1": "Ce que le bloc envoie au casque.",
     "phones-block.what2": "Ce qu'il transmet à la suite de la chaîne.",
     "phones-block.what3": "Ce que joue le casque : Main L/R ou Send comme d'origine, avec HP Block les blocs Phones seuls, avec Dry les entrées guitare, avec Input le bloc Input du chemin A.",
+    "volume-off.alt1": "Global Settings > Ins/Outs : Volume Controls, ici sur Phones, à côté de Phones Monitor",
     "volume-off.name": "Volume Off",
     "volume-off.desc": "Un troisième choix de Volume Controls, Off : le bouton VOLUME ne fait plus rien, et le casque et Main jouent au gain unitaire, comme avec le bouton à fond.",
     "volume-off.floc": "Le bouton VOLUME, le casque et Main L/R",
@@ -2921,6 +2994,7 @@ var LANGS = {
     "volume-off.li2": "<strong>À la mise sous tension</strong>, Off tient : le bouton est ignoré dès le départ, quelle que soit sa position.",
     "volume-off.li3": "<strong>HX Edit</strong> affiche Volume Controls sur Phones tant qu'il est sur Off ; y choisir Main+HP met fin à Off.",
     "volume-off.what1": "Ce que règle le bouton VOLUME : le casque seul (Phones), le casque et Main (Main+HP), ou rien, les deux au gain unitaire (Off).",
+    "hx-edit.alt1": "HXtra bass Edit avec la drive Teemah! : les boutons ajoutés Frequency, Mode (Full, Xover) et Mix, à 60 %, sous les siens",
     "hx-edit.name": "HXtra bass Edit : HX Edit avec les réglages HXtra bass",
     "hx-edit.desc": "Une copie patchée de HX Edit qui affiche les réglages ajoutés par votre build et les blocs Metronome, MIDI, Phones et Hold Sustain, et les conserve à l'export et à l'import.",
     "hx-edit.floc": "Une copie de HX Edit sur le Mac",
@@ -3063,6 +3137,7 @@ var LANGS = {
     "tap-led-color.xl": "Beim HX Stomp XL ist TAP ein eigener Fußschalter ohne TAP-Symbol oder Beschriftung auf dem Bildschirm. Ring und Einstellungssynchronisation wurden auf dem XL noch nicht überprüft.",
     "breathing-line.xl": "Beim HX Stomp XL ist Views standardmäßig Both; wähle Play oder Edit, um die Linie auf einen Bildschirm zu begrenzen.",
     "virtual-footswitches.xl": "Beim HX Stomp XL sind FS9–FS13 die virtuellen Fußschalter und nutzen MIDI CC 20–24. FS7 und FS8 bleiben extern. Die folgenden Anweisungen beschreiben den HX Stomp.",
+    "usb-monitoring.alt1": "Global Settings > Ins/Outs: Path A Out auf Main L/R, daneben USB In 3/4 Trim auf 0.0 dB",
     "usb-monitoring.xl": "Die Anpassung von USB In 3/4 Trim für den HX Stomp XL wurde offline getestet, aber noch nicht auf einem XL-Gerät.",
     "long-press.alt2": "FS2 halten, dessen Hold auf Tuner steht, öffnet den Tuner",
     "long-press.desc": "Einsekündiges Halten eines Stomp-Schalters FS1–FS5 löst etwas anderes aus: Es öffnet den Tuner, drückt FS4 oder FS5 oder schaltet einen virtuellen Fußschalter (standardmäßig schaltet FS1 FS6, bis FS5 und FS10). FS4 und FS5 tun das in jedem Fußschaltermodus.",
@@ -3187,7 +3262,6 @@ var LANGS = {
     "tuner-settings.what1": "Ein Fußschalter mit TAP/Tunr tappt normalerweise das Tempo, und Halten öffnet den Tuner. Auf <strong>Press</strong> öffnet ein Druck sofort den Tuner, und es wird kein Tempo mehr getappt. Die Einstellung folgt der Zuweisung und wirkt also auf jedem Fußschalter mit TAP/Tunr.",
     "tuner-settings.what2": "On verhindert, dass sich die übrigen Einstellungen des Tuners (Output, Refrnc, Type, Trails, Offsets) ändern: Reglerdrehungen und Reglerdrücke, die einen Wert auf den Standard zurücksetzen, werden ignoriert. Blättern funktioniert weiterhin, und die Regler dieser Seite lassen sich weiter drehen, sodass Lock dort wieder ausgeschaltet werden kann, wo es eingeschaltet wurde.",
     "tuner-settings.what3": "Wie der Tuner die fünf Töne zwischen zwei Buchstaben benennt. <strong>Flats</strong> benennt sie wie ab Werk mit dem Buchstaben darüber und einem b (Db, Eb, Gb, Ab, Bb), <strong>Sharps</strong> mit dem Buchstaben darunter und einem Kreuz (C#, D#, F#, G#, A#).",
-    "long-press.alt1": "FS1 halten schaltet den Block auf FS6 aus, erneut halten schaltet ihn wieder ein",
     "long-press.p1": "Jeder von FS1–FS5 kann eine Hold-Aktion haben (Global Settings &gt; Footswitches, Seiten 2 und 3: FS1 Hold Function … FS5 Hold Function). Sie wirkt, solange der Schalter ein Stomp-Schalter ist, bei FS1–FS3 nur außerhalb der Fußschaltermodi Preset und Snapshot und bei FS4 und FS5 in jedem Modus. Hältst du den Schalter 1 s lang, wird sie ausgeführt; ein kurzes Antippen schaltet weiterhin die eigenen Blöcke des Schalters, aber beim Loslassen statt beim Drücken, denn beim Drücken steht noch nicht fest, ob daraus ein Halten wird. Ein Schalter mit einem Looper (1 Switch Looper oder Shuffling Looper) ignoriert seine Hold-Aktion und arbeitet wie ab Werk, sodass der Looper sein eigenes Drücken, Rückgängig und Löschen behält.",
     "long-press.li1": "<strong>Tuner</strong> öffnet den Tuner, wie das Halten von TAP.",
     "long-press.li2": "<strong>FS4, FS5</strong> drücken diesen Fußschalter, wie es ein externer Schalter täte.",
@@ -3325,7 +3399,6 @@ var LANGS = {
     "usb-monitoring.li8": "Die Original-Firmware erreicht denselben Ausgang nur über Path B: Setz einen Block auf Path B, schieb den Merge ans Ende (sein Ausgang ist dann Send L/R) und dreh das Output Level von Path A herunter.",
     "usb-monitoring.what1": "Wohin der Output-Block von Path A geht. Send/USB schickt ihn über USB 3/4 statt an Main L/R an den Computer, damit eine DAW ihn abhört; Main und Kopfhörer spielen nur, was über USB 1/2 zurückkommt. Die Send-Ausgänge führen denselben Klang. USB Only schickt ihn nur an den Computer, die Send-Ausgänge bleiben stumm. Main+Snd lässt ihn auf Main L/R und kopiert Main zusätzlich an die Send-Ausgänge und USB 3/4.",
     "usb-monitoring.what2": "Der Pegel der Wiedergabe des Computers über USB 3/4 an den Send-Ausgängen und, solange Phones Monitor auf Send steht, am Kopfhörer, so wie USB In 1/2 Trim den von USB 1/2 einstellt. Bei 0 dB klingt alles wie vorher.",
-    "virtual-footswitches.alt1": "Bypass Assign eines Blocks: MIDI In auf den virtuellen Fußschalter FS6 gestellt, dann schaltet Halten von FS2 ihn um",
     "virtual-footswitches.p1": "FS6–FS10 sind fünf weitere Fußschalter ohne eigenen Schalter. Halte einen echten, um einen davon zu drücken (<a href=\"#long-press\">Langes Drücken der Fußschalter</a>), oder sende MIDI CC 20–24. Jeder hat eine Funktion (Global Settings &gt; Footswitches, Seiten 4 und 5: FS6 Function … FS10 Function).",
     "virtual-footswitches.li1": "<strong>FS6 … FS10</strong> sind virtuelle Fußschalter. Jeder schaltet die Blöcke, die du ihm zuweist: Stell in Bypass Assign eines Blocks MIDI In auf FS6 … FS10 (die ersten fünf Schritte über Off; die Beschriftung des Reglers lautet FootswIn, solange er auf einem davon steht). Die Zuweisung wird im Preset gespeichert, und Parameter, die über Controller Assign demselben Fußschalter zugewiesen sind, folgen ihm ebenfalls. Intern sind sie MIDI CC 20–24, und so sehen HX Edit und andere MIDI-Geräte sie. Das Command Center hat nur Plätze für FS1–FS5: Um von einem virtuellen Fußschalter MIDI zu senden, weise ihm einen <a href=\"#midi-block\">MIDI-Block</a> zu.",
     "virtual-footswitches.li2": "<strong>FS6 Function … FS10 Function</strong> geben einem virtuellen Fußschalter dieselbe Auswahl, die FS3 … FS5 Function einem echten geben, mit <strong>Tuner</strong> (öffnet den Tuner) anstelle von TAP/Tunr, da ein Halten mit einem Tap nichts anfangen kann. <strong>Stomp</strong>, der Standard, schaltet seine Blöcke wie oben beschrieben. Die anderen tun, was diese Funktion beim Drücken und Loslassen eines echten Fußschalters tut: <strong>Bank Up/Dn</strong> öffnet im Preset-Modus die Bank, <strong>PresetUp/Dn</strong> und <strong>SnpshtUp/Dn</strong> wechseln das Preset bzw. den Snapshot, <strong>FS Mode&gt; / &lt;FS Mode</strong> wechseln den Fußschaltermodus, <strong>AllBypas</strong> schaltet alles auf Bypass, und <strong>TogglEXP</strong> schaltet zwischen EXP 1/2 um und schaltet die Blöcke des virtuellen Fußschalters. <strong>GlobalEQ</strong>, das kein echter Fußschalter bietet, öffnet Global EQ zur Anpassung an Raum oder Bühne; bei geöffnetem Tuner tut es nichts. Solange Global EQ offen ist, egal wie du dorthin gekommen bist, führt ein Druck auf einen beliebigen Fußschalter zurück zu Home, so wie man den Tuner verlässt, und schaltet nichts. Halten von FS1 und FS2 wirkt nur im Stomp-Modus; nach einer Funktion, die ihn verlässt (FS Mode, Bank), kehr also mit einem echten Fußschalter, über das Menü oder durch Halten von FS4 oder FS5 zurück, das in jedem Fußschaltermodus wirkt. Jede Nachricht MIDI CC 20–24 von außen drückt den virtuellen Fußschalter einmal, egal mit welchem Wert. Stomp und TogglEXP schalten seine Blöcke um, und Tuner und GlobalEQ schließen den Tuner bzw. Global EQ, wenn er offen ist; bei den anderen Funktionen folgen die Blöcke auf diesem CC dem Wert.",
@@ -3342,6 +3415,7 @@ var LANGS = {
     "footswitch-view.li1": "<strong>Jede Kachel</strong> zeigt den Namen ihres Blocks, in der Farbe seiner Kategorie hell, solange er an ist, und gedimmt, solange er aus ist. FS1–FS3 zeigen dasselbe wie die Beschriftungen der Play-Ansicht: bei einem Command-Center-Befehl seinen Namen oder die Preset-Nummer, die ein Preset-Befehl wählt.",
     "footswitch-view.li2": "<strong>FS6–FS8</strong> sind die <a href=\"#virtual-footswitches\">virtuellen Footswitches</a>: Jede Kachel zeigt den Block, dessen Bypass Assign MIDI In auf FS6, FS7 oder FS8 hat (MIDI CC 20–22).",
     "footswitch-view.li3": "<strong>Footswitches und Regler</strong> funktionieren wie in der Play-Ansicht, solange der Bildschirm angezeigt wird.",
+    "midi-block.alt1": "Der MIDI-Block in der Edit-Ansicht: Chan 1, Type CC, Num 0",
     "midi-block.name": "MIDI-Block",
     "midi-block.desc": "Ein Block, der über MIDI Out und USB einen MIDI-CC oder -PC sendet, wenn er an- oder ausgeht oder ein Preset mit ihm geladen wird.",
     "midi-block.floc": "Modell-Browser: Modulation &gt; MIDI",
@@ -3356,6 +3430,8 @@ var LANGS = {
     "midi-block.what3": "Die CC-Nummer oder die Programmnummer.",
     "midi-block.what4": "Der Wert des CC, wenn der Block angeht.",
     "midi-block.what5": "Der Wert des CC, wenn der Block ausgeht.",
+    "phones-block.alt1": "Der Phones-Block in der Edit-Ansicht: Level und Dry Thru, beide auf 0.0 dB",
+    "phones-block.alt2": "Global Settings > Ins/Outs: Phones Monitor auf Input",
     "phones-block.name": "Phones-Block",
     "phones-block.desc": "Ein Block, der sein Eingangssignal nur an die Kopfhörer schickt, und Phones-Monitor-Optionen: HP Block, mit der die Kopfhörer nur die Phones-Blöcke spielen, Dry, die Gitarreneingänge, und Input, der Input-Block von Pfad A.",
     "phones-block.floc": "Modell-Browser: Send/Return &gt; Phones",
@@ -3368,6 +3444,7 @@ var LANGS = {
     "phones-block.what1": "Was der Block an die Kopfhörer schickt.",
     "phones-block.what2": "Was er in der Kette weitergibt.",
     "phones-block.what3": "Was die Kopfhörer spielen: Main L/R oder Send wie ab Werk, mit HP Block nur die Phones-Blöcke, mit Dry die Gitarreneingänge, mit Input den Input-Block von Pfad A.",
+    "volume-off.alt1": "Global Settings > Ins/Outs: Volume Controls, hier auf Phones, neben Phones Monitor",
     "volume-off.name": "Volume Off",
     "volume-off.desc": "Eine dritte Option für Volume Controls, Off: Der VOLUME-Regler tut nichts, und Kopfhörer und Main spielen mit Unity-Gain, wie mit dem Regler ganz aufgedreht.",
     "volume-off.floc": "Der VOLUME-Regler, die Kopfhörer und Main L/R",
@@ -3377,6 +3454,7 @@ var LANGS = {
     "volume-off.li2": "<strong>Beim Einschalten</strong> bleibt Off bestehen: Der Regler wird von Anfang an ignoriert, wo auch immer er steht.",
     "volume-off.li3": "<strong>HX Edit</strong> zeigt Volume Controls als Phones, solange es auf Off steht; dort Main+HP zu wählen beendet Off.",
     "volume-off.what1": "Was der VOLUME-Regler einstellt: nur die Kopfhörer (Phones), Kopfhörer und Main (Main+HP) oder nichts, beide mit Unity-Gain (Off).",
+    "hx-edit.alt1": "HXtra bass Edit mit dem Drive Teemah!: die zusätzlichen Regler Frequency, Mode (Full, Xover) und Mix, auf 60 %, unter den eigenen",
     "hx-edit.name": "HXtra bass Edit: HX Edit mit den Reglern von HXtra bass",
     "hx-edit.desc": "Eine gepatchte Kopie von HX Edit, die die Regler deines Builds und die Blöcke Metronome, MIDI, Phones und Hold Sustain zeigt und sie beim Export und Import behält.",
     "hx-edit.floc": "Eine Kopie von HX Edit auf dem Mac",
@@ -3519,6 +3597,7 @@ var LANGS = {
     "tap-led-color.xl": "Su HX Stomp XL, TAP è un footswitch dedicato senza icona o etichetta TAP sullo schermo. L'anello e la sincronizzazione dell'impostazione non sono ancora stati verificati su XL.",
     "breathing-line.xl": "Su HX Stomp XL, Views è impostato su Both. Scegli Play o Edit per limitare la linea a una sola schermata.",
     "virtual-footswitches.xl": "Su HX Stomp XL, i footswitch virtuali sono FS9–FS13 e usano MIDI CC 20–24. FS7 e FS8 restano esterni. Le istruzioni seguenti descrivono HX Stomp.",
+    "usb-monitoring.alt1": "Global Settings > Ins/Outs: Path A Out su Main L/R, accanto USB In 3/4 Trim a 0.0 dB",
     "usb-monitoring.xl": "L'adattamento di USB In 3/4 Trim per HX Stomp XL è stato testato offline, ma non ancora su un dispositivo XL.",
     "long-press.alt2": "Tenere premuto FS2, con Hold su Tuner, apre l'accordatore",
     "long-press.desc": "Tenere premuto per un secondo un interruttore Stomp tra FS1–FS5 fa altro: apre l'accordatore, preme FS4 o FS5 o aziona un footswitch virtuale (di default FS1 aziona FS6, fino a FS5 e FS10). FS4 e FS5 lo fanno in ogni modalità footswitch.",
@@ -3643,7 +3722,6 @@ var LANGS = {
     "tuner-settings.what1": "Un footswitch assegnato a TAP/Tunr normalmente batte il tempo, e tenendolo premuto si apre l'accordatore. Su <strong>Press</strong>, premerlo apre subito l'accordatore e il tempo non viene più battuto. Segue l'assegnazione, quindi funziona su qualunque footswitch abbia TAP/Tunr.",
     "tuner-settings.what2": "On impedisce alle altre impostazioni dell'accordatore (Output, Refrnc, Type, Trails, Offsets) di cambiare: le rotazioni delle manopole e le pressioni che riportano una voce al default vengono ignorate. Si può ancora cambiare pagina, e le manopole di questa pagina girano ancora, quindi Lock si può disattivare da dove lo si è attivato.",
     "tuner-settings.what3": "Come l'accordatore chiama le cinque note che stanno tra due lettere. <strong>Flats</strong> le chiama come di serie, con la lettera sopra e un bemolle (Db, Eb, Gb, Ab, Bb); <strong>Sharps</strong> con la lettera sotto e un diesis (C#, D#, F#, G#, A#).",
-    "long-press.alt1": "Tenere premuto FS1 spegne il blocco su FS6, e tenerlo di nuovo lo riaccende",
     "long-press.p1": "Ciascuno di FS1–FS5 può avere un'azione Hold (Global Settings &gt; Footswitches, pagine 2 e 3: FS1 Hold Function … FS5 Hold Function). Funziona finché il footswitch è un interruttore Stomp, per FS1–FS3 solo fuori dalle modalità footswitch Preset e Snapshot e per FS4 e FS5 in ogni modalità. Tenere premuto il footswitch per 1 s la esegue; un tocco attiva/disattiva ancora i blocchi del footswitch, al rilascio invece che alla pressione, perché alla pressione non si sa ancora se diventerà una pressione lunga. Un footswitch con un looper (1 Switch Looper o Shuffling Looper) ignora la sua azione Hold e funziona come di fabbrica, così il looper mantiene la propria pressione, annullamento e cancellazione.",
     "long-press.li1": "<strong>Tuner</strong> apre l'accordatore, come tenere premuto TAP.",
     "long-press.li2": "<strong>FS4, FS5</strong> premono quel footswitch, come farebbe un interruttore esterno.",
@@ -3781,7 +3859,6 @@ var LANGS = {
     "usb-monitoring.li8": "Il firmware originale può raggiungere la stessa uscita solo dal path B: metti un blocco sul path B, sposta il merge alla fine (la sua uscita è allora Send L/R) e abbassa l'Output Level del path A.",
     "usb-monitoring.what1": "Dove va il blocco Output del path A. Send/USB lo invia al computer su USB 3/4 invece che a Main L/R, così una DAW lo monitora; Main e le cuffie suonano solo ciò che torna su USB 1/2. Le uscite Send portano lo stesso suono. USB Only lo invia solo al computer, con le uscite Send mute. Main+Snd lo lascia su Main L/R e copia Main anche sulle uscite Send e su USB 3/4.",
     "usb-monitoring.what2": "Il livello della riproduzione del computer su USB 3/4 alle uscite Send, e alle cuffie quando Phones Monitor è su Send, come USB In 1/2 Trim regola quello di USB 1/2. A 0 dB il suono resta com'era.",
-    "virtual-footswitches.alt1": "Bypass Assign di un blocco: MIDI In impostato sul footswitch virtuale FS6, poi tenendo premuto FS2 lo si attiva e disattiva",
     "virtual-footswitches.p1": "FS6–FS10 sono cinque footswitch in più senza un interruttore proprio. Tieni premuto uno reale per premerne uno (<a href=\"#long-press\">Pressione lunga dei footswitch</a>), o invia MIDI CC 20–24. Ognuno ha una funzione (Global Settings &gt; Footswitches, pagine 4 e 5: FS6 Function … FS10 Function).",
     "virtual-footswitches.li1": "<strong>FS6 … FS10</strong> sono footswitch virtuali. Ognuno attiva/disattiva i blocchi che gli assegni: nel Bypass Assign di un blocco, imposta MIDI In su FS6 … FS10 (i primi cinque passi sopra Off; l'etichetta della manopola diventa FootswIn quando è su uno di questi). L'assegnazione è salvata nel preset, e anche i parametri assegnati allo stesso footswitch tramite Controller Assign lo seguono. Dietro le quinte sono MIDI CC 20–24, ed è così che li vedono HX Edit e gli altri dispositivi MIDI. Il Command Center ha slot solo per FS1–FS5: per inviare MIDI da un footswitch virtuale, assegnagli un <a href=\"#midi-block\">Blocco MIDI</a>.",
     "virtual-footswitches.li2": "<strong>FS6 Function … FS10 Function</strong> danno a un footswitch virtuale le stesse scelte che FS3 … FS5 Function danno a uno reale, con <strong>Tuner</strong> (apre l'accordatore) al posto di TAP/Tunr, perché una pressione lunga non ha bisogno di un tap. <strong>Stomp</strong>, il default, attiva/disattiva i suoi blocchi come sopra. Le altre fanno ciò che quella funzione fa alla pressione e al rilascio di un footswitch reale: <strong>Bank Up/Dn</strong> apre il banco in modalità Preset, <strong>PresetUp/Dn</strong> e <strong>SnpshtUp/Dn</strong> passano al preset o allo snapshot successivo o precedente, <strong>FS Mode&gt; / &lt;FS Mode</strong> cambiano la modalità footswitch, <strong>AllBypas</strong> mette tutto in bypass e <strong>TogglEXP</strong> commuta EXP 1/2 e attiva/disattiva i blocchi del footswitch virtuale. <strong>GlobalEQ</strong>, che nessun footswitch reale offre, apre il Global EQ per correggere la stanza o il palco; non fa nulla mentre l'accordatore è aperto. Mentre il Global EQ è aperto, comunque tu ci sia arrivato, una pressione di qualsiasi footswitch torna a Home, come quando si esce dall'accordatore, e non attiva/disattiva nulla. Le pressioni lunghe di FS1 e FS2 agiscono solo in modalità Stomp, quindi dopo una funzione che ne esce (FS Mode, Bank), torna indietro con un footswitch reale, dal menu o con una pressione lunga di FS4 o FS5, che agisce in ogni modalità footswitch. Ogni messaggio MIDI CC 20–24 dall'esterno preme una volta il footswitch virtuale, qualunque sia il valore. Stomp e TogglEXP attivano/disattivano i suoi blocchi, e Tuner e GlobalEQ chiudono l'accordatore o Global EQ se è aperto; con le altre funzioni, i blocchi su quel CC seguono il valore.",
@@ -3798,6 +3875,7 @@ var LANGS = {
     "footswitch-view.li1": "<strong>Ogni riquadro</strong> mostra il nome del suo blocco, acceso nel colore della categoria del blocco quando è attivo e attenuato quando è spento. FS1–FS3 mostrano lo stesso delle etichette della vista Play: per un comando del Command Center, il suo nome, oppure il numero del preset che un comando Preset seleziona.",
     "footswitch-view.li2": "<strong>FS6–FS8</strong> sono i <a href=\"#virtual-footswitches\">footswitch virtuali</a>: ogni riquadro mostra il blocco il cui Bypass Assign ha MIDI In su FS6, FS7 o FS8 (MIDI CC 20–22).",
     "footswitch-view.li3": "<strong>I footswitch e le manopole</strong> funzionano come nella vista Play finché la schermata è visibile.",
+    "midi-block.alt1": "Il blocco MIDI nella vista Edit: Chan 1, Type CC, Num 0",
     "midi-block.name": "Blocco MIDI",
     "midi-block.desc": "Un blocco che invia un CC o un PC MIDI da MIDI Out e USB quando si attiva o si spegne, o quando si carica un preset che lo contiene.",
     "midi-block.floc": "Browser dei modelli: Modulation &gt; MIDI",
@@ -3812,6 +3890,8 @@ var LANGS = {
     "midi-block.what3": "Il numero del CC o il numero del programma.",
     "midi-block.what4": "Il valore del CC quando il blocco si attiva.",
     "midi-block.what5": "Il valore del CC quando il blocco si spegne.",
+    "phones-block.alt1": "Il blocco Phones nella vista Edit: Level e Dry Thru, entrambi a 0.0 dB",
+    "phones-block.alt2": "Global Settings > Ins/Outs: Phones Monitor su Input",
     "phones-block.name": "Blocco Phones",
     "phones-block.desc": "Un blocco che invia il suo ingresso solo alle cuffie, e scelte di Phones Monitor: HP Block, con cui le cuffie suonano i blocchi Phones e nient'altro, Dry, gli ingressi chitarra, e Input, il blocco Input del percorso A.",
     "phones-block.floc": "Browser dei modelli: Send/Return &gt; Phones",
@@ -3824,6 +3904,7 @@ var LANGS = {
     "phones-block.what1": "Ciò che il blocco manda alle cuffie.",
     "phones-block.what2": "Ciò che passa avanti nella catena.",
     "phones-block.what3": "Ciò che suonano le cuffie: Main L/R o Send come in origine, con HP Block solo i blocchi Phones, con Dry gli ingressi chitarra, con Input il blocco Input del percorso A.",
+    "volume-off.alt1": "Global Settings > Ins/Outs: Volume Controls, qui su Phones, accanto a Phones Monitor",
     "volume-off.name": "Volume Off",
     "volume-off.desc": "Una terza opzione di Volume Controls, Off: la manopola VOLUME non fa nulla, e cuffie e Main suonano a guadagno unitario, come con la manopola al massimo.",
     "volume-off.floc": "La manopola VOLUME, le cuffie e Main L/R",
@@ -3833,6 +3914,7 @@ var LANGS = {
     "volume-off.li2": "<strong>All'accensione</strong> Off resta: la manopola è ignorata fin dall'inizio, ovunque si trovi.",
     "volume-off.li3": "<strong>HX Edit</strong> mostra Volume Controls come Phones finché è su Off; scegliere lì Main+HP termina Off.",
     "volume-off.what1": "Ciò che regola la manopola VOLUME: solo le cuffie (Phones), cuffie e Main (Main+HP), o niente, con entrambe a guadagno unitario (Off).",
+    "hx-edit.alt1": "HXtra bass Edit con il drive Teemah!: le manopole aggiunte Frequency, Mode (Full, Xover) e Mix, al 60 %, sotto le sue",
     "hx-edit.name": "HXtra bass Edit: HX Edit con i controlli di HXtra bass",
     "hx-edit.desc": "Una copia patchata di HX Edit che mostra i controlli aggiunti dalla tua build e i blocchi Metronome, MIDI, Phones e Hold Sustain, e li conserva in esportazione e importazione.",
     "hx-edit.floc": "Una copia di HX Edit sul Mac",
@@ -3975,6 +4057,7 @@ var LANGS = {
     "tap-led-color.xl": "HX Stomp XL の TAP は専用スイッチで、画面上に TAP のアイコンやラベルはありません。リングと設定の同期は XL 実機ではまだ検証されていません。",
     "breathing-line.xl": "HX Stomp XL では Views の初期値は Both です。Play または Edit を選ぶと一方だけに表示できます。",
     "virtual-footswitches.xl": "HX Stomp XL の仮想フットスイッチは FS9–FS13 で、MIDI CC 20–24 を使います。FS7 と FS8 は外部スイッチのままです。以下は HX Stomp の説明です。",
+    "usb-monitoring.alt1": "Global Settings > Ins/Outs：Path A Out は Main L/R、その隣に USB In 3/4 Trim（0.0 dB）",
     "usb-monitoring.xl": "HX Stomp XL の USB In 3/4 Trim はオフラインでテスト済みですが、XL 実機ではまだテストしていません。",
     "long-press.alt2": "Hold を Tuner にした FS2 の長押しでチューナーが開きます",
     "long-press.desc": "Stomp スイッチになっている FS1–FS5 を 1 秒押し続けると別の動作をします。チューナーを開く、FS4 や FS5 を押す、仮想フットスイッチを切り替える、のいずれかです（初期設定では FS1 で FS6、以下同様に FS5 で FS10 を切り替えます）。FS4 と FS5 はすべてのフットスイッチ・モードでこの動作をします。",
@@ -4099,7 +4182,6 @@ var LANGS = {
     "tuner-settings.what1": "TAP/Tunr を割り当てたフットスイッチは、通常はテンポをタップし、長押しでチューナーを開きます。<strong>Press</strong> にすると、押した瞬間にチューナーが開き、テンポはタップされなくなります。割り当てに従うので、TAP/Tunr を割り当てたどのフットスイッチでも機能します。",
     "tuner-settings.what2": "On にすると、チューナーのほかの設定（Output、Refrnc、Type、Trails、Offsets）が変わらなくなります。ノブを回す操作と、項目を初期値に戻すノブ押しは無視されます。ページ送りはでき、このページのノブも回せるので、Lock をオンにした場所でオフに戻せます。",
     "tuner-settings.what3": "2 つの文字のあいだにある 5 つの音をチューナーがどう表示するかを決めます。<strong>Flats</strong> は標準どおり上の文字とフラットで（Db、Eb、Gb、Ab、Bb）、<strong>Sharps</strong> は下の文字とシャープで（C#、D#、F#、G#、A#）表示します。",
-    "long-press.alt1": "FS1 の長押しで FS6 のブロックがオフに、もう一度長押しでオンに戻ります",
     "long-press.p1": "FS1–FS5 のそれぞれに Hold の動作を設定できます（Global Settings &gt; Footswitches、2 ページ目と 3 ページ目：FS1 Hold Function … FS5 Hold Function）。Hold が効くのはそのスイッチが Stomp スイッチのときだけで、FS1–FS3 は Preset と Snapshot 以外のフットスイッチ・モード、FS4 と FS5 はすべてのモードで効きます。スイッチを 1 s 押し続けるとその動作をします。タップすると従来どおりそのスイッチのブロックが切り替わりますが、押した時点ではまだ長押しになるか分からないため、切り替わるのは押したときではなく離したときになります。ルーパー（1 Switch Looper または Shuffling Looper）を割り当てたスイッチは Hold の動作を無視して純正どおりに動くので、ルーパー本来の押し・アンドゥ・クリアがそのまま使えます。",
     "long-press.li1": "<strong>Tuner</strong> は TAP の長押しと同じく、チューナーを開きます。",
     "long-press.li2": "<strong>FS4, FS5</strong> は外部スイッチと同じように、そのフットスイッチを押します。",
@@ -4237,7 +4319,6 @@ var LANGS = {
     "usb-monitoring.li8": "純正ファームウェアで同じ出力を得られるのは Path B からだけです。Path B にブロックを置き、マージを末尾に移動して（出力が Send L/R になります）、Path A の Output Level を下げます。",
     "usb-monitoring.what1": "Path A の Output ブロックの出力先。Send/USB は Main L/R ではなく USB 3/4 でコンピューターに送り、DAW でモニターできるようにします。Main とヘッドホンには USB 1/2 で戻ってくる音だけが出ます。Send 端子にも同じ音が出ます。USB Only はコンピューターだけに送り、Send 端子は無音です。Main+Snd は Main L/R のままにし、Main の音を Send 端子と USB 3/4 にもコピーします。",
     "usb-monitoring.what2": "コンピューターが USB 3/4 で再生する音を Send 端子に出すときのレベル。Phones Monitor が Send のときはヘッドホンにも効きます。USB In 1/2 Trim が USB 1/2 のレベルを決めるのと同じです。0 dB なら音はこれまでと変わりません。",
-    "virtual-footswitches.alt1": "ブロックの Bypass Assign：MIDI In を仮想フットスイッチ FS6 にし、FS2 の長押しで切り替える",
     "virtual-footswitches.p1": "FS6–FS10 は、物理スイッチを持たない 5 つの追加フットスイッチです。実際のフットスイッチを長押しする（<a href=\"#long-press\">フットスイッチ長押し</a>）か、MIDI CC 20–24 を送ると押せます。それぞれに機能を設定できます（Global Settings &gt; Footswitches、4 ページ目と 5 ページ目：FS6 Function … FS10 Function）。",
     "virtual-footswitches.li1": "<strong>FS6 … FS10</strong> は仮想フットスイッチです。それぞれ割り当てたブロックを切り替えます。ブロックの Bypass Assign で MIDI In を FS6 … FS10 に設定してください（Off から上に 5 段階。いずれかを選んでいる間、ノブのラベルは FootswIn と表示されます）。割り当てはプリセットに保存され、Controller Assign で同じフットスイッチに割り当てたパラメーターも連動します。内部的には MIDI CC 20–24 なので、HX Edit やほかの MIDI 機器からはそのように見えます。Command Center には FS1–FS5 のスロットしかありません。仮想フットスイッチから MIDI を送るには、そのフットスイッチに <a href=\"#midi-block\">MIDI ブロック</a>を割り当ててください。",
     "virtual-footswitches.li2": "<strong>FS6 Function … FS10 Function</strong> では、FS3 … FS5 Function が実際のフットスイッチに与えるのと同じ選択肢を仮想フットスイッチに与えます。ただし長押しでタップしても意味がないので、TAP/Tunr の代わりに <strong>Tuner</strong>（チューナーを開く）があります。初期設定の <strong>Stomp</strong> は上記のとおりブロックを切り替えます。ほかは、実際のフットスイッチを押して離したときにその機能がする動作を行います。<strong>Bank Up/Dn</strong> は Preset モードでバンクを開き、<strong>PresetUp/Dn</strong> と <strong>SnpshtUp/Dn</strong> はプリセットやスナップショットを順に送り、<strong>FS Mode&gt; / &lt;FS Mode</strong> はフットスイッチ・モードを切り替え、<strong>AllBypas</strong> はすべてをバイパスし、<strong>TogglEXP</strong> は EXP 1/2 を切り替えて仮想フットスイッチのブロックも切り替えます。実際のフットスイッチにはない <strong>GlobalEQ</strong> は、部屋やステージに合わせた補正のために Global EQ を開きます。チューナーが開いている間は何もしません。Global EQ が開いている間は、どのように開いたかにかかわらず、どのフットスイッチを押してもチューナーを抜けるときと同じようにホーム画面に戻り、何も切り替えません。FS1 と FS2 の長押しは Stomp モードでのみ動作するので、Stomp モードから離れる機能（FS Mode、Bank）の後は、実際のフットスイッチ、メニュー、または FS4 か FS5 の長押しで戻ってください。FS4 と FS5 の長押しはすべてのフットスイッチ・モードで動作します。外部からの MIDI CC 20–24 は、値にかかわらず、1 回届くごとに仮想フットスイッチを 1 回押します。Stomp と TogglEXP はブロックを切り替え、Tuner と GlobalEQ はチューナーや Global EQ が開いていれば閉じます。ほかの機能のときは、その CC に割り当てたブロックは値に従って切り替わります。",
@@ -4254,6 +4335,7 @@ var LANGS = {
     "footswitch-view.li1": "<strong>各タイル</strong>にはブロックの名前が表示され、ブロックがオンのときはカテゴリーの色で明るく、オフのときは暗くなります。FS1–FS3 には Play ビュー自身のラベルと同じ内容が表示されます。Command Center のコマンドなら、その名前か、Preset コマンドが選ぶプリセットの番号です。",
     "footswitch-view.li2": "<strong>FS6–FS8</strong> は<a href=\"#virtual-footswitches\">仮想フットスイッチ</a>です。各タイルには、Bypass Assign の MIDI In が FS6、FS7、FS8（MIDI CC 20–22）になっているブロックが表示されます。",
     "footswitch-view.li3": "画面の表示中も、<strong>フットスイッチとノブ</strong>は Play ビューと同じように動作します。",
+    "midi-block.alt1": "Edit 画面の MIDI ブロック：Chan 1、Type CC、Num 0",
     "midi-block.name": "MIDI ブロック",
     "midi-block.desc": "オン／オフしたとき、またはそのブロックを含むプリセットを読み込んだときに、MIDI Out と USB から MIDI の CC または PC を送るブロックです。",
     "midi-block.floc": "モデルブラウザ：Modulation &gt; MIDI",
@@ -4268,6 +4350,8 @@ var LANGS = {
     "midi-block.what3": "CC 番号またはプログラム番号。",
     "midi-block.what4": "ブロックがオンになったときの CC の値。",
     "midi-block.what5": "ブロックがオフになったときの CC の値。",
+    "phones-block.alt1": "Edit 画面の Phones ブロック：Level と Dry Thru、どちらも 0.0 dB",
+    "phones-block.alt2": "Global Settings > Ins/Outs：Phones Monitor は Input",
     "phones-block.name": "Phones ブロック",
     "phones-block.desc": "入力をヘッドホンだけに送るブロックと、Phones Monitor の選択肢。HP Block ではヘッドホンから Phones ブロックの音だけが、Dry ではギター入力が、Input ではパス A の Input ブロックが鳴ります。",
     "phones-block.floc": "モデルブラウザ：Send/Return &gt; Phones",
@@ -4280,6 +4364,7 @@ var LANGS = {
     "phones-block.what1": "ブロックがヘッドホンに送る量。",
     "phones-block.what2": "チェーンの先へ渡す量。",
     "phones-block.what3": "ヘッドホンで鳴らすもの：元どおりの Main L/R か Send、HP Block で Phones ブロックだけ、Dry でギター入力、Input でパス A の Input ブロック。",
+    "volume-off.alt1": "Global Settings > Ins/Outs：Phones Monitor の隣の Volume Controls、ここでは Phones",
     "volume-off.name": "Volume Off",
     "volume-off.desc": "Volume Controls の3つ目の選択肢 Off：VOLUME ノブは何もせず、ヘッドホンと Main はノブを最大にしたときと同じユニティ・ゲインで鳴ります。",
     "volume-off.floc": "VOLUME ノブ、ヘッドホン、Main L/R",
@@ -4289,6 +4374,7 @@ var LANGS = {
     "volume-off.li2": "<strong>電源投入時</strong>も Off は保たれます：ノブがどこにあっても、最初から無視されます。",
     "volume-off.li3": "<strong>HX Edit</strong> では Off の間 Volume Controls は Phones と表示されます。そこで Main+HP を選ぶと Off は解除されます。",
     "volume-off.what1": "VOLUME ノブが調整するもの：ヘッドホンのみ（Phones）、ヘッドホンと Main（Main+HP）、または何もなし（両方ユニティ・ゲイン、Off）。",
+    "hx-edit.alt1": "ドライブ Teemah! を開いた HXtra bass Edit：元のノブの下に、追加された Frequency、Mode（Full、Xover）と Mix（60 %）",
     "hx-edit.name": "HXtra bass Edit：HXtra bass のノブに対応した HX Edit",
     "hx-edit.desc": "ビルドが追加するノブと Metronome、MIDI、Phones、Hold Sustain ブロックを表示し、エクスポートとインポートで保持する、パッチを当てた HX Edit のコピー。",
     "hx-edit.floc": "Mac 上の HX Edit のコピー",
@@ -4431,6 +4517,7 @@ var LANGS = {
     "tap-led-color.xl": "HX Stomp XL 的 TAP 是独立开关，屏幕上没有 TAP 图标或标签。指示灯环和设置同步尚未在 XL 实机上验证。",
     "breathing-line.xl": "HX Stomp XL 的 Views 默认为 Both；选择 Play 或 Edit 可只在一个界面显示线条。",
     "virtual-footswitches.xl": "HX Stomp XL 的虚拟脚踏开关为 FS9–FS13，使用 MIDI CC 20–24。FS7 和 FS8 仍为外接开关。以下说明适用于 HX Stomp。",
+    "usb-monitoring.alt1": "Global Settings > Ins/Outs：Path A Out 设为 Main L/R，旁边是 USB In 3/4 Trim，0.0 dB",
     "usb-monitoring.xl": "HX Stomp XL 的 USB In 3/4 Trim 已离线测试，但尚未在 XL 实机上测试。",
     "long-press.alt2": "按住 Hold 设为 Tuner 的 FS2 打开调音器",
     "long-press.desc": "按住作为 Stomp 开关的 FS1–FS5 一秒会执行另一项操作：打开调音器、按下 FS4 或 FS5，或切换一个虚拟脚踏开关（默认 FS1 切换 FS6，依此类推，直到 FS5 切换 FS10）。FS4 和 FS5 在所有脚踏开关模式下都能这样做。",
@@ -4555,7 +4642,6 @@ var LANGS = {
     "tuner-settings.what1": "分配为 TAP/Tunr 的脚踏开关通常用于敲击速度，长按则打开调音器。设为 <strong>Press</strong> 时，按下即立刻打开调音器，不再敲击速度。它跟随分配，所以对任何分配了 TAP/Tunr 的脚踏开关都有效。",
     "tuner-settings.what2": "On 会锁定调音器的其他设置（Output、Refrnc、Type、Trails、Offsets）：旋转旋钮以及按下旋钮恢复默认值的操作都会被忽略。翻页仍然可用，本页的旋钮也仍可旋转，因此可以在开启 Lock 的地方再将它关闭。",
     "tuner-settings.what3": "调音器如何显示位于两个字母之间的五个音。<strong>Flats</strong> 与原厂相同，用上方的字母加降号（Db、Eb、Gb、Ab、Bb）；<strong>Sharps</strong> 用下方的字母加升号（C#、D#、F#、G#、A#）。",
-    "long-press.alt1": "按住 FS1 关闭 FS6 上的模块，再次按住又重新打开",
     "long-press.p1": "FS1–FS5 每个都可以设置一个 Hold 动作（Global Settings &gt; Footswitches，第 2 和第 3 页：FS1 Hold Function … FS5 Hold Function）。它只在该开关是 Stomp 开关时生效：FS1–FS3 仅在 Preset 和 Snapshot 以外的脚踏开关模式下，FS4 和 FS5 在所有模式下。按住开关 1 s 即执行；轻踩仍会切换该开关自己的模块，但改为在松开时而不是按下时生效，因为按下时还无法判断是否会变成长按。带有 Looper（1 Switch Looper 或 Shuffling Looper）的开关会忽略其 Hold 动作，按原厂方式工作，因此 Looper 保留自己的按下、撤销和清除操作。",
     "long-press.li1": "<strong>Tuner</strong> 打开调音器，与长按 TAP 相同。",
     "long-press.li2": "<strong>FS4、FS5</strong> 按下对应的脚踏开关，就像外接开关一样。",
@@ -4693,7 +4779,6 @@ var LANGS = {
     "usb-monitoring.li8": "原厂固件只能从 Path B 送到同一路输出：在 Path B 上放一个模块，把合并点移到末尾（其输出随即为 Send L/R），再调低 Path A 的 Output Level。",
     "usb-monitoring.what1": "Path A 的 Output 模块的去向。Send/USB 将它经 USB 3/4 送到电脑而不是 Main L/R，供 DAW 监听；Main 和耳机只播放经 USB 1/2 送回的声音。Send 接口输出相同的声音。USB Only 只送到电脑，Send 接口静音。Main+Snd 保持在 Main L/R，并把 Main 也复制到 Send 接口和 USB 3/4。",
     "usb-monitoring.what2": "电脑经 USB 3/4 播放的声音在 Send 接口上的电平；Phones Monitor 设为 Send 时也作用于耳机，就像 USB In 1/2 Trim 设置 USB 1/2 的电平一样。0 dB 时声音与以前相同。",
-    "virtual-footswitches.alt1": "模块的 Bypass Assign：MIDI In 设为虚拟脚踏开关 FS6，然后按住 FS2 即可切换它",
     "virtual-footswitches.p1": "FS6–FS10 是另外五个没有实体开关的脚踏开关。按住一个实体开关即可按下其中一个（<a href=\"#long-press\">脚踏开关长按</a>），也可以发送 MIDI CC 20–24。每个都有一项功能（Global Settings &gt; Footswitches，第 4 和第 5 页：FS6 Function … FS10 Function）。",
     "virtual-footswitches.li1": "<strong>FS6 … FS10</strong> 是虚拟脚踏开关。每个都会切换你分配给它的模块：在模块的 Bypass Assign 中，把 MIDI In 设为 FS6 … FS10（从 Off 往上的前五档；选中其中之一时旋钮标签显示 FootswIn）。分配保存在预设中，通过 Controller Assign 分配给同一脚踏开关的参数也会跟着切换。它们底层是 MIDI CC 20–24，HX Edit 和其他 MIDI 设备看到的就是这些。Command Center 只有 FS1–FS5 的槽位：要从虚拟脚踏开关发送 MIDI，请给它分配一个<a href=\"#midi-block\">MIDI 模块</a>。",
     "virtual-footswitches.li2": "<strong>FS6 Function … FS10 Function</strong> 为虚拟脚踏开关提供与 FS3 … FS5 Function 为实体开关提供的相同选项，只是以 <strong>Tuner</strong>（打开调音器）代替 TAP/Tunr，因为长按用不到敲击。<strong>Stomp</strong> 为默认值，按上文所述切换它的模块。其他选项的作用与实体脚踏开关按下并松开时相同：<strong>Bank Up/Dn</strong> 在 Preset 模式下打开预设库，<strong>PresetUp/Dn</strong> 和 <strong>SnpshtUp/Dn</strong> 逐个切换预设或快照，<strong>FS Mode&gt; / &lt;FS Mode</strong> 切换脚踏开关模式，<strong>AllBypas</strong> 旁通所有模块，<strong>TogglEXP</strong> 在 EXP 1/2 之间切换并切换该虚拟脚踏开关的模块。<strong>GlobalEQ</strong> 是实体脚踏开关所没有的，它打开 Global EQ，用于针对房间或舞台的校正；调音器打开时它不起作用。Global EQ 打开期间，无论从哪里进入，按任意脚踏开关都会回到主屏幕，就像退出调音器一样，且不会切换任何东西。FS1 和 FS2 的长按只在 Stomp 模式下起作用，因此在执行了离开该模式的功能（FS Mode、Bank）后，请用实体脚踏开关、菜单或长按 FS4 或 FS5 返回；FS4 和 FS5 的长按在所有脚踏开关模式下都起作用。来自外部的 MIDI CC 20–24 每收到一条就按一次虚拟脚踏开关，与数值无关。Stomp 和 TogglEXP 切换它的模块，Tuner 和 GlobalEQ 会在调音器或 Global EQ 已打开时将其关闭；使用其他功能时，该 CC 上的模块随数值切换。",
@@ -4710,6 +4795,7 @@ var LANGS = {
     "footswitch-view.li1": "<strong>每个方块</strong>显示其模块的名称，模块开启时以其类别颜色点亮，关闭时变暗。FS1–FS3 显示的内容与 Play 视图自身的标签相同：若是 Command Center 命令，则显示其名称，或 Preset 命令所选预设的编号。",
     "footswitch-view.li2": "<strong>FS6–FS8</strong> 是<a href=\"#virtual-footswitches\">虚拟脚踏开关</a>：每个方块显示 Bypass Assign 中 MIDI In 设为 FS6、FS7 或 FS8（MIDI CC 20–22）的模块。",
     "footswitch-view.li3": "画面显示时，<strong>脚踏开关和旋钮</strong>的工作方式与 Play 视图相同。",
+    "midi-block.alt1": "Edit 视图中的 MIDI 模块：Chan 1、Type CC、Num 0",
     "midi-block.name": "MIDI 模块",
     "midi-block.desc": "一个在开启或关闭时、或加载含有它的预设时，通过 MIDI Out 和 USB 发送 MIDI CC 或 PC 的模块。",
     "midi-block.floc": "模型浏览器：Modulation &gt; MIDI",
@@ -4724,6 +4810,8 @@ var LANGS = {
     "midi-block.what3": "CC 编号或程序编号。",
     "midi-block.what4": "模块开启时 CC 的值。",
     "midi-block.what5": "模块关闭时 CC 的值。",
+    "phones-block.alt1": "Edit 视图中的 Phones 模块：Level 和 Dry Thru，均为 0.0 dB",
+    "phones-block.alt2": "Global Settings > Ins/Outs：Phones Monitor 设为 Input",
     "phones-block.name": "Phones 模块",
     "phones-block.desc": "一个只把输入送到耳机的模块，以及 Phones Monitor 的选项：选 HP Block 时耳机只播放 Phones 模块的声音，选 Dry 时播放吉他输入，选 Input 时播放路径 A 的 Input 模块。",
     "phones-block.floc": "模型浏览器：Send/Return &gt; Phones",
@@ -4736,6 +4824,7 @@ var LANGS = {
     "phones-block.what1": "模块送往耳机的量。",
     "phones-block.what2": "传给信号链下游的量。",
     "phones-block.what3": "耳机播放的内容：与原厂相同的 Main L/R 或 Send，选 HP Block 时只播放 Phones 模块，选 Dry 时播放吉他输入，选 Input 时播放路径 A 的 Input 模块。",
+    "volume-off.alt1": "Global Settings > Ins/Outs：Phones Monitor 旁边的 Volume Controls，此处为 Phones",
     "volume-off.name": "Volume Off",
     "volume-off.desc": "Volume Controls 的第三个选项 Off：VOLUME 旋钮不起任何作用，耳机和 Main 以单位增益输出，与旋钮开到最大时相同。",
     "volume-off.floc": "VOLUME 旋钮、耳机和 Main L/R",
@@ -4745,6 +4834,7 @@ var LANGS = {
     "volume-off.li2": "<strong>开机时</strong> Off 依然有效：无论旋钮在哪里，从一开始就被忽略。",
     "volume-off.li3": "<strong>HX Edit</strong> 在 Off 时把 Volume Controls 显示为 Phones；在那里选择 Main+HP 会结束 Off。",
     "volume-off.what1": "VOLUME 旋钮调节的对象：仅耳机（Phones）、耳机和 Main（Main+HP），或什么都不调，两者均为单位增益（Off）。",
+    "hx-edit.alt1": "HXtra bass Edit 中的驱动模块 Teemah!：原有旋钮下方是新增的 Frequency、Mode（Full、Xover）和 Mix（60 %）",
     "hx-edit.name": "HXtra bass Edit：支持 HXtra bass 旋钮的 HX Edit",
     "hx-edit.desc": "打过补丁的 HX Edit 副本，显示你的构建新增的旋钮和 Metronome、MIDI、Phones、Hold Sustain 模块，并在导出和导入时保留它们。",
     "hx-edit.floc": "Mac 上的一份 HX Edit 副本",
@@ -4887,6 +4977,7 @@ var LANGS = {
     "tap-led-color.xl": "HX Stomp XL의 TAP은 전용 스위치이며 화면에 TAP 아이콘이나 라벨이 없습니다. 링과 설정 동기화는 아직 XL 실기기에서 확인되지 않았습니다.",
     "breathing-line.xl": "HX Stomp XL의 Views 기본값은 Both입니다. Play 또는 Edit를 선택하면 한 화면에만 표시됩니다.",
     "virtual-footswitches.xl": "HX Stomp XL의 가상 풋스위치는 FS9–FS13이며 MIDI CC 20–24를 사용합니다. FS7과 FS8은 외부 스위치로 유지됩니다. 아래 설명은 HX Stomp 기준입니다.",
+    "usb-monitoring.alt1": "Global Settings > Ins/Outs: Path A Out은 Main L/R, 옆에 USB In 3/4 Trim은 0.0 dB",
     "usb-monitoring.xl": "HX Stomp XL의 USB In 3/4 Trim은 오프라인으로 테스트했지만 아직 XL 실기기에서는 테스트하지 않았습니다.",
     "long-press.alt2": "Hold를 Tuner로 둔 FS2를 길게 누르면 튜너가 열립니다",
     "long-press.desc": "Stomp 스위치인 FS1–FS5를 1초 동안 누르고 있으면 다른 동작을 합니다. 튜너를 열거나, FS4나 FS5를 누르거나, 가상 풋스위치를 전환합니다(기본값은 FS1이 FS6을 전환하고, 같은 식으로 FS5는 FS10까지). FS4와 FS5는 모든 풋스위치 모드에서 이렇게 동작합니다.",
@@ -5011,7 +5102,6 @@ var LANGS = {
     "tuner-settings.what1": "TAP/Tunr가 할당된 풋스위치는 보통 템포를 탭하고, 길게 누르면 튜너가 열립니다. <strong>Press</strong>로 하면 누르자마자 튜너가 열리고 템포는 더 이상 탭되지 않습니다. 할당을 따르므로 TAP/Tunr가 있는 풋스위치라면 어디서든 동작합니다.",
     "tuner-settings.what2": "On이면 튜너의 다른 설정(Output, Refrnc, Type, Trails, Offsets)이 바뀌지 않습니다. 노브를 돌리거나 눌러 기본값으로 되돌리는 동작이 무시됩니다. 페이지 이동은 여전히 되고 이 페이지의 노브도 돌아가므로, Lock을 켠 곳에서 다시 끌 수 있습니다.",
     "tuner-settings.what3": "두 글자 사이에 있는 다섯 음을 튜너가 어떻게 표시할지 정합니다. <strong>Flats</strong>는 기본과 같이 위 글자와 플랫으로(Db, Eb, Gb, Ab, Bb), <strong>Sharps</strong>는 아래 글자와 샤프로(C#, D#, F#, G#, A#) 표시합니다.",
-    "long-press.alt1": "FS1을 길게 누르면 FS6의 블록이 꺼지고, 다시 길게 누르면 다시 켜집니다",
     "long-press.p1": "FS1–FS5에는 각각 Hold 동작을 지정할 수 있습니다(Global Settings &gt; Footswitches, 2페이지와 3페이지: FS1 Hold Function … FS5 Hold Function). 이 동작은 스위치가 Stomp 스위치일 때만 작동하며, FS1–FS3는 Preset과 Snapshot 이외의 풋스위치 모드에서, FS4와 FS5는 모든 모드에서 작동합니다. 스위치를 1 s 동안 누르고 있으면 실행되고, 짧게 탭하면 여전히 그 스위치의 블록을 켜고 끕니다. 다만 누르는 순간에는 길게 누를지 아직 알 수 없으므로, 누를 때가 아니라 뗄 때 동작합니다. 루퍼(1 Switch Looper 또는 Shuffling Looper)가 있는 스위치는 Hold 동작을 무시하고 순정대로 작동하므로, 루퍼 자체의 누름·실행 취소·지우기가 그대로 유지됩니다.",
     "long-press.li1": "<strong>Tuner</strong>는 TAP을 길게 누를 때처럼 튜너를 엽니다.",
     "long-press.li2": "<strong>FS4, FS5</strong>는 외부 스위치처럼 그 풋스위치를 누릅니다.",
@@ -5149,7 +5239,6 @@ var LANGS = {
     "usb-monitoring.li8": "순정 펌웨어에서는 Path B로만 같은 출력을 낼 수 있습니다. Path B에 블록을 놓고, 머지를 끝으로 옮긴 뒤(그러면 출력이 Send L/R이 됨) Path A의 Output Level을 내리세요.",
     "usb-monitoring.what1": "Path A의 Output 블록이 가는 곳. Send/USB는 Main L/R 대신 USB 3/4로 컴퓨터에 보내 DAW에서 모니터링하게 하며, Main과 헤드폰에서는 USB 1/2로 돌아오는 소리만 나옵니다. Send 잭에도 같은 소리가 나옵니다. USB Only는 컴퓨터로만 보내고 Send 잭은 무음입니다. Main+Snd는 Main L/R에 그대로 두고 Main을 Send 잭과 USB 3/4에도 복사합니다.",
     "usb-monitoring.what2": "컴퓨터가 USB 3/4로 재생하는 소리가 Send 잭에 나오는 레벨이며, Phones Monitor가 Send일 때는 헤드폰에도 적용됩니다. USB In 1/2 Trim이 USB 1/2의 레벨을 정하는 것과 같습니다. 0 dB면 소리는 전과 같습니다.",
-    "virtual-footswitches.alt1": "블록의 Bypass Assign: MIDI In을 가상 풋스위치 FS6으로 설정한 뒤, FS2를 길게 누르면 켜지고 꺼집니다",
     "virtual-footswitches.p1": "FS6–FS10은 실제 스위치가 없는 풋스위치 5개입니다. 실제 풋스위치를 길게 눌러 누르거나(<a href=\"#long-press\">풋스위치 길게 누르기</a>), MIDI CC 20–24를 보내세요. 각각 기능을 지정할 수 있습니다(Global Settings &gt; Footswitches, 4페이지와 5페이지: FS6 Function … FS10 Function).",
     "virtual-footswitches.li1": "<strong>FS6 … FS10</strong>은 가상 풋스위치입니다. 각각 할당한 블록을 켜고 끕니다. 블록의 Bypass Assign에서 MIDI In을 FS6 … FS10으로 설정하세요(Off에서 위로 다섯 단계이며, 이 값일 때 노브 라벨이 FootswIn으로 표시됩니다). 할당은 프리셋에 저장되며, Controller Assign으로 같은 풋스위치에 할당한 파라미터도 함께 따라갑니다. 내부적으로는 MIDI CC 20–24이며, HX Edit와 다른 MIDI 장비에는 그렇게 보입니다. Command Center에는 FS1–FS5의 슬롯만 있습니다. 가상 풋스위치에서 MIDI를 보내려면 그 풋스위치에 <a href=\"#midi-block\">MIDI 블록</a>을 할당하세요.",
     "virtual-footswitches.li2": "<strong>FS6 Function … FS10 Function</strong>은 FS3 … FS5 Function이 실제 풋스위치에 주는 것과 같은 선택지를 가상 풋스위치에 주며, 길게 누르기에는 탭이 쓸모없으므로 TAP/Tunr 대신 <strong>Tuner</strong>(튜너 열기)가 있습니다. 기본값인 <strong>Stomp</strong>는 위처럼 블록을 켜고 끕니다. 나머지는 실제 풋스위치를 눌렀다 뗄 때 그 기능이 하는 일을 합니다. <strong>Bank Up/Dn</strong>은 Preset 모드에서 뱅크를 열고, <strong>PresetUp/Dn</strong>과 <strong>SnpshtUp/Dn</strong>은 프리셋이나 스냅샷을 넘기고, <strong>FS Mode&gt; / &lt;FS Mode</strong>는 풋스위치 모드를 바꾸고, <strong>AllBypas</strong>는 모든 것을 바이패스하고, <strong>TogglEXP</strong>는 EXP 1/2를 전환하면서 가상 풋스위치의 블록을 켜고 끕니다. 실제 풋스위치에는 없는 <strong>GlobalEQ</strong>는 룸이나 무대 보정을 위한 Global EQ를 열며, 튜너가 열려 있는 동안에는 아무 일도 하지 않습니다. Global EQ가 열려 있는 동안에는 어떻게 열었든 아무 풋스위치나 누르면 튜너를 나갈 때처럼 홈 화면으로 돌아가며, 아무것도 켜고 끄지 않습니다. FS1과 FS2의 길게 누르기는 Stomp 모드에서만 동작하므로, 그 모드를 벗어나는 기능(FS Mode, Bank) 뒤에는 실제 풋스위치나 메뉴, 또는 FS4나 FS5 길게 누르기로 돌아오세요. FS4와 FS5의 길게 누르기는 모든 풋스위치 모드에서 동작합니다. 외부에서 보낸 MIDI CC 20–24는 값과 상관없이 메시지 하나마다 가상 풋스위치를 한 번 누릅니다. Stomp와 TogglEXP는 블록을 켜고 끄며, Tuner와 GlobalEQ는 튜너나 Global EQ가 열려 있으면 닫습니다. 다른 기능에서는 그 CC의 블록이 값을 따릅니다.",
@@ -5166,6 +5255,7 @@ var LANGS = {
     "footswitch-view.li1": "<strong>각 타일</strong>에는 블록 이름이 나오며, 블록이 켜져 있으면 카테고리 색으로 밝게, 꺼져 있으면 어둡게 표시됩니다. FS1–FS3에는 Play 화면의 라벨과 같은 내용이 나옵니다. Command Center 명령이면 그 이름이나, Preset 명령이 고르는 프리셋 번호가 나옵니다.",
     "footswitch-view.li2": "<strong>FS6–FS8</strong>은 <a href=\"#virtual-footswitches\">가상 풋스위치</a>입니다. 각 타일에는 Bypass Assign의 MIDI In이 FS6, FS7, FS8(MIDI CC 20–22)로 설정된 블록이 나옵니다.",
     "footswitch-view.li3": "화면이 떠 있는 동안 <strong>풋스위치와 노브</strong>는 Play 화면에서처럼 동작합니다.",
+    "midi-block.alt1": "Edit 화면의 MIDI 블록: Chan 1, Type CC, Num 0",
     "midi-block.name": "MIDI 블록",
     "midi-block.desc": "켜지거나 꺼질 때, 또는 이 블록이 있는 프리셋을 불러올 때 MIDI Out과 USB로 MIDI CC나 PC를 보내는 블록입니다.",
     "midi-block.floc": "모델 브라우저: Modulation &gt; MIDI",
@@ -5180,6 +5270,8 @@ var LANGS = {
     "midi-block.what3": "CC 번호 또는 프로그램 번호입니다.",
     "midi-block.what4": "블록이 켜질 때 CC 값입니다.",
     "midi-block.what5": "블록이 꺼질 때 CC 값입니다.",
+    "phones-block.alt1": "Edit 화면의 Phones 블록: Level과 Dry Thru, 둘 다 0.0 dB",
+    "phones-block.alt2": "Global Settings > Ins/Outs: Phones Monitor는 Input",
     "phones-block.name": "Phones 블록",
     "phones-block.desc": "입력을 헤드폰으로만 보내는 블록과 Phones Monitor의 선택지입니다. HP Block이면 헤드폰에서 Phones 블록 소리만, Dry면 기타 입력이, Input이면 경로 A의 Input 블록이 나옵니다.",
     "phones-block.floc": "모델 브라우저: Send/Return &gt; Phones",
@@ -5192,6 +5284,7 @@ var LANGS = {
     "phones-block.what1": "블록이 헤드폰으로 보내는 양입니다.",
     "phones-block.what2": "체인 뒤로 넘기는 양입니다.",
     "phones-block.what3": "헤드폰에서 나오는 소리: 원래처럼 Main L/R 또는 Send, HP Block이면 Phones 블록만, Dry면 기타 입력, Input이면 경로 A의 Input 블록.",
+    "volume-off.alt1": "Global Settings > Ins/Outs: Phones Monitor 옆의 Volume Controls, 여기서는 Phones",
     "volume-off.name": "Volume Off",
     "volume-off.desc": "Volume Controls의 세 번째 선택지 Off: VOLUME 노브는 아무 일도 하지 않고, 헤드폰과 Main은 노브를 끝까지 올렸을 때처럼 유니티 게인으로 나옵니다.",
     "volume-off.floc": "VOLUME 노브, 헤드폰, Main L/R",
@@ -5201,6 +5294,7 @@ var LANGS = {
     "volume-off.li2": "<strong>전원을 켤 때</strong>도 Off는 유지됩니다: 노브가 어디에 있든 처음부터 무시됩니다.",
     "volume-off.li3": "<strong>HX Edit</strong>은 Off인 동안 Volume Controls를 Phones로 표시합니다. 거기서 Main+HP를 고르면 Off가 끝납니다.",
     "volume-off.what1": "VOLUME 노브가 조절하는 것: 헤드폰만(Phones), 헤드폰과 Main(Main+HP), 또는 아무것도 없음, 둘 다 유니티 게인(Off).",
+    "hx-edit.alt1": "드라이브 Teemah!를 연 HXtra bass Edit: 원래 노브 아래에 추가된 Frequency, Mode(Full, Xover)와 Mix(60 %)",
     "hx-edit.name": "HXtra bass Edit: HXtra bass 노브를 지원하는 HX Edit",
     "hx-edit.desc": "빌드가 추가하는 노브와 Metronome, MIDI, Phones, Hold Sustain 블록을 표시하고, 내보내기와 가져오기에서 유지하는 패치한 HX Edit 사본.",
     "hx-edit.floc": "Mac에 있는 HX Edit 사본",
@@ -5343,6 +5437,7 @@ var LANGS = {
     "tap-led-color.xl": "На HX Stomp XL TAP — отдельный футсвич без значка или подписи TAP на экране. Кольцо и синхронизация настройки ещё не проверены на XL.",
     "breathing-line.xl": "На HX Stomp XL для Views по умолчанию выбрано Both; выберите Play или Edit, чтобы показывать линию только на одном экране.",
     "virtual-footswitches.xl": "На HX Stomp XL виртуальные футсвичи — FS9–FS13, они используют MIDI CC 20–24. FS7 и FS8 остаются внешними. Инструкции ниже относятся к HX Stomp.",
+    "usb-monitoring.alt1": "Global Settings > Ins/Outs: Path A Out на Main L/R, рядом USB In 3/4 Trim на 0.0 dB",
     "usb-monitoring.xl": "USB In 3/4 Trim для HX Stomp XL проверен без устройства, но ещё не проверен на самом XL.",
     "long-press.alt2": "Удержание FS2 с Hold на Tuner открывает тюнер",
     "long-press.desc": "Удержание кнопки FS1–FS5 в течение секунды, пока она является переключателем Stomp, выполняет другое действие: открывает тюнер, нажимает FS4 или FS5 или переключает виртуальный футсвич (по умолчанию FS1 переключает FS6, и так до FS5 и FS10). FS4 и FS5 делают это в любом режиме футсвичей.",
@@ -5467,7 +5562,6 @@ var LANGS = {
     "tuner-settings.what1": "Футсвич с назначением TAP/Tunr обычно задаёт темп нажатиями, а удержание открывает тюнер. При <strong>Press</strong> нажатие сразу открывает тюнер, и темп больше не задаётся. Настройка следует за назначением, так что работает на любом футсвиче с TAP/Tunr.",
     "tuner-settings.what2": "On не даёт менять остальные настройки тюнера (Output, Refrnc, Type, Trails, Offsets): повороты ручек и нажатия на ручки, сбрасывающие значение по умолчанию, игнорируются. Листать страницы по-прежнему можно, и ручки этой страницы по-прежнему крутятся, так что Lock можно выключить там же, где его включили.",
     "tuner-settings.what3": "Как тюнер называет пять нот между двумя буквами. <strong>Flats</strong> называет их как заводской тюнер — верхней буквой с бемолем (Db, Eb, Gb, Ab, Bb), <strong>Sharps</strong> — нижней буквой с диезом (C#, D#, F#, G#, A#).",
-    "long-press.alt1": "Удержание FS1 выключает блок на FS6, повторное удержание включает его снова",
     "long-press.p1": "Каждому из FS1–FS5 можно назначить действие на удержание (Global Settings &gt; Footswitches, страницы 2 и 3: FS1 Hold Function … FS5 Hold Function). Оно работает, пока кнопка является переключателем Stomp: у FS1–FS3 только вне режимов футсвичей Preset и Snapshot, у FS4 и FS5 в любом режиме. Удержание кнопки 1 s запускает его; короткое нажатие по-прежнему переключает блоки этой кнопки, но при отпускании, а не при нажатии, потому что в момент нажатия ещё неизвестно, станет ли оно удержанием. Кнопка с лупером (1 Switch Looper или Shuffling Looper) игнорирует своё действие на удержание и работает как в заводской прошивке, так что лупер сохраняет своё нажатие, отмену и очистку.",
     "long-press.li1": "<strong>Tuner</strong> открывает тюнер, как удержание TAP.",
     "long-press.li2": "<strong>FS4, FS5</strong> нажимают этот футсвич, как это сделал бы внешний переключатель.",
@@ -5605,7 +5699,6 @@ var LANGS = {
     "usb-monitoring.li8": "Стоковая прошивка может направить звук на тот же выход только с path B: поставьте блок на path B, перенесите точку слияния в конец (тогда её выход — Send L/R) и убавьте Output Level у path A.",
     "usb-monitoring.what1": "Куда идёт блок Output на path A. Send/USB отправляет его на компьютер по USB 3/4 вместо Main L/R, чтобы слушать его через DAW; Main и наушники воспроизводят только то, что возвращается по USB 1/2. На выходах Send тот же звук. USB Only отправляет его только на компьютер, выходы Send молчат. Main+Snd оставляет его на Main L/R и копирует Main ещё и на выходы Send и USB 3/4.",
     "usb-monitoring.what2": "Уровень звука, который компьютер воспроизводит по USB 3/4, на выходах Send, а пока Phones Monitor стоит на Send, и в наушниках, — так же, как USB In 1/2 Trim задаёт уровень USB 1/2. При 0 dB звук такой же, как раньше.",
-    "virtual-footswitches.alt1": "Bypass Assign блока: MIDI In установлен на виртуальный футсвич FS6, затем удержание FS2 переключает его",
     "virtual-footswitches.p1": "FS6–FS10 — ещё пять футсвичей без собственной кнопки. Чтобы нажать один из них, удерживайте настоящий (<a href=\"#long-press\">Долгое нажатие футсвича</a>) или отправьте MIDI CC 20–24. У каждого есть функция (Global Settings &gt; Footswitches, страницы 4 и 5: FS6 Function … FS10 Function).",
     "virtual-footswitches.li1": "<strong>FS6 … FS10</strong> — виртуальные футсвичи. Каждый переключает назначенные на него блоки: в Bypass Assign блока установите MIDI In на FS6 … FS10 (первые пять шагов вверх от Off; пока выбран один из них, подпись ручки — FootswIn). Назначение сохраняется в пресете, и параметры, назначенные на тот же футсвич через Controller Assign, тоже следуют за ним. Внутри это MIDI CC 20–24, и именно так их видят HX Edit и другое MIDI-оборудование. В Command Center есть слоты только для FS1–FS5: чтобы отправлять MIDI с виртуального футсвича, назначьте на него <a href=\"#midi-block\">блок MIDI</a>.",
     "virtual-footswitches.li2": "<strong>FS6 Function … FS10 Function</strong> дают виртуальному футсвичу тот же выбор, что FS3 … FS5 Function дают настоящему, но с <strong>Tuner</strong> (открывает тюнер) вместо TAP/Tunr, потому что удержанию нажатие TAP ни к чему. <strong>Stomp</strong>, значение по умолчанию, переключает свои блоки, как описано выше. Остальные делают то же, что эта функция делает при нажатии и отпускании настоящего футсвича: <strong>Bank Up/Dn</strong> открывает банк в режиме Preset, <strong>PresetUp/Dn</strong> и <strong>SnpshtUp/Dn</strong> переключают пресет или снапшот, <strong>FS Mode&gt; / &lt;FS Mode</strong> переключают режим футсвичей, <strong>AllBypas</strong> отключает всё, а <strong>TogglEXP</strong> переключает EXP 1/2 и блоки виртуального футсвича. <strong>GlobalEQ</strong>, которой нет ни у одного настоящего футсвича, открывает Global EQ для коррекции под помещение или сцену; пока открыт тюнер, она ничего не делает. Пока открыт Global EQ, как бы вы туда ни попали, нажатие любого футсвича возвращает на главный экран, как при выходе из тюнера, и ничего не переключает. Удержания FS1 и FS2 работают только в режиме Stomp, поэтому после функции, которая из него выводит (FS Mode, Bank), возвращайтесь настоящим футсвичем, через меню или удержанием FS4 или FS5, которое работает в любом режиме футсвичей. Каждое сообщение MIDI CC 20–24 извне один раз нажимает виртуальный футсвич, независимо от значения. Stomp и TogglEXP переключают его блоки, а Tuner и GlobalEQ закрывают тюнер или Global EQ, если он открыт; с другими функциями блоки на этом CC следуют значению.",
@@ -5622,6 +5715,7 @@ var LANGS = {
     "footswitch-view.li1": "<strong>Каждая плитка</strong> показывает название своего блока: она горит цветом категории блока, пока он включён, и тускнеет, пока он выключен. FS1–FS3 показывают то же, что подписи вида Play: для команды Command Center — её название или номер пресета, который выбирает команда Preset.",
     "footswitch-view.li2": "<strong>FS6–FS8</strong> — это <a href=\"#virtual-footswitches\">виртуальные футсвитчи</a>: каждая плитка показывает блок, у которого в Bypass Assign параметр MIDI In равен FS6, FS7 или FS8 (MIDI CC 20–22).",
     "footswitch-view.li3": "Пока экран открыт, <strong>футсвитчи и ручки</strong> работают так же, как в виде Play.",
+    "midi-block.alt1": "Блок MIDI в режиме Edit: Chan 1, Type CC, Num 0",
     "midi-block.name": "Блок MIDI",
     "midi-block.desc": "Блок, который отправляет MIDI CC или PC через MIDI Out и USB, когда он включается или выключается, или когда загружается пресет с ним.",
     "midi-block.floc": "Браузер моделей: Modulation &gt; MIDI",
@@ -5636,6 +5730,8 @@ var LANGS = {
     "midi-block.what3": "Номер CC или номер программы.",
     "midi-block.what4": "Значение CC при включении блока.",
     "midi-block.what5": "Значение CC при выключении блока.",
+    "phones-block.alt1": "Блок Phones в режиме Edit: Level и Dry Thru, оба на 0.0 dB",
+    "phones-block.alt2": "Global Settings > Ins/Outs: Phones Monitor на Input",
     "phones-block.name": "Блок Phones",
     "phones-block.desc": "Блок, который отправляет свой вход только в наушники, и варианты Phones Monitor: HP Block, при котором наушники играют только блоки Phones, Dry — гитарные входы и Input — блок Input пути A.",
     "phones-block.floc": "Браузер моделей: Send/Return &gt; Phones",
@@ -5648,6 +5744,7 @@ var LANGS = {
     "phones-block.what1": "То, что блок отправляет в наушники.",
     "phones-block.what2": "То, что он передаёт дальше по цепи.",
     "phones-block.what3": "Что играют наушники: Main L/R или Send, как в заводской прошивке, с HP Block только блоки Phones, с Dry гитарные входы, с Input блок Input пути A.",
+    "volume-off.alt1": "Global Settings > Ins/Outs: Volume Controls, здесь на Phones, рядом с Phones Monitor",
     "volume-off.name": "Volume Off",
     "volume-off.desc": "Третий вариант Volume Controls, Off: ручка VOLUME ничего не делает, а наушники и Main звучат с единичным усилением, как с ручкой на максимуме.",
     "volume-off.floc": "Ручка VOLUME, наушники и Main L/R",
@@ -5657,6 +5754,7 @@ var LANGS = {
     "volume-off.li2": "<strong>При включении</strong> Off сохраняется: ручка игнорируется с самого начала, где бы она ни стояла.",
     "volume-off.li3": "<strong>HX Edit</strong> показывает Volume Controls как Phones, пока выбран Off; выбор Main+HP там отменяет Off.",
     "volume-off.what1": "Что задаёт ручка VOLUME: только наушники (Phones), наушники и Main (Main+HP) или ничего, оба с единичным усилением (Off).",
+    "hx-edit.alt1": "HXtra bass Edit с драйвом Teemah!: добавленные ручки Frequency, Mode (Full, Xover) и Mix, на 60 %, под его собственными",
     "hx-edit.name": "HXtra bass Edit: HX Edit с регуляторами HXtra bass",
     "hx-edit.desc": "Пропатченная копия HX Edit, которая показывает регуляторы, добавленные вашей сборкой, и блоки Metronome, MIDI, Phones и Hold Sustain и сохраняет их при экспорте и импорте.",
     "hx-edit.floc": "Копия HX Edit на Mac",

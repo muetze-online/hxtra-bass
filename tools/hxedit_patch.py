@@ -1898,7 +1898,7 @@ def same_values(got, sent):
         (x == y) if isinstance(y, bool) else abs(float(x) - float(y)) < 1e-4 for x, y in zip(got, sent))
 
 
-MAX_WRITES = 60                 # preset writes per run of the probe: every write the unit takes since its start counts
+MAX_WRITES = 60                 # preset writes per run of the probe; hx_ctl also counts those since the unit's start
 CASE_WRITES = 2                 # a case writes once, a refused one again with the stock knobs
 
 
@@ -1950,7 +1950,8 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
     a case whose kind is unknown is reported, not written. Path A's Output has a fixed place and an entry of its own
     (output_entry): its case keeps the preset's blocks and replaces that entry.
     Cases are counted from 1, in an order the two images fix; from_case leaves out those before it. A case starts only
-    while max_writes leaves room for both its writes, so the rest is never written and never reads as dropped.
+    while max_writes, and what hx_ctl has left of its limit since the unit started, leave room for both its writes, so the
+    rest is never written and never reads as dropped.
     Returns [(name, pid, patched count, accepted)], accepted True, False, None (block kind unknown) or a
     NotReached, for the cases from from_case on."""
     import copy
@@ -1974,13 +1975,21 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
     if from_case != 1 and not 1 <= from_case <= len(cases):
         raise PatchError(f'no case {from_case}: this image has {len(cases)}')
     todo = cases[from_case - 1:]
+
+    def run(*a):
+        return subprocess.run([python, hx_cli, '--timeout', '8', *a], capture_output=True, text=True, env=env)
+
+    g = run('writes')
+    if g.returncode != 0:
+        raise PatchError(f'writes failed: {g.stderr.strip()[-300:]}')
+    left = re.search(r'(\d+) left', g.stdout)
+    if left and int(left[1]) < CASE_WRITES:
+        raise PatchError(f'no room for a case: {g.stdout.strip()}. Restart the unit with the same build')
+    max_writes = min(max_writes, int(left[1])) if left else max_writes
     writes = WriteBudget(max_writes)
     log(f'cases {from_case} to {len(cases)} of {len(cases)}: up to {CASE_WRITES * len(todo)} preset writes, '
         f'at most {max_writes} in this run')
     results = []
-
-    def run(*a):
-        return subprocess.run([python, hx_cli, '--timeout', '8', *a], capture_output=True, text=True, env=env)
 
     with tempfile.TemporaryDirectory() as tmp:
         cur, put_f = os.path.join(tmp, 'cur.json'), os.path.join(tmp, 'put.json')
@@ -2001,7 +2010,9 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
         def write(sec):
             json.dump({'magic': magic, 'preset': H.to_json(sec)}, open(put_f, 'w'))
             writes.spend()
-            run('load-preset', put_f)
+            g = run('load-preset', put_f)
+            if g.returncode not in (0, H.EXIT_DIFFERS):          # not written at all: that says nothing about the block
+                raise PatchError(f'load-preset failed: {(g.stderr or g.stdout).strip()[-300:]}')
             g = run('get-preset', '-o', cur)
             if g.returncode != 0:
                 raise PatchError(f'get-preset failed: {g.stderr.strip()[-300:]}')

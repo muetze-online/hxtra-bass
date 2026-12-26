@@ -28,6 +28,8 @@
 - Only the instrument input changes; Return, USB and the dry signal on USB 5/6 stay as they are. At 0 dB everything sounds as on stock firmware.
 - The I/O Meters show the input with the level, as the preset gets it; red still shows a clipped input at any level.
 
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
 ### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Mix
 
 *Frequency, Mode and Mix knobs on the mono distortions*
@@ -58,6 +60,8 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 - **DI Delay**, on the Output block's second page, plays the DI 0 to 20 ms later in 0.1 ms steps, to line it up with amps and cabs that delay the processed sound. Presets without the knob load with 0 ms.
 - Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
 
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
 ### <img src="docs/assets/icons/transient-shaper.svg" width="28" height="28" align="top" alt=""> Transient Shaper
 
 *Model browser: Dynamics > Mono and Dynamics > Stereo, after Autoswell*
@@ -66,6 +70,8 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 - Knobs as stock: Attack and Sustain −30 to +30 dB, Gain ±12 dB, Sensitivity, Mix, Level −60 to +6 dB. DSP as stock reserves it: 21.5 % mono, 39.5 % stereo.
 - HXtra bass Edit shows it too (stock HX Edit's catalog hides it). Presets with it load on this build only. In every build; on the HX Stomp XL not yet tested on the unit.
 - **Stereo:** in muetze's measurements only the left channel is shaped; the right one passes 6 dB louder. That is how the stock block behaves, HXtra bass only lists it. Use the mono version.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 ### HXtra bass Edit: HX Edit with HXtra bass knobs
 
@@ -205,6 +211,8 @@ The first two compressors in the preset (up to three on the HX Stomp XL, not ver
 - The value is the one your blocks get, so MIDI CC 1 and 2 move it too. With EXP 1 or EXP 2 Position saved per preset or per snapshot (Global Settings › EXP Pedals), changing preset, or snapshot when it is per snapshot, gives your blocks the saved position: the bar then shows only its outline until you move the pedal, while the value shows where the pedal is. The outline is about your blocks: a Command Center EXP MIDI CC has no saved position, and a preset change sends nothing for it. With TogglEXP and one pedal, the side the pedal no longer moves turns grey and keeps its last value. With no pedal (or its jack set to a footswitch), a side moved by MIDI CC 1 or 2 keeps the last value, as your blocks do, until you change preset (or snapshot, when that Position is saved per snapshot); otherwise it shows an empty bar and --.
 - With the gain reduction meter on the Home screen, the bars and values move aside for it.
 
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#exp-display"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
 ### <img src="docs/assets/icons/io-meter.svg" width="28" height="28" align="top" alt=""> I/O Meters
 
 *Global Settings › Displays, page 3*
@@ -215,6 +223,8 @@ The first two compressors in the preset (up to three on the HX Stomp XL, not ver
 - Input is what reaches path A's Input block, before its gate; output is the Main output as USB 1/2 record it, before Global EQ and the volume knob.
 - With the gain reduction meter at Middle with Mtr Size L or XL, the meters leave the Home screen to it. They also give way to its Number or Show dB readout, and in the Edit view to its meter at Middle; with it at Left or Right, the number on that side gives way.
 - HX Stomp only. A DSP box on the setup page: they take 363 words of the DSP's spare memory, so leave them out when a large set beside 2 NAM A2 Lite blocks doesn't fit.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#io-meters"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 ### <img src="docs/assets/icons/long-press.svg" width="28" height="28" align="top" alt=""> Virtual Footswitches (FS6-10)
 
@@ -248,6 +258,8 @@ The first two compressors in the preset (up to three on the HX Stomp XL, not ver
 - **Looper Stop&gt;Ply** (Press, Release): when a press of the 1 Switch Looper's footswitch starts a stopped loop. Press, the default, plays it at once, as stock, so holding the footswitch to clear the loop plays it for a second first. Release plays it when you lift the footswitch instead: a tap plays the loop, later than on stock by as long as your foot is down, a 1 s hold clears it without playing it, and a quick double press still stops. While a loop plays, a double press whose second press you hold already clears it without playing it again, as stock: Release is for clearing a stopped loop without hearing it.
 - **Looper DblPress** (Release, Stock): how long a quick double press stops the loop. On stock, the second press has to come within about 0.2 s of the first press, while a press on a playing loop starts an overdub about 0.2 s after you lift it, so a second press between the two starts the overdub instead of stopping. Release lets the second press stop the loop until about 0.2 s after you lift the first press, the moment that overdub would start, whenever the loop is playing as you lift it (also after a press that closes the loop or ends an overdub); after the press that starts recording, and in play once, the timing stays stock. Stock, the default, keeps the stock timing. Everything else the footswitch does stays as stock.
 
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#looper"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
 ### <img src="docs/assets/icons/snapshots.svg" width="104" height="32" align="top" alt=""> More Snapshots (4-6)
 
 *Global Settings › Footswitches*
@@ -273,6 +285,8 @@ The first two compressors in the preset (up to three on the HX Stomp XL, not ver
 - A footswitch whose Snpsht Press value differs from snapshot to snapshot steps through them (for example 1 → 2 → 3 → 1). Stock lights it for the snapshot its next press calls, dimmed. HXtra lights its LED and label for the snapshot that is playing, in that snapshot's colour, whenever that switch calls it.
 - A switch with one snapshot on Press and another on Release (Prs/Rel, Prs/Hld) is lit while either plays; stock lights it only for the Press one.
 - While a snapshot the switch never calls is playing, it looks as stock. Only the display changes: presses, holds, HX Edit and saves work as before.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#cycling-snapshots"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 ### <img src="docs/assets/icons/tap-command.svg" width="28" height="28" align="top" alt=""> Tap Command
 
@@ -332,6 +346,8 @@ The first two compressors in the preset (up to three on the HX Stomp XL, not ver
 - **FS6 … FS8** are the virtual footswitches: they show the blocks whose Bypass Assign has MIDI In set to FS6 … FS8 (MIDI CC 20 … 22).
 - The footswitches and knobs work as in Play while the screen is up. Leaving it any other way (the tuner, the Menu) turns it off, so you come back to Play.
 
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#footswitch-view"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
 ### <img src="docs/assets/icons/midi-block.svg" width="28" height="28" align="top" alt=""> MIDI Block
 
 *New block: Modulation › MIDI. On the setup page: the DSP features' MIDI and Phones blocks box, off until ticked. HX Stomp only*
@@ -371,6 +387,8 @@ Up to 16 blocks a preset, on the two rows of eight the Edit view already has: th
 - A preset with no Split looks and works as stock.
 - **HX Edit**, as installed, shows the top row's 8 blocks only. While a preset has two blocks in a column, or is serial or tail with a block on the bottom row, the HX Stomp refuses HX Edit's drags that would rewrite the whole preset ("Failed to move item(s)"), so nothing on the bottom row is lost. Edit those presets on the HX Stomp or in HXtra bass Edit.
 - **[HXtra bass Edit](docs/hx-edit.md#more-blocks-both-rows)** shows and edits both rows when it is made with `tools/hxedit_patch.py` on a Mac (Apple silicon or Intel), or on Windows with `tools/hxedit_patch.py` or the setup page (HX Edit 3.82, not yet run on a Windows PC), for a build whose More Blocks takes both rows from HX Edit (development builds so far). A serial preset shows as two rows with a Split and a Merge and stays serial. Move the blocks of a preset with a tail on the HX Stomp. The setup page's Mac copy shows the top row only.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#more-blocks"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 ### <img src="docs/assets/icons/real-names.svg" width="28" height="28" align="top" alt=""> Real Block Names
 
@@ -413,6 +431,8 @@ Up to 16 blocks a preset, on the two rows of eight the Edit view already has: th
 ### <img src="docs/assets/icons/nam.svg" width="28" height="28" align="top" alt=""> NAM A2 Lite
 
 - [Neural Amp Modeler](https://www.neuralampmodeler.com) captures on the HX Stomp's own DSP, from [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite). The setup page converts your `.nam` files.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#nam-a2-lite"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 <div align="center">
 

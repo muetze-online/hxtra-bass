@@ -94,7 +94,12 @@ python3 tools/hx_ctl.py get-preset -o cur.json
 python3 tools/hx_ctl.py set-model --slot 0 --model-id 555 --clear-after --clear-path-b
 python3 tools/hx_ctl.py load-preset cur.json
 python3 tools/hx_ctl.py --dry-run set-model --slot 0 --model-id 182    # prints, sends nothing
+python3 tools/hx_ctl.py writes                                         # preset writes since the unit started
 ```
+
+"verified" means that everything sent came back: every block, the input, split and output, the snapshots and the assignments. Otherwise the exit status is 3 and the output names what differs. What the unit adds itself, such as the knobs of a build, is printed as "filled in by the unit".
+
+The stock 3.80 firmware has stopped answering after many preset writes in one start, so `hx_ctl.py` counts them from run to run and refuses the 71st with exit status 4 (28 without the notify stream, `HX_NO_NOTIFY=1`). Loading a preset still works then. A restart of the unit, or unplugging its USB cable, begins a new count. `--max-writes N` or `HX_MAX_WRITES` changes the limit, `writes --limit N` changes it until the next restart, and 0 means no limit. Windows does not tell when the unit started, so there each run counts for itself.
 
 `tools/hx_input.py` presses the unit's controls on a build with `HX_USB_INPUT=1`: `press fs2`, `hold fs1`, `turn knob3 -4`, `touch fs1`, `press view` (also `action`, `page_left`, `page_right`, `knob1`..`knob5`), and `press view+action` for controls pressed together. The stock button combinations (VIEW + ACTION to save, PAGE◀ + PAGE▶ for the Menu, and the rest) and how to send them are in [docs/research/m4/controls.md](docs/research/m4/controls.md).
 
