@@ -80,7 +80,8 @@ E3_MAX = 0xf10f0
 # The HX_ variables read besides the features' own (tools/features): the build's, then the device and HX Edit tools', which may be
 # set in the same shell
 OTHER_VARS = ("HX_NAM_SLOTS", "HX_CLANG", "HX_M4_CACHE", "HX_MIX_SONE", "HX_MIX_P_SHIFT",
-              "HX_STOMP_HXF", "HX_STOMP_XL_HXF", "HX_EDIT_APP", "HX_EDIT_EXE", "HX_MAC_HELPERS", "HX_NO_NOTIFY", "HX_SHOW_NOTIFY")
+              "HX_STOMP_HXF", "HX_STOMP_XL_HXF", "HX_EDIT_APP", "HX_EDIT_EXE", "HX_MAC_HELPERS", "HX_NO_NOTIFY", "HX_SHOW_NOTIFY",
+              "HX_MAX_WRITES", "HX_WRITE_COUNTS")
 OLD_VARS = {"HX_GR": "the GR meter is in every build"}      # no longer read
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOCK = None                         # the open lock file of the work directory (lock()), while a build runs
