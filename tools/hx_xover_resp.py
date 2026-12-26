@@ -228,9 +228,9 @@ def main():
     if len(cases) < len(set(a.cases.split(","))):
         sys.exit(f"--cases {a.cases}: the cases are {', '.join(c[0] for c in CASES)}")
     writes = len(pids) * len(cases) * len(combos) + 2
-    if writes > MAX_WRITES:
-        sys.exit(f"{writes} preset writes: more than {MAX_WRITES} a run; fewer models or cases")
     if not a.reanalyse:
+        if writes > MAX_WRITES:
+            sys.exit(f"{writes} preset writes: more than {MAX_WRITES} a run; fewer models or cases")
         room = hs.run("tools/hx_ctl.py", "writes", "--need", str(writes))
         if room.returncode:
             sys.exit(f"{room.stdout}{room.stderr}".strip())

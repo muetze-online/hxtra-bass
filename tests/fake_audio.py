@@ -51,6 +51,8 @@ class Unit:
             else:
                 json.dump(self.preset(), open(a[a.index("-o") + 1], "w"))
             return done
+        if a[0] == "writes":
+            return done                                      # room for as many as asked for
         self.writes += 1
         done.stdout = "verified"
         if self.writes in self.drop:

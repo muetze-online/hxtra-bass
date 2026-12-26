@@ -170,6 +170,15 @@ def test_unknown_names_are_refused(monkeypatch, tmp_path, args):
     assert "ope" in str(_main(monkeypatch, tmp_path, unit, [_drive(unit, [])], "--models", "302,7", *args)) and unit.writes == 0
 
 
+def test_the_write_limit_is_no_limit_for_reading_takes_again(monkeypatch, tmp_path):
+    unit, seen = fa.Unit(), []
+    args = "--models", "302", "--cases", "full0,full18"
+    assert _main(monkeypatch, tmp_path, unit, [_drive(unit, seen)], *args) == 0
+    monkeypatch.setattr(xr, "MAX_WRITES", 3)
+    assert _main(monkeypatch, tmp_path, unit, [], *args, "--reanalyse") == 0
+    assert "more than 3" in str(_main(monkeypatch, tmp_path, unit, [], *args))
+
+
 def test_the_summary_of_a_signal_has_its_peak_in_dbfs(monkeypatch, tmp_path):
     sig = _riff()
     sig *= 0.1 / np.max(np.abs(sig))
