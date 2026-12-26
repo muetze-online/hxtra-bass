@@ -1073,6 +1073,10 @@ import json, os, shutil, sys
 a, unit = sys.argv[1:], os.environ['FAKE_UNIT']
 if 'get-preset' in a:
     shutil.copy(unit, a[a.index('-o') + 1])
+elif 'writes' in a:
+    print('0 preset writes since the unit started, ' + os.environ.get('FAKE_WRITES', 'limit 70, 70 left'))
+elif os.environ.get('FAKE_FAILS'):
+    sys.exit('error: the unit is gone')
 else:
     d, full = json.load(open(a[-1])), json.loads(os.environ['FAKE_DEFAULTS'])
     open(os.environ['FAKE_LOG'], 'a').write(json.dumps(d['preset']['0']['22']) + '\\n')
@@ -1085,6 +1089,10 @@ else:
     keep = [] if os.environ.get('FAKE_IGNORE') else e['4']
     e['4'] = keep + full[len(keep):]
     e['2'] = e['3'] = len(full)
+    knows = int(os.environ.get('FAKE_KNOWS', 99))                    # values a block may have, else it is dropped
+    for b in d['preset']['0']['22']:
+        if b['19'] == 6 and len(b['20']['11']['4']) > knows:
+            b.update({'19': 8, '20': None})
     json.dump(d, open(unit, 'w'))
 '''
 
@@ -1190,6 +1198,54 @@ def forty(monkeypatch, tmp_path):
         status = hp.main(['--stock', 'stock', 'probe', 'image', '--all', *args])
         return status, got, len(log.read_text().splitlines())
     return run
+
+
+def _sent_blocks(tmp_path):
+    return [json.loads(s)[3]['20'] for s in (tmp_path / 'log').read_text().splitlines()]
+
+
+def test_probe_accepts_blocks_and_sends_their_count(forty, tmp_path):
+    """Key 3 of a block's values is the image's knob count, not the stock one."""
+    status, res, writes = forty(False)
+    assert (status, writes) == (0, 40) and all(r[3] is True for r in res)
+    assert {(b['11']['2'], b['11']['3'], len(b['11']['4'])) for b in _sent_blocks(tmp_path)} == {(2, 2, 2)}
+
+
+def test_probe_tells_a_build_without_the_knobs_from_a_wrong_block(forty, monkeypatch, capsys):
+    monkeypatch.setenv('FAKE_KNOWS', '1')
+    status, res, writes = forty(False, '--max-writes', '4')
+    assert status == 1 and [r[3] for r in res[:2]] == [False] * 2 and writes == 4
+    assert capsys.readouterr().out.count('stock knobs accepted: the unit runs a build without these knobs') == 2
+    monkeypatch.setenv('FAKE_KNOWS', '0')
+    status, res, writes = forty(False, '--max-writes', '4')
+    assert status == 1 and capsys.readouterr().out.count('stock knobs dropped too: model id or block kind wrong') == 2
+
+
+def test_probe_reports_an_unknown_kind_as_not_tested(forty, monkeypatch, capsys):
+    monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})
+    status, res, writes = forty(False)
+    assert (status, writes) == (1, 0) and all(r[3] is None for r in res)
+    assert '0 of 40 accepted, 40 not tested' in capsys.readouterr().out
+    status, res, writes = forty(False, '--kind', '103=1')
+    assert (status, writes) == (1, 1) and [r[0] for r in res if r[3]] == ['M03']
+
+
+def test_probe_stops_when_a_write_fails(forty, monkeypatch, capsys):
+    """It read the old buffer and called the block dropped."""
+    monkeypatch.setenv('FAKE_FAILS', '1')
+    status, res, writes = forty(False)
+    assert (status, res) == (2, [])
+    assert 'load-preset failed: error: the unit is gone' in capsys.readouterr().err
+
+
+def test_probe_counts_the_writes_before_it(forty, monkeypatch, capsys):
+    monkeypatch.setenv('FAKE_WRITES', 'limit 70, 5 left')
+    status, res, writes = forty(False)
+    assert (status, writes) == (3, 4) and 'at most 5 in this run' in capsys.readouterr().out
+    monkeypatch.setenv('FAKE_WRITES', 'limit 70, 1 left')
+    assert forty(False)[0] == 2 and 'Restart the unit' in capsys.readouterr().err
+    monkeypatch.setenv('FAKE_WRITES', 'no limit')
+    assert forty(False)[::2] == (0, 40)
 
 
 def test_probe_stops_at_the_write_limit_and_reports_the_rest_as_not_tested(forty, capsys):
