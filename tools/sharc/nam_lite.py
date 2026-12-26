@@ -230,6 +230,7 @@ def reference(w, sig, rings=False):
     ref.wr(syms["NAM_IN"], IN)
     ref.wr(syms["NAM_OUT"], OUT)
     ref.wr(syms["NAM_N"], n)
+    ref.u[ssim.U_MODE1] |= ssim.CBUFEN              # the graph's: its rings wrap
     ref.call(syms["NAM_PROCESS"])
     out = [ref.rd(OUT + i) for i in range(n)]       # Level 0.5: x1
     if rings:

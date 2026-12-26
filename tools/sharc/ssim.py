@@ -139,10 +139,10 @@ class Sim:
         # The chip wraps circular buffers only with MODE1 CBUFEN set, and puts an
         # index back into the buffer by one length only: a step longer than the
         # buffer can leave it outside (heard on the unit as a tone at each long
-        # ring's rate, nam_lite_kernel.asm). With strict_cbufen ssim does both;
-        # off by default, since older tests call kernels without their callers'
-        # MODE1 and some may step further.
-        self.strict_cbufen = False
+        # ring's rate, nam_lite_kernel.asm). With strict_cbufen ssim does both, so
+        # a kernel that counts on its caller's CBUFEN needs it set in u[U_MODE1];
+        # False wraps every index that has a length, by any step.
+        self.strict_cbufen = True
 
     # ---------------------------------------------------------- loading
     def load(self, sections):

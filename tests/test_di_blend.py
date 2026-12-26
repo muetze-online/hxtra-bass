@@ -20,7 +20,10 @@ CTX, IN_L, IN_R, OUT = 0x6100, 0x6200, 0x6220, 0x6300
 BUS = [0.01 * k for k in range(32)]                       # what the stock reader leaves at I2: L 0..15, R 16..31
 X_L = [0.5 * ((-1) ** k) * (k + 1) / 16 for k in range(16)]
 X_R = [0.25 * (k % 4) for k in range(16)]
-SAVED = (0, 1, 2, 3, 0x11, 0x14, 0x15)                    # R0..R3, I1, I4, I5
+SAVED = (0, 1, 2, 3, 0x11, 0x14, 0x15, 0x34, 0x35, 0x44)  # R0..R3, I1, I4, I5, L4, L5, B4
+# The graph calls the primitives with circular buffers on: the delay ring's read wraps on the unit, which measured it to the sample
+# (docs/research/features/di-blend.md), and di_blend.asm sets no CBUFEN of its own. IRPTEN is 0x1000.
+MODE1 = ssim.CBUFEN | 0x1000
 
 
 def f2u(x):
@@ -52,6 +55,7 @@ def build(db, mode=None):
     src += counter(NEXT_A, 0) + counter(NEXT_M, 1) + counter(BUS_RD, 2, fill)
     secs, syms = sasm.assemble(src, 'di_blend_test')
     s = ssim.Sim()
+    s.strict_cbufen = True
     s.load(secs)
     for k in range(16):
         s.wr(IN_L + k, f2u(X_L[k]))
@@ -64,7 +68,7 @@ def dsp():
     return build(-6.0)
 
 
-def call(s, syms, entry, i0=None, i1=None, i2=None):
+def call(s, syms, entry, i0=None, i1=None, i2=None, mode1=MODE1):
     """One instance as the graph calls it; checks that the registers it uses come back."""
     if i0 is not None:
         s.u[0x10] = i0
@@ -76,7 +80,9 @@ def call(s, syms, entry, i0=None, i1=None, i2=None):
         if r != 0x11:
             s.u[r] = 0x200 + r
     before = s.u[0x11]
+    s.u[ssim.U_MODE1] = mode1
     s.call(syms[entry])
+    assert s.u[ssim.U_MODE1] == mode1, 'MODE1 back as it came'
     assert [s.u[r] for r in SAVED if r != 0x11] == [0x200 + r for r in SAVED if r != 0x11], 'registers come back'
     assert s.u[0x11] == before, 'I1 back as it came'
 
@@ -109,6 +115,26 @@ def test_main_bus_gets_the_input_on_both_sides(dsp):
     d = di(10 ** (-6 / 20))
     assert got[:16] == pytest.approx([b + x for b, x in zip(BUS[:16], d)], abs=1e-6), 'L: bus + g (L + R) / 2'
     assert got[16:] == pytest.approx([b + x for b, x in zip(BUS[16:], d)], abs=1e-6), 'R: the same DI'
+
+
+@pytest.mark.parametrize('mode1', [0, ssim.PEYEN, ssim.BDCST9, ssim.PEYEN | ssim.BDCST9])
+def test_every_entry_gives_mode1_and_the_index_registers_back(mode1):
+    """call() checks them after each entry, on each of its ways through: armed and not, the Main bus with a capture for the ring
+    and without, and another bus."""
+    s, syms = build(-6.0)
+    s.wr(syms['DB_DELAY'], 5)
+    mode1 |= MODE1
+    for ch in (0, 5):
+        s.wr(CTX + ch, ch)
+        call(s, syms, 'ENTRY_2AAC', i0=CTX + ch, i1=0x6400, mode1=mode1)
+    for i1, armed in ((IN_L, 1), (IN_R, 0), (IN_L, 0)):
+        call(s, syms, 'ENTRY_2390', i0=CTX + 20, i1=i1, mode1=mode1)
+        assert s.rd(syms['DB_ARM']) == armed
+    assert s.rd(syms['DB_SEQ']) == 1
+    for idx in (1, 2, 2):
+        s.wr(CTX + 30 + idx, idx)
+        call(s, syms, 'ENTRY_261A', i0=CTX + 30 + idx, i2=OUT, mode1=mode1)
+    assert s.rd(syms['DB_USED']) == 1 and s.rd(syms['DB_WPOS']) == 16
 
 
 def test_every_call_is_handed_on(dsp):
