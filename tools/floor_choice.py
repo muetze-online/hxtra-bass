@@ -89,6 +89,7 @@ AUTO = {                    # floor_overlay feature -> whether a build of these 
     'save_fix': lambda base, names: True,
     'store_repair': lambda base, names: True,
     'edit_keep': lambda base, names: True,
+    'nam_title': lambda base, names: base == 'unbound',
     'blocks_off': lambda base, names: 'click' in names,
     'splash': lambda base, names: True,
 }
