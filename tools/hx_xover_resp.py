@@ -34,7 +34,7 @@ and only records: no spectra, no response.csv; summary.md lists each take's RMS,
 are for a loudness tool (BS.1770) to compare. --level and --secs do not apply then.
 
 A take is recorded, checked and repeated as in hx_freqresp.py; one of --signal is checked for a gap, a cut start or
-end and digital silence while the signal plays. Knob values and the input are read back from the unit. Exit status
+end, an end that was not played, and digital silence while the signal plays. Knob values and the input are read back from the unit. Exit status
 3: the results are written, but a take is disturbed or missing; summary.md names it.
 
 Helpers (built once; HX_MAC_HELPERS names their folder, default build/):
