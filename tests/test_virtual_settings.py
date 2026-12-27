@@ -1179,7 +1179,7 @@ def test_built_turn_on_the_displays_page(m4emu):
     m.write(VIEW + 0xa, bytes([5, 0]))      # Displays, its one page: LED Ring Brightness, Tap LED Color, an empty slot
     m.call(0x28dcef50, VIEW, 1, 4)
     assert b.get(SETTINGS_IDS['tap_color.color']) == (0, (2, 1))     # Red -> DkOrange
-    assert struct.unpack('<BxxxI', m.read(record(111) + 8, 8)) == (2, 1)
+    assert struct.unpack('<BxxxI', m.read(record(111) + 8, 8)) == (2, 1 | 1 << 24)      # a container worth 1 (ONE)
 
 
 @pytest.mark.firmware
@@ -1193,7 +1193,7 @@ def test_built_turn_on_the_displays_second_page(m4emu):
     m.write(VIEW + 0xa, bytes([5, 1]))      # Displays, its second page: Preset LED Color
     m.call(0x28dcef50, VIEW, 0, 4)
     assert b.get(SETTINGS_IDS['preset_color.color']) == (0, (2, 1))     # Red -> DkOrange
-    assert struct.unpack('<BxxxI', m.read(record(113) + 8, 8)) == (2, 1)
+    assert struct.unpack('<BxxxI', m.read(record(113) + 8, 8)) == (2, 1 | 1 << 24)      # a container worth 1 (ONE)
 
 
 @pytest.mark.firmware
