@@ -89,7 +89,11 @@
 .equ SET_BLOCK_PARAM, 0x28e04865    @ (engine, ID, &{s32 model -2, s32 index, u8 0}, &{u8 type, u32 value} unaligned): a knob's
                                     @ value, sent, noted in the node and posted to the UI and HX Edit when it changed
 .equ PARAM_NOTICE, 0x1406           @ that notice's halfword at +4: a block's value; +8 the block's ID
-.equ LAYOUT_NOTICE, 0x28e05205      @ (engine, ID): the notice stock posts after a Merge's or a block's move, for every view
+.equ LAYOUT_NOTICE, 0x28e05205      @ (engine, ID): the notice stock posts after a Merge's or a block's move, for every view and
+                                    @ HX Edit, which puts the Merge at that row-A ID, 1..9
+.equ HX_POST, 0x28d99821            @ (event, its 0x40 bytes of data): an event for HX Edit alone
+.equ HX_LAYOUT, 0x4103              @ the event a notice of a path's layout goes to HX Edit as; of class 9, the path's topology
+.equ TOPOLOGY_NOTICE, 0x0904        @ (halfword +4; +0 the engine, 0; +8 the path), it reads the whole edit buffer again
 .equ PAGE_SHOWN, 0x28d96149         @ (2) -> 1 with the Edit view's page up
 .equ PAGE_COVERED, 0x28d96135       @ (2) -> 1 while it takes no draws, as stock asks before PAGE_DRAW (0x28dc0a2c); (0) -> 1 at Home
 .equ HOME_TOP, 0x2812aae0           @ Home's top view, and its layout and paint when it is up, as stock calls it from the key task
@@ -801,8 +805,12 @@ switch:                             @ r6 the mode wanted, r7 the Merge to the en
     cbnz r5, 1f
     ldr r3, =ENGINE                 @ another view is up: laid out as after a Merge's move, and Home
     blx r3
-    movs r1, #OUTPUT_A
-    ldr r3, =LAYOUT_NOTICE
+    movs r1, #OUTPUT_A              @ the Merge's ID, M + 1: 9 at the end, and with no split
+    ldrb.w r2, [r8, #SPLIT_KIND]
+    cbz r2, 4f
+    ldr.w r2, [r8, #POST_LEN]
+    subs r1, r2
+4:  ldr r3, =LAYOUT_NOTICE
     blx r3
     movs r0, #0
     ldr r3, =PAGE_COVERED
@@ -1534,7 +1542,9 @@ rows_sync:                          @ the mode into the node, where the edit buf
 9:  pop {r3, pc}
 
 rows_tell:                          @ the mode into the node as a knob's turn sets it, so that HX Edit shows it (nothing is posted when
-    push {r4, r5, lr}               @ the node has it already); the node gets it even when that send is refused
+    push {r4, r5, lr}               @ the node has it already); the node gets it even when that send is refused. HX Edit drops
+                                    @ values for 250 ms after a turn of its own, and doesn't hear of the Merge's move from here:
+                                    @ last, it is asked to read the edit buffer again
     sub sp, #20                     @ {model, index, 0} at sp, {type, value} at sp + 12
     bl rows_node
     cbz r0, 9f
@@ -1557,7 +1567,19 @@ rows_tell:                          @ the mode into the node as a knob's turn se
     ldr r4, =SET_BLOCK_PARAM
     blx r4
     bl rows_sync
-9:  add sp, #20
+9:  sub sp, #0x40 - 20              @ the notice
+    movs r0, #0x3c
+    movs r1, #0
+1:  str.w r1, [sp, r0]
+    subs r0, #4
+    bpl 1b
+    movw r1, #TOPOLOGY_NOTICE
+    strh.w r1, [sp, #4]
+    movw r0, #HX_LAYOUT
+    mov r1, sp
+    ldr r3, =HX_POST
+    blx r3
+    add sp, #0x40
     pop {r4, r5, pc}
 
 .thumb_func

@@ -574,6 +574,8 @@ MERGE_COPY = ENGINE + 0xa74         # the engine's copy of path 0's Merge
 REFUSED = -304
 ENGINE_NOW, LAYOUT_NOTICE, SET_BLOCK_PARAM = 0x28d92a98, 0x28e05204, 0x28e04864
 HOME_LAYOUT, HOME_TOP = 0x28dca2f0, 0x2812aae0
+HX_POST = 0x28d99820
+RELOAD = ('hx', 0x4103, bytes((0, 0, 0, 0, 4, 9)).ljust(0x40, b'\0'))  # HX Edit reads the edit buffer again: path 0's topology notice
 OUT_NODE = 0x28f50000
 
 
@@ -636,8 +638,12 @@ def knob(patched, ident, steps, serial=0, row_b=(), caches=(0, 0), context=CTX, 
     emu.stub(ROWS_PICTURES, lambda e: calls.append(('pictures', e.reg('r0'))))
     emu.stub(REPAINT, lambda e: calls.append(('repaint', e.reg('r0'), e.reg('r1'))))
     emu.stub(EDITED_SET, lambda e: calls.append(('edited', e.reg('r0'))))
-    emu.stub(m['merge_stock'], lambda e: answer(e, ('merge', e.reg('r0'), e.reg('r1'), e.r8(e.reg('r2')), e.r32(e.reg('r2') + 4),
-                                                    e.reg('r3'))))
+
+    def merge(e):
+        answer(e, ('merge', e.reg('r0'), e.reg('r1'), e.r8(e.reg('r2')), e.r32(e.reg('r2') + 4), e.reg('r3')))
+        if e.reg('r0') == 0:
+            e.w32(SERIAL_PATH + 0xabc, 0)
+    emu.stub(m['merge_stock'], merge)
     emu.stub(SEND, lambda e: answer(e, ('send', e.reg('r0'), e.reg('r1'), e.reg('r2'), e.r8(e.reg('r3')),
                                         e.r32(e.reg('r3') + 4))))
     emu.stub(ATTACH, lambda e: answer(e, ('attach', e.reg('r0'), e.reg('r1'), e.reg('r2'))))
@@ -647,6 +653,7 @@ def knob(patched, ident, steps, serial=0, row_b=(), caches=(0, 0), context=CTX, 
     emu.stub(ENGINE_NOW, lambda e: e.setreg('r0', ENGINE_ID))
     emu.stub(LAYOUT_NOTICE, lambda e: calls.append(('notice', e.reg('r0'), e.reg('r1'))))
     emu.stub(HOME_LAYOUT, lambda e: calls.append(('home', e.reg('r0'))))
+    emu.stub(HX_POST, lambda e: calls.append(('hx', e.reg('r0'), bytes(e.uc.mem_read(e.reg('r1'), 0x40)))))
 
     def set_param(e):
         p, v = e.reg('r2'), e.reg('r3')
@@ -674,14 +681,16 @@ REDRAWN = [('mute', CTX, SERIAL_PATH, 0), ('fill', 0x2812c590, 0), ('unlock', 0)
 EDITED = [('edited', 1)]
 
 
-def switched(caches=(0, 0), moves=(), merge=False):
+def switched(caches=(0, 0), moves=(), merge=False, rows=None):
     """The calls of a switch: under the model lock and stock's mute, the Merge to the end (merge), row B's blocks moved, the
     preset's split and join values sent again; then the slot model read again from the block model, and the Edit view's top
-    half laid out again from it and its paint asked for (the page's paint, which PAGE_DRAW asks for, leaves the rows); last,
-    out of the model lock, stock's edited mark set, as a knob's edit sets it."""
+    half laid out again from it and its paint asked for (the page's paint, which PAGE_DRAW asks for, leaves the rows); then,
+    out of the model lock, stock's edited mark set, as a knob's edit sets it, the mode into the Output's Rows (rows, with a
+    node that has it), and last HX Edit asked to read the edit buffer again."""
     sent = [(w, CTX, SERIAL_PATH, v) for w, v in zip(('split', 'join'), caches) if v <= 1]
     ended = [('merge', ENGINE, 0, 6, 8, MERGE_COPY)] if merge else []
-    return [('lock', 0), ('mute', CTX, SERIAL_PATH, 1)] + ended + list(moves) + sent + REDRAWN + EDITED
+    return ([('lock', 0), ('mute', CTX, SERIAL_PATH, 1)] + ended + list(moves) + sent + REDRAWN + EDITED +
+            ([] if rows is None else [told(rows)]) + [RELOAD])
 
 
 @pytest.mark.parametrize('ident, stop', [(0x13, KNOB_RETURN), (0, KNOB_NEXT), (5, KNOB_NEXT), (0xa, KNOB_NEXT)])
@@ -785,7 +794,7 @@ def test_lower_knob_stops_where_stock_would_and_lets_the_mute_go(patched, serial
     at = [i for i, c in enumerate(steps) if c[0] == fail[0]][fail[1]]
     resent = [] if fail[0] in ('mute', 'merge') else [('split', CTX, SERIAL_PATH, 0), ('join', CTX, SERIAL_PATH, 0)]
     assert emu.stopped == KNOB_RETURN
-    assert calls == [('lock', 0)] + steps[:at + 1] + resent + REDRAWN + ([] if fail[0] == 'mute' else EDITED)
+    assert calls == [('lock', 0)] + steps[:at + 1] + resent + REDRAWN + ([] if fail[0] == 'mute' else EDITED) + [RELOAD]
     assert emu.r8(m['switched']) == 0
     want = 1 - serial if bound else serial
     assert (emu.r8(m['serial']), emu.r8(m['bound'])) == (want, want) and rows == (new if bound else old)
@@ -2272,7 +2281,7 @@ def test_a_tail_presets_switch_stops_where_stock_would(patched, fail, bound, ide
     """As the Output's switch: before the bind the tail preset stays as it was, after it the new binding stays. Past the mute
     the preset is marked edited, since something may have moved; a refused mute moved nothing."""
     emu, m, calls, rows = knob(patched, ident, -1, 2, (5,), split=1, m_col=5, fail=fail)
-    end = REDRAWN + ([] if fail[0] == 'mute' else EDITED)
+    end = REDRAWN + ([] if fail[0] == 'mute' else EDITED) + [RELOAD]
     assert emu.stopped == KNOB_RETURN and calls[-len(end):] == end
     assert [c for c in calls if c[0] == 'edited'] == ([] if fail[0] == 'mute' else EDITED)
     assert emu.r8(m['switched']) == 0
@@ -2287,10 +2296,10 @@ def test_a_tail_presets_switch_stops_where_stock_would(patched, fail, bound, ide
     (9, -1, 2, (1, 6)),         # the Output's knob: tail to parallel
     (9, 1, 2, (1, 6))])         # tail to serial
 def test_a_tail_switch_marks_the_preset_edited_once_at_its_end(patched, ident, steps, serial, row_b):
-    """Every switch into or out of tail sets stock's edited mark with 1, once, last, out of the model lock."""
+    """Every switch into or out of tail sets stock's edited mark with 1, once, out of the model lock, then HX Edit reads the preset again."""
     emu, m, calls, rows = knob(patched, ident, steps, serial, row_b, split=1, m_col=5)
     assert emu.stopped == KNOB_RETURN
-    assert [c for c in calls if c[0] == 'edited'] == EDITED and calls[-1] == EDITED[0]
+    assert [c for c in calls if c[0] == 'edited'] == EDITED and calls[-2:] == EDITED + [RELOAD]
     assert calls.index(('unlock', 0)) < len(calls) - 1
     assert emu.r8(m['switched']) == 0
 
@@ -2515,13 +2524,13 @@ def test_a_lower_knob_sets_rows(patched, ident, steps, serial, want):
     """Last, out of the model lock: stock's own knob value set, which HX Edit hears."""
     emu, m, calls, _ = knob(patched, ident, steps, serial, (0,), split=1, m_col=5, node=OUT_NODE)
     assert emu.stopped == KNOB_RETURN and emu.r8(m['bound']) == want
-    assert calls[-1] == told(want) and calls[-2] == EDITED[0]
+    assert calls[-3:] == [EDITED[0], told(want), RELOAD]
     assert rows_of(emu) == want
 
 
 def test_a_refused_switch_leaves_rows(patched):
     emu, m, calls, _ = knob(patched, 9, 1, 0, (2,), node=OUT_NODE, fail=('send', 0))
-    assert emu.r8(m['bound']) == 0 and calls[-1] == told(0) and rows_of(emu) == 0
+    assert emu.r8(m['bound']) == 0 and calls[-2:] == [told(0), RELOAD] and rows_of(emu) == 0
 
 
 PAGE_SHOWN, PAGE_COVERED, EDIT_VIEW = 0x28d96148, 0x28d96134, 0x28128270
@@ -2547,12 +2556,13 @@ def turned(patched, value, serial=0, row_b=(), what=(0x1406, 9), page=(1, 0), ho
 LOOKED = [('lock', 0), ('unlock', 0)]
 
 
-def seen(calls, view=EDIT_VIEW, home=0):
-    """switched()'s calls with the view a notice's switch draws; view 0: the layout notice stock posts, and Home laid out when up."""
+def seen(calls, view=EDIT_VIEW, home=0, merge_id=9):
+    """switched()'s calls with the view a notice's switch draws; view 0: the layout notice stock posts, with
+    the Merge's ID, and Home laid out when up."""
     if view:
         return [('draw', view, 0) if c[0] == 'draw' else c for c in calls]
     at = calls.index(REDRAWN[3])
-    return calls[:at] + [('notice', ENGINE_ID, 9)] + [('home', HOME_TOP)] * home + calls[at + 4:]
+    return calls[:at] + [('notice', ENGINE_ID, merge_id)] + [('home', HOME_TOP)] * home + calls[at + 4:]
 
 
 @pytest.mark.parametrize('value, serial, split, merge', [(1, 0, 0, False), (1, 0, 1, True), (0, 1, 1, False), (2, 0, 1, False),
@@ -2561,14 +2571,15 @@ def seen(calls, view=EDIT_VIEW, home=0):
 def test_hx_edits_turn_of_rows_switches_the_preset(patched, value, serial, split, merge, page, moving, home):
     emu, m, calls, rows = turned(patched, value, serial, split=split, m_col=5, page=page, moving=moving, home=home)
     shown = page == (1, 0) and not moving
-    assert calls == LOOKED + seen(switched(merge=merge), EDIT_VIEW if shown else 0, home) + [told(value)]
+    merge_id = 6 if split and not merge else 9
+    assert calls == LOOKED + seen(switched(merge=merge, rows=value), EDIT_VIEW if shown else 0, home, merge_id)
     assert (emu.r8(m['serial']), emu.r8(m['bound'])) == (value, value) and rows_of(emu) == value
     assert rows == {0: LOWER, 1: POST, 2: tail_rows(5)}[value]
 
 
 def test_hx_edits_turn_from_tail_to_parallel_takes_the_tails_blocks_into_the_span(patched):
     emu, m, calls, rows = turned(patched, 0, 2, (6,), split=1, m_col=5)
-    assert calls == LOOKED + seen(switched(moves=tail_moves((6,), tail_rows(5), LOWER), merge=True)) + [told(0)]
+    assert calls == LOOKED + seen(switched(moves=tail_moves((6,), tail_rows(5), LOWER), merge=True, rows=0))
     assert rows == LOWER and rows_of(emu) == 0
 
 
@@ -2576,7 +2587,7 @@ def test_hx_edits_turn_from_tail_to_parallel_takes_the_tails_blocks_into_the_spa
                                                          (3, 0, 1, 5), (0xffffffff, 1, 1, 8)])
 def test_a_mode_the_preset_cannot_have_goes_back(patched, value, serial, split, m_col):
     emu, m, calls, rows = turned(patched, value, serial, split=split, m_col=m_col)
-    assert calls == LOOKED + [told(serial)]
+    assert calls == LOOKED + [told(serial), RELOAD], 'HX Edit drops the value sent back so soon after its own'
     assert emu.r8(m['bound']) == serial and rows_of(emu) == serial
 
 
