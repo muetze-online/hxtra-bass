@@ -12,7 +12,7 @@ tools/features/splash.py's TEXT (the HXtra version), then the firmware's version
 changes both units' lines in one place. The bootloader's own copy of the picture (shown from power-on until the app starts) is not
 changed.
 Checked: tests/test_floor_splash.py (the bytes and the picture, offline); the text on a unit in Image J (2026-12-21, then "Version
-3.80.0 HXtra"); LoXtra's picture not yet on a unit."""
+3.80.0 HXtra"); LoXtra's picture on a unit (2026-12-27, started from RAM)."""
 import hashlib
 import os
 import struct
