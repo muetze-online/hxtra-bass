@@ -13,6 +13,9 @@
 @ lasts, as moving it would move those positions; with no block in the span's row B, splitToLower and joinToLower are 0. The
 @ Lower Knob on the Merge turns a parallel preset tail (right) and back (left) in place, under the same mute: turning back with
 @ a block in row B's tail, the Merge goes to the end first and takes those blocks into the span.
+@ With DI Blend in the build the Output block has a value Rows (tools/patch_diblend.py: 0 parallel, 1 serial, 2 tail), which HX
+@ Edit shows as a knob and keeps in its .hlx files, where the routing byte's flags have no place. A preset's Rows goes before the
+@ flags; the node's value follows every change of the mode, and a turn in HX Edit switches the preset as the Lower Knobs do.
 .syntax unified
 .thumb
 .include "more_blocks.inc"          @ EXTRA (1..8)
@@ -74,6 +77,21 @@
 .equ IMG_MERGE, 0x1600              @ the Merge's record (ID 19) near it: on at +0xa8, its position word (M + 1) at +0x1a
 .equ IMG_MERGE_ON, 0xa8
 .equ IMG_MERGE_POS, 0x1a
+.equ ROWS_INDEX, 5                  @ Rows among path A's Output's values (slot 6), an integer
+.equ INT, 2                         @ its {u8 type, u32 value}'s type
+.equ IMG_ROWS, 0xa39                @ the Output's record (ID 9) in the image: at +0 how many values, +1 how many of them on the first
+.equ IMG_ROWS_AT, 2 + 5 * ROWS_INDEX @ page (all, for its knobs), then the values {u8 type, u32 value}, unaligned
+.equ NODE_FIND, 0x28dfa795          @ (context, handle, &node): <0 when there is none
+.equ OUT_A, 0x2a4                   @ [context] + OUT_A: path A's Output's handle
+.equ NODE_KIND, 5                   @ a node's kind, 4 or 5 for path and Output nodes, how many values it has, and value i's
+.equ NODE_COUNT, 0x3c               @ {u8 type, pad, u32 value} at +0x4c + 0x2c * i
+.equ NODE_ROWS, 0x4c + 0x2c * ROWS_INDEX
+.equ SET_BLOCK_PARAM, 0x28e04865    @ (engine, ID, &{s32 model -2, s32 index, u8 0}, &{u8 type, u32 value} unaligned): a knob's
+                                    @ value, sent, noted in the node and posted to the UI and HX Edit when it changed
+.equ PARAM_NOTICE, 0x1406           @ that notice's halfword at +4: a block's value; +8 the block's ID
+.equ LAYOUT_NOTICE, 0x28e05205      @ (engine, ID): the notice stock posts after a Merge's or a block's move, for every view
+.equ PAGE_SHOWN, 0x28d96149         @ (2) -> 1 with the Edit view's page up
+.equ PAGE_COVERED, 0x28d96135       @ (2) -> 1 while it takes no draws, as stock asks before PAGE_DRAW (0x28dc0a2c)
 .equ STOP, 0xfffffffc               @ -4, the move engine's answer at a row's end
 .equ MERGE_REQUEST, 0x28e041e1      @ (slot model, ...): the slot model's Merge request, which the rebuild makes to take a row-B
                                     @ block past the Merge in
@@ -444,13 +462,30 @@ mb_total:                           @ after the DSP total 0x28dfa31c(path) at 0x
 
 .thumb_func
 mb_load:                            @ before the blocks section's apply (the bl at 0x28deb1d4): r2 the decoded grid image. The
-    ldrb r3, [r2]                   @ routing byte's high nibble asks for serial (1) or tail (2). A tail preset also needs the Split
-    and r0, r3, #0xf0               @ and the Merge on, the Merge up (state 1 or 3, the Split up or down) and the Merge after
-    cmp r0, #SERIAL_FLAG            @ column 4..7; else it opens parallel
+    addw r1, r2, #IMG_ROWS          @ Output's Rows, in a preset that has it, else the routing byte's high nibble asks for serial (1)
+    ldrb r3, [r1]                   @ or tail (2). A tail preset also needs the Split and the Merge on, the Merge up (state 1 or 3,
+    cmp r3, #ROWS_INDEX             @ the Split up or down) and the Merge after column 4..7; else it opens parallel
+    bls 3f
+    ldrb r3, [r1, #1]
+    cmp r3, #ROWS_INDEX
+    bls 3f
+    ldrb r3, [r1, #IMG_ROWS_AT]
+    cmp r3, #INT
+    bne 3f
+    ldr r0, [r1, #IMG_ROWS_AT + 1]
+    ldrb r3, [r2]
+    cbz r0, 7f
+    cmp r0, #SERIAL_MODE
+    beq 1f
+    cmp r0, #TAIL_MODE
+    beq 4f
+3:  ldrb r3, [r2]
+    and r0, r3, #0xf0
+    cmp r0, #SERIAL_FLAG
     beq 1f
     cmp r0, #TAIL_FLAG
     bne 7f
-    and r3, r3, #7
+4:  and r3, r3, #7
     cmp r3, #1
     beq 2f
     cmp r3, #3
@@ -480,11 +515,13 @@ mb_load:                            @ before the blocks section's apply (the bl 
     bx lr
 
 .thumb_func
-mb_loaded:                          @ after the blocks section's apply: the load's own moves are done
+mb_loaded:                          @ after the blocks section's apply: the load's own moves are done. Rows follows the mode the preset
+    push {r3, lr}                   @ got, before mb_notice may read it
+    bl rows_sync
     movs r0, #0
     adr r1, loading
     strb r0, [r1]
-    bx lr
+    pop {r3, pc}
 
 .ltorg
 
@@ -658,16 +695,22 @@ mb_lower_knob:                      @ b.w from 0x28dbff78, the Lower Knob's turn
     ldrb r0, [r0]
     cmp r0, r6
     beq 9f
-    movs r7, #1                     @ serial: the Merge to the end first; parallel from tail: as the Merge's knob turns it back
-    cbz r6, 2f
-    b switch
-2:  cmp r0, #TAIL_MODE
+    bl merge_first
+    bl switch
+9:  ldr pc, =KNOB_RETURN
+
+merge_first:                        @ (the mode now), r6 the mode wanted, serial or parallel -> r7 for switch. Serial: the Merge to the
+    movs r7, #1                     @ end first; parallel from tail: as the Merge's knob turns it back; parallel from serial: the
+    cbnz r6, 1f                     @ Merge stays at the end, where the serial preset had it
+    cmp r0, #TAIL_MODE
     ite eq
     moveq r7, #2
-    movne r7, #0                    @ parallel from serial: the Merge stays at the end, where the serial preset had it
+    movne r7, #0
+1:  bx lr
 
 switch:                             @ r6 the mode wanted, r7 the Merge to the end first (1), not (0) or when row B's tail holds a
-    adr r0, context                 @ block (2), r5 the Edit view: row B moved in place under stock's mute
+    push {r3, lr}                   @ block (2), r5 the Edit view (0: not shown): row B moved in place under stock's mute. r4..r9
+    adr r0, context                 @ not kept
     ldr r4, [r0]
     cmp r4, #0
     beq 9f                          @ no preset loaded yet
@@ -753,7 +796,14 @@ switch:                             @ r6 the mode wanted, r7 the Merge to the en
     movs r0, #0
     ldr r3, =MODEL_UNLOCK
     blx r3
-    ldr r0, =EDIT_TOP               @ the rows laid out again: a serial preset as one chain, a parallel one with its Merge
+    cbnz r5, 1f
+    ldr r3, =ENGINE                 @ another view is up: it lays out its rows as after a Merge's move
+    blx r3
+    movs r1, #OUTPUT_A
+    ldr r3, =LAYOUT_NOTICE
+    blx r3
+    b 2f
+1:  ldr r0, =EDIT_TOP               @ the rows laid out again: a serial preset as one chain, a parallel one with its Merge
     ldr r3, =ROWS_LAYOUT
     blx r3
     ldr r0, =EDIT_TOP
@@ -767,15 +817,16 @@ switch:                             @ r6 the mode wanted, r7 the Merge to the en
     movs r1, #0
     ldr r3, =PAGE_DRAW
     blx r3
-    adr r0, switched
+2:  adr r0, switched
     ldrb r1, [r0]
-    cbz r1, 9f
+    cbz r1, 3f
     movs r1, #0
     strb r1, [r0]
     movs r0, #1                     @ out of the model lock: the mark's relayout takes a lock of its own
     ldr r3, =EDITED_SET
     blx r3
-9:  ldr pc, =KNOB_RETURN
+3:  bl rows_tell
+9:  pop {r3, pc}
 
 .thumb_func
 mb_title:                           @ the bl at 0x28dbee34: a title copied (dst, src, 0x11), the Output's or the Input's
@@ -1090,7 +1141,10 @@ mb_split_gone:                      @ after the Split's removal 0x28df3f14 (cont
     adr r2, serial
     strb r3, [r2]
     movs r0, #0
-    b bind_rows
+    push {r3, lr}
+    bl bind_rows
+    pop.w {r3, lr}
+    b rows_sync
 9:  bx lr
 
 merge_knob:                         @ mb_lower_knob on the Merge: right makes a parallel preset whose Merge is up and after column
@@ -1103,32 +1157,40 @@ merge_knob:                         @ mb_lower_knob on the Merge: right makes a 
     ldrb r6, [r0]
     cmp r6, #SERIAL_MODE
     beq 9f
-    ldr r8, =PATH
     cmp r7, #0
     blt 5f
     cmp r6, #TAIL_MODE
     beq 9f
-    ldrb r0, [r8, #SPLIT_KIND]
-    cmp r0, #1
-    beq 1f
-    cmp r0, #3
-    bne 9f
-1:  ldr r9, [r8, #POST_LEN]
-    rsb r9, r9, #8
-    sub r0, r9, #TAIL_M_MIN
-    cmp r0, #TAIL_M_MAX - TAIL_M_MIN
-    bhi 9f
-    adr r0, tail_m
-    strb r9, [r0]
+    bl tail_ready
+    cbz r0, 9f
     movs r6, #TAIL_MODE
     movs r7, #0
-    b switch
+    b 6f
 5:  cmp r6, #TAIL_MODE
     bne 9f
     movs r6, #0
     movs r7, #2
-    b switch
+6:  bl switch
 9:  ldr pc, =KNOB_RETURN
+
+tail_ready:                         @ -> r0 1 for a preset whose Merge is up and after column 4..7, that column taken as M; leaf
+    ldr r1, =PATH
+    ldrb r0, [r1, #SPLIT_KIND]
+    cmp r0, #1
+    beq 1f
+    cmp r0, #3
+    bne 8f
+1:  ldr r1, [r1, #POST_LEN]
+    rsb r1, r1, #8
+    sub r0, r1, #TAIL_M_MIN
+    cmp r0, #TAIL_M_MAX - TAIL_M_MIN
+    bhi 8f
+    adr r0, tail_m
+    strb r1, [r0]
+    movs r0, #1
+    bx lr
+8:  movs r0, #0
+    bx lr
 
 .thumb_func
 mb_mixer_title:                     @ the bl at 0x28dbed80: the Merge's title "Mixer" copied (dst, src, 0x11); a tail preset's
@@ -1423,6 +1485,131 @@ switched:                           @ 1 from a switch's mute to its end (the low
 .balign 4
 poly:                               @ the models 0x28df9b08 counts into [0xaa0] (Entry 3 string indices: L6SPB_PolyWham ...)
     .hword 0x60c, 0x621, 0x64f, 0x651, 0x65b, 0x661, 0x6f1, 0x702, 0x8a8
+.balign 4
+
+@ Rows, path A's Output's value ROWS_INDEX. rows_node: -> r0 its node, 0 before any load or in a build without the value.
+rows_node:
+    push {r0-r2, lr}
+    adr r0, context
+    ldr r0, [r0]
+    cbz r0, 9f
+    ldr r1, [r0]
+    ldr.w r1, [r1, #OUT_A]
+    mov r2, sp
+    ldr r3, =NODE_FIND
+    blx r3
+    cmp r0, #0
+    blt 8f
+    ldr r0, [sp]
+    ldrb r1, [r0, #NODE_KIND]
+    subs r1, #4
+    cmp r1, #1
+    bhi 8f
+    ldr r1, [r0, #NODE_COUNT]
+    cmp r1, #ROWS_INDEX
+    bls 8f
+    ldrb.w r1, [r0, #NODE_ROWS]
+    cmp r1, #INT
+    beq 9f
+8:  movs r0, #0
+9:  add sp, #12
+    pop {pc}
+
+rows_sync:                          @ the mode into the node, where the edit buffer and a save read it, with no notice
+    push {r3, lr}
+    bl rows_node
+    cbz r0, 9f
+    adr r1, bound
+    ldrb r1, [r1]
+    str.w r1, [r0, #NODE_ROWS + 4]
+9:  pop {r3, pc}
+
+rows_tell:                          @ the mode into the node as a knob's turn sets it, so that HX Edit shows it (nothing is posted when
+    push {r4, r5, lr}               @ the node has it already); the node gets it even when that send is refused
+    sub sp, #20                     @ {model, index, 0} at sp, {type, value} at sp + 12
+    bl rows_node
+    cbz r0, 9f
+    mvn r1, #1                      @ -2: the block's model
+    movs r2, #ROWS_INDEX
+    strd r1, r2, [sp]
+    movs r1, #0
+    str r1, [sp, #8]
+    str r1, [sp, #16]
+    adr r1, bound
+    ldrb r1, [r1]
+    lsls r1, r1, #8
+    adds r1, #INT
+    str r1, [sp, #12]
+    ldr r3, =ENGINE
+    blx r3
+    movs r1, #OUTPUT_A
+    mov r2, sp
+    add r3, sp, #12
+    ldr r4, =SET_BLOCK_PARAM
+    blx r4
+    bl rows_sync
+9:  add sp, #20
+    pop {r4, r5, pc}
+
+.thumb_func
+mb_notice:                          @ before the UI task's handler of a notice 0x28d94ec8 (r0 the notice): one that path A's Output got a
+    ldrh r1, [r0, #4]               @ value. When its Rows, as the node holds it now, is not the mode, HX Edit turned it: the preset
+    movw r2, #PARAM_NOTICE          @ is switched as the Lower Knobs do, tail from parallel only and where the Merge's knob would.
+    cmp r1, r2                      @ A mode it cannot have goes back in the node, and in HX Edit. The notice's own value may be of
+    bne 9f                          @ the preset before a load; while one runs, the node is not its preset's yet
+    ldr r1, [r0, #8]
+    cmp r1, #OUTPUT_A
+    beq 1f
+9:  bx lr
+1:  push {r4-r9, lr}
+    sub sp, #4
+    movs r0, #0
+    ldr r3, =MODEL_LOCK
+    blx r3
+    adr r0, bound
+    ldrb r4, [r0]
+    mov r6, r4
+    adr r0, loading
+    ldrb r0, [r0]
+    cbnz r0, 2f
+    bl rows_node
+    cbz r0, 2f
+    ldr.w r6, [r0, #NODE_ROWS + 4]
+2:  movs r0, #0
+    ldr r3, =MODEL_UNLOCK
+    blx r3
+    cmp r6, r4
+    beq 8f
+    cmp r6, #TAIL_MODE
+    bhi 7f
+    beq 3f
+    mov r0, r4
+    bl merge_first
+    b 4f
+3:  cbnz r4, 7f                     @ from serial its Merge is at the end
+    bl tail_ready
+    cbz r0, 7f
+    movs r7, #0
+4:  movs r5, #0                     @ the Edit view, when its page is up and draws, with no block on the move
+    movs r0, #2
+    ldr r3, =PAGE_SHOWN
+    blx r3
+    cbz r0, 5f
+    movs r0, #2
+    ldr r3, =PAGE_COVERED
+    blx r3
+    cbnz r0, 5f
+    ldr r0, =EDIT_STATE
+    ldrb.w r1, [r0, #0x5c]
+    cbnz r1, 5f
+    mov r5, r0
+5:  bl switch
+    b 8f
+7:  bl rows_tell
+8:  add sp, #4
+    pop {r4-r9, pc}
+
+.ltorg
 
 .thumb_func
 mb_rows:                            @ after the Edit view's layout 0x28dc1634 and slot pictures 0x28dc18f0 (r0 the top half's view)

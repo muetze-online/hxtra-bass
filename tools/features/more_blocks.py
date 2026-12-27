@@ -12,7 +12,9 @@ cell of both rows in a serial preset, a tail preset's in its signal's order; in 
 the columns row B's line is drawn through (from the Split's to the Merge's) and stock's one cell in the others. The move mode keeps
 the selected block in its row. HX Edit's whole-preset write is refused while it would drop row B (a block there and two in a
 column, or a serial or tail preset), and so is its move onto a taken cell or, in a tail preset, from or to row B's tail; its preset
-select is run by the UI task, as a MIDI Program Change's. Global Settings > More Blocks (0xf5), Off by default: Off, a preset with
+select is run by the UI task, as a MIDI Program Change's. With DI Blend in the build the Output block keeps parallel, serial or
+tail as its value Rows too (tools/patch_diblend.py): HX Edit shows it, a turn there switches the preset, and .hlx files keep it, as
+they cannot keep the routing byte's flags. Global Settings > More Blocks (0xf5), Off by default: Off, a preset with
 one block a column and no serial flag steps, moves and turns as stock, while a preset that needs both rows still shows and steps
 them and every preset opens and plays as saved. In every web page build. HX Stomp only: an HX Stomp XL build leaves it out
 (STOMP_ONLY)."""
@@ -61,6 +63,7 @@ HX_MOVE_CALL, MOVE_BLOCK_FN = 0x28e1c4b2, 0x28e030bc                   # 0x2b's 
 HX_SELECT_CALL, SELECT_FN = 0x28e1b308, 0x28df02fc                     # 0x14's select of a stored preset, on the USB task
 ENGINE_FN, ENGINE_STOCK = 0x28df781c, bytes.fromhex('2de9f04f')        # push.w {r4-r11,lr}: the move engine
 NORM_CALL, NORM_FN = 0x28dd2c70, 0x28e041e0                             # the slot model's rebuild asks for the Merge past row B
+NOTICE_FN, NOTICE_STOCK = 0x28d94ec8, bytes.fromhex('f0b5 0446')       # push {r4-r7,lr}; mov r4,r0: the UI task's notices
 SPLIT_GONE_CALLS, SPLIT_GONE_FN = (0x28df568a, 0x28df7ae2), 0x28df3f14  # the Split's removal, once row B is empty
 
 
@@ -119,6 +122,7 @@ def apply(p):
     p.own_call(NORM_CALL, NORM_FN, 'block objects: a tail preset\'s row-B tail stays past its Merge', m['mb_norm'])
     for site in SPLIT_GONE_CALLS:
         p.chain_bl(site, SPLIT_GONE_FN, after=m['mb_split_gone'])
+    p.chain_entry(NOTICE_FN, NOTICE_STOCK, before=m['mb_notice'])
     p.own_call(PARAM_SITE, PARAM_FN, 'block objects: splitToLower and joinToLower 0 in a serial preset or an empty span',
                m['mb_param'])
     detour(p, SAVE_SITE, SAVE_STOCK, m['mb_save'], 'block objects: the serial flag in the exported routing byte')

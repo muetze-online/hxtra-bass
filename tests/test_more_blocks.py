@@ -23,6 +23,7 @@ RETURN = 0x28ff0000
 OBJ = 0x9f4
 GEN, TYPED, LOOPER = 0xaf0, 0x3cb4, 0x5a90
 ALLOC, RESOURCE_COUNT, RECOUNT, CLEAR = 0x28df4d24, 0x28df9b08, 0x28dfa978, 0x28df4a98
+NODE_FIND, OUT_HANDLE = 0x28dfa794, 0x4711
 EXTRA = more_blocks.EXTRA
 
 
@@ -117,9 +118,18 @@ def fresh(e0, m=None, e_live=EXTRA, on=1):
         else:
             e.setreg('r0', 0xffffffff)
     emu.stub(GET_VALUE, get_value)
+    emu.node = 0                        # the Output's node 0x28dfa794 finds; 0: none
+
+    def find_node(e):
+        if e.node and e.reg('r1') == OUT_HANDLE:
+            e.w32(e.reg('r2'), e.node)
+        e.setreg('r0', 0 if e.node and e.reg('r1') == OUT_HANDLE else 0xffffffff)
+    if m is not None:
+        emu.stub(NODE_FIND, find_node)
     emu.uc.mem_write(PATH, b'\0' * 0x6600)
     emu.uc.mem_write(CTX, b'\0' * 0x100)
     emu.w32(CTX, PATH)                  # ctx[0]: the path set, as 0x28dffeb8 reads it
+    emu.w32(PATH + 0x2a4, OUT_HANDLE)
     emu.w8(PATH + 0x64ac, 1)            # one path
     emu.w8(PATH + 0xac4, 5)
     emu.w32(CTX + 0xc, GRAPH)
@@ -326,13 +336,14 @@ def test_the_chains_run_their_handlers_around_the_stock_functions(patched):
     read, mb = firmware.reader(e0), more_blocks
     for fn, stock, before, after in ((mb.SET_BLOCK_FN, mb.SET_BLOCK_STOCK, None, 'mb_added'),
                                      (mb.CLEAR_FN, mb.CLEAR_STOCK, 'mb_clear', 'mb_bind'),
+                                     (mb.NOTICE_FN, mb.NOTICE_STOCK, 'mb_notice', None),
                                      (mb.LAYOUT_FN, mb.LAYOUT_STOCK, None, 'mb_rows'),
                                      (mb.PICTURES_FN, mb.PICTURES_STOCK, None, 'mb_rows'),
                                      (mb.EDIT_PAINT_FN, mb.EDIT_PAINT_STOCK, 'mb_rows_erase', 'mb_rows_draw'),
                                      (mb.HOME_LAYOUT_FN, mb.HOME_LAYOUT_STOCK, None, 'mb_home_rows'),
                                      (mb.HOME_PICTURES_FN, mb.HOME_PICTURES_STOCK, None, 'mb_home_rows'),
                                      (mb.HOME_PAINT_FN, mb.HOME_PAINT_STOCK, 'mb_home_erase', 'mb_home_draw')):
-        want = [m[before]] if before else [], [m[after]]
+        want = [m[before]] if before else [], [m[after]] if after else []
         assert firmware.chain_at(read, fn, 'entry', stock) == want, (hex(fn), before, after)
     assert firmware.chain_at(read, mb.TOTAL_CALL, 'bl', mb.TOTAL_FN) == ([], [m['mb_total']])
     assert firmware.chain_at(read, mb.LOAD_CALL, 'bl', mb.APPLY_FN) == ([m['mb_load']], [m['mb_loaded']])
@@ -353,7 +364,7 @@ def test_writes_stay_inside_the_hooked_sites(stock, patched):
              (more_blocks.MOVE_FN, 4), (more_blocks.PATH_KNOB_FN, 4), (more_blocks.SET_BLOCK_FN, 4),
              (more_blocks.HX_LOAD_CALL, 4), (more_blocks.HX_MOVE_CALL, 4), (more_blocks.HX_SELECT_CALL, 4),
              (more_blocks.ENGINE_FN, 4), (more_blocks.NORM_CALL, 4), (more_blocks.MIXER_TITLE_CALL, 4),
-             (more_blocks.INZ_CALL, 4)] + \
+             (more_blocks.INZ_CALL, 4), (more_blocks.NOTICE_FN, 4)] + \
         [(c, 4) for c in more_blocks.PATH_ROW_CALLS + more_blocks.SPLIT_GONE_CALLS]
     segs_s, segs_p = pa._parse_e0_segments(bytearray(stock)), pa._parse_e0_segments(bytearray(e0))
     _, ps, ls, dst, _ = segs_s[6]
@@ -561,10 +572,24 @@ EDITED_SET = 0x28d95fd4
 ENGINE = CTX - 0x43fc               # the engine whose +0x43fc is the context
 MERGE_COPY = ENGINE + 0xa74         # the engine's copy of path 0's Merge
 REFUSED = -304
+ENGINE_NOW, LAYOUT_NOTICE, SET_BLOCK_PARAM = 0x28d92a98, 0x28e05204, 0x28e04864
+OUT_NODE = 0x28f50000
 
 
-def knob(patched, ident, steps, serial=0, row_b=(), caches=(0, 0), context=CTX, on=1, cells=(), split=0, fail=None, m_col=8):
-    """cells: the slot model's (row, column) pairs holding a block, as the More Blocks check reads them. caches: the split and
+def out_node(emu, rows=0, kind=4, count=6, typ=2):
+    emu.w8(OUT_NODE + 5, kind)
+    emu.w32(OUT_NODE + 0x3c, count)
+    emu.w8(OUT_NODE + 0x4c + 0x2c * 5, typ)
+    emu.w32(OUT_NODE + 0x50 + 0x2c * 5, rows)
+
+
+def rows_of(emu):
+    return emu.r32(OUT_NODE + 0x50 + 0x2c * 5)
+
+
+def knob(patched, ident, steps, serial=0, row_b=(), caches=(0, 0), context=CTX, on=1, cells=(), split=0, fail=None, m_col=8,
+         node=0, run=None):
+    """node: the Output's node, for Rows. run(emu, m): another entry than the Lower Knob's turn. cells: the slot model's (row, column) pairs holding a block, as the More Blocks check reads them. caches: the split and
     join values the preset asked for. context: the clear's, saved by the last load's bind (0: no load yet). split: the path's
     split byte (0 none, 1 merged, 2 the Merge down). fail: (call, n), the n-th call of that kind (0 first) returns REFUSED.
     m_col: the Merge's column M; serial 2 (tail) binds row B's slots from it on to post."""
@@ -618,8 +643,26 @@ def knob(patched, ident, steps, serial=0, row_b=(), caches=(0, 0), context=CTX, 
     emu.stub(SET_SPLIT, lambda e: calls.append(('split', e.reg('r0'), e.reg('r1'), e.reg('r2'))))
     emu.stub(SET_JOIN, lambda e: calls.append(('join', e.reg('r0'), e.reg('r1'), e.reg('r2'))))
     emu.stub(LOAD, lambda e: calls.append(('load',)))
+    emu.stub(ENGINE_NOW, lambda e: e.setreg('r0', ENGINE_ID))
+    emu.stub(LAYOUT_NOTICE, lambda e: calls.append(('notice', e.reg('r0'), e.reg('r1'))))
+
+    def set_param(e):
+        p, v = e.reg('r2'), e.reg('r3')
+        model, index = struct.unpack('<ii', e.uc.mem_read(p, 8))
+        kind, value = struct.unpack('<BI', e.uc.mem_read(v, 5))
+        calls.append(('param', e.reg('r0'), e.reg('r1'), model, index, e.r8(p + 8), kind, value))
+        e.setreg('r0', 0)
+    emu.stub(SET_BLOCK_PARAM, set_param)
+    emu.w32(SERIAL_PATH + 0x2a4, OUT_HANDLE)
+    emu.w32(CTX, SERIAL_PATH)
+    emu.node = node
+    if node:
+        out_node(emu, rows=serial)
     emu.stop_at(KNOB_RETURN, KNOB_NEXT)
-    emu.call(more_blocks.KNOB_SITE, regs={'r4': ident, 'r5': VIEW, 'r7': steps})
+    if run:
+        run(emu, m)
+    else:
+        emu.call(more_blocks.KNOB_SITE, regs={'r4': ident, 'r5': VIEW, 'r7': steps})
     rows = [(emu.r32(SERIAL_PATH + 0x9e8 + 0x14 * k), emu.r32(SERIAL_PATH + 0x9f4 + 0x14 * k)) for k in range(8)]
     return emu, m, calls, rows
 
@@ -2393,3 +2436,159 @@ def test_other_presets_keep_the_tail_chain_hidden(patched, bound, split):
     rects = [tz + 0x1c * k for k in range(4)]
     assert all(state.get(r, {}).get('show', 0) == 0 for r in rects)
     assert not any(n in ('pos', 'size') and w in rects for kind, n, w in order)
+
+
+# Rows, the Output's value 5 (tools/patch_diblend.py): the mode as a value HX Edit shows and its .hlx files keep.
+
+IMG_ROWS = 0xa39                    # the Output's record in the decoded grid image: counts, then the values from +2, five bytes each
+
+
+def rows_image(emu, image, value, count=6, first=6, typ=2):
+    emu.w8(image + IMG_ROWS, count)
+    emu.w8(image + IMG_ROWS + 1, first)
+    emu.w8(image + IMG_ROWS + 27, typ)
+    emu.w32(image + IMG_ROWS + 28, value)
+
+
+@pytest.mark.parametrize('routing, kw, want', [
+    (0x01, dict(value=1), 1),                                       # an .hlx import: no flag, Rows Serial
+    (0x11, dict(value=0), 0),                                       # one of a parallel preset over a serial one, the flag kept
+    (0x01, dict(value=2), 2), (0x21, dict(value=2), 2), (0x23, dict(value=2), 2),
+    (0x02, dict(value=2), 0), (0x21, dict(value=0), 0),             # tail with the Merge down: parallel
+    (0x11, dict(value=0, count=5, first=5), 1),                     # a preset from before Rows: its flag
+    (0x11, dict(value=0, count=6, first=5), 1),
+    (0x11, dict(value=0, typ=3), 1), (0x11, dict(value=3), 1), (0x11, dict(value=0x100), 1), (0x21, dict(value=7), 2)])
+def test_load_takes_rows_before_the_flags(patched, routing, kw, want):
+    e0, m = patched
+    emu = fresh(e0, m)
+    image = 0x28f20000
+    emu.w8(image, routing)
+    emu.w8(image + 0xc76, 1)
+    emu.w8(image + 0x16a8, 1)
+    emu.w32(image + 0x161a, 6)
+    rows_image(emu, image, **kw)
+    emu.w8(m['serial'], 3)
+    emu.call(m['mb_load'], 0, 0, image)
+    assert emu.r8(m['serial']) == want
+    if want == 2:
+        assert emu.r8(m['tail_m']) == 5
+
+
+@pytest.mark.parametrize('kw, written', [({}, True), (dict(kind=5), True), (dict(kind=2), False), (dict(count=5), False),
+                                         (dict(typ=3), False)])
+@pytest.mark.parametrize('bound', [0, 1, 2])
+def test_a_load_ends_with_rows_as_the_preset_runs(patched, kw, written, bound):
+    """A preset from before Rows, or a tail one that opened parallel: the node gets the mode, before `loading` falls."""
+    e0, m = patched
+    emu = fresh(e0, m)
+    emu.node = OUT_NODE
+    out_node(emu, rows=0x55, **kw)
+    emu.w32(m['context'], CTX)
+    emu.w8(m['bound'], bound)
+    emu.w8(m['loading'], 1)
+    emu.call(m['mb_loaded'], 0, 0, 0)
+    assert rows_of(emu) == (bound if written else 0x55)
+    assert emu.r8(m['loading']) == 0
+
+
+def test_a_tail_preset_ended_by_the_splits_removal_shows_parallel(patched):
+    e0, m = patched
+    emu = fresh(e0, m)
+    row_b_tables(emu, m, [(0x300 + k, 0x400 + k) if k >= 4 else (0x100 + k, 0x200 + k) for k in range(8)])
+    emu.node = OUT_NODE
+    out_node(emu, rows=2)
+    emu.w32(m['context'], CTX)
+    for name, v in (('bound', 2), ('serial', 2), ('tail_m', 4)):
+        emu.w8(m[name], v)
+    emu.call(m['mb_split_gone'], CTX, PATH)
+    assert emu.r8(m['bound']) == 0 and rows_of(emu) == 0
+
+
+def told(mode):
+    return ('param', ENGINE_ID, 9, -2, 5, 0, 2, mode)
+
+
+@pytest.mark.parametrize('ident, steps, serial, want', [(9, 1, 0, 1), (9, -1, 1, 0), (0x13, 1, 0, 2), (0x13, -1, 2, 0), (9, 1, 2, 1)])
+def test_a_lower_knob_sets_rows(patched, ident, steps, serial, want):
+    """Last, out of the model lock: stock's own knob value set, which HX Edit hears."""
+    emu, m, calls, _ = knob(patched, ident, steps, serial, (0,), split=1, m_col=5, node=OUT_NODE)
+    assert emu.stopped == KNOB_RETURN and emu.r8(m['bound']) == want
+    assert calls[-1] == told(want) and calls[-2] == EDITED[0]
+    assert rows_of(emu) == want
+
+
+def test_a_refused_switch_leaves_rows(patched):
+    emu, m, calls, _ = knob(patched, 9, 1, 0, (2,), node=OUT_NODE, fail=('send', 0))
+    assert emu.r8(m['bound']) == 0 and calls[-1] == told(0) and rows_of(emu) == 0
+
+
+PAGE_SHOWN, PAGE_COVERED, EDIT_VIEW = 0x28d96148, 0x28d96134, 0x28128270
+NOTICE = 0x28f60000
+
+
+def turned(patched, value, serial=0, row_b=(), what=(0x1406, 9), page=(1, 0), moving=0, loading=0, kw=None, **more):
+    """HX Edit turned Rows to value: the node has it, and the UI task gets its notice."""
+    def run(emu, m):
+        out_node(emu, **{'rows': value, **(kw or {})})
+        emu.w8(m['loading'], loading)
+        emu.uc.mem_write(NOTICE, struct.pack('<IHHI', 0, what[0], 0, what[1]))
+        emu.w8(EDIT_VIEW + 0x5c, moving)
+        emu.stub(PAGE_SHOWN, lambda e: e.setreg('r0', page[0] if e.reg('r0') == 2 else 0))
+        emu.stub(PAGE_COVERED, lambda e: e.setreg('r0', page[1] if e.reg('r0') == 2 else 0))
+        regs = {f'r{i}': 0xa0 + i for i in range(4, 12)}
+        emu.call(m['mb_notice'], NOTICE, regs=regs)
+        assert {r: emu.reg(r) for r in regs} == regs and emu.reg('sp') == STACK
+    return knob(patched, 0, 0, serial, row_b, node=OUT_NODE, run=run, **more)
+
+
+LOOKED = [('lock', 0), ('unlock', 0)]
+
+
+def seen(calls, view=EDIT_VIEW):
+    """switched()'s calls with the view a notice's switch draws; view 0: the layout notice stock posts, for the view that is up."""
+    if view:
+        return [('draw', view, 0) if c[0] == 'draw' else c for c in calls]
+    at = calls.index(REDRAWN[3])
+    return calls[:at] + [('notice', ENGINE_ID, 9)] + calls[at + 4:]
+
+
+@pytest.mark.parametrize('value, serial, split, merge', [(1, 0, 0, False), (1, 0, 1, True), (0, 1, 1, False), (2, 0, 1, False),
+                                                         (0, 2, 1, False), (1, 2, 1, True)])
+@pytest.mark.parametrize('page, moving', [((1, 0), 0), ((0, 0), 0), ((1, 1), 0), ((1, 0), 1)])
+def test_hx_edits_turn_of_rows_switches_the_preset(patched, value, serial, split, merge, page, moving):
+    emu, m, calls, rows = turned(patched, value, serial, split=split, m_col=5, page=page, moving=moving)
+    shown = page == (1, 0) and not moving
+    assert calls == LOOKED + seen(switched(merge=merge), EDIT_VIEW if shown else 0) + [told(value)]
+    assert (emu.r8(m['serial']), emu.r8(m['bound'])) == (value, value) and rows_of(emu) == value
+    assert rows == {0: LOWER, 1: POST, 2: tail_rows(5)}[value]
+
+
+def test_hx_edits_turn_from_tail_to_parallel_takes_the_tails_blocks_into_the_span(patched):
+    emu, m, calls, rows = turned(patched, 0, 2, (6,), split=1, m_col=5)
+    assert calls == LOOKED + seen(switched(moves=tail_moves((6,), tail_rows(5), LOWER), merge=True)) + [told(0)]
+    assert rows == LOWER and rows_of(emu) == 0
+
+
+@pytest.mark.parametrize('value, serial, split, m_col', [(2, 0, 0, 5), (2, 0, 2, 5), (2, 0, 1, 8), (2, 0, 1, 3), (2, 1, 1, 8),
+                                                         (3, 0, 1, 5), (0xffffffff, 1, 1, 8)])
+def test_a_mode_the_preset_cannot_have_goes_back(patched, value, serial, split, m_col):
+    emu, m, calls, rows = turned(patched, value, serial, split=split, m_col=m_col)
+    assert calls == LOOKED + [told(serial)]
+    assert emu.r8(m['bound']) == serial and rows_of(emu) == serial
+
+
+@pytest.mark.parametrize('kw', [
+    dict(what=(0x1406, 0x13)), dict(what=(0x0804, 9)), dict(what=(0x1407, 9))])
+def test_other_notices_go_by(patched, kw):
+    emu, m, calls, _ = turned(patched, 1, **kw)
+    assert calls == [] and emu.r8(m['bound']) == 0
+
+
+@pytest.mark.parametrize('kw', [dict(value=0), dict(value=1, serial=1), dict(value=1, loading=1), dict(value=1, context=0),
+                                dict(value=1, kw=dict(count=5)), dict(value=1, kw=dict(typ=3))])
+def test_no_turn_of_rows_switches_nothing(patched, kw):
+    """The mode already, a load on its way, no preset yet, or an Output without Rows (a build without DI Blend)."""
+    kw = dict(kw)
+    was = kw.get('serial', 0)
+    emu, m, calls, _ = turned(patched, kw.pop('value'), **kw)
+    assert calls == LOOKED and emu.r8(m['bound']) == was
