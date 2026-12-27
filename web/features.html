@@ -84,6 +84,13 @@
   .settings > * { margin: 0; }
   .settings h3 { font: 600 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
   .settings .where { font-weight: 600; }
+  .cmp td:last-child { background: color-mix(in srgb, var(--key) 10%, transparent); }
+  .note.after { margin-top: 10px; }
+  .cmp { hyphens: auto; }
+  .cmp th { hyphens: manual; }
+  .cmp td { overflow-wrap: anywhere; }
+  .cmp td:last-child { min-width: 6.5em; }
+  @media (max-width: 640px) { .cmp th, .cmp td { padding-left: 6px; padding-right: 6px; } }
   .note { margin: 0; color: var(--muted); font-size: 13.5px; font-style: italic; }
 
 
@@ -143,6 +150,87 @@
 
   <section id="overview">
     <p data-i18n="overview.labels">LoXtra's settings and block knobs have teal labels, so you can tell them from the stock ones at a glance. Label Color (Global Settings &gt; Displays, beside Tap LED Color) picks another colour, or White for stock labels.</p>
+    <h3 class="rel" id="compare" data-i18n="cmp.name">LoXtra and HXtra compared</h3>
+    <p class="note" data-i18n="cmp.note">As of 2026-12-27. <a href="https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1">HXtra v1.2.1</a> is wisemandenny's current release (2026-11-19), next its development version, not released yet (<a href="https://github.com/wisemandenny/hxtra/commit/34153d4">34153d4</a>, 2026-12-23). The LoXtra column is v1.2.1-bass.7, not released yet either.</p>
+    <div class="tbl"><table class="cmp">
+    <thead>
+    <tr>
+    <th data-i18n="th.feature">Feature</th>
+    <th>HXtra v1.2.1</th>
+    <th>HXtra next</th>
+    <th>LoXtra</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr>
+    <td data-i18n="cmp.base">All features of HXtra v1.2.1, such as BPM Display, Metronome, More Snapshots and NAM A2 Lite</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    </tr>
+    <tr>
+    <td data-i18n="cmp.new">HXtra's newer features, such as More Blocks, EXP Display, I/O Meters, MIDI Block and Phones Block</td>
+    <td>–</td>
+    <td>✓</td>
+    <td>✓</td>
+    </tr>
+    <tr>
+    <td data-i18n="cmp.xl">HX Stomp XL</td>
+    <td>–</td>
+    <td>✓</td>
+    <td>✓</td>
+    </tr>
+    <tr>
+    <td><a href="#distortion-crossover" data-i18n="distortion-crossover.name">Distortion Mix</a></td>
+    <td>–</td>
+    <td>✓</td>
+    <td data-i18n="cmp.dist">✓ and Dry Align: clean and drive line up in time</td>
+    </tr>
+    <tr>
+    <td><a href="#di-blend" data-i18n="di-blend.name">DI Blend</a></td>
+    <td>–</td>
+    <td>✓</td>
+    <td data-i18n="cmp.di">✓ and DI Delay, 0–20 ms</td>
+    </tr>
+    <tr>
+    <td><a href="#save-fix" data-i18n="save-fix.name">Save Fix</a></td>
+    <td>–</td>
+    <td>✓</td>
+    <td>✓</td>
+    </tr>
+    <tr>
+    <td><a href="#gr-meter" data-i18n="gr-meter.name">Compressor Gain Reduction Meter</a></td>
+    <td data-i18n="cmp.gr1">One meter</td>
+    <td data-i18n="cmp.gr1">One meter</td>
+    <td data-i18n="cmp.gr2">One per compressor (the first two), 3-Band Comp included, with no DSP code of its own</td>
+    </tr>
+    <tr>
+    <td><a href="#instrument-level" data-i18n="instrument-level.name">Instrument Level + Preset Input Level</a></td>
+    <td>–</td>
+    <td>–</td>
+    <td>✓</td>
+    </tr>
+    <tr>
+    <td><a href="#transient-shaper" data-i18n="transient-shaper.name">Transient Shaper</a></td>
+    <td>–</td>
+    <td>–</td>
+    <td>✓</td>
+    </tr>
+    <tr>
+    <td data-i18n="cmp.edit">The added knobs in HX Edit, also in exports and imports</td>
+    <td>–</td>
+    <td>–</td>
+    <td>✓ <a href="#hx-edit">LoXtra Edit</a></td>
+    </tr>
+    <tr>
+    <td data-i18n="cmp.restore">HX Edit's Restore From Backup brings the added global settings back</td>
+    <td>–</td>
+    <td>–</td>
+    <td>✓</td>
+    </tr>
+    </tbody>
+    </table></div>
+    <p class="note after" data-i18n="cmp.choose">New HXtra features reach LoXtra later, once they are merged. Presets with knobs or blocks HXtra doesn't have may not load there.</p>
     <h3 class="rel" data-i18n="rel.bass.name">LoXtra</h3>
     <p class="note" data-i18n="rel.bass.note">Added by muetze in this fork, since <a href="https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2">v1.2.1-bass.2</a>.</p>
     <div class="tbl"><table>
@@ -1842,6 +1930,18 @@ var LANGS = {
     "overview.name": "Demos",
     "overview.labels": "Los ajustes y las perillas de bloque de LoXtra tienen etiquetas de color verde azulado, para distinguirlos de los de serie de un vistazo. Label Color (Global Settings &gt; Displays, junto a Tap LED Color) elige otro color, o White para etiquetas de serie.",
     "rel.bass.name": "LoXtra",
+    "cmp.name": "LoXtra y HXtra comparados",
+    "cmp.note": "A 2026-12-27. <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> es la versión publicada actual de wisemandenny (2026-11-19); next es su versión de desarrollo, aún sin publicar (<a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">34153d4</a>, 2026-12-23). La columna LoXtra es v1.2.1-bass.7, tampoco publicada aún.",
+    "cmp.base": "Todas las funciones de HXtra v1.2.1, como BPM Display, Metronome, More Snapshots y NAM A2 Lite",
+    "cmp.new": "Las funciones más nuevas de HXtra, como More Blocks, EXP Display, I/O Meters, MIDI Block y Phones Block",
+    "cmp.xl": "HX Stomp XL",
+    "cmp.dist": "✓ y Dry Align: la señal limpia y la distorsión coinciden en el tiempo",
+    "cmp.di": "✓ y DI Delay, 0–20 ms",
+    "cmp.gr1": "Un medidor",
+    "cmp.gr2": "Uno por compresor (los dos primeros), también en el 3-Band Comp, sin código DSP propio",
+    "cmp.edit": "Los controles añadidos en HX Edit, también al exportar e importar",
+    "cmp.restore": "Restore From Backup de HX Edit recupera los ajustes globales añadidos",
+    "cmp.choose": "Las novedades de HXtra llegan a LoXtra más tarde, cuando se incorporan. Los presets con controles o bloques que HXtra no tiene pueden no cargarse allí.",
     "rel.bass.note": "Añadidas por muetze en este fork, desde <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>.",
     "rel.up.name": "De HXtra v1.2.1",
     "rel.up.note": "De wisemandenny y los colaboradores de HXtra, de <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> y del upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>, aún sin publicar; LoXtra las tiene todas.",
@@ -2302,6 +2402,18 @@ var LANGS = {
     "overview.name": "Demonstrações",
     "overview.labels": "Os ajustes e os knobs de bloco do LoXtra têm rótulos verde-azulados, para você distingui-los dos originais num relance. Label Color (Global Settings &gt; Displays, ao lado de Tap LED Color) escolhe outra cor, ou White para rótulos originais.",
     "rel.bass.name": "LoXtra",
+    "cmp.name": "LoXtra e HXtra comparados",
+    "cmp.note": "Em 2026-12-27. <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> é a versão atual publicada por wisemandenny (2026-11-19); next é a versão de desenvolvimento, ainda não publicada (<a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">34153d4</a>, 2026-12-23). A coluna LoXtra é a v1.2.1-bass.7, também ainda não publicada.",
+    "cmp.base": "Todos os recursos do HXtra v1.2.1, como BPM Display, Metronome, More Snapshots e NAM A2 Lite",
+    "cmp.new": "Os recursos mais novos do HXtra, como More Blocks, EXP Display, I/O Meters, MIDI Block e Phones Block",
+    "cmp.xl": "HX Stomp XL",
+    "cmp.dist": "✓ e Dry Align: o sinal limpo e a distorção ficam alinhados no tempo",
+    "cmp.di": "✓ e DI Delay, 0–20 ms",
+    "cmp.gr1": "Um medidor",
+    "cmp.gr2": "Um por compressor (os dois primeiros), também no 3-Band Comp, sem código DSP próprio",
+    "cmp.edit": "Os controles adicionados no HX Edit, também ao exportar e importar",
+    "cmp.restore": "O Restore From Backup do HX Edit recupera os ajustes globais adicionados",
+    "cmp.choose": "As novidades do HXtra chegam ao LoXtra mais tarde, quando são incorporadas. Presets com controles ou blocos que o HXtra não tem podem não carregar lá.",
     "rel.bass.note": "Adicionados por muetze neste fork, desde <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>.",
     "rel.up.name": "Do HXtra v1.2.1",
     "rel.up.note": "De wisemandenny e dos colaboradores do HXtra, do <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> e do upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>, ainda não lançado; o LoXtra tem todos.",
@@ -2762,6 +2874,18 @@ var LANGS = {
     "overview.name": "Démos",
     "overview.labels": "Les réglages et les potentiomètres de bloc de LoXtra ont des libellés bleu sarcelle, pour les distinguer d'un coup d'œil de ceux d'origine. Label Color (Global Settings &gt; Displays, à côté de Tap LED Color) choisit une autre couleur, ou White pour des libellés d'origine.",
     "rel.bass.name": "LoXtra",
+    "cmp.name": "LoXtra et HXtra comparés",
+    "cmp.note": "État au 2026-12-27. <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> est la version publiée actuelle de wisemandenny (2026-11-19) ; next est sa version de développement, pas encore publiée (<a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">34153d4</a>, 2026-12-23). La colonne LoXtra est la v1.2.1-bass.7, pas encore publiée non plus.",
+    "cmp.base": "Toutes les fonctions de HXtra v1.2.1, comme BPM Display, Metronome, More Snapshots et NAM A2 Lite",
+    "cmp.new": "Les fonctions plus récentes de HXtra, comme More Blocks, EXP Display, I/O Meters, MIDI Block et Phones Block",
+    "cmp.xl": "HX Stomp XL",
+    "cmp.dist": "✓ et Dry Align : le son clair et la distorsion sont alignés dans le temps",
+    "cmp.di": "✓ et DI Delay, 0–20 ms",
+    "cmp.gr1": "Un seul indicateur",
+    "cmp.gr2": "Un par compresseur (les deux premiers), 3-Band Comp compris, sans code DSP propre",
+    "cmp.edit": "Les réglages ajoutés dans HX Edit, y compris à l’export et à l’import",
+    "cmp.restore": "Restore From Backup de HX Edit rétablit les réglages globaux ajoutés",
+    "cmp.choose": "Les nouveautés de HXtra arrivent plus tard dans LoXtra, une fois intégrées. Les presets avec des réglages ou des blocs que HXtra n’a pas peuvent ne pas s’y charger.",
     "rel.bass.note": "Ajoutées par muetze dans ce fork, depuis <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>.",
     "rel.up.name": "Issues de HXtra v1.2.1",
     "rel.up.note": "Par wisemandenny et les contributeurs de HXtra, issues de <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> et de l’upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>, pas encore publié ; LoXtra les a toutes.",
@@ -3222,6 +3346,18 @@ var LANGS = {
     "overview.name": "Demos",
     "overview.labels": "Die Einstellungen und Block-Regler von LoXtra haben petrolfarbene Beschriftungen, damit du sie auf einen Blick von den originalen unterscheidest. Label Color (Global Settings &gt; Displays, neben Tap LED Color) wählt eine andere Farbe, oder White für originale Beschriftungen.",
     "rel.bass.name": "LoXtra",
+    "cmp.name": "LoXtra und HXtra im Vergleich",
+    "cmp.note": "Stand 27.12.2026. <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> ist das aktuelle Release von wisemandenny (19.11.2026), next die noch nicht veröffentlichte Entwicklungsversion (<a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">34153d4</a>, 23.12.2026). Die Spalte LoXtra zeigt v1.2.1-bass.7, ebenfalls noch nicht veröffentlicht.",
+    "cmp.base": "Alle Funktionen von HXtra v1.2.1, etwa BPM Display, Metronome, More Snapshots und NAM A2 Lite",
+    "cmp.new": "Die neueren Funktionen von HXtra, etwa More Blocks, EXP Display, I/O Meters, MIDI Block und Phones Block",
+    "cmp.xl": "HX Stomp XL",
+    "cmp.dist": "✓ und Dry Align: cleanes und verzerrtes Signal liegen zeitlich übereinander",
+    "cmp.di": "✓ und DI Delay, 0–20 ms",
+    "cmp.gr1": "Eine Anzeige",
+    "cmp.gr2": "Eine je Kompressor (die ersten zwei), auch beim 3-Band Comp, ohne eigenen DSP-Code",
+    "cmp.edit": "Die zusätzlichen Regler in HX Edit, auch beim Export und Import",
+    "cmp.restore": "Restore From Backup in HX Edit stellt die zusätzlichen globalen Einstellungen wieder her",
+    "cmp.choose": "Neue HXtra-Funktionen kommen später in LoXtra an, sobald sie übernommen sind. Presets mit Reglern oder Blöcken, die HXtra nicht hat, laden dort möglicherweise nicht.",
     "rel.bass.note": "Von muetze in diesem Fork ergänzt, seit <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>.",
     "rel.up.name": "Aus HXtra v1.2.1",
     "rel.up.note": "Von wisemandenny und den HXtra-Mitwirkenden, aus <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> und dem noch unveröffentlichten Upstream-Stand <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>; LoXtra enthält sie alle.",
@@ -3682,6 +3818,18 @@ var LANGS = {
     "overview.name": "Demo",
     "overview.labels": "Le impostazioni e le manopole di blocco di LoXtra hanno etichette color verde acqua, così le distingui a colpo d'occhio da quelle originali. Label Color (Global Settings &gt; Displays, accanto a Tap LED Color) sceglie un altro colore, o White per etichette originali.",
     "rel.bass.name": "LoXtra",
+    "cmp.name": "LoXtra e HXtra a confronto",
+    "cmp.note": "Al 2026-12-27. <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> è l’attuale versione pubblicata di wisemandenny (2026-11-19); next è la sua versione di sviluppo, non ancora pubblicata (<a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">34153d4</a>, 2026-12-23). La colonna LoXtra è la v1.2.1-bass.7, anch’essa non ancora pubblicata.",
+    "cmp.base": "Tutte le funzioni di HXtra v1.2.1, come BPM Display, Metronome, More Snapshots e NAM A2 Lite",
+    "cmp.new": "Le funzioni più recenti di HXtra, come More Blocks, EXP Display, I/O Meters, MIDI Block e Phones Block",
+    "cmp.xl": "HX Stomp XL",
+    "cmp.dist": "✓ e Dry Align: segnale pulito e distorsione allineati nel tempo",
+    "cmp.di": "✓ e DI Delay, 0–20 ms",
+    "cmp.gr1": "Un indicatore",
+    "cmp.gr2": "Uno per compressore (i primi due), anche nel 3-Band Comp, senza codice DSP proprio",
+    "cmp.edit": "I controlli aggiunti in HX Edit, anche in esportazione e importazione",
+    "cmp.restore": "Restore From Backup di HX Edit ripristina le impostazioni globali aggiunte",
+    "cmp.choose": "Le novità di HXtra arrivano in LoXtra più tardi, quando vengono integrate. I preset con controlli o blocchi che HXtra non ha potrebbero non caricarsi lì.",
     "rel.bass.note": "Aggiunte da muetze in questo fork, dalla <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>.",
     "rel.up.name": "Da HXtra v1.2.1",
     "rel.up.note": "Di wisemandenny e dei collaboratori di HXtra, da <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> e dall’upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>, non ancora pubblicato; LoXtra le ha tutte.",
@@ -4142,6 +4290,18 @@ var LANGS = {
     "overview.name": "デモ",
     "overview.labels": "LoXtra の設定とブロックのノブはラベルがティール色になるので、標準のものと一目で見分けられます。Label Color（Global Settings &gt; Displays、Tap LED Color の隣）で別の色を選べます。White にすると標準のラベルに戻ります。",
     "rel.bass.name": "LoXtra",
+    "cmp.name": "LoXtra と HXtra の比較",
+    "cmp.note": "2026-12-27 時点。<a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> は wisemandenny の現行リリース（2026-11-19）、next は未リリースの開発版です（<a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">34153d4</a>、2026-12-23）。LoXtra の列は v1.2.1-bass.7 で、こちらも未リリースです。",
+    "cmp.base": "HXtra v1.2.1 の全機能（BPM Display、Metronome、More Snapshots、NAM A2 Lite など）",
+    "cmp.new": "HXtra の新しい機能（More Blocks、EXP Display、I/O Meters、MIDI Block、Phones Block など）",
+    "cmp.xl": "HX Stomp XL",
+    "cmp.dist": "✓ さらに Dry Align：クリーンと歪みのタイミングが揃う",
+    "cmp.di": "✓ さらに DI Delay、0–20 ms",
+    "cmp.gr1": "メーター 1 つ",
+    "cmp.gr2": "コンプレッサーごとに 1 つ（最初の 2 台）、3-Band Comp にも対応、専用の DSP コードなし",
+    "cmp.edit": "追加されたノブを HX Edit に表示し、書き出しと読み込みでも保持",
+    "cmp.restore": "HX Edit の Restore From Backup で追加のグローバル設定も復元",
+    "cmp.choose": "HXtra の新機能は、取り込まれてから LoXtra に入るため遅れて届きます。HXtra にないノブやブロックを含むプリセットは、HXtra では読み込めない場合があります。",
     "rel.bass.note": "このフォークで muetze が追加した機能（<a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a> から）。",
     "rel.up.name": "HXtra v1.2.1 から",
     "rel.up.note": "wisemandenny と HXtra の協力者による、<a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> と未リリースの upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a> の機能。LoXtra にはすべて含まれます。",
@@ -4602,6 +4762,18 @@ var LANGS = {
     "overview.name": "演示",
     "overview.labels": "LoXtra 的设置和模块旋钮使用青绿色标签，让你一眼就能和原厂的区分开。Label Color（Global Settings &gt; Displays，Tap LED Color 旁边）可另选一种颜色，选 White 则恢复原厂标签。",
     "rel.bass.name": "LoXtra",
+    "cmp.name": "LoXtra 与 HXtra 对比",
+    "cmp.note": "截至 2026-12-27。<a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> 是 wisemandenny 的当前正式版（2026-11-19），next 是尚未发布的开发版（<a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">34153d4</a>，2026-12-23）。LoXtra 一列为 v1.2.1-bass.7，同样尚未发布。",
+    "cmp.base": "HXtra v1.2.1 的全部功能，例如 BPM Display、Metronome、More Snapshots 和 NAM A2 Lite",
+    "cmp.new": "HXtra 的较新功能，例如 More Blocks、EXP Display、I/O Meters、MIDI Block 和 Phones Block",
+    "cmp.xl": "HX Stomp XL",
+    "cmp.dist": "✓ 另有 Dry Align：干声与失真在时间上对齐",
+    "cmp.di": "✓ 另有 DI Delay，0–20 ms",
+    "cmp.gr1": "一个表",
+    "cmp.gr2": "每个压缩器一个（前两个），包括 3-Band Comp，不占用自己的 DSP 代码",
+    "cmp.edit": "在 HX Edit 中显示新增旋钮，导出和导入时也保留",
+    "cmp.restore": "HX Edit 的 Restore From Backup 会恢复新增的全局设置",
+    "cmp.choose": "HXtra 的新功能要在合并之后才会进入 LoXtra，因此会晚一些。含有 HXtra 所没有的旋钮或模块的预设，在 HXtra 上可能无法加载。",
     "rel.bass.note": "muetze 在这个分支中添加的功能（自 <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a> 起）。",
     "rel.up.name": "来自 HXtra v1.2.1",
     "rel.up.note": "由 wisemandenny 和 HXtra 贡献者开发，来自 <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> 和尚未发布的 upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>；LoXtra 全部包含。",
@@ -5062,6 +5234,18 @@ var LANGS = {
     "overview.name": "데모",
     "overview.labels": "LoXtra의 설정과 블록 노브는 레이블이 틸 색상이라 순정 항목과 한눈에 구분할 수 있습니다. Label Color(Global Settings &gt; Displays, Tap LED Color 옆)로 다른 색을 고를 수 있고, White를 고르면 순정 레이블로 돌아갑니다.",
     "rel.bass.name": "LoXtra",
+    "cmp.name": "LoXtra와 HXtra 비교",
+    "cmp.note": "2026-12-27 기준. <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a>은 wisemandenny의 현재 릴리스(2026-11-19)이고, next는 아직 공개되지 않은 개발 버전입니다(<a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">34153d4</a>, 2026-12-23). LoXtra 열은 v1.2.1-bass.7이며, 역시 아직 공개되지 않았습니다.",
+    "cmp.base": "HXtra v1.2.1의 모든 기능(BPM Display, Metronome, More Snapshots, NAM A2 Lite 등)",
+    "cmp.new": "HXtra의 새 기능(More Blocks, EXP Display, I/O Meters, MIDI Block, Phones Block 등)",
+    "cmp.xl": "HX Stomp XL",
+    "cmp.dist": "✓ 그리고 Dry Align: 클린과 드라이브의 타이밍이 맞음",
+    "cmp.di": "✓ 그리고 DI Delay, 0–20 ms",
+    "cmp.gr1": "미터 하나",
+    "cmp.gr2": "컴프레서마다 하나(처음 두 개), 3-Band Comp 포함, 자체 DSP 코드 없음",
+    "cmp.edit": "추가된 노브를 HX Edit에 표시하고 내보내기와 가져오기에서도 유지",
+    "cmp.restore": "HX Edit의 Restore From Backup이 추가된 글로벌 설정도 복원",
+    "cmp.choose": "HXtra의 새 기능은 병합된 뒤에야 LoXtra에 들어오므로 더 늦게 제공됩니다. HXtra에 없는 노브나 블록이 있는 프리셋은 HXtra에서 불러오지 못할 수 있습니다.",
     "rel.bass.note": "muetze가 이 포크에 추가한 기능(<a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>부터).",
     "rel.up.name": "HXtra v1.2.1에서",
     "rel.up.note": "wisemandenny와 HXtra 기여자들이 만든 <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a>와 아직 공개되지 않은 upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>의 기능. LoXtra에 모두 들어 있습니다.",
@@ -5522,6 +5706,18 @@ var LANGS = {
     "overview.name": "Демо",
     "overview.labels": "У настроек и ручек блоков LoXtra бирюзовые подписи, чтобы их можно было с одного взгляда отличить от штатных. Label Color (Global Settings &gt; Displays, рядом с Tap LED Color) выбирает другой цвет, а White возвращает штатные подписи.",
     "rel.bass.name": "LoXtra",
+    "cmp.name": "Сравнение LoXtra и HXtra",
+    "cmp.note": "По состоянию на 2026-12-27. <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> — текущий релиз wisemandenny (2026-11-19), next — его ещё не выпущенная версия для разработки (<a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">34153d4</a>, 2026-12-23). Столбец LoXtra — это v1.2.1-bass.7, тоже ещё не выпущенная.",
+    "cmp.base": "Все функции HXtra v1.2.1, например BPM Display, Metronome, More Snapshots и NAM A2 Lite",
+    "cmp.new": "Более новые функции HXtra, например More Blocks, EXP Display, I/O Meters, MIDI Block и Phones Block",
+    "cmp.xl": "HX Stomp XL",
+    "cmp.dist": "✓ и Dry Align: чистый и искажённый сигналы совпадают по времени",
+    "cmp.di": "✓ и DI Delay, 0–20 мс",
+    "cmp.gr1": "Один индикатор",
+    "cmp.gr2": "По одному на компрессор (первые два), включая 3-Band Comp, без собственного кода DSP",
+    "cmp.edit": "Добавленные регуляторы в HX Edit, в том числе при экспорте и импорте",
+    "cmp.restore": "Restore From Backup в HX Edit возвращает добавленные глобальные настройки",
+    "cmp.choose": "Новые функции HXtra попадают в LoXtra позже, после переноса. Пресеты с регуляторами или блоками, которых нет в HXtra, могут там не загрузиться.",
     "rel.bass.note": "Добавлено muetze в этом форке, начиная с <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>.",
     "rel.up.name": "Из HXtra v1.2.1",
     "rel.up.note": "От wisemandenny и участников HXtra, из <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> и ещё не выпущенной ветки upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>; в LoXtra есть все они.",

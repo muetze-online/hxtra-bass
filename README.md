@@ -14,6 +14,29 @@
 
 > **LoXtra v1.2.1-bass.7, by muetze** (called HXtra bass until v1.2.1-bass.6)**:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4) (2026-12-22, after v1.2.1). It adds [Instrument Level](#-instrument-level) (swap basses, keep your sound, plus an input level of its own for each preset), [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) with DI Delay, the [Transient Shaper](#-transient-shaper), the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny) and in upstream `next` so far. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) · [Try it from RAM first](RAM_RUN.md)
 
+## LoXtra and HXtra compared
+
+As of 2026-12-27. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) is wisemandenny's current release (2026-11-19), `next` its development version, not released yet ([`34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4), 2026-12-23). The LoXtra column is v1.2.1-bass.7, not released yet either; the current LoXtra release is v1.2.1-bass.6.
+
+| | HXtra v1.2.1 | HXtra `next` | LoXtra |
+|---|---|---|---|
+| All features of HXtra v1.2.1, such as BPM Display, Metronome, More Snapshots and NAM A2 Lite | ✓ | ✓ | ✓ |
+| HXtra's newer features, such as More Blocks, EXP Display, I/O Meters, MIDI Block and Phones Block | – | ✓ | ✓ |
+| HX Stomp XL, with most of the features | – | ✓ | ✓, not tried on an XL by muetze |
+| [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | – | ✓ | ✓ and Dry Align (clean and drive line up in time); Auto-Gain measured again for Clawthorn Drive, Deez One Mod and Prize Drive |
+| [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | – | ✓ | ✓ and DI Delay, 0–20 ms |
+| [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) | – | ✓, from muetze | ✓ |
+| [Gain reduction meter](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter) | one meter | one meter | one per compressor (the first two), 3-Band Comp included, with no DSP code of its own |
+| [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | – | – | ✓ |
+| [Transient Shaper](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper) | – | – | ✓ |
+| The added knobs in HX Edit, also in exports and imports | – | – | ✓ [LoXtra Edit](docs/hx-edit.md) |
+| HX Edit's Restore From Backup brings the added global settings back | – | – | ✓ |
+| An imported or pasted preset doesn't take knob values from the preset before it (Edit Keep) | no Edit Keep | – | ✓, but for a preset with exactly the same blocks |
+
+- New HXtra features reach LoXtra later, once they are merged.
+- Presets with knobs or blocks HXtra doesn't have may not load there.
+- HXtra is the original: the features LoXtra takes from it were built and tried there by their authors.
+
 ## What LoXtra adds
 
 *By muetze, for bass. Each feature was measured on a real HX Stomp, reamped over USB against the stock blocks, and run from RAM before it was installed and played on bass.*
@@ -685,7 +708,7 @@ Found something else? [Open an issue](https://github.com/muetze-online/hxtra-bas
 
 ## Acknowledgements
 
-- **[wisemandenny](https://github.com/wisemandenny)**, for [HXtra](https://github.com/wisemandenny/hxtra), which this fork is built on: everything here but Distortion Mix, DI Blend and LoXtra Edit comes from there.
+- **[wisemandenny](https://github.com/wisemandenny)**, for [HXtra](https://github.com/wisemandenny/hxtra), which this fork is built on: everything here but what [LoXtra adds](#what-loxtra-adds) comes from there.
 - **[Derek Bui (nocaseguy)](https://github.com/nocaseguy)**, for [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), the foundation HXtra is forked from. It brought the SHARC assembler and simulator, the NAM A2 Lite kernel, the firmware container tools, the RAM loader and the setup page, and it showed that the HX Stomp's firmware can be changed safely.
 - **[ghidra-sharc](https://github.com/roblg/ghidra-sharc)**, whose SHARC opcode tables the assembler adapts.
 - **[Neural Amp Modeler](https://github.com/sdatkinson/neural-amp-modeler)**, by Steven Atkinson.
