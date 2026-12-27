@@ -23,7 +23,7 @@
 .equ CLOCK, 0x28156d11              @ () -> µs
 .equ ONE_PATH, 0x28091ead           @ () -> 1 while Home shows a single path
 .equ THE_PATH, 0x28091e89           @ () -> which
-.equ TEXT, 0x2808c761               @ (frame, text, its size, x, y, font, 0xRRGGBB, anchor, 0)
+.equ TEXT, 0x2808c761               @ (frame, text, its size, x, y, font, 0xRRGGBB, anchor, 0 or 1: without its black)
 .equ TEXT_SIZE, 0x2808c4d1          @ (out {width, height}, text, its size, font)
 .equ STORE_VALUE, 0x284e80ac + 12   @ the main store's records, 40 bytes each
 .equ EXP1_POSITION, 66              @ EXP Position of EXP 1, 2, 3: 0 Snapsht, 1 Preset, 2 Global
@@ -426,6 +426,7 @@ side:                               @ r0 its controller, r4 exp_data, r5 the sid
     strd r0, r1, [sp]
     movs r1, #0
     strd r9, r1, [sp, #8]
+    movs r1, #1                     @ only the digits' own dots: their cells reach into path 2's upper row
     str r1, [sp, #16]
     mov r0, r11
     add r1, sp, #40 + P_TEXT

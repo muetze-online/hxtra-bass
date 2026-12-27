@@ -130,7 +130,7 @@ class Unit:
 
     def text(self, m):
         x = [m.reg(f'r{i}') for i in range(4)] + m.stack_args(5)
-        assert x[0] == FB and x[2] == 8 and x[7:] == [0, 0]
+        assert x[0] == FB and x[2] == 8 and x[7:] == [0, 1]         # drawn without its cells' black: they reach into path 2's upper row
         self.texts.append((m.read(x[1], 8).split(b'\0')[0].decode(), *x[3:7]))
 
     def paint(self):
