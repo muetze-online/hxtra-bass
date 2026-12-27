@@ -54,6 +54,7 @@ PAGES = (                                       # title, IDs (at most six)
     (b'HXtra: Meters', tuple(s[0] for s in gr.SETTINGS + dm.SETTINGS + vs.IO_SETTINGS)),
     (b'HXtra: General', (ag.ID, tc.ID, tu.ACTIVATE, tu.LOCK, *(s[0] for s in vs.LOOPER))),
     (b'HXtra: BPM Display', tuple(s[0] for s in vs.BPM)),
+    (b'HXtra: EXP Display', tuple(s[0] for s in vs.EXP_SETTINGS)),
     (b'HXtra: Instrument', (il.ACTIVE, il.LEVEL)),
     (b'HXtra: Preset LEDs', tuple(s[0] for s in pc.SETTINGS)),
     (b'HXtra: Long Press FS1-FS5', tuple(s[0] for s in vs.HOLDS[:5] + vs.HOLD_TIME)),

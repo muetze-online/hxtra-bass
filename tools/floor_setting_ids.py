@@ -50,6 +50,8 @@ VIRTUAL = (   # (virtual ID, container, first bit, bits, '<feature>.<key>' or No
     (0xe4, 57, 14, 2, None, 'io_meter.show until 2026-12-26, Off and On, in test images only'),
     (0xe5, 57, 16, 3, 'io_meter.number', 'bit 18 for further choices'),
     (0xe6, 57, 19, 3, 'io_meter.show', 'the output: five of eight values used'),
+    (0xe7, 57, 22, 3, 'exp_display.left', ''),
+    (0xe8, 57, 25, 3, 'exp_display.right', ''),
     (0xf8, 57, 28, 1, 'virtual_test.switch', 'the test page; from the top down, so features start at 0xcc and bit 0'),
     (0xf9, 57, 29, 3, 'virtual_test.choice', ''),
 )

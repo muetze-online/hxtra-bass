@@ -78,6 +78,8 @@ NEEDS = {
     # I/O Meters (patch_floor_iometer): DSP code in Block 3 and its LDR blocks, the display's M4 code, both DSP apps' blobs in Entry 5; measured
     # 2026-12-26
     'io_meter': dict(entry2=900, block3=234, m4=2_604, db=21_800),
+    # EXP Display (patch_floor_exp_display): its code behind segment 0 of Entry 0; measured 2026-12-27
+    'exp_display': dict(m4=1_124),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
     'screen_mirror': dict(m4=1_572, mirror=1),
     # DSP Usage (patch_floor_dsp_meter, Unbound's meter): its code behind segment 0 of Entry 0; measured 2026-12-21 on the
@@ -94,8 +96,8 @@ NEEDS = {
     # HXtra's category (patch_floor_menu): its texts, tables and titles behind segment 0 of Entry 0, 16 B a choice: every setting
     # of 2026-12-24 makes 2 500 B, the rest is for more
     'menu': dict(m4=3_000),
-    # virtual settings (patch_floor_virtual): the engine and 40 B a setting, for up to 24 of them; measured 2026-12-23 on both bases
-    'virtual': dict(m4=1_900),
+    # virtual settings (patch_floor_virtual): the engine and 40 B a setting, for up to 28 of them; 25 take 1 876 B (2026-12-27)
+    'virtual': dict(m4=2_000),
     # Edit Keep (patch_floor_edit_keep): its code and its 32 notes (3 968 B) behind segment 0 of Entry 0; measured 2026-12-23 on
     # both bases
     'edit_keep': dict(m4=4_432),

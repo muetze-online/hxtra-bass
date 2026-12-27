@@ -91,6 +91,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              beside them their loudness in LUFS. After di_blend,
              gate_sidechain and overload_guard (it wraps what their rows run, under them in Block 3), after every feature on the Home paint and
              after inst_level, whose level it adds to the input. Both bases.
+  exp_display  Global Settings > HXtra > EXP Display > Home EXP Left and Right (tools/patch_floor_exp_display.py; the Stomp's EXP
+             Display): the position of EXP 1, 2 or 3 as a bar at each edge of the Home screen, with its name and 0..100. After
+             long_press and every feature on the Home paint.
   virtual    virtual Global Settings (tools/patch_floor_virtual.py; the Stomp's engine): settings beyond the store's spare IDs, each a
              few bits of a saved record (tools/floor_setting_ids.py). Added by itself with a feature that has some. After
              inst_level and before menu.
@@ -146,6 +149,7 @@ import patch_floor_diblend  # noqa: E402
 import patch_floor_dsp_browser  # noqa: E402
 import patch_floor_dsp_meter  # noqa: E402
 import patch_floor_edit_keep  # noqa: E402
+import patch_floor_exp_display  # noqa: E402
 import patch_floor_gate  # noqa: E402
 import patch_floor_gr  # noqa: E402
 import patch_floor_inst_level  # noqa: E402
@@ -228,6 +232,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'looper': patch_floor_looper.patch,               # the 1 Switch Looper's state machine, no other feature's
     'inst_level': patch_floor_inst_level.patch,       # after auto_gain (setter, reset) and every feature with value texts: its value texts go before theirs
     'io_meter': patch_floor_iometer.patch,            # after di_blend, gate_sidechain, overload_guard (DSP), every Home paint and inst_level
+    'exp_display': patch_floor_exp_display.patch,     # after long_press (it checks a function this enters) and every Home paint
     'virtual_test': lambda d: d,                      # two virtual settings on a page of their own, nothing else
     'virtual': patch_floor_virtual.patch,             # (with the features' names) after inst_level: the setter, the knob
     'menu': patch_floor_menu.patch,                   # after every feature with settings: their category; its value texts go before theirs
