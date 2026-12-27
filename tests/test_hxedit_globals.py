@@ -121,6 +121,7 @@ def test_not_a_program():
 def app(tmp_path, monkeypatch):
     a = tmp_path / 'HX Edit.app'
     (a / 'Contents/Resources').mkdir(parents=True)
+    (a / 'Contents/Resources/HelixModelDefs.bin').write_bytes(b'')
     (a / 'Contents/MacOS').mkdir()
     (a / hp.PROGRAM).write_bytes(mac())
     monkeypatch.setattr(hp, 'keeps_names', lambda image: image == 'names')

@@ -161,6 +161,7 @@ def fake_firmware(monkeypatch):
     monkeypatch.setattr(hp, 'browser_pids', lambda hxf: set())    # no browser lists: nothing to show (test_unhide sets them)
     monkeypatch.setattr(hp, 'pad_labels', lambda hxf: None)       # no Instrument Level (test_guitar_pad sets it)
     monkeypatch.setattr(hp, 'takes_rows', lambda hxf: False)      # no More Blocks (tests/test_hxedit_rows.py)
+    monkeypatch.setattr(hp, 'keeps_names', lambda hxf: False)     # no Instrument Level (tests/test_hxedit_globals.py)
 
 
 def files(app):
