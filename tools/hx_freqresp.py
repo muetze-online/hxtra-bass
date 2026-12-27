@@ -450,7 +450,7 @@ def unplayed(y, ref, k, hop=2400):
     if len(got) < 8:
         return []
     floor = max(float(np.min(_levels(y, hop))), 1e-7)
-    on = got > 2 * floor
+    on = (got > 2 * floor) & (got > 0.01 * want)              # noise may differ before and after the signal (a gate)
     if not on.any():
         return []
     first, last = int(np.argmax(on)), len(on) - int(np.argmax(on[::-1]))

@@ -151,6 +151,14 @@ def test_the_blocks_noise_alone_is_not_the_signal(level):
     assert "not found" in fr.signal_faults(y, sig)[0]
 
 
+def test_a_late_start_is_found_where_the_noise_ends_with_the_signal():
+    sig = _bass()
+    y = _signal_take(sig)
+    y[:int(3.8 * RATE)] = 1e-6 * np.random.default_rng(2).standard_normal(int(3.8 * RATE))
+    y[int(0.8 * RATE) + len(sig):] = 0
+    assert any("not played: the first 3" in f for f in fr.signal_faults(y, sig))
+
+
 def test_a_tone_near_the_last_bit_has_no_holes():
     """At -120 dBFS a bass note stays below -140 dBFS for 50 samples at each zero crossing; lost samples are 0."""
     sig = 0.3 * np.sin(2 * np.pi * 41.2 * np.arange(4 * RATE) / RATE) * np.repeat([1, 0.3, 0.6, 0.1], RATE)
