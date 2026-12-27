@@ -2,9 +2,9 @@
 feature, built through floor_overlay's main.
 
 The text: the template holds ours, NUL-padded, the boot code's literal still names it, the four digit stores are nops and nothing
-else of the boot code changed; a text of another length, one too long and one not ASCII. The picture: Helix_Splash changed only
-in the band of the word, "H" and "X" carried over pixel for pixel (at the word's new place), "tra" white strokes where the layout
-puts them, the stock letters E, L, I gone; every other byte of Entry 9 as before.
+else of the boot code changed; a text of another length, one too long and one not ASCII. The picture: Helix_Splash is
+tools/splash_loxtra_floor.png, black at its top and bottom edge, with the logo's white and blue as red-green-blue from the top bit; every
+other byte of Entry 9 as before.
 Not covered: the boot on a unit (muetze's test: the picture and the line under it during the boot)."""
 import os
 import struct
@@ -23,6 +23,7 @@ import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_splash as fs  # noqa: E402
+import patch_splash as ps  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 ALL = ','.join(fo.FEATURES)
@@ -86,34 +87,17 @@ def test_text_choices(images):
 
 @pytest.mark.parametrize('names', CASES)
 def test_picture(images, names):
-    s_img, s_e9, old = picture(images[''])
+    s_img, s_e9, _ = picture(images[''])
     img, e9, new = picture(images[names])
     assert (img.offset, img.length) == (s_img.offset, s_img.length)
     if names == 'splash':                       # alone: no other byte of Entry 9 changes (menu draws its icon there)
         assert e9[:img.offset] == s_e9[:img.offset] and e9[img.offset + img.length:] == s_e9[img.offset + img.length:]
-    y0, y1 = fs.BAND
-    rows = np.nonzero((old != new).any((1, 2)))[0]
-    assert rows.min() >= y0 and rows.max() < y1
-    h_at, x_at, xs = fs.layout()
-    for k, at in (('H', h_at), ('X', x_at)):    # the stock letters' pixels, where they are white
-        a, b = fs.LETTERS[k]
-        white = old[y0:y1, a:b].min(2) >= 31
-        assert white.sum() > 200 and (new[y0:y1, at:at + b - a].min(2)[white] >= 30).all()
-    for x, (lw, _) in zip(xs, fs.letters()):    # each lowercase letter: a white stem or bowl in its box
-        assert (new[fs.CAP:fs.BASE + 1, x:x + lw].min(2) >= 30).sum() > 150
-    gone = [k for k, (a, b) in fs.LETTERS.items() if k in 'ELI']
-    word = np.zeros(800, bool)
-    word[h_at:h_at + fs.LETTERS['H'][1] - fs.LETTERS['H'][0]] = True
-    word[x_at:x_at + fs.LETTERS['X'][1] - fs.LETTERS['X'][0]] = True
-    for x, (lw, _) in zip(xs, fs.letters()):
-        word[x:x + lw + 4] = True
-    for k in gone:                              # the stock E, L, I: no white left outside the new word's boxes
-        a, b = fs.LETTERS[k]
-        cols = [c for c in range(a, b) if not word[c]]
-        assert (new[fs.CAP:fs.BASE + 1, cols].min(2) < 24).all()
-    outside = np.ones(800, bool)
-    outside[min(fs.LETTERS['H'][0], h_at) - 4:max(fs.LETTERS['X'][1], xs[-1] + 50) + 4] = False
-    assert (old[y0:y1, outside] == new[y0:y1, outside]).all()          # the band's sides untouched
+    w, h, rows = ps.read_png(fs.OURS)
+    assert (w, h) == (fs.W, fs.H) and new.shape == (h, w, 3)
+    assert np.abs(new * 255 / 31 - np.array(rows)).max() <= 255 / 31 / 2 + 1e-6
+    assert not new[0].any() and not new[-1].any()           # the boot screen is black above the text
+    colours = {tuple(int(v) for v in c) for c in new.reshape(-1, 3)}
+    assert {(31, 31, 31), (0, 18, 28)} <= colours           # white and #0097e4
 
 
 def test_stock_refused(images):

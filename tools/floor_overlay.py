@@ -109,9 +109,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              setting. Needs click; both bases.
   edit_keep  the knobs HXtra adds to stock models keep their values when HX Edit writes the whole preset, as it does when a drag makes
              another block change places (the Stomp's edit_keep; tools/patch_floor_edit_keep.py). No setting; both bases.
-  splash     the boot screen (tools/patch_floor_splash.py; the Stomp's tools/features/splash.py): the stock picture relabelled
-             "HXtra" and our line of text under it in place of "Version 3.80.0" (HX_FLOOR_SPLASH_TEXT, default "Version 3.80.0
-             HXtra"). Both bases.
+  splash     the boot screen (tools/patch_floor_splash.py; the Stomp's tools/features/splash.py): LoXtra's picture
+             (tools/splash_loxtra_floor.png) in place of the stock one, and our line of text under it in place of "Version 3.80.0"
+             (HX_FLOOR_SPLASH_TEXT, default the Stomp's line and 3.80.0). Both bases.
   store_repair   presets from HX Edit's Import and Paste arrive whole (tools/patch_floor_store_repair.py): each open store
              file has a buffer of its own instead of the store's one, and the stock's repair of a store file no longer writes
              over one that is just being written and takes the file's own good copy. Both bases.
