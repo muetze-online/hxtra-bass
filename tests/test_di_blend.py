@@ -547,6 +547,34 @@ def test_no_stock_code_names_the_free_ddr2_the_ring_takes():
 
 
 @pytest.mark.firmware
+def test_rows_with_more_blocks(monkeypatch):
+    import firmware
+    import kit_patch_amp as kp
+    stock, quiet = firmware.stock(), dict(log=lambda *_: None)
+    monkeypatch.setenv(pd.ROWS_FLAG, '1')
+    new = pd.patch_knob(stock, **quiet)
+    params, meta, row = knob_view(new)
+    assert row == (6, 6, 6) and (meta['displayParamCount'], meta['presetParamCount']) == ('6', '6')
+    monkeypatch.delenv(pd.ROWS_FLAG)
+    plain = pd.patch_knob(stock, **quiet)
+    assert params[:5] == knob_view(plain)[0], 'the others as without it'
+    assert plain == pd.patch_knob(stock, rows=False, **quiet)
+    m = kp.find_model(kp.parse_entry3_full(kp.get_entry_swapped(new, 3)), pd.MODEL)['params'][5]
+    assert (m['slot'], m['name']) == (6, 'Rows') and m['meta']['displayType'] == 'list'
+    assert [m['meta'][k] for k in '012'] == ['Parallel', 'Serial', 'Tail']
+
+
+@pytest.mark.firmware
+def test_an_xl_build_gets_no_rows(monkeypatch):
+    # its build leaves More Blocks out (STOMP_ONLY)
+    monkeypatch.setattr(pd.pa, '_parse_e0_segments', lambda e0: None)
+    monkeypatch.setattr(pd.pa, 'e0_device', lambda segs: type('Xl', (), {'NAME': 'HX Stomp XL'}))
+    assert not pd.with_rows(b'', {pd.ROWS_FLAG: '1'})
+    monkeypatch.setattr(pd.pa, 'e0_device', lambda segs: type('Stomp', (), {'NAME': 'HX Stomp'}))
+    assert pd.with_rows(b'', {pd.ROWS_FLAG: '1'}) and not pd.with_rows(b'', {})
+
+
+@pytest.mark.firmware
 def test_the_knob_on_stock():
     import firmware
     stock = firmware.stock()

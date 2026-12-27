@@ -18,7 +18,8 @@ USB Input Trim as 130000 + 100 * dB (100000: Off).
            The add follows Path A Out: with USB monitoring it reads its mode word and adds nothing while path A is off Main.
   Entry 3, Entry 0: the DI Blend knob on the Output block (patch_knob): slot 4, -120..+12 dB (KNOB_MAX), default Off (-120),
            shown and saved; DI Delay, slot 5, 0..20 ms (a copy of Glitz's Predelay, as tenths in ms), default 0, shown and
-           saved; counts (5, 5, 5).
+           saved; counts (5, 5, 5). With More Blocks (HX_MORE_BLOCKS, HX Stomp) also Rows, slot 6, a list Parallel / Serial /
+           Tail, saved but not shown on the unit (src/m4/di_blend.s counts it out); counts (6, 6, 6).
 """
 import argparse
 import os
@@ -29,6 +30,7 @@ import block3
 import nam_multi
 import patch_amp as pa
 import patch_comp
+import patch_teemah
 import patch_usbmon
 
 ASM = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'sharc', 'di_blend.asm')
@@ -49,6 +51,10 @@ DELAY_NAME, DELAY_LABEL, DELAY_SHORT = 'DIDelay', 'DI Delay', 'DI Dly'
 DELAY_TYPE = 'tenths'  # 0.1 a click and 1 decimal everywhere (the Q knobs' type); the time types step 1 ms above 1 ms (time) or
 # 5 ms (time_hi_res) and show whole ms from 10 ms (M4 0x28dfd4cc, 0x28dfe940; on the unit, M12d), so the value is in ms
 DELAY_UNITS = 0xFFFF1063  # units: the formatter's " ms" case (0x28dff610); no Entry 3 string, the M4 only compares the number
+
+ROWS_FLAG = 'HX_MORE_BLOCKS'  # with it, the Output block keeps how a preset runs its two rows (src/m4/more_blocks.s) as a value of its
+# own: HX Edit's .hlx files have no place for the routing byte's serial and tail flags, but keep every value of a block
+ROWS_NAME, ROWS_LABELS = 'Rows', ('Parallel', 'Serial', 'Tail')     # its value: MODE 0, 1, 2 of more_blocks.s
 
 
 def gain_word(db):
@@ -238,12 +244,18 @@ def e3_rename(e3, S, k, name, labels):
     return bytes(e3)
 
 
-def patch_knob(l6ia_bytes, log=print):
+def with_rows(e0, env=os.environ):
+    """Does the build get the Rows value: More Blocks on, which HX Stomp XL builds leave out?"""
+    return bool(env.get(ROWS_FLAG)) and pa.e0_device(pa._parse_e0_segments(bytearray(e0))).NAME == 'HX Stomp'
+
+
+def patch_knob(l6ia_bytes, log=print, rows=None):
     """Entry 3 and Entry 0 with the DI Blend and DI Delay knobs on the Output block. DI Blend: slot 4, after the `select` blob
     1's map 58 keeps at slot 3, a copy of Send's Dry Thru (-120..KNOB_MAX dB, default Off at -120) named KNOB_NAME (its state
     KNOB_NAME + 'State'), shown as KNOB_LABEL. DI Delay: slot 5, a copy of Glitz's Predelay (0..DELAY_MAX ms, default 0) named
     DELAY_NAME, shown as DELAY_LABEL (DELAY_SHORT), as tenths in ms. Entry 0's counts (5, 5, 5) and the model's displayParamCount
-    and presetParamCount 5, so a preset keeps both. The M4 hides select from the UI (tools/features/di_blend.py)."""
+    and presetParamCount 5, so a preset keeps both. The M4 hides select from the UI (tools/features/di_blend.py).
+    rows (by default with_rows()): also Rows, slot 6, and 6 for the 5s."""
     e0, e3 = pa.get_entry_swapped(l6ia_bytes, 0), pa.get_entry_swapped(l6ia_bytes, 3)
     m = pa.find_model(pa.parse_entry3_full(e3), MODEL)
     assert [p['name'] for p in m['params']] == ['pan', 'gain', 'select'], m['params']
@@ -258,12 +270,18 @@ def patch_knob(l6ia_bytes, log=print):
     e3 = e3_rename(e3, S, 3, KNOB_NAME, {'displayName': KNOB_LABEL})
     e3 = e3_rename(e3, S, 4, DELAY_NAME, {'displayName': DELAY_LABEL, 'displayNameShort': DELAY_SHORT,
                                           'displayType': DELAY_TYPE, 'units': DELAY_UNITS})
+    n = 5
+    if with_rows(e0) if rows is None else rows:
+        e3, _ = patch_comp.e3_add_strings(e3, [ROWS_NAME, ROWS_NAME + 'State', *ROWS_LABELS])
+        e3, n = patch_teemah.e3_add_list(e3, MODEL, ROWS_NAME, ROWS_LABELS, 0)
+        assert n == 6
     if len(e3) > pa.E3_MAX:
         raise SystemExit(f'Entry 3 would be {len(e3):#x} bytes; its partition holds {pa.E3_MAX:#x}')
-    e0 = e0_set_counts(e0, name_idx, (2, 2, 3), (5, 5, 5))
-    e3 = e3_set_meta(e3, MODEL, {'displayParamCount': '5', 'presetParamCount': '5'})
+    e0 = e0_set_counts(e0, name_idx, (2, 2, 3), (n, n, n))
+    e3 = e3_set_meta(e3, MODEL, {'displayParamCount': str(n), 'presetParamCount': str(n)})
     log(f"[+] {MODEL}: slot 4 {KNOB_LABEL} ({OFF_DB:g}..{KNOB_MAX:+g} dB), slot 5 {DELAY_LABEL} (0..{DELAY_MAX:g} ms), "
-        f"Entry 0 counts (2, 2, 3) -> (5, 5, 5), Entry 3 displayParamCount/presetParamCount 5")
+        + (f"slot 6 {ROWS_NAME} ({' / '.join(ROWS_LABELS)}), " if n == 6 else '') +
+        f"Entry 0 counts (2, 2, 3) -> ({n}, {n}, {n}), Entry 3 displayParamCount/presetParamCount {n}")
     new, _, _ = pa.l6ia.rebuild_archive(l6ia_bytes, {0: e0, 3: e3})
     return new
 
