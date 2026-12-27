@@ -400,7 +400,7 @@ def test_unknown_program_left_alone(app):
 
 
 def test_without_program(app):
-    """The setup page's copy holds the catalog files only."""
+    """A setup page loaded before 2026-12-27 hands over the catalog files only."""
     (app / hp.PROGRAM).unlink()
     assert 'setup page' in hp.patch_rows(str(app), 'rows') and hp.check_rows(str(app), 'rows') == []
 
