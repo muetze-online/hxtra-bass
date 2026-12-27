@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-27
+
+- **`tools/hx_freqresp.py`: the fallback curve is no longer too high, and a linear part far below the output is named** ([docs/research/tools.md](docs/research/tools.md)): when the noise is not found in a recording, the tool takes the ratio of the powers. It averaged the bins' ratios, which lies above the ratio of the averages, 0.1 dB for 8 s and 0.35 dB for 3 s of noise; now it divides the bands' powers. And the response from the correlation is the linear part only: a fuzz whose output is mostly new tones looked much quieter than it is, with nothing in the summary to tell. A case whose output lies 3 dB or more above its curve now has a line that says so. No firmware change.
+
 ## 2026-12-26
 
 - **A disturbed recording no longer counts as a measurement** ([docs/research/tools.md](docs/research/tools.md)): `tools/hx_freqresp.py` and `tools/hx_xover_resp.py` took an old file for a new take when the recorder had failed, and did not see samples lost near the start or end, silence there, or a recording that was too short. Now every take is checked over its whole length and repeated up to three times; one that stays disturbed is named in the summary and the exit status is 3, and a failed recorder or player ends the run. The block's knobs and the input are read back from the unit. In `hx_xover_resp.py` the peak column says dBFS and is. The recorder for the Mac writes no empty file and reports a short one, and both Mac helpers have tests that need no unit.

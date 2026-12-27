@@ -20,6 +20,8 @@ xorshift noise into USB 5/6 (the input block set to USB 5/6 once, after the firs
 records USB 1. The noise is regenerated here and found in the recording by cross-correlation, so
 H = S_yx / S_xx (Welch, Hann, 16384 points = 2.9 Hz at 48 kHz), divided by the reference case's H. Where the
 noise is not found (a correlation peak under 20 times the median) the case falls back to the PSD ratio.
+H is the linear part only, what still follows the input. What a distortion adds is not in it, so a fuzz can look
+far quieter than it is; summary.txt says where the whole output lies 3 dB or more above the curve.
 Shown on 1/12-octave bands, 20 Hz .. 20 kHz (a band's mean where it holds 3 bins or more, below about
 400 Hz interpolated between bins on log scales).
 
@@ -63,6 +65,7 @@ NFFT = 16384
 PER_OCT = 12
 RATE = 48000
 FOUND = 20                                   # align()'s ratio from which the noise counts as found
+LIN_BELOW = 3.0                              # dB between output and linear part from which summary.txt says so
 TRIM = 0.3                                   # seconds dropped at the start of each recording
 
 
@@ -440,6 +443,19 @@ def bands(f, p, lo=20.0, hi=20000.0, per_oct=PER_OCT):
     return c, np.array(out)
 
 
+def power_ratio(f, pyy, ref, louder=0.0):
+    """(band centres, output power over the reference's a band), `louder` dB taken out. The bands' means are divided,
+    not the bins: the mean of the bins' ratios lies 10 lg(K / (K - 1)) dB too high for K segments (0.1 dB at 8 s)."""
+    c, p = bands(f, pyy)
+    return c, p / bands(f, ref)[1] / 10 ** (louder / 10)
+
+
+def lin_below(c, lin, out):
+    """How far the linear part lies below the whole output: the median in dB over 40 Hz .. 8 kHz."""
+    m = (c >= 40) & (c <= 8000)
+    return float(np.median(out[m] - lin[m]))
+
+
 def crossings(c, db, level):
     """Band centres where the curve crosses `level` (log-interpolated)."""
     out = []
@@ -560,17 +576,18 @@ def main():
         sys.exit("no reference recorded")
     f = np.fft.rfftfreq(NFFT, 1 / rate)
     R = res[ref]
-    cols, how = {}, {}
+    cols, how, below = {}, {}, {}
     for c in cases:
         r = res.get(c["name"])
         if r is None:
             continue
+        bc, out = power_ratio(f, r["pyy"], R["pyy"], c.get("louder", 0))
         if r["h"] is not None and R["h"] is not None:
-            p, how[c["name"]] = np.abs(r["h"] / R["h"]) ** 2, f"H1 (peak {r['peak']:.0f})"
+            _, h = bands(f, np.abs(r["h"] / R["h"]) ** 2)
+            how[c["name"]] = f"H1 (peak {r['peak']:.0f})"
+            below[c["name"]] = lin_below(bc, 10 * np.log10(h), 10 * np.log10(out))
         else:
-            p = r["pyy"] / R["pyy"] / 10 ** (c.get("louder", 0) / 10)
-            how[c["name"]] = f"PSD ratio (peak {r['peak']:.0f})"
-        bc, h = bands(f, p)
+            h, how[c["name"]] = out, f"PSD ratio (peak {r['peak']:.0f})"
         cols[c["name"]] = 10 * np.log10(h)
     exp = {}
     if a.expect:
@@ -590,6 +607,8 @@ def main():
             continue
         lines.append(f"{n}" + (f"  ({c['note']})" if c.get("note") else "") + f"  [{how[n]}]")
         lines.append(f"    measured  {describe(bc, cols[n])}")
+        if below.get(n, 0) >= LIN_BELOW:
+            lines.append(f"    linear part only: the output is {below[n]:.1f} dB above this curve (distortion, noise)")
         if own_silence(faults[n]):
             lines.append(f"    {'; '.join(faults[n])} (a gate?)")
         elif faults[n]:
