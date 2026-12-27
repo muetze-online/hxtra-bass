@@ -1148,4 +1148,4 @@ def test_dist_build(tmp_path, flags):
     assert hashlib.md5(out.read_bytes()).hexdigest() == DIST_BUILT_MD5[flags]
     assert len(kp.get_entry_swapped(kp.load_l6ia_from_any(str(out))[0], 3)) <= 0xf10f0
     _, _, summary = hxf_ram.plan(str(out), stock)
-    assert summary['end'] <= hxf_ram.RB_STAGE_BASE and summary['pool'][2] >= hxf_ram.POOL_MIN
+    assert summary['end'] <= hxf_ram.RB_DESC and summary['pool'][2] >= hxf_ram.POOL_MIN

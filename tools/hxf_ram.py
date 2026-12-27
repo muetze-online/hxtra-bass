@@ -191,10 +191,22 @@ def runs_of(sectors):
 POOL_MAX, POOL_MIN = 4096, 1024     # sectors for written sectors; a full pool drops writes (ramboot_hook.c)
 
 
+def pool_data(pslots, sectors):
+    """Where a pool's data starts: its keys, one word a sector from pslots on, then the next sector boundary."""
+    return (pslots + 4 * sectors + SECTOR - 1) & ~(SECTOR - 1)
+
+
+def pool_ok(pslots, sectors):
+    """Its keys are sent zeroed, so they end by RB_STAGE_BASE; its data is not sent and nothing uses the staging area after the
+    jump, so the data may go on to the boot descriptor."""
+    pdata = pool_data(pslots, sectors)
+    return pdata <= RB_STAGE_BASE and pdata + SECTOR * sectors <= RB_DESC
+
+
 def pool_fit(pslots):
-    """The largest pool up to POOL_MAX that ends by RB_STAGE_BASE after an overlay ending at pslots."""
+    """The largest pool up to POOL_MAX that fits after an overlay ending at pslots (pool_ok)."""
     p = POOL_MAX
-    while p >= POOL_MIN and ((pslots + 4 * p + SECTOR - 1) & ~(SECTOR - 1)) + SECTOR * p > RB_STAGE_BASE:
+    while p >= POOL_MIN and not pool_ok(pslots, p):
         p -= 64
     return p
 
@@ -243,11 +255,11 @@ def plan(firmware, stock_path, writes="ram", pool_sectors=None, hook_bin=None, i
         pool_sectors = pool_fit(pslots)
         if pool_sectors < POOL_MIN:
             fail(f"the overlay ends at {pslots:#x}: no room for a write pool of {POOL_MIN} sectors before "
-                 f"{RB_STAGE_BASE:#x}, too much changed")
-    pdata = (pslots + 4 * pool_sectors + SECTOR - 1) & ~(SECTOR - 1)
+                 f"{RB_DESC:#x}, too much changed")
+    pdata = pool_data(pslots, pool_sectors)
     end = pdata + SECTOR * pool_sectors
-    if end > RB_STAGE_BASE:
-        fail(f"overlay and pool end at {end:#x}, past {RB_STAGE_BASE:#x}: too much changed (or a smaller --pool)")
+    if not pool_ok(pslots, pool_sectors):
+        fail(f"overlay and pool end at {end:#x}, past {RB_DESC:#x}: too much changed (or a smaller --pool)")
     struct.pack_into("<I", hook, H_CARD, card)
     struct.pack_into("<2I", hook, H_RCONT, emmc_funcs["read"][0] + 10 + 1, emmc_funcs["write"][0] + 10 + 1)
     struct.pack_into("<I", hook, H_TABLE, table)
