@@ -73,6 +73,14 @@ def test_pieces_of_notifications_before_the_select_reply(unit, stray):
         assert [m[h.K_NOTE] for m in hx.nf.drain(0.5)] == [22]
 
 
+def test_the_select_reply_after_the_units_start(unit):
+    """Its header has 0 where the service's number is later (Helix Floor, after a RAM start and a restart, 2026-12-27)."""
+    unit.started = True
+    with h.HxCtl() as hx:
+        assert hx.current()["preset"] == unit.preset
+        assert [m[h.K_NOTE] for m in hx.nf.drain(0.5)] == [22]
+
+
 def test_no_select_reply(unit, monkeypatch):
     monkeypatch.setattr(fake_unit.FakeLink, "_send", lambda self, port, flags, data=b"", send=fake_unit.FakeLink._send:
                         send(self, port, flags, data[:-1] if data[:3] == b"\0\0\4" else data))
