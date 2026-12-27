@@ -4,9 +4,11 @@ strokes of an audio display between them.
 
 usage:
   loxtra_art.py           # write docs/assets/{banner,loxtra-mark,loxtra-word,loxtra-wave,install-loxtra}.svg
-  loxtra_art.py --boot    # also tools/splash_loxtra.png, the 320x181 boot picture (rendered by Google Chrome, macOS)
+  loxtra_art.py --boot    # also the boot pictures (rendered by Google Chrome, macOS): tools/splash_loxtra.png, 320x181, for the
+                          # HX Stomp and HX Stomp XL, and tools/splash_loxtra_floor.png, 800x350, for the Helix Floor
 
-The boot view draws its loading bar across the picture at row 119 (docs/research/m4/boot-screen.md): the waves' axis lies there.
+The HX Stomp's boot view draws its loading bar across the picture at row 119 (docs/research/m4/boot-screen.md): the waves' axis
+lies there. The Floor draws its bars and the text below the picture.
 """
 import math
 import pathlib
@@ -16,7 +18,6 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ASSETS = ROOT / 'docs/assets'
-BOOT = ROOT / 'tools/splash_loxtra.png'
 CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 DARK, WHITE, BLUE = '#161b26', '#fff', '#0097e4'
 TAGLINE = 'build your own firmware'
@@ -130,9 +131,26 @@ def files():
     }
 
 
-def boot_svg():
-    """320x181 on black, as the boot view leaves the rows below it."""
-    return svg(320, 181, f'<rect width="320" height="181" fill="#000"/>{scene(212, 119, 56, 0, 324, .3, "#000", "s")}{placed_word(20, 9, 160, "#000")}')
+def boot_files():
+    """{file: (width, height, svg)}, on black, as the boot screens leave the rows below."""
+    def picture(w, h, body):
+        return w, h, svg(w, h, f'<rect width="{w}" height="{h}" fill="#000"/>{body}')
+    return {'splash_loxtra.png': picture(320, 181, f'{scene(212, 119, 56, 0, 324, .3, "#000", "s")}{placed_word(20, 9, 160, "#000")}'),
+            'splash_loxtra_floor.png': picture(800, 350, f'{scene(560, 212, 126, 0, 810, .3, "#000", "f")}{placed_word(50, 28, 350, "#000")}')}
+
+
+def render(w, h, body):
+    """Chrome's rows of (r, g, b)."""
+    import patch_splash as ps
+    with tempfile.TemporaryDirectory() as tmp:
+        page, shot = pathlib.Path(tmp, 'boot.html'), pathlib.Path(tmp, 'boot.png')
+        page.write_text(f'<style>body{{margin:0}}svg{{display:block}}</style>{body}')
+        subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--hide-scrollbars', f'--user-data-dir={tmp}/chrome', '--force-color-profile=srgb',
+                        '--force-device-scale-factor=1', f'--window-size={w},{h}', f'--screenshot={shot}', page.as_uri()], check=True, capture_output=True)
+        got_w, got_h, rows = ps.read_png(shot)
+    if (got_w, got_h) != (w, h):
+        raise SystemExit(f'loxtra_art.py: Chrome made {got_w}x{got_h}, not {w}x{h}')
+    return rows
 
 
 def main():
@@ -141,16 +159,9 @@ def main():
         print(f'[+] docs/assets/{name} ({len(body)} bytes)')
     if '--boot' in sys.argv[1:]:
         import patch_splash as ps
-        with tempfile.TemporaryDirectory() as tmp:
-            page, shot = pathlib.Path(tmp, 'boot.html'), pathlib.Path(tmp, 'boot.png')
-            page.write_text(f'<style>body{{margin:0}}svg{{display:block}}</style>{boot_svg()}')
-            subprocess.run([CHROME, '--headless=new', '--disable-gpu', '--hide-scrollbars', f'--user-data-dir={tmp}/chrome', '--force-color-profile=srgb',
-                            '--force-device-scale-factor=1', '--window-size=320,181', f'--screenshot={shot}', page.as_uri()], check=True, capture_output=True)
-            w, h, rows = ps.read_png(shot)
-        if (w, h) != (ps.W, ps.SPLASH[1]):
-            raise SystemExit(f'loxtra_art.py: Chrome made {w}x{h}')
-        ps.write_png(BOOT, rows)
-        print(f'[+] {BOOT.relative_to(ROOT)}')
+        for name, picture in boot_files().items():
+            ps.write_png(ROOT / 'tools' / name, render(*picture))
+            print(f'[+] tools/{name}')
 
 
 if __name__ == '__main__':
