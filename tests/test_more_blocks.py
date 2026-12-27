@@ -573,6 +573,7 @@ ENGINE = CTX - 0x43fc               # the engine whose +0x43fc is the context
 MERGE_COPY = ENGINE + 0xa74         # the engine's copy of path 0's Merge
 REFUSED = -304
 ENGINE_NOW, LAYOUT_NOTICE, SET_BLOCK_PARAM = 0x28d92a98, 0x28e05204, 0x28e04864
+HOME_LAYOUT, HOME_TOP = 0x28dca2f0, 0x2812aae0
 OUT_NODE = 0x28f50000
 
 
@@ -645,6 +646,7 @@ def knob(patched, ident, steps, serial=0, row_b=(), caches=(0, 0), context=CTX, 
     emu.stub(LOAD, lambda e: calls.append(('load',)))
     emu.stub(ENGINE_NOW, lambda e: e.setreg('r0', ENGINE_ID))
     emu.stub(LAYOUT_NOTICE, lambda e: calls.append(('notice', e.reg('r0'), e.reg('r1'))))
+    emu.stub(HOME_LAYOUT, lambda e: calls.append(('home', e.reg('r0'))))
 
     def set_param(e):
         p, v = e.reg('r2'), e.reg('r3')
@@ -2526,7 +2528,8 @@ PAGE_SHOWN, PAGE_COVERED, EDIT_VIEW = 0x28d96148, 0x28d96134, 0x28128270
 NOTICE = 0x28f60000
 
 
-def turned(patched, value, serial=0, row_b=(), what=(0x1406, 9), page=(1, 0), moving=0, loading=0, kw=None, **more):
+def turned(patched, value, serial=0, row_b=(), what=(0x1406, 9), page=(1, 0), home=0, moving=0, loading=0, kw=None,
+           **more):
     """HX Edit turned Rows to value: the node has it, and the UI task gets its notice."""
     def run(emu, m):
         out_node(emu, **{'rows': value, **(kw or {})})
@@ -2534,7 +2537,7 @@ def turned(patched, value, serial=0, row_b=(), what=(0x1406, 9), page=(1, 0), mo
         emu.uc.mem_write(NOTICE, struct.pack('<IHHI', 0, what[0], 0, what[1]))
         emu.w8(EDIT_VIEW + 0x5c, moving)
         emu.stub(PAGE_SHOWN, lambda e: e.setreg('r0', page[0] if e.reg('r0') == 2 else 0))
-        emu.stub(PAGE_COVERED, lambda e: e.setreg('r0', page[1] if e.reg('r0') == 2 else 0))
+        emu.stub(PAGE_COVERED, lambda e: e.setreg('r0', {2: page[1], 0: home}.get(e.reg('r0'), 0)))
         regs = {f'r{i}': 0xa0 + i for i in range(4, 12)}
         emu.call(m['mb_notice'], NOTICE, regs=regs)
         assert {r: emu.reg(r) for r in regs} == regs and emu.reg('sp') == STACK
@@ -2544,21 +2547,21 @@ def turned(patched, value, serial=0, row_b=(), what=(0x1406, 9), page=(1, 0), mo
 LOOKED = [('lock', 0), ('unlock', 0)]
 
 
-def seen(calls, view=EDIT_VIEW):
-    """switched()'s calls with the view a notice's switch draws; view 0: the layout notice stock posts, for the view that is up."""
+def seen(calls, view=EDIT_VIEW, home=0):
+    """switched()'s calls with the view a notice's switch draws; view 0: the layout notice stock posts, and Home laid out when up."""
     if view:
         return [('draw', view, 0) if c[0] == 'draw' else c for c in calls]
     at = calls.index(REDRAWN[3])
-    return calls[:at] + [('notice', ENGINE_ID, 9)] + calls[at + 4:]
+    return calls[:at] + [('notice', ENGINE_ID, 9)] + [('home', HOME_TOP)] * home + calls[at + 4:]
 
 
 @pytest.mark.parametrize('value, serial, split, merge', [(1, 0, 0, False), (1, 0, 1, True), (0, 1, 1, False), (2, 0, 1, False),
                                                          (0, 2, 1, False), (1, 2, 1, True)])
-@pytest.mark.parametrize('page, moving', [((1, 0), 0), ((0, 0), 0), ((1, 1), 0), ((1, 0), 1)])
-def test_hx_edits_turn_of_rows_switches_the_preset(patched, value, serial, split, merge, page, moving):
-    emu, m, calls, rows = turned(patched, value, serial, split=split, m_col=5, page=page, moving=moving)
+@pytest.mark.parametrize('page, moving, home', [((1, 0), 0, 0), ((0, 0), 0, 0), ((0, 0), 0, 1), ((1, 1), 0, 0), ((1, 0), 1, 0)])
+def test_hx_edits_turn_of_rows_switches_the_preset(patched, value, serial, split, merge, page, moving, home):
+    emu, m, calls, rows = turned(patched, value, serial, split=split, m_col=5, page=page, moving=moving, home=home)
     shown = page == (1, 0) and not moving
-    assert calls == LOOKED + seen(switched(merge=merge), EDIT_VIEW if shown else 0) + [told(value)]
+    assert calls == LOOKED + seen(switched(merge=merge), EDIT_VIEW if shown else 0, home) + [told(value)]
     assert (emu.r8(m['serial']), emu.r8(m['bound'])) == (value, value) and rows_of(emu) == value
     assert rows == {0: LOWER, 1: POST, 2: tail_rows(5)}[value]
 

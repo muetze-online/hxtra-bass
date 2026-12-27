@@ -91,7 +91,9 @@
 .equ PARAM_NOTICE, 0x1406           @ that notice's halfword at +4: a block's value; +8 the block's ID
 .equ LAYOUT_NOTICE, 0x28e05205      @ (engine, ID): the notice stock posts after a Merge's or a block's move, for every view
 .equ PAGE_SHOWN, 0x28d96149         @ (2) -> 1 with the Edit view's page up
-.equ PAGE_COVERED, 0x28d96135       @ (2) -> 1 while it takes no draws, as stock asks before PAGE_DRAW (0x28dc0a2c)
+.equ PAGE_COVERED, 0x28d96135       @ (2) -> 1 while it takes no draws, as stock asks before PAGE_DRAW (0x28dc0a2c); (0) -> 1 at Home
+.equ HOME_TOP, 0x2812aae0           @ Home's top view, and its layout and paint when it is up, as stock calls it from the key task
+.equ HOME_LAYOUT, 0x28dca2f1        @ (0x28dd1304): the layout notice does not reach it
 .equ STOP, 0xfffffffc               @ -4, the move engine's answer at a row's end
 .equ MERGE_REQUEST, 0x28e041e1      @ (slot model, ...): the slot model's Merge request, which the rebuild makes to take a row-B
                                     @ block past the Merge in
@@ -797,10 +799,17 @@ switch:                             @ r6 the mode wanted, r7 the Merge to the en
     ldr r3, =MODEL_UNLOCK
     blx r3
     cbnz r5, 1f
-    ldr r3, =ENGINE                 @ another view is up: it lays out its rows as after a Merge's move
+    ldr r3, =ENGINE                 @ another view is up: laid out as after a Merge's move, and Home
     blx r3
     movs r1, #OUTPUT_A
     ldr r3, =LAYOUT_NOTICE
+    blx r3
+    movs r0, #0
+    ldr r3, =PAGE_COVERED
+    blx r3
+    cbz r0, 2f
+    ldr r0, =HOME_TOP
+    ldr r3, =HOME_LAYOUT
     blx r3
     b 2f
 1:  ldr r0, =EDIT_TOP               @ the rows laid out again: a serial preset as one chain, a parallel one with its Merge
