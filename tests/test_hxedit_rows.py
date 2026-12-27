@@ -48,7 +48,7 @@ def functions():
         f[p] = f.get(p, []) + [NOP, mov(10, 0x43)] * count
     for p in hr.FREE_ID:
         f[p] = f.get(p, []) + FREE
-    f[hr.ORDINALS] = [mov(10, 16), mov(11, 8)] + [NOP] * 7 + [mov(8, 6), csel(19, 11, 8, 'hi')]
+    f[hr.ORDINALS] = [NOP, mov(10, 0x43), mov(10, 16), mov(11, 8)] + [NOP] * 7 + [mov(8, 6), csel(19, 11, 8, 'hi')]
     f[hr.ROUTING] = ROUTE
     return f
 
@@ -80,12 +80,12 @@ def functions86():
         f[p] = f.get(p, b'') + b'\x90'.join(MOV43[(k + j) % 2] for j in range(count))
     for p in hr.FREE_ID:
         f[p] = f.get(p, b'') + switch86(HELIX86, 1)
-    f[hr.ORDINALS] = ORD86
+    f[hr.ORDINALS] = MOV43[0] + ORD86
     f[hr.ROUTING] = ROUTE86
     return f
 
 
-X86_COUNT = len(hr.EIGHT) + len(hr.FREE_ID) + 1 + 18 + 3
+X86_COUNT = len(hr.EIGHT) + len(hr.FREE_ID) + 1 + 19 + 3
 
 
 def thin(cpu, code, syms):
@@ -143,7 +143,7 @@ def test_patch(universal):
     arches = ['x86_64', 'arm64'] if universal else ['arm64']
     assert hr.has_both(data) == dict.fromkeys(arches, False)
     new, n, why = hr.patch(data)
-    assert len(new) == len(data) and n == len(hr.EIGHT) + 18 + len(hr.FREE_ID) + 1 + 8 + X86_COUNT * universal
+    assert len(new) == len(data) and n == len(hr.EIGHT) + 19 + len(hr.FREE_ID) + 1 + 8 + X86_COUNT * universal
     assert why == dict.fromkeys(arches) and hr.has_both(new) == dict.fromkeys(arches, True)
     c = hr.Code(data)
     assert new[c.base:c.off] == data[c.base:c.off] and new[c.off + 4 * len(c.words):] == data[c.off + 4 * len(c.words):]
@@ -152,10 +152,10 @@ def test_patch(universal):
         if p == hr.ROUTING:
             assert got == ROUTE_NEW
         elif p == hr.ORDINALS:
-            assert got == w[:-1] + [csel(19, 10, 8, 'hi')]
+            assert got == [NOP, mov(10, 0x41)] + w[2:-1] + [csel(19, 10, 8, 'hi')]
         else:
             diff = [(a, b) for a, b in zip(w, got) if a != b]
-            which = next((x for q, x, _ in hr.ONE_A_COLUMN if q == p), ())
+            which = next((x for q, x, _ in hr.ONE_A_COLUMN + hr.AGAIN if q == p), ())
             assert diff == ([(mov(9, 8), mov(9, 16))] * (p in hr.EIGHT) + [(mov(10, 0x43), mov(10, 0x41))] * len(which)
                             + [(csel(8, 19, 22, 'hi'), mov(8, 16))] * (p in hr.FREE_ID))
     assert words_of(new, '__Zother') == words_of(data, '__Zother')
@@ -188,6 +188,7 @@ def test_moves_after_the_drop_stay():
     (hr.EIGHT[3], lambda w: w + blocks_a_dsp()),
     (hr.ONE_A_COLUMN[1][0], lambda w: w + [mov(10, 0x43)]),
     (hr.ORDINALS, lambda w: w[:-1] + [NOP]),
+    (hr.ORDINALS, lambda w: w[2:]),
     (hr.FREE_ID[0], lambda w: [NOP if x == mov(19, 8) else x for x in w]),
     (hr.FREE_ID[0], lambda w: w + FREE),
     (hr.ROUTING, lambda w: w[:2] + [0x7100111f] + w[3:]),
@@ -237,6 +238,23 @@ def test_copy_from_before_the_free_id_named(keep):
     assert 'make a new copy' in hr.has_both(bytes(old))['arm64'] and hr.has_both(bytes(old))['x86_64'] is True
 
 
+def test_copy_from_before_a_preset_read_again_named():
+    """A copy patched before 2026-12-27 keeps the ordinal table's 0x43 in both codes: check says to make a new one, also
+    where the free block numbers are missing too."""
+    data = program(functions())
+    old = bytearray(hr.patch(data)[0])
+    c, c86 = hr.Code(data), hr.Code(data, hr.X86_64)
+    i = c.words.index(mov(10, 0x43), c.function(hr.ORDINALS)[0])
+    old[c.off + 4 * i:c.off + 4 * i + 4] = data[c.off + 4 * i:c.off + 4 * i + 4]
+    a = c86.function(hr.ORDINALS)[0]
+    old[c86.off + a + 1] = 0x43
+    assert hr.has_both(bytes(old)) == dict.fromkeys(['x86_64', 'arm64'], hr.AGAIN_WHY) and 'make a new copy' in hr.AGAIN_WHY
+    for j, _ in hr._sites_arm64(c):
+        if c.words[j] == csel(8, 19, 22, 'hi'):
+            old[c.off + 4 * j:c.off + 4 * j + 4] = data[c.off + 4 * j:c.off + 4 * j + 4]
+    assert 'found a free number' in hr.has_both(bytes(old))['arm64']
+
+
 def test_routing_over_two_pages_refused():
     """Its adrp reach from their own page, so the ten instructions only move within one."""
     f = functions()
@@ -270,7 +288,7 @@ def test_x86_64_patch():
         if p == hr.ROUTING:
             assert got[a:a + len(b)] == ROUTE86_NEW
             continue
-        which = next((x for q, x, _ in hr.ONE_A_COLUMN if q == p), ())
+        which = next((x for q, x, _ in hr.ONE_A_COLUMN + hr.AGAIN if q == p), ())
         want = [(6, 14)] * ((p in hr.EIGHT) + (p in hr.FREE_ID) + (p == hr.ORDINALS)) + [(0x43, 0x41)] * len(which)
         assert sorted(diff) == sorted(want), p
     a = c.function('__Zother')[0]
@@ -304,6 +322,7 @@ def test_x86_64_moves_after_the_drop_stay():
     (hr.ONE_A_COLUMN[1][0], lambda b: b + MOV43[0]),
     (hr.FREE_ID[1], lambda b: b[:-len(switch86(HELIX86, 1))]),
     (hr.ORDINALS, lambda b: b.replace(b'\x8d\x04\xd5', b'\x8d\x04\xd4')),
+    (hr.ORDINALS, lambda b: b[5:]),
     (hr.ROUTING, lambda b: b.replace(b'\x83\xf8\x03', b'\x83\xf8\x04')),
     (hr.ROUTING, None),
 ])
@@ -400,7 +419,7 @@ def test_unknown_program_left_alone(app):
 
 
 def test_without_program(app):
-    """The setup page's copy holds the catalog files only."""
+    """A setup page loaded before 2026-12-27 hands over the catalog files only."""
     (app / hp.PROGRAM).unlink()
     assert 'setup page' in hp.patch_rows(str(app), 'rows') and hp.check_rows(str(app), 'rows') == []
 
@@ -438,7 +457,7 @@ def test_real_program():
         data = f.read()
     assert hr.has_both(data) == {'x86_64': False, 'arm64': False}
     new, n, why = hr.patch(data)
-    assert n == 68 + 63 and why == {'x86_64': None, 'arm64': None}
+    assert n == 69 + 64 and why == {'x86_64': None, 'arm64': None}
     assert hr.has_both(new) == {'x86_64': True, 'arm64': True}
 
 
@@ -492,13 +511,13 @@ def rel_to(data, va, size):
 
 
 def test_win_sites():
-    """41 places eight (39 with DebugIrs left out on Windows, free id twice, the ordinals), 6 chains, 3 calls, the
+    """41 places eight (39 with DebugIrs left out on Windows, free id twice, the ordinals), 7 chains, 3 calls, the
     routing, two functions of our own; no place twice."""
     s = hr._win_sites()
     kinds = [w.split()[0] for _, _, _, w in s]
     assert (kinds.count('eight'), sum(w.startswith('flow ') and 'call' not in w and ':' not in w for *_, w in s),
             sum(' call ' in w for *_, w in s), kinds.count('routing'), sum(o == b'\xcc' * len(o) for _, o, _, _ in s)) \
-        == (41, 6, 3, 1, 2)
+        == (41, 7, 3, 1, 2)
     spans = sorted((a, a + len(n)) for a, _, n, _ in s)
     assert all(b <= c for (_, b), (c, _) in zip(spans, spans[1:]))
     assert all(len(o) == len(n) for _, o, n, _ in s)
@@ -510,7 +529,7 @@ def test_win_patch(exe):
     data, new = exe
     assert hr.has_both(data) == {'win32': False} and hr.has_both(new) == {'win32': True}
     out, n, why = hr.patch(data)
-    assert out == new and n == 51 and why == {'win32': None}
+    assert out == new and n == 52 and why == {'win32': None}
     for va, old, nb, _ in hr._win_sites():
         assert new[at(new, va):at(new, va) + len(nb)] == nb
     for va in (0x8c75b1, 0x8c7658, 0x88168f):                             # the patched calls: our own test
@@ -543,6 +562,19 @@ def test_win_unknown_or_done(exe):
         hr.patch(b'MZ exe')
 
 
+def test_win_copy_from_before_a_preset_read_again(exe, monkeypatch):
+    """HX Edit.exe as patched before 2026-12-27 (without the ordinal table's chain) is named, and not patched again."""
+    data, new = exe
+    a, was, now, _ = next(x for x in hr._win_sites() if 'again' in x[3])
+    old = bytearray(new)
+    assert old[at(new, a):at(new, a) + 1] == now
+    old[at(new, a):at(new, a) + 1] = was
+    monkeypatch.setattr(hr, 'WIN_BEFORE_AGAIN', hashlib.sha256(old).hexdigest())
+    assert hr.has_both(bytes(old)) == {'win32': hr.AGAIN_WHY}
+    with pytest.raises(hr.RowsError):
+        hr.patch(bytes(old))
+
+
 def test_win_rows(tmp_path, exe, monkeypatch):
     """hxedit_patch: a Windows copy's HX Edit.exe gets both rows, check and the line on the rows say so."""
     data, new = exe
@@ -570,6 +602,6 @@ def test_real_exe():
         data = f.read()
     assert hr.has_both(data) == {'win32': False}
     new, n, why = hr.patch(data)
-    assert n == 51 and why == {'win32': None} and hr.has_both(new) == {'win32': True}
+    assert n == 52 and why == {'win32': None} and hr.has_both(new) == {'win32': True}
     pe = struct.unpack_from('<I', data, 0x3c)[0]
     assert struct.unpack_from('<I', data, pe + 24 + 64)[0] == hr._pe_checksum(data, pe + 24 + 64)   # Line 6's checksum

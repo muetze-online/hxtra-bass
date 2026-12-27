@@ -698,6 +698,11 @@ def test_the_units_edit_view_has_four_knobs(m4emu, built_e0):
     assert Image(m4emu, built_e0, counts=(6, 6)).block_info(518) == (0, 6, 6)
     assert Image(m4emu, built_e0, counts=(6, 6)).view_info(518) == (0, 6, 6)
     assert Image(m4emu, built_e0, counts=(2, 2)).view_info(db.OUT_PRESET) == (0, 2, 2)
+    # with Rows (More Blocks), which only HX Edit shows
+    for info in ('info', 'view_info', 'block_info'):
+        im = Image(m4emu, built_e0, counts=(6, 6))
+        assert getattr(im, info)(db.OUT_PRESET) == (0, 4, 6)
+        assert [im.map(ui) for ui in range(5)] == [(0, 0), (1, 0), (3, 0), (4, 0), (0, 1)]
 
 
 @pytest.mark.firmware

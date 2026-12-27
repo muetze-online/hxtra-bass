@@ -1169,11 +1169,11 @@ def test_auto_gain_reads_the_blocks_switches(full, monkeypatch, name):
 # ---- whole builds through build.py, pinned as the other features' builds are
 
 DIST_BUILT_MD5 = {
-    'HX_DIST_XOVER': '04a031f1332c9da4097d88b8e932430c',
-    'HX_DIST_XOVER HX_NAM_SLOTS=0': '2eaa5ad6f3430a9d52387ccf163cf88f',               # Xenomorph Fuzz keeps its row and gets the knobs
+    'HX_DIST_XOVER': 'c8fd6314d916af458e224429ed226896',
+    'HX_DIST_XOVER HX_NAM_SLOTS=0': '6d1567cc7cd0f5b71c3e897ef76b0396',               # Xenomorph Fuzz keeps its row and gets the knobs
     # the page's worst selection, every DSP box and Real block names with no NAM: the most Entry 3 and RAM-run overlay
     'HX_NAM_SLOTS=0 HX_DIST_XOVER HX_DI_BLEND HX_HOLD_SUSTAIN HX_GR HX_CLICK HX_FX_GATE HX_GATE_SC HX_USB_MONITOR HX_MIDI_BLOCK '
-    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '6e62c55fa78287d20b596081255e9848',
+    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '902686b6075e48002e4251505a12d073',
 }
 
 
@@ -1203,4 +1203,4 @@ def test_dist_build(tmp_path, flags):
     assert hashlib.md5(out.read_bytes()).hexdigest() == DIST_BUILT_MD5[flags]
     assert len(kp.get_entry_swapped(kp.load_l6ia_from_any(str(out))[0], 3)) <= 0xf10f0
     _, _, summary = hxf_ram.plan(str(out), stock)
-    assert summary['end'] <= hxf_ram.RB_STAGE_BASE and summary['pool'][2] >= hxf_ram.POOL_MIN
+    assert summary['end'] <= hxf_ram.RB_DESC and summary['pool'][2] >= hxf_ram.POOL_MIN
