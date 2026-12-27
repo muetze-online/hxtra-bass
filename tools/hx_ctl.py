@@ -218,7 +218,7 @@ _FACTORY_BYTES = {}
 
 
 def _factory_bytes(path):
-    """Entry 12 (word-swapped) of a stock .hxf or .l6ia, or the bytes of an extracted entry; cached."""
+    """The factory presets (word-swapped) of a stock .hxf or .l6ia, or the bytes of an extracted entry; cached."""
     if path not in _FACTORY_BYTES:
         _FACTORY_BYTES[path] = _read_factory(path)
     return _FACTORY_BYTES[path]
@@ -227,8 +227,10 @@ def _factory_bytes(path):
 def _read_factory(path):
     if path.endswith(('.hxf', '.l6ia')):
         import patch_amp
+        import partition_guard
         l6ia_bytes, _ = patch_amp.load_l6ia_from_any(path)
-        return patch_amp.get_entry_swapped(l6ia_bytes, 12)
+        floor = partition_guard.floor_table(patch_amp.get_entry_swapped(l6ia_bytes, 0)) is not None
+        return patch_amp.get_entry_swapped(l6ia_bytes, 11 if floor else 12)
     return open(path, 'rb').read()
 
 
