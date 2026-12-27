@@ -291,3 +291,16 @@ def test_defaults_leave_the_hidden_knob_out():
     assert len(vals) == len(idx) and all(type(v) in (bool, int, float) for v in vals)
     lay = fr.hs.entry3_layouts(fr.hs.patch_amp.load_l6ia_from_any(hxf)[0])
     assert len(d[625][1]) == len(lay[625][1]) - 1 and "Smart" not in d[625][2]
+
+
+@pytest.mark.firmware
+def test_a_cab_number_gives_the_cab():
+    """The Amp+Cab lists carry the number of the cab next to the name of the amp: 59 is a cab, its amps are 0, 1, 486 and 760."""
+    hxf = os.environ.get("HX_STOMP_HXF")
+    if not hxf:
+        pytest.skip("HX_STOMP_HXF is not set")
+    lay = fr.hs.entry3_layouts(fr.hs.patch_amp.load_l6ia_from_any(hxf)[0])
+    cab = [p["name"] for p in lay[59][1]]
+    assert "Drive" not in cab and "Distance" in cab
+    assert all("Drive" in [p["name"] for p in lay[pid][1]] for pid in (0, 1, 486, 760))
+    assert len(lay) == 791
