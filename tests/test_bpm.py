@@ -453,9 +453,9 @@ def test_xl_builds_the_supported_bpm_settings(monkeypatch):
     for site in bpm.XL.store_write_calls:      # a tempo write repaints, as on the HX Stomp
         assert branch_target(site, original(site, 4)) == bpm.XL.store_write
         assert branch_target(site, read(site, 4)) != bpm.XL.store_write
-    for site in (*gr.PEDAL_LOCKS, *gr.PEDAL_SYNCS):    # BPM alone keeps Pedal Edit's transition lock order
+    for site in (*gr.PEDAL_LOCKS, *gr.PEDAL_SYNCS):    # Pedal Edit's transition lock order
         assert read(site, 4) != original(site, 4), hex(site)
-    assert read(gr.PEDAL_PAINT_LIT, 4) == original(gr.PEDAL_PAINT_LIT, 4)
+    assert read(gr.PEDAL_PAINT_LIT, 4) != original(gr.PEDAL_PAINT_LIT, 4)      # the GR meter, in every build
 
 
 def bits(f):
