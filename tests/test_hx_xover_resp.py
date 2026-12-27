@@ -110,6 +110,74 @@ def test_a_bad_signal_take_is_repeated_and_named(monkeypatch, tmp_path, bad, sai
     assert any(said in f for f in faults) and audio.made >= 2
 
 
+def _bass(secs=6.0):
+    """Eight plucked notes, the loud ones low: what a high pass leaves of it is another envelope."""
+    out, g, step = np.zeros(int(secs * RATE)), np.random.default_rng(7), int(secs * RATE) // 8
+    for k, (hz, a) in enumerate(((41.2, .3), (82.4, .1), (55., .25), (146.8, .05), (49., .3), (98., .08), (41.2, .25), (196., .06))):
+        n = k * step + int(g.integers(0, 2000))
+        t = np.arange(min(int(0.7 * RATE), len(out) - n)) / RATE
+        out[n:n + len(t)] += a * np.exp(-4 * t) * sum(np.sin(2 * np.pi * hz * h * t) / h ** 1.5 * np.exp(-h * t) for h in range(1, 40))
+        out[n:n + 480] += 0.1 * (0.4 - a) * g.standard_normal(480) * np.exp(-np.arange(480) / 100)     # the pluck
+    return out
+
+
+def _high_pass(v, hz=1000.0):
+    f = np.fft.rfftfreq(len(v), 1 / RATE) / hz
+    return np.fft.irfft(np.fft.rfft(v) * f ** 4 / np.sqrt(1 + f ** 8), len(v))
+
+
+BLOCKS = {"dry": lambda v: v, "drive": lambda v: np.tanh(20 * v), "highs": _high_pass,
+          "faint": lambda v: 0.01 * _high_pass(v),
+          "gated fuzz": lambda v: 0.003 * np.tanh(300 * _high_pass(v)) * (np.abs(_high_pass(v)) > 1e-4)}
+
+
+def test_the_envelope_alone_misplaces_a_high_passed_take():
+    sig = _bass()
+    y = _signal_take(sig, block=_high_pass)
+    assert abs(fr.find_signal(y, sig)[0] - 0.8 * RATE) > RATE
+    assert fr.find_wave(y, sig)[0] == int(0.8 * RATE)
+
+
+@pytest.mark.parametrize("block", BLOCKS)
+def test_what_a_block_leaves_of_the_signal_is_a_clean_take(block):
+    sig = _bass()
+    assert fr.signal_faults(_signal_take(sig, block=BLOCKS[block]), sig) == []
+
+
+def test_a_tone_near_the_last_bit_has_no_holes():
+    """At -120 dBFS a bass note stays below -140 dBFS for 50 samples at each zero crossing; lost samples are 0."""
+    sig = 0.3 * np.sin(2 * np.pi * 41.2 * np.arange(4 * RATE) / RATE) * np.repeat([1, 0.3, 0.6, 0.1], RATE)
+    y = np.concatenate([np.zeros(38400), 3e-6 * sig, np.zeros(81600)])
+    assert np.max(np.diff(np.flatnonzero(np.abs(y) >= 1e-7))) > 32
+    assert not any("silence" in f for f in fr.signal_faults(y, sig))
+    y[60000:60480] = 0
+    assert any("silence 1 x" in f for f in fr.signal_faults(y, sig))
+
+
+@pytest.mark.parametrize("block", BLOCKS)
+@pytest.mark.parametrize("part, said", [("late", "not played: the first 3"), ("stopped", "not played: the last 3"),
+                                        ("start", "cut off: the start"), ("end", "cut off: the end"), ("hole", "silence"),
+                                        ("noise", "")])
+def test_a_disturbed_take_is_found_behind_any_block(block, part, said):
+    """The player started late or stopped early (the block's noise goes on), the recorder did, samples are lost, or
+    nothing was played."""
+    sig = _bass()
+    y = _signal_take(sig, start=-1.0 if part == "start" else 0.8, block=BLOCKS[block])
+    noise, half = 1e-6 * np.random.default_rng(2).standard_normal(len(y)), int(0.8 * RATE) + len(sig) // 2
+    if part == "late":
+        y[:half] = noise[:half]
+    elif part == "stopped":
+        y[half:] = noise[half:]
+    elif part == "end":
+        y = y[:int(0.8 * RATE) + len(sig) - RATE]
+    elif part == "hole":
+        y[half:half + 2400] = 0
+    elif part == "noise":
+        y = noise
+    faults = fr.signal_faults(y, sig)
+    assert faults and any(said in f for f in faults)
+
+
 # --------------------------------------------------------------------------- main
 
 KNOBS = {"Gain": 0, "Frequency": 1, "Dry Level": 2, "Wet Level": 3, "Mode": 4, "Boost": 5, "Level": 6}

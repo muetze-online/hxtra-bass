@@ -66,6 +66,7 @@ PER_OCT = 12
 RATE = 48000
 FOUND = 20                                   # align()'s ratio from which the noise counts as found
 LIN_BELOW = 3.0                              # dB between output and linear part from which summary.txt says so
+WAVE_FOUND = 100                             # find_wave()'s ratio from which a recording counts as found
 TRIM = 0.3                                   # seconds dropped at the start of each recording
 
 
@@ -371,13 +372,11 @@ def find_signal(y, sig, hop=240):
     """(first sample of sig in the recording y, match 0..1) by the two envelopes, in steps of `hop` samples: a drive or
     a filter changes the waveform more than the envelope. The start is negative, or the end past y, where y holds
     only a part of sig."""
-    def env(v):
-        return np.sqrt(np.mean(v[:len(v) // hop * hop].reshape(-1, hop) ** 2, axis=1))
     rest = 20                                                # steps of silence around sig: an even tone has edges too
-    b = np.pad(env(sig), rest)
+    b = np.pad(_levels(sig, hop), rest)
     b = b - b.mean()
     pad = len(b) // 2 + rest
-    a = np.pad(env(y), pad)
+    a = np.pad(_levels(y, hop), pad)
     n = 1 << int(np.ceil(np.log2(len(a) + len(b))))
     c = np.fft.irfft(np.fft.rfft(a, n) * np.conj(np.fft.rfft(b, n)), n)[:len(a) - len(b) + 1]
     k = int(np.argmax(c))
@@ -386,29 +385,82 @@ def find_signal(y, sig, hop=240):
     return (k - pad + rest) * hop, float(q)
 
 
+def _levels(v, hop):
+    return np.sqrt(np.mean(v[:len(v) // hop * hop].reshape(-1, hop) ** 2, axis=1))
+
+
+def find_wave(y, sig, near=480):
+    """(first sample of sig in y, the peak's ratio to the median of |correlation|, sig as the block colours it) by the
+    waveforms. For a take whose envelope is not sig's: a high pass at 1 kHz leaves a bass its attacks only, a fuzz
+    levels it. sig is whitened, or its loudest notes alone would make broad peaks; the plain correlation, less
+    ambiguous for one note, then sets the sample. The colour is |Y| / |S| in 1/3 octaves."""
+    n = 1 << int(np.ceil(np.log2(len(y) + len(sig))))
+    Y, S = np.fft.rfft(y, n), np.fft.rfft(sig, n)
+    lags = np.r_[-len(sig) + 1:len(y)]
+    plain = np.abs(np.fft.irfft(Y * np.conj(S), n)[lags])
+    white = np.abs(np.fft.irfft(Y * np.conj(S) / (np.abs(S) + 1e-3 * np.abs(S).max() + 1e-30), n)[lags])
+    i = int(np.argmax(white))
+    lo = max(i - near, 0)
+    band = np.floor(3 * np.log2(np.maximum(np.arange(len(S)) * RATE / n, 20) / 20)).astype(int)
+    gain = np.sqrt(np.bincount(band, np.abs(Y) ** 2) / (np.bincount(band, np.abs(S) ** 2) + 1e-30))
+    return (int(lags[lo + np.argmax(plain[lo:i + near + 1])]), float(white[i] / (np.median(white) + 1e-30)),
+            np.fft.irfft(S * gain[band], n)[:len(sig)])
+
+
 def signal_faults(y, sig, mute=32, quiet=1e-4):
-    """What is wrong with a take of the recording sig, as a list of texts: not in it, its start or end cut off, or
-    `mute` samples or more of digital silence while sig is above `quiet` (-80 dBFS). A sample jump is not judged:
-    a tone's phase through a block moves its lag as much."""
+    """What is wrong with a take of the recording sig, as a list of texts: not in it, its start or end cut off or
+    not played (unplayed), or `mute` samples or more of digital silence while sig is above `quiet` (-80 dBFS). A sample
+    jump is not judged: a tone's phase through a block moves its lag as much."""
     if np.max(np.abs(y)) < 1e-7:
         return ["silence throughout"]
-    k, match = find_signal(y, sig)
-    if match < 0.3:
-        return [f"the signal is not found (envelope match {match:.2f})"]
+    k, ratio, heard_as = find_wave(y, sig)
+    if ratio < WAVE_FOUND:                                   # a block that shifts the pitch leaves the envelope only
+        k, match = find_signal(y, sig)
+        if match < 0.3:
+            return [f"the signal is not found (envelope match {match:.2f}, waveform {ratio:.0f})"]
     out, near = [], 480                                      # the envelopes place it to within 10 ms
     heard = np.flatnonzero(np.abs(sig) > quiet)
     if k + heard[0] < -near:
         out.append(f"cut off: the start of the signal, {-k - heard[0]} samples")
     if k + heard[-1] > len(y) + near:
         out.append(f"cut off: the end of the signal, {k + heard[-1] - len(y)} samples")
+    out += unplayed(y, heard_as, k)
     loud = np.flatnonzero(np.abs(y) >= 1e-7)
-    gaps = np.diff(loud) - 1
-    holes = [int(gaps[i]) for i in np.flatnonzero(gaps >= mute)
-             if np.sqrt(np.mean(np.square(sig[max(loud[i] + 1 - k, 0):max(loud[i + 1] - k, 0)] if loud[i + 1] > k
-                                          and loud[i] + 1 - k < len(sig) else [0.0]))) > quiet]
+    holes = []
+    for i in np.flatnonzero(np.diff(loud) - 1 >= mute):
+        g, e = int(loud[i]) + 1, int(loud[i + 1])
+        played = sig[max(g - k, 0):max(e - k, 0)]
+        if not len(played) or np.sqrt(np.mean(played ** 2)) <= quiet:
+            continue
+        beside = max(np.max(np.abs(y[max(g - 240, 0):g])), np.max(np.abs(y[e:e + 240])))
+        if beside > 1e-5 or not np.any(y[g:e]):              # else a tone near -120 dBFS crosses zero: no loss
+            holes.append(e - g)
     if holes:
         out.append(f"silence {len(holes)} x, longest {max(holes)} samples")
     return out
+
+
+def unplayed(y, ref, k, hop=2400):
+    """Ends of the take where ref (the signal as the block colours it, from sample k of y on) should sound and only the
+    block's own noise is there: the player started late or stopped early. A gate and a high pass mute quiet notes at
+    an end too, so a step of `hop` samples counts only when ref is louder there than in most steps that do sound."""
+    a, b = max(k, 0), min(k + len(ref), len(y))
+    want, got = _levels(ref[a - k:b - k], hop), _levels(y[a:b], hop)
+    if len(got) < 8:
+        return []
+    floor = max(float(np.min(_levels(y, hop))), 1e-7)
+    on = got > 2 * floor
+    if not on.any():
+        return []
+    first, last = int(np.argmax(on)), len(on) - int(np.argmax(on[::-1]))
+    inner = np.arange(len(on))
+    inner = (inner >= first) & (inner < last)
+    need = np.median(want[inner & on])
+    mute = want[inner & ~on]
+    if len(mute):
+        need = max(need, float(mute.max()))
+    return [f"not played: the {words} {len(part) * hop / RATE:.2f} s of the signal"
+            for part, words in ((want[:first], "first"), (want[last:], "last")) if np.sum(part > need) >= 2]
 
 
 def welch(y, x=None, n=NFFT):
