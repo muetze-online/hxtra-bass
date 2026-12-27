@@ -752,16 +752,19 @@ class Channel:
         """Select the service. While the unit has notifications to send, its reply may come behind pieces of them, in one
         packet: a header without its body, a body without its header, the reply itself cut short (Helix Floor, 6 of about
         420 openings, 2026-12-27). Read as messages, such a piece gave a wrong reply, or a length of 262144 and a read that did
-        not end. The reply was the last thing in the packet each time and the next packet began with a header."""
+        not end. The reply was the last thing in the packet each time and the next packet began with a header.
+        For the first links after the unit's start the header's second field is 0, not the service, and whole notifications
+        may follow the reply (measured the same day)."""
         self._write(struct.pack('<HHIB', 1, self.svc, 1, self.svc))
-        want = struct.pack('<HIB', self.svc, 1, self.svc)       # from the header's second field on
+        svc = b'[\\x00\\x%02x]\\x00' % self.svc                    # the header's second field; then the length and the body
+        want = re.compile(svc + re.escape(struct.pack('<IB', 1, self.svc)))
         end = time.monotonic() + timeout
-        while want not in self.st.rxbuf:
+        while not (found := list(want.finditer(self.st.rxbuf))):
             if time.monotonic() > end:
                 raise HxError('service %d select: no reply within %.1f s, but %s'
                               % (self.svc, timeout, hxu.hexs(self.st.rxbuf[:64]) or 'nothing'))
             self.st.poll()
-        self.st.read(self.st.rxbuf.rfind(want) + len(want), timeout, 'select reply')
+        self.st.read(found[-1].end(), timeout, 'select reply')
         self.st.window_update()
 
     def _check(self):

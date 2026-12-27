@@ -117,8 +117,14 @@ def read_wav(path):
     return x[::ch], rate
 
 
+AMP_CAB_KINDS = (18, 33)              # block kinds of the Amp+Cab lists: amp with a legacy cab, amp with a mic cab
+
+
 def entry3_layouts(l6ia):
-    """{preset_id: (model name, [param dicts in slot order, ints decoded])} through the browser rows' name index."""
+    """{preset_id: (model name, [param dicts in slot order, ints decoded])} through the browser rows' name index.
+
+    The rows of the Amp+Cab lists name the amp but carry the preset ID of its cab: they are left out. The amp has
+    its own ID in the Amp list, and the number of a cab then gives the cab (80 numbers gave an amp before)."""
     e3 = patch_amp.parse_entry3_full(patch_amp.get_entry_swapped(l6ia, 3))
     by_name = {m["words"][2]: m for m in e3["models"]}
     e0 = patch_amp.get_entry_swapped(l6ia, 0)
@@ -131,9 +137,9 @@ def entry3_layouts(l6ia):
     for idx in range(patch_amp.E0_BLIST_SLOTS):
         lp, lc = u32(A.BLIST_PTR_TAB + 4 * idx), u32(A.BLIST_CNT_TAB + 4 * idx)
         for k in range(lc if lp else 0):
-            _, mi, _, pid = struct.unpack("<IIiH", vr(lp + 48 * k, 14))
+            kind, mi, _, pid = struct.unpack("<IIiH", vr(lp + 48 * k, 14))
             m = by_name.get(mi)
-            if m is None or pid in out:
+            if m is None or pid in out or kind in AMP_CAB_KINDS:
                 continue
             ps = []
             for p in sorted(m["params"], key=lambda p: p["slot"]):
