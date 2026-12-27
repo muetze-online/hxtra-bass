@@ -77,7 +77,7 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 
 HX Edit only knows the knobs in its own catalog, so it hides the ones HXtra bass adds and leaves them out of `.hlx` and `.hls` exports. `tools/hxedit_patch.py` teaches a **copy** of HX Edit, named HXtra bass Edit, the knobs of your build: the copy shows them, its exports and imports keep them, and it counts DSP as your build does. It runs on a Mac and needs the `.hxf` you installed. Easiest: step 5 of the [setup page](https://muetze-online.github.io/hxtra-bass/web/#hx-edit) patches it in the browser and gives you an installer to double-click, no command line. Step by step, and from the command line: [docs/hx-edit.md](docs/hx-edit.md).
 
-Since v1.2.1-bass.7 HXtra bass Edit also shows and edits both block rows of More Blocks (up to 16 blocks), on a Mac with Apple silicon; the setup page's copy, Intel Macs and Windows show the top row only. Ran on an HX Stomp from RAM with parallel and serial presets; see [docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows).
+Since v1.2.1-bass.7 HXtra bass Edit also shows and edits both block rows of More Blocks (up to 16 blocks), on a Mac or on Windows (HX Edit 3.82), made with the command line or the setup page. Ran on an HX Stomp from RAM with parallel and serial presets; see [docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows).
 
 Planned next: crossover for mod blocks, a port to the Helix Floor. See the [Roadmap](#roadmap).
 
@@ -386,7 +386,7 @@ Up to 16 blocks a preset, on the two rows of eight the Edit view already has: th
 - **Move mode** moves the selected block within its own row. The Path knob moves it to the other row when that row's cell is empty.
 - A preset with no Split looks and works as stock.
 - **HX Edit**, as installed, shows the top row's 8 blocks only. While a preset has two blocks in a column, or is serial or tail with a block on the bottom row, the HX Stomp refuses HX Edit's drags that would rewrite the whole preset ("Failed to move item(s)"), so nothing on the bottom row is lost. Edit those presets on the HX Stomp or in HXtra bass Edit.
-- **[HXtra bass Edit](docs/hx-edit.md#more-blocks-both-rows)** shows and edits both rows when it is made with `tools/hxedit_patch.py` on a Mac (Apple silicon or Intel), or on Windows with `tools/hxedit_patch.py` or the setup page (HX Edit 3.82, not yet run on a Windows PC), for a build whose More Blocks takes both rows from HX Edit (development builds so far). A serial preset shows as two rows with a Split and a Merge and stays serial. Move the blocks of a preset with a tail on the HX Stomp. The setup page's Mac copy shows the top row only.
+- **[HXtra bass Edit](docs/hx-edit.md#more-blocks-both-rows)** shows and edits both rows when it is made with `tools/hxedit_patch.py` or the setup page, on a Mac (Apple silicon or Intel) or on Windows (HX Edit 3.82, not yet run on a Windows PC), for a build whose More Blocks takes both rows from HX Edit (development builds so far). A serial preset shows as two rows with a Split and a Merge and stays serial. Move the blocks of a preset with a tail on the HX Stomp.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#more-blocks"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 

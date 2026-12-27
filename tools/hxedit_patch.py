@@ -1361,7 +1361,7 @@ def patch_rows(app, image, write=True):
         return None
     path = program(app)
     if not os.path.isfile(path):
-        return 'the program is not here (the setup page patches the catalog only); hxedit_patch.py patch does both'
+        return 'the program is not here (a setup page loaded before 2026-12-27 patches the catalog only: load it again)'
     import hxedit_rows                                # here: only a copy with HX Edit's program needs it
     with open(path, 'rb') as f:
         data = f.read()
@@ -1392,7 +1392,7 @@ def patch_names(app, image, write=True):
         return None
     path = program(app)
     if not os.path.isfile(path):
-        return 'the program is not here (the setup page patches the catalog only); hxedit_patch.py patch does it'
+        return 'the program is not here (a setup page loaded before 2026-12-27 patches the catalog only: load it again)'
     import hxedit_globals
     from hxedit_rows import WHERE, RowsError
     with open(path, 'rb') as f:

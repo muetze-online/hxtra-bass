@@ -557,7 +557,7 @@ function ramPlan(p, step, file) {
   }
 }
 
-// The patch of HX Edit's catalog files for the image (hxedit_patch.patch_app on a copy that holds only those files,
+// The patch of HX Edit's catalog files and program for the image (hxedit_patch.patch_app on a copy that holds only those,
 // unsigned, the icon left to the installer), then its offline check. Only the files that changed go back.
 var HXEDIT = [
   "import hashlib, inspect, io, json, os, plistlib, sys",

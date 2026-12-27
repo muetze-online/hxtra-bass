@@ -22,6 +22,7 @@ EVIL = 'HXtra_v1.hxf"; touch /tmp/hxe-$USER; "'
 NODE = r"""
 const H = require(process.argv[1]);
 const files = [{ path: "Contents/Info.plist", bytes: new TextEncoder().encode("plist").buffer },
+               { path: "Contents/MacOS/HX Edit", bytes: new TextEncoder().encode("program").buffer },
                { path: "Contents/Resources/hxtra-knobs.json", bytes: new TextEncoder().encode("{}").buffer }];
 const md5 = Object.fromEntries(H.NEED.map((n, i) => [n, i.toString(16).padStart(32, "0")]));
 const blob = H.makeZip({ files, md5, version: "3.82" }, process.argv[3]);
@@ -55,11 +56,16 @@ def test_zip(made):
         assert (infos[cmd].external_attr >> 16) & 0o777 == 0o755
         assert infos[cmd].date_time[0] >= 2025
         assert f.read(f'{h["DIR"]}/files/Contents/Resources/hxtra-knobs.json') == b"{}"
+        program = f'{h["DIR"]}/files/{hp.PROGRAM}'
+        assert (infos[program].external_attr >> 16) & 0o777 == 0o755             # else macOS can't start the copy
+        assert (infos[f'{h["DIR"]}/files/Contents/Info.plist'].external_attr >> 16) & 0o777 == 0o644
         assert all(n.startswith(h["DIR"] + "/") for n in infos)
         script = f.read(cmd).decode()
     assert f"{hp.ICON_FILE}.icns" in script and f"bass >/dev/null" in script     # the patcher's icon file and label
     assert '"; touch' not in script and "$USER" not in script                    # the image's name can't break out
     assert "HXtra_v1.hxf__ touch _tmp_hxe-_USER_ _" in script
+    assert hp.PROGRAM in h["NEED"]                                                # both rows, instrument names
+    assert script.index(f'chmod 755 "$dst/{hp.PROGRAM}"') < script.index("codesign --force")
     for rel in h["NEED"]:
         assert f"'{rel}'" in script
 
