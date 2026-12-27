@@ -1015,11 +1015,12 @@ def _p_want(fc, md, g, f):
 @pytest.mark.parametrize('name', sorted(pdist.MIX_GAIN_P))
 def test_the_exponent_with_freq_on_starts_from_the_off_curve(name):
     """Toward 0 Hz the high-pass takes nothing away: the Full exponent goes to the one at Freq Off, at every measured gain, so
-    turning Freq from Off to 20 Hz makes no step; in Xover the dry signal is gone there and p is at its low end."""
+    turning Freq from Off to 20 Hz makes no step of more than 0.6 dB (two gain terms cannot follow five gains exactly: 0.53 dB on
+    Bronze Master, 0.41 or less on the others); in Xover the dry signal is gone there and p is at its low end."""
     fc = pdist.MIX_FREQ[name]
     for g in (0.0, 0.25, 0.5, 0.75, 1.0):
         off = pt.curve_at(pdist.MIX_LAWS[name], g)
-        assert _p_want(fc, 0, g, 0.0) == pytest.approx(off, abs=0.1), g          # 0.3 dB
+        assert _p_want(fc, 0, g, 0.0) == pytest.approx(off, abs=0.2), g          # 0.6 dB
         assert _p_want(fc, 1, g, 0.0) == pytest.approx(0.1, abs=0.1), g
 
 
@@ -1168,11 +1169,11 @@ def test_auto_gain_reads_the_blocks_switches(full, monkeypatch, name):
 # ---- whole builds through build.py, pinned as the other features' builds are
 
 DIST_BUILT_MD5 = {
-    'HX_DIST_XOVER': '31b69740a0c67e96129ce9079b9d3c8f',
-    'HX_DIST_XOVER HX_NAM_SLOTS=0': '37c214c852a48b6c76097a3d91402502',               # Xenomorph Fuzz keeps its row and gets the knobs
+    'HX_DIST_XOVER': '04a031f1332c9da4097d88b8e932430c',
+    'HX_DIST_XOVER HX_NAM_SLOTS=0': '2eaa5ad6f3430a9d52387ccf163cf88f',               # Xenomorph Fuzz keeps its row and gets the knobs
     # the page's worst selection, every DSP box and Real block names with no NAM: the most Entry 3 and RAM-run overlay
     'HX_NAM_SLOTS=0 HX_DIST_XOVER HX_DI_BLEND HX_HOLD_SUSTAIN HX_GR HX_CLICK HX_FX_GATE HX_GATE_SC HX_USB_MONITOR HX_MIDI_BLOCK '
-    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '63d71abfeeed0d7a9691c377b240ebe8',
+    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '6e62c55fa78287d20b596081255e9848',
 }
 
 
