@@ -19,7 +19,7 @@ preset's load restores the controllers' stored values (RESTORE) and under EXP Po
 is SNAPSHOT. EXP Position is the settings 66, 71, 72 (0 Snapsht, 1 Preset, 2 Global).
 
 After long_press, which checks DRIVE's first bytes, and every feature on the Home paint; before virtual and menu. Both bases, no DSP code.
-Checked in the emulator: tests/test_floor_exp_display.py. Not yet run on a unit."""
+Checked in the emulator: tests/test_floor_exp_display.py. Run on a unit 2026-12-27 (stock base, started from RAM)."""
 import os
 import struct
 
