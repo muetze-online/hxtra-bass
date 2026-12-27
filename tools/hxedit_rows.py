@@ -461,6 +461,20 @@ def _pe_checksum(data, at):
     return s + len(data)
 
 
+def unsigned(data):
+    """The PE32 program DATA without its signature, if it has one, and with its checksum set."""
+    out, pe = bytearray(data), _pe(data)[2]
+    sec = pe + 24 + 96 + 8 * 4                                       # the certificate table (offset, size)
+    cert, size = struct.unpack_from('<II', out, sec)
+    if cert:
+        if cert + size != len(out):
+            raise RowsError('the signature is not at the end of the file')
+        del out[cert:]
+        struct.pack_into('<II', out, sec, 0, 0)
+    struct.pack_into('<I', out, pe + 24 + 64, _pe_checksum(out, pe + 24 + 64))
+    return out
+
+
 def _win_patch(data):
     """HX Edit.exe 3.82 DATA with both rows: the places changed, Line 6's signature (broken by the change) taken off, the
     checksum set. RowsError for any other file."""
@@ -468,21 +482,14 @@ def _win_patch(data):
     if h != WIN_STOCK:
         raise RowsError('has the change already' if h == WIN_DONE else
                         'not HX Edit.exe 3.82 as Line 6 ships it (its SHA-256 differs)')
-    base, secs, pe = _pe(data)
+    base, secs, _ = _pe(data)
     out = bytearray(data)
     for va, old, new, what in _win_sites():
         at = next(off + va - s for s, size, off in secs if s <= va < s + size)
         if out[at:at + len(old)] != old:
             raise RowsError(f'{what}: not the bytes expected at 0x{va:x}')
         out[at:at + len(new)] = new
-    sec = pe + 24 + 96 + 8 * 4                                       # the certificate table (offset, size)
-    cert, size = struct.unpack_from('<II', out, sec)
-    if cert + size != len(out):
-        raise RowsError('the signature is not at the end of the file')
-    del out[cert:]
-    struct.pack_into('<II', out, sec, 0, 0)
-    struct.pack_into('<I', out, pe + 24 + 64, _pe_checksum(out, pe + 24 + 64))
-    return bytes(out)
+    return bytes(unsigned(out))
 
 
 def _win_state(data):

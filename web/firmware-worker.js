@@ -134,6 +134,7 @@ var SOURCES = [
   "tools/features/volume_off.py",
   "tools/hxedit_patch.py",
   "tools/hxedit_rows.py",
+  "tools/hxedit_globals.py",
   "tools/kit_patch_amp.py",
   "tools/sharc/entry4_blob.py",
   "tools/sharc/pmap.py",
