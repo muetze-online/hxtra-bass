@@ -160,6 +160,7 @@ def fake_firmware(monkeypatch):
     monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: {})          # no DSP costs: loads stay (test_dsp_load sets them)
     monkeypatch.setattr(hp, 'device_name', lambda hxf: 'HX Stomp')     # the stub images are no firmware
     monkeypatch.setattr(hp, 'require_stock', lambda hxf: None)
+    monkeypatch.setattr(hp, 'keeps_names', lambda hxf: False)     # no Instrument Level (tests/test_hxedit_globals.py)
     monkeypatch.setattr(hp, 'browser_pids', lambda hxf: set())    # no browser lists: nothing to show (test_unhide sets them)
     monkeypatch.setattr(hp, 'pad_labels', lambda hxf: None)       # no Instrument Level (test_guitar_pad sets it)
     monkeypatch.setattr(hp, 'takes_rows', lambda hxf: False)      # no More Blocks (tests/test_hxedit_rows.py)
@@ -1073,6 +1074,7 @@ H.model_pids = lambda hxf, ms: {{m['name']: {pids!r}[m['name']] for m in ms}}
 H.device_name, H.require_stock = lambda hxf: 'HX Stomp', lambda hxf: None
 H.dsp_costs, H.browser_pids, H.pad_labels = lambda hxf: {{}}, lambda hxf: set(), lambda hxf: None
 H.takes_rows = lambda hxf: True
+H.keeps_names = lambda hxf: False
 print(hxedit({str(win_copy(app))!r}, {str(d / 'image.hxf')!r}, {str(d / 'stock.hxf')!r}, 'model'))
 """
     r = subprocess.run([sys.executable, '-I', '-c', code], cwd=d, capture_output=True, text=True)
