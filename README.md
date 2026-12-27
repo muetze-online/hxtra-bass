@@ -81,7 +81,7 @@ HX Edit only knows the knobs in its own catalog, so it hides the ones LoXtra add
 
 Since v1.2.1-bass.7 LoXtra Edit also shows and edits both block rows of More Blocks (up to 16 blocks), on a Mac or on Windows (HX Edit 3.82), made with the command line or the setup page. Ran on an HX Stomp from RAM with parallel and serial presets; see [docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows).
 
-Planned next: a port to the Helix Floor and a sample player. See the [Roadmap](#roadmap).
+Planned next: a port to the Helix Floor. See the [Roadmap](#roadmap).
 
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/#recovery"><img src="docs/assets/safe.svg" alt="100% safe for your HX Stomp: LoXtra never touches the bootloader, so the stock firmware can always go back on." width="100%"></a>
@@ -648,16 +648,12 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
   - ✅ The Floor in the setup page (built, not published yet).
   - ⬜ The last tests on the unit.
   - ⬜ Release.
-- **Sample player:** a note on the bass plays a sound of your own at the pitch you play, in unison or octaves. The samples can be loaded and stay after a restart.
-  - ✅ The stock synths' pitch detection measured on an HX Stomp: good enough to go on with.
-  - ✅ Waves cut from a sample play in a stock synth block, on an HX Stomp from RAM. Each wave stands still; the sample's own movement isn't played yet.
-  - ⬜ Listening test, then the decision on a block of its own.
-  - ⬜ Loading samples that stay after a restart.
 
 **Later**
 
 - **Crossover for mod blocks:** only the signal above an adjustable frequency goes into the effect; the frequencies below pass unchanged.
 - **LFO knobs for the synth filters.**
+- **Sample player:** a note on the bass plays a sound of your own at the pitch you play, in unison or octaves. A side project, with no date.
 
 **Done**
 
