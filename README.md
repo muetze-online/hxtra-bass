@@ -81,7 +81,7 @@ HX Edit only knows the knobs in its own catalog, so it hides the ones LoXtra add
 
 Since v1.2.1-bass.7 LoXtra Edit also shows and edits both block rows of More Blocks (up to 16 blocks), on a Mac or on Windows (HX Edit 3.82), made with the command line or the setup page. Ran on an HX Stomp from RAM with parallel and serial presets; see [docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows).
 
-Planned next: crossover for mod blocks, a port to the Helix Floor. See the [Roadmap](#roadmap).
+Planned next: a port to the Helix Floor and a sample player. See the [Roadmap](#roadmap).
 
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/#recovery"><img src="docs/assets/safe.svg" alt="100% safe for your HX Stomp: LoXtra never touches the bootloader, so the stock firmware can always go back on." width="100%"></a>
@@ -640,13 +640,32 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 
 ## Roadmap
 
-Planned for later versions of this fork (not built yet unless marked done):
+**Next**
+
+- **Port to the Helix Floor**, planned for the next release:
+  - ✅ Runs installed on muetze's Helix Floor, with and without NAM A2 Lite.
+  - ✅ The HX Stomp's features ported, those the Floor lacks and has room for.
+  - ✅ The Floor in the setup page (built, not published yet).
+  - ⬜ The last tests on the unit.
+  - ⬜ Release.
+- **Sample player:** a note on the bass plays a sound of your own at the pitch you play, in unison or octaves. The samples can be loaded and stay after a restart.
+  - ✅ The stock synths' pitch detection measured on an HX Stomp: good enough to go on with.
+  - ✅ Waves cut from a sample play in a stock synth block, on an HX Stomp from RAM. Each wave stands still; the sample's own movement isn't played yet.
+  - ⬜ Listening test, then the decision on a block of its own.
+  - ⬜ Loading samples that stay after a restart.
+
+**Later**
 
 - **Crossover for mod blocks:** only the signal above an adjustable frequency goes into the effect; the frequencies below pass unchanged.
-- ✅ **DI blend at the output** (done in v1.2.1-bass.4): the HX Stomp's input signal, unprocessed, mixed into the output at an adjustable level. See [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend).
 - **LFO knobs for the synth filters.**
-- ✅ **Input level per bass and per preset** (done in v1.2.1-bass.7): one level for each bass, which every preset follows, and one of its own for each preset. See [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level).
-- **Port to the Helix Floor.**
+
+**Done**
+
+- ✅ **Distortion Mix** (v1.2.1-bass.2, one Mix knob with Auto-Gain since v1.2.1-bass.3): drive above an adjustable frequency, the clean lows underneath. See [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover).
+- ✅ **LoXtra Edit** (v1.2.1-bass.3, on Windows since v1.2.1-bass.5, both rows of More Blocks since v1.2.1-bass.7): a copy of HX Edit that knows the added knobs. See [docs/hx-edit.md](docs/hx-edit.md).
+- ✅ **DI blend at the output** (v1.2.1-bass.4, DI Delay since v1.2.1-bass.7): the HX Stomp's input signal, unprocessed, mixed into the output at an adjustable level. See [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend).
+- ✅ **Input level per bass and per preset** (v1.2.1-bass.7): one level for each bass, which every preset follows, and one of its own for each preset. See [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level).
+- ✅ **Transient Shaper** (v1.2.1-bass.7): the stock firmware's hidden block, in the browser. See [Transient Shaper](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper).
 
 ## Known issues
 
