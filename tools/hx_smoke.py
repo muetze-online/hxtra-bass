@@ -7,7 +7,8 @@ usage: python3 tools/hx_smoke.py IMAGE [--stock STOCK.hxf]
 
 IMAGE (.hxf or .l6ia, e.g. build/HX_Stomp_v3.80.0_HXtra.hxf) runs from RAM
 (tools/hx_ramrun.sh: the eMMC is not touched, what the image saves stays in RAM, a power
-cycle brings the installed firmware back) and is driven with tools/hx_ctl.py. Cases, with
+cycle brings the installed firmware back) and is driven with tools/hx_ctl.py. HX_RAMRUN=COMMAND
+in the environment starts it with COMMAND IMAGE STOCK instead (exit 0: it runs). Cases, with
 their tags (--only / --skip take names or tags, comma-separated; --list prints them):
 
   boot              control   the unit answers after the RAM run
@@ -63,6 +64,7 @@ purpose). Exit status 0 when nothing failed.
 import json
 import math
 import os
+import shlex
 import statistics
 import struct
 import subprocess
@@ -340,6 +342,9 @@ def record(seconds, tries=4):
 
 def ramrun(image, stock):
     l6ia, _ = patch_amp.load_l6ia_from_any(image)
+    if os.environ.get("HX_RAMRUN"):                          # one's own way to start an image, see the docstring
+        r = subprocess.run([*shlex.split(os.environ["HX_RAMRUN"]), image, stock], cwd=ROOT, timeout=900)
+        return r.returncode == 0 and alive(tries=40), l6ia
     tmp = tempfile.mktemp(suffix=".l6ia")
     open(tmp, "wb").write(l6ia)
     r = subprocess.run(["sh", "tools/hx_ramrun.sh", tmp, stock], cwd=ROOT, capture_output=True, text=True, timeout=600)
