@@ -290,6 +290,34 @@ def test_a_change_of_type_alone_is_sent():
     assert h.blocks(h.decode_preset(blob)[1])[1][20][11][4][0] is True
 
 
+@pytest.mark.parametrize("model,kind", [(377, 23), (379, 23), (573, 24), (786, 24)])
+def test_set_model_sends_the_kind_the_unit_keeps(unit, run, model, kind):
+    """The unit makes these kinds of any other: sent as 1, a block that works read back as different."""
+    def keep(sec):
+        sec[0][22][1][20][9] = kind
+        return sec
+    unit.alter = keep
+    args = "set-model", "--slot", 0, "--model-id", model, "--params", "0.5"
+    code, out, err = run(*args)
+    assert code == 0 and "verified" in out, err
+    code, _, err = run(*args, "--kind", 1)                       # what is asked for goes out as it is
+    assert code == h.EXIT_DIFFERS and "sent 1, came back %d" % kind in err
+
+
+def test_a_known_kind_goes_before_the_one_in_a_preset():
+    """The factory presets carry the Feedbacker with kind 1."""
+    old = fake_unit.with_block(model_id=786, params=[0.5], kind=1)
+    assert h.find_kind_and_params(old, 786) == (24, [0.5])
+    assert h.blocks(h.set_model(old, 0, 1, 786))[2][20][9] == 24
+
+
+def test_a_known_kind_brings_no_knobs_of_another_model(monkeypatch):
+    monkeypatch.setattr(h, "FACTORY_PRESETS", "")
+    monkeypatch.setattr(h, "kind_params", lambda *a, **k: [0.5] * 24)
+    with pytest.raises(h.HxError, match="no parameter values known for model 379"):
+        h.set_model(fake_unit.empty_preset(), 0, 0, 379)
+
+
 def test_a_cab_nobody_has_is_refused(unit, run, monkeypatch):
     """Without a template the block went out without its cab."""
     monkeypatch.setattr(h, "find_cab_template", lambda *a, **k: None)

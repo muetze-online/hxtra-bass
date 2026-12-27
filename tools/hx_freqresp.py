@@ -158,7 +158,7 @@ def not_set(model, vals, kind=None):
 
 
 def place(c):
-    kind = c.get("kind", 1)
+    kind = c.get("kind", hx_ctl.KNOWN_KIND.get(c["model"], 1))
     r = ctl("set-model", "--slot", "0", "--model-id", str(c["model"]), "--clear-after", "--clear-path-b",
             "--kind", str(kind), "--params", fmt_params(c["params"]))
     if "verified" not in r.stdout:
