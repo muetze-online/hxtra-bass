@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-27
+
+- **EXP Display for the Helix Floor** (development builds only, [docs/research/features/exp-display.md](docs/research/features/exp-display.md#helix-floor-exp_display-in-toolsfloor_overlaypy-toolspatch_floor_exp_displaypy-srcm4floorfloor_exp_displays)): the positions of two of the three pedals on the Home screen, a bar at each edge with the pedal's name and 0 to 100 beside it. Global Settings > HXtra > EXP Display picks EXP 1, EXP 2, EXP 3 or Off for each side; both start Off. Not yet run on a unit.
+
 ## 2026-12-25
 
 - **HXtra bass Edit for the Helix Floor knows the newer blocks and knobs** (development builds only, [docs/hx-edit.md](docs/hx-edit.md#helix-floor)): the Metronome, MIDI and Phones blocks, the FX Loop gate, Input Sidechain, DI Blend and DI Delay. Ran on a Helix Floor: set from HX Edit on both paths and read back, shown, saved, exported, imported, copied, pasted and moved with every value kept.
