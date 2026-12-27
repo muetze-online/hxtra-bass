@@ -4,7 +4,7 @@
 @ store write refuses and the HX Stomp neither uses nor saves in a preset (setting_ids.INST_NAMES), so the stock Globals file
 @ holds them: 60 characters in base 81, five to a record, the last four a check. in_save writes them right before each save of
 @ that store, so nothing that changed the records in between counts (a preset from a Helix can); a set that checks out and that
-@ this unit did not write, from a backup restored bit for bit, is taken over instead. HX Edit's restore is none: it sends four of the
+@ this unit did not write, from a backup restored bit for bit, is taken over instead. Stock HX Edit's restore is none: it sends four of the
 @ twelve as a bool or a float, so the set fails and the unit keeps its names (inst-level.md).
 .syntax unified
 .thumb
