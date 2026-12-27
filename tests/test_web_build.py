@@ -354,14 +354,14 @@ process.stdout.write(JSON.stringify({device, buildId, stopped, busy, applied: gl
 
 
 def test_download_is_named_by_the_release():
-    # the built file downloads as "HXtra_v1.2.0.hxf", the page names it the same before the build, and no copy names the old file
+    # the built file downloads as "LoXtra_v1.2.0.hxf", the page names it the same before the build, and no copy names the old file
     page = (ROOT / "web/index.html").read_text()
-    assert re.search(r'var name\s*=\s*"HXtra"\s*\+\s*\(unit === "HX_Stomp_XL" \? "_XL" : ""\)', WORKER)
+    assert re.search(r'var name\s*=\s*"LoXtra"\s*\+\s*\(unit === "HX_Stomp_XL" \? "_XL" : ""\)', WORKER)
     assert 'function firmwareName()' in page and 'device === "HX_Stomp_XL" ? "_XL" : ""' in page
     assert re.search(r'post\(\s*\{\s*type: "done",\s*unit: unit,\s*file: name,', WORKER)
     assert '$("fwName").textContent = firmwareName();' in page
     assert "_HXtra.hxf" not in page
-    assert page.count("<code>HXtra</code>") == len(re.findall(r'"faq\.a5":', page))
+    assert page.count("<code>LoXtra</code>") == len(re.findall(r'"faq\.a5":', page))
 
 
 def test_page_anchors_are_readable():

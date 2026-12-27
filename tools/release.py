@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""release.py - publish an HXtra release: a GitHub release of the commit you're on, with the web page's M4 code
+"""release.py - publish a LoXtra release: a GitHub release of the commit you're on, with the web page's M4 code
 (tools/m4cache.py) attached, which the Pages workflow (.github/workflows/pages.yml) then publishes with the page.
 
 usage: release.py <HX_Stomp_v3.80.0_0x103966115.hxf> <tag> --xl-stock HX_Stomp_XL_v3.80.0_0x103966115.hxf
@@ -181,7 +181,7 @@ def main():
     if a.dry_run:
         return
     cmd = ['gh', 'release', 'create', a.tag, *assets, '-R', repo(git('remote', 'get-url', 'origin')), '--target', sha,
-           '--title', f'HXtra {a.tag}', *(['--notes', a.notes] if a.notes else ['--generate-notes'])]
+           '--title', f'LoXtra {a.tag}', *(['--notes', a.notes] if a.notes else ['--generate-notes'])]
     subprocess.run(cmd, cwd=ROOT, check=True)
     print(f'[+] Released {a.tag}; the Pages workflow publishes the page for it')
 

@@ -17,7 +17,7 @@ function run(argv) {
       $.NSGraphicsContext.setCurrentContext(ctx);
       icon.drawInRectFromRectOperationFraction($.NSMakeRect(0, 0, w, h), $.NSZeroRect, $.NSCompositingOperationSourceOver, 1.0);
       const bw = w * 0.80, bh = h * 0.25, bx = (w - bw) / 2, by = h * 0.09;
-      $.NSColor.colorWithSRGBRedGreenBlueAlpha(0.91, 0.33, 0.10, 1.0).setFill;
+      $.NSColor.colorWithSRGBRedGreenBlueAlpha(0.0, 0.592, 0.894, 1.0).setFill;
       $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius($.NSMakeRect(bx, by, bw, bh), bh * 0.22, bh * 0.22).fill;
       const attrs = $.NSMutableDictionary.dictionary;
       attrs.setObjectForKey($.NSFont.boldSystemFontOfSize(bh * 0.72), $('NSFont'));     // NSFontAttributeName

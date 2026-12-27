@@ -1,5 +1,5 @@
-"""The boot screen: a picture (HX_SPLASH, any picture; HX_SPLASH_FIT fill or fit; the stock one relabelled "HXtra STOMP" when
-unset), the line of text under it (HX_SPLASH_TEXT, the HXtra version when unset), and that line's glyphs drawn without their black boxes. Always on. build.py --splash, --splash-fit and --splash-text set these.
+"""The boot screen: a picture (HX_SPLASH, any picture; HX_SPLASH_FIT fill or fit; LoXtra's own, tools/splash_loxtra.png, when
+unset), the line of text under it (HX_SPLASH_TEXT, the LoXtra version when unset), and that line's glyphs drawn without their black boxes. Always on. build.py --splash, --splash-fit and --splash-text set these.
 Emoji in the text become colour glyphs of the line's font (pictures from HX_SPLASH_GLYPHS, build.py --splash-glyph, else
 rendered on macOS), and the line is drawn white, the one colour the glyph blitters copy unchanged.
 
@@ -7,6 +7,7 @@ The app's boot view draws HXStomp_Splash (320x181) at the top, the loading bar a
 next to Icon_Firmware below it. A 320x240 picture goes into the unused Screen_Boot image instead, and the boot view's image name
 becomes Screen_Boot. The bootloader's own copy of the stock picture (shown from power-on until the app starts) is not changed.
 """
+import os
 import tempfile
 import types
 
@@ -15,9 +16,9 @@ import image_store
 import patch_menu as pm
 import patch_splash as ps
 import splash_emoji
-import splash_hxtra
 
 TEXT = 'v1.2.1-bass.7'
+PICTURE = os.path.join(os.path.dirname(os.path.abspath(ps.__file__)), 'splash_loxtra.png')     # 320x181, by tools/loxtra_art.py
 XL_PORTED = True
 INPUTS = (Input('HX_SPLASH', path=True), Input('HX_SPLASH_FIT', choices=('fill', 'fit'), default='fill'),
           Input('HX_SPLASH_TEXT', default=TEXT), Input('HX_SPLASH_GLYPHS', path=True, mapping=True))
@@ -72,13 +73,6 @@ def picture(p, w, h, rows):
         p.put(boot.name, ps.FULL[0].ljust(boot.name_size, b'\0'), "the boot view's image name")
 
 
-def stock_picture(p):
-    """Rows of (r, g, b) of the stock HXStomp_Splash."""
-    e8 = p.entry(8)
-    img = image_store.image(p.entry(7).data, e8.data, boot_layout(p).splash[0])
-    return ps.decode(e8.read(img.offset, img.length))
-
-
 def emoji_glyphs(p, emoji):
     """Each emoji as a colour glyph of the line's font, in EMOJI_SLOTS order; the line drawn white. Returns {emoji: slot}."""
     if len(emoji) > len(EMOJI_SLOTS):
@@ -121,13 +115,7 @@ def line(p, text):
 
 def apply(p):
     boot = boot_layout(p)
-    if p.input('HX_SPLASH'):
-        picture(p, *ps.load_picture(p.input('HX_SPLASH'), p.input('HX_SPLASH_FIT')))
-    else:
-        rows = stock_picture(p)
-        rows = splash_hxtra.relabel(rows, splash_hxtra.XL_HX, splash_hxtra.XL_STOMP, splash_hxtra.XL_SPACE) if boot is XL_BOOT \
-            else splash_hxtra.relabel(rows)
-        picture(p, ps.W, boot.splash[1], rows)
+    picture(p, *ps.load_picture(p.input('HX_SPLASH') or PICTURE, p.input('HX_SPLASH_FIT')))
     line(p, p.input('HX_SPLASH_TEXT'))
     hook = p.own_entry(boot.renderer, RENDER_STOCK, 'the text renderer')
     hook.to(p.add(transparent_text_cave(p.next(), hook.stock, boot.text_buf)))

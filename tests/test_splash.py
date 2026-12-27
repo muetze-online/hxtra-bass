@@ -15,7 +15,6 @@ import patch_amp as pa
 import patch_menu as pm
 import patch_splash as ps
 import splash_emoji
-import splash_hxtra
 from features import splash
 from firmware import branch_target, reader, stock as stock_l6ia
 
@@ -55,54 +54,6 @@ def rgba_png(path, w, h, px):
     chunk = lambda k, d: struct.pack(">I", len(d)) + k + d + struct.pack(">I", zlib.crc32(k + d))
     path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
                      + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
-
-
-def band_picture(marks):
-    """A 320x181 picture on a faint gradient with a white 3 px bar at each x of marks across the text band."""
-    rows = [[(x // 20, y // 12, 20) for x in range(ps.W)] for y in range(ps.SPLASH[1])]
-    for x in marks:
-        for y in range(151, 180):
-            rows[y][x - 1:x + 2] = [(255, 255, 255)] * 3
-    return rows
-
-
-def test_relabel_moves_hx_and_stomp():
-    hx, xs, stomp = splash_hxtra.layout(ps.W)
-    out = splash_hxtra.relabel(band_picture([60, 200]))
-    assert out[165][hx + 60 - splash_hxtra.HX[0]] == (255, 255, 255)
-    assert out[165][stomp + 200 - splash_hxtra.STOMP[0]] == (255, 255, 255)
-    for x in (60, 200):                     # the bars' old places are background again
-        assert max(out[165][x]) < 40
-
-
-def test_relabel_keeps_the_picture_above_the_text():
-    rows = band_picture([60, 200])
-    assert splash_hxtra.relabel(rows)[:splash_hxtra.TOP] == rows[:splash_hxtra.TOP]
-
-
-def test_hxtra_layout_fits_and_is_centred():
-    hx, xs, stomp = splash_hxtra.layout(ps.W)
-    end = stomp + splash_hxtra.STOMP[1] - splash_hxtra.STOMP[0]
-    assert hx > 0 and end < ps.W and abs(hx - (ps.W - end)) <= 1
-    assert hx + splash_hxtra.HX[1] - splash_hxtra.HX[0] < xs[0] < xs[1] < xs[2] < stomp
-
-
-def test_xl_hxtra_layout_fits_and_keeps_stomp_xl():
-    hx, letters, stomp = splash_hxtra.layout(ps.W, splash_hxtra.XL_HX, splash_hxtra.XL_STOMP, splash_hxtra.XL_SPACE)
-    end = stomp + splash_hxtra.XL_STOMP[1] - splash_hxtra.XL_STOMP[0]
-    assert hx >= 0 and end <= ps.W and abs(hx - (ps.W - end)) <= 1
-    assert hx + splash_hxtra.XL_HX[1] - splash_hxtra.XL_HX[0] < letters[0] < letters[1] < letters[2] < stomp
-
-
-def test_tra_strokes_match_the_capitals():
-    w, h = 20, ps.SPLASH[1] - splash_hxtra.TOP
-    for lw, lines in splash_hxtra.letters():
-        ink = splash_hxtra.stroke(lines, w, h, 0, splash_hxtra.TOP)
-        rows = [y + splash_hxtra.TOP for y in range(h) if ink[y].max() > 0.5]
-        assert ink[:, lw + 1:].max() == 0                               # inside its width
-        assert splash_hxtra.CAP <= rows[0] and rows[-1] < splash_hxtra.BASE
-    stem = splash_hxtra.stroke(splash_hxtra.letters()[1][1], w, h, 0, splash_hxtra.TOP)[170 - splash_hxtra.TOP, :4]
-    assert 2.5 <= stem.sum() <= 3.0                 # the stock capitals' stems are about 2.7 px of white
 
 
 def test_clusters():
@@ -161,14 +112,18 @@ def test_default_text_without_inputs(stock):
     assert int.from_bytes(reader(e0)(splash.TEXT_COLOUR_LITERAL, 4), "little") == splash.TEXT_COLOUR
 
 
+def test_own_picture_fits_the_boot_view():
+    w, h, rows = ps.load_picture(splash.PICTURE)
+    assert (w, h) == (ps.W, ps.SPLASH[1])
+    assert set(rows[0]) == set(rows[-1]) == {(0, 0, 0)}                     # black at the edge, as the rows below the picture
+
+
 @pytest.mark.firmware
-def test_default_picture_is_relabelled_stock(stock):
+def test_default_picture_is_loxtras(stock):
     entries, _ = build(stock, {})
-    _, stock_px = ps.drawn_image(stock)
     name, px = ps.drawn_image(l6ia.rebuild_archive(stock, entries)[0])
     assert name == ps.SPLASH[0]
-    assert px == ps.encode(splash_hxtra.relabel(ps.decode(stock_px)))
-    assert ps.decode(px)[:splash_hxtra.TOP] == ps.decode(stock_px)[:splash_hxtra.TOP]      # only the text band changes
+    assert px == ps.encode(ps.read_png(splash.PICTURE)[2])
 
 
 @pytest.mark.firmware
@@ -295,9 +250,7 @@ def test_xl_default_splash_and_renderer(stock_xl, m4emu):
     img = image_store.image(stock7, stock8, ps.SPLASH_XL[0])
     stock_px = stock8[img.offset:img.offset + img.length]
     assert ps.drawn_image(stock_xl) == (ps.SPLASH_XL[0], stock_px)
-    expected = splash_hxtra.relabel(ps.decode(stock_px), splash_hxtra.XL_HX, splash_hxtra.XL_STOMP, splash_hxtra.XL_SPACE)
-    assert entries[8][img.offset:img.offset + img.length] == ps.encode(expected)
-    assert expected[:splash_hxtra.TOP] == ps.decode(stock_px)[:splash_hxtra.TOP]
+    assert entries[8][img.offset:img.offset + img.length] == ps.encode(ps.read_png(splash.PICTURE)[2])
     _, poff, slen, dst, _ = pa._parse_e0_segments(entries[0])[6]
     m = m4emu.M4(entries[0][poff:poff + slen], dst)
     seen = []

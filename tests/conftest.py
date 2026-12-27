@@ -95,23 +95,6 @@ def pytest_collection_finish(session):
 
 
 @pytest.fixture(scope="session", autouse=True)
-def relabelled_once():
-    """splash_hxtra.relabel (0.3 s) computes each picture once in a process: most features' tests build an Entry 0 with the same
-    stock picture. The key is all it reads, and every call gets rows of its own."""
-    import splash_hxtra
-    real, seen = splash_hxtra.relabel, {}
-
-    def relabel(rows, *args, **kw):
-        key = tuple(map(tuple, rows)), args, tuple(sorted(kw.items()))
-        if key not in seen:
-            seen[key] = real(rows, *args, **kw)
-        return [list(row) for row in seen[key]]
-    splash_hxtra.relabel = relabel
-    yield
-    splash_hxtra.relabel = real
-
-
-@pytest.fixture(scope="session", autouse=True)
 def assembled_once():
     """m4asm.assemble_module runs clang (15 ms) once in a process for the same module: 3000 calls, most of them for code assembled
     before. The key is what the code depends on (m4asm.key), here with the source's own directory, where clang looks as well."""

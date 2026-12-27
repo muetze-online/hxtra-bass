@@ -1,27 +1,27 @@
-# HXtra bass features
+# LoXtra features
 
 Every feature, where to find it on the HX Stomp, every setting and a demo of each is on the **[features page](https://muetze-online.github.io/hxtra-bass/web/features.html)**. Its source is [`web/features.html`](../web/features.html); it lists this fork's features first, then the ones from upstream HXtra.
 
-## HXtra bass
+## LoXtra
 
 Added by muetze in this fork.
 
 | Feature | Since |
 |---|---|
 | [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [v1.2.1-bass.2](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2) |
-| [HXtra bass Edit: HX Edit with HXtra bass knobs](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [v1.2.1-bass.3](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.3) |
+| [LoXtra Edit: HX Edit with LoXtra knobs](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [v1.2.1-bass.3](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.3) |
 | [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [v1.2.1-bass.4](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.4) |
 | [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) | [v1.2.1-bass.6](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.6) |
 | [DI Delay: a knob on DI Blend's Output block that plays the DI 0 to 20 ms later](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
-| [Transient Shaper: the hidden Dynamics block in the browser and in HXtra bass Edit](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
+| [Transient Shaper: the hidden Dynamics block in the browser and in LoXtra Edit](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
 | [Dry Align: Distortion Mix's clean path delayed by the drive's latency, no comb filter](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
 | [Gain-reduction meter for several compressors, a number at the end of each bar](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
-| [HXtra bass Edit shows and edits both block rows of More Blocks](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
+| [LoXtra Edit shows and edits both block rows of More Blocks](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
 | [Instrument Level: a level for each of up to seven instruments, and an input level of its own for each preset](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
 
 ## From HXtra v1.2.1
 
-By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4); HXtra bass has all of them.
+By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4); LoXtra has all of them.
 
 - [BPM Display](https://muetze-online.github.io/hxtra-bass/web/features.html#bpm)
 - [Breathing Line](https://muetze-online.github.io/hxtra-bass/web/features.html#breathing-line)

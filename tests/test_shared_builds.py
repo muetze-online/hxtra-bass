@@ -78,15 +78,3 @@ def test_a_module_is_assembled_again_when_a_source_changes(tmp_path, monkeypatch
     assert code() == "03200421"
     src.write_text(src.read_text().replace("r1", "r2"))
     assert code() == code() == "03200422" and len(runs) == 4
-
-
-def test_a_picture_is_drawn_again_for_other_rows_or_bounds():
-    import splash_hxtra
-    rows = [[(y, y, y)] * 320 for y in [20] * 160 + [250] * 6 + [20] * 15]
-    first = splash_hxtra.relabel(rows)
-    want = [list(r) for r in first]
-    first[0][0] = None                                      # the caller's own copy
-    assert splash_hxtra.relabel(rows) == want
-    assert splash_hxtra.relabel(rows, space=40) != want
-    rows[0][5] = (1, 2, 3)
-    assert splash_hxtra.relabel(rows)[0][5] == (1, 2, 3)

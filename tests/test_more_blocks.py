@@ -1623,7 +1623,7 @@ TWO = (1, 2, 11)                                        # A1 + A2 + B1: column 1
 def test_hx_edits_whole_preset_write_is_refused_when_it_would_drop_row_b(patched, taken, bound, cells, refused):
     """Refused while row B holds a block and a column holds two (A1 + A2 + B1 would lose B1) or the preset is serial (bound):
     stock HX Edit shows one block a column and no serial flag. A single-row or a parallel preset with one block a column loads,
-    and so does any when the blob itself holds two blocks in a column (HXtra bass Edit's copy kept row B). Over a serial preset
+    and so does any when the blob itself holds two blocks in a column (LoXtra Edit's copy kept row B). Over a serial preset
     its routing then carries the serial flag, which HX Edit does not write; nothing else in the blob changes. Over a tail
     preset (bound 2) every blob stays refused."""
     emu, m, calls = hx_guard(patched, set(taken), bound)

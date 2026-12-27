@@ -1,4 +1,4 @@
-"""tools/hxedit_patch.py against the real HX Edit and real builds: upstream HXtra (wisemandenny) as well as HXtra bass.
+"""tools/hxedit_patch.py against the real HX Edit and real builds: upstream HXtra (wisemandenny) as well as LoXtra.
 
 The patcher must take every knob from the image, with nothing special for this fork, so that a copy patched for an upstream
 build fits it as well. These tests need files that are not in the repository and are skipped without them:

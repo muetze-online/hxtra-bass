@@ -800,14 +800,14 @@ def test_brand(app, monkeypatch):
     r = app / 'Contents' / 'Resources'
     info = plistlib.loads((app / 'Contents' / 'Info.plist').read_bytes())
     assert info == {k: v for k, v in INFO.items() if k != 'CFBundleIconName'} | {
-        'CFBundleName': 'HXtra bass Edit', 'CFBundleDisplayName': 'HXtra bass Edit', 'CFBundleIconFile': 'HXtraBassEdit'}
+        'CFBundleName': 'LoXtra Edit', 'CFBundleDisplayName': 'LoXtra Edit', 'CFBundleIconFile': 'LoXtraEdit'}
     assert info['CFBundleIdentifier'] == INFO['CFBundleIdentifier']          # never both running at once
-    assert (r / 'HXtraBassEdit.icns').read_bytes() == b'icns'
+    assert (r / 'LoXtraEdit.icns').read_bytes() == b'icns'
     nib = plistlib.loads((r / 'Base.lproj' / 'MainMenu.nib').read_bytes())
-    assert nib['$objects'] == ['$null', 'HXtra bass Edit', 'About HXtra bass Edit', 'Hide HXtra bass Edit',
-                               'Quit HXtra bass Edit', 'HX Edit Online Help', 'Edit']
+    assert nib['$objects'] == ['$null', 'LoXtra Edit', 'About LoXtra Edit', 'Hide LoXtra Edit',
+                               'Quit LoXtra Edit', 'HX Edit Online Help', 'Edit']
     assert json.loads((r / 'hxtra-knobs.json').read_text())['branded'] == [
-        'icon HXtraBassEdit.icns', 'Info.plist HXtra bass Edit', 'MainMenu.nib 4 menu items']
+        'icon LoXtraEdit.icns', 'Info.plist LoXtra Edit', 'MainMenu.nib 4 menu items']
     assert not any('called' in b for b in hp.check(str(app), str(d / 'image.hxf'), str(d / 'stock.hxf')))
 
 
@@ -828,9 +828,9 @@ def test_brand_icon_later(app, monkeypatch):
                  log=lambda *a: None, icon='later')
     r = app / 'Contents' / 'Resources'
     info = plistlib.loads((app / 'Contents' / 'Info.plist').read_bytes())
-    assert info['CFBundleIconFile'] == 'HXtraBassEdit' and 'CFBundleIconName' not in info
-    assert not (r / 'HXtraBassEdit.icns').exists()
-    assert json.loads((r / 'hxtra-knobs.json').read_text())['branded'][0] == 'icon HXtraBassEdit.icns (made by the installer)'
+    assert info['CFBundleIconFile'] == 'LoXtraEdit' and 'CFBundleIconName' not in info
+    assert not (r / 'LoXtraEdit.icns').exists()
+    assert json.loads((r / 'hxtra-knobs.json').read_text())['branded'][0] == 'icon LoXtraEdit.icns (made by the installer)'
 
 
 # A donor model the unit lists elsewhere (DONOR_PLACES): upstream's NAM on Xenomorph Fuzz Mono, under Amp > NAM.
@@ -1000,7 +1000,7 @@ def test_win_installed_refused(app):
     assert any('installed HX Edit' in b for b in hp.check(str(inst), str(d / 'image.hxf'), str(d / 'stock.hxf')))
     assert hp.main(['--stock', str(d / 'stock.hxf'), 'patch', str(inst), str(d / 'image.hxf')]) == 2
     assert not (inst / 'res' / hp.MARKER).exists()
-    copy = d / 'HXtra bass Edit'
+    copy = d / 'LoXtra Edit'
     assert hp.main(['--stock', str(d / 'stock.hxf'), 'patch', str(copy), str(d / 'image.hxf'), '--from', str(inst)]) == 0
     assert not (copy / 'HX Edit Uninstaller.exe').exists() and not hp.installed(str(copy))
     assert (copy / 'res' / hp.MARKER).exists() and not (inst / 'res' / hp.MARKER).exists()
@@ -1034,19 +1034,19 @@ def test_win_brand(app, monkeypatch, icon_ok):
     made = []
 
     def icon(exe, ico, label=hp.ICON_LABEL):
-        assert (exe, label) == (str(w / 'HX Edit.exe'), 'bass')
+        assert (exe, label) == (str(w / 'HX Edit.exe'), 'LoXtra')
         if not icon_ok:
             raise OSError('no powershell')
         open(ico, 'wb').write(b'ico')
     monkeypatch.setattr(hp, 'make_icon_win', icon)
     monkeypatch.setattr(hp, 'make_shortcut', lambda lnk, exe, ico, name: made.append((lnk, exe, ico, name)))
     hp.patch_app(str(w), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=True, log=lambda *a: None)
-    start = str(appdata / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / 'HXtra bass Edit.lnk')
-    ico = str(w / 'HXtraBassEdit.ico') if icon_ok else str(w / 'HX Edit.exe')
-    assert made == [(str(w / 'HXtra bass Edit.lnk'), str(w / 'HX Edit.exe'), ico, 'HXtra bass Edit'),
-                    (start, str(w / 'HX Edit.exe'), ico, 'HXtra bass Edit')]
+    start = str(appdata / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / 'LoXtra Edit.lnk')
+    ico = str(w / 'LoXtraEdit.ico') if icon_ok else str(w / 'HX Edit.exe')
+    assert made == [(str(w / 'LoXtra Edit.lnk'), str(w / 'HX Edit.exe'), ico, 'LoXtra Edit'),
+                    (start, str(w / 'HX Edit.exe'), ico, 'LoXtra Edit')]
     branded = json.loads((w / 'res' / hp.MARKER).read_text())['branded']
-    assert branded == (['icon HXtraBassEdit.ico'] if icon_ok else []) + [f'shortcut {m[0]}' for m in made]
+    assert branded == (['icon LoXtraEdit.ico'] if icon_ok else []) + [f'shortcut {m[0]}' for m in made]
     assert (w / 'HX Edit.exe').read_bytes() == b'MZ exe'
 
 
@@ -1058,7 +1058,7 @@ def test_win_brand_icon_later(app, monkeypatch):
     hp.patch_app(str(w), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=False,
                  log=lambda *a: None, icon='later')
     assert json.loads((w / 'res' / hp.MARKER).read_text())['branded'] == [
-        'icon HXtraBassEdit.ico and shortcut HXtra bass Edit.lnk (made by the installer)']
+        'icon LoXtraEdit.ico and shortcut LoXtra Edit.lnk (made by the installer)']
 
 
 def test_unhide(app, monkeypatch):

@@ -61,7 +61,7 @@ jobs:
           else
             gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p m4cache-xl.json -D _site || true
           fi
-          printf '<!doctype html><meta charset="utf-8"><script>location.replace("web/" + location.hash)</script><meta http-equiv="refresh" content="0; url=web/"><title>HXtra Setup</title><a href="web/">HXtra Setup</a>\n' > _site/index.html
+          printf '<!doctype html><meta charset="utf-8"><script>location.replace("web/" + location.hash)</script><meta http-equiv="refresh" content="0; url=web/"><title>LoXtra Setup</title><a href="web/">LoXtra Setup</a>\n' > _site/index.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
