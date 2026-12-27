@@ -23,7 +23,7 @@ import patch_amp as pa
 import patch_menu as pm
 import usb_commands
 from features import screen_mirror as sm
-from firmware import branch_target, menu_entry0, reader, stock_e0
+from firmware import branch_target, built_modules, chain_at, menu_entry0, reader, stock_e0
 
 FB0, FB_BYTES = 0x28d1ce98, 0x25800
 LCD = 0x40008000
@@ -937,14 +937,13 @@ def test_the_largest_codings_fit_the_output(editor):
 @pytest.mark.firmware
 def test_build_registers_the_command_after_the_editors():
     e0 = stock_e0()
-    new, on = menu_entry0(e0, None, {'HX_SCREEN_MIRROR': '1'})
-    assert 'screen_mirror' in [features.name(m) for m in on]
-    read, stock = reader(new), reader(e0)
-    assert branch_target(sm.REGISTER_ALL_CALL, stock(sm.REGISTER_ALL_CALL, 4)) == sm.REGISTER_ALL
-    assert read(sm.REGISTER_ALL_CALL, 4) != stock(sm.REGISTER_ALL_CALL, 4)
+    read, on, modules = built_modules({'HX_SCREEN_MIRROR': '1'})
+    assert 'screen_mirror' in on
+    m = modules['src/m4/screen_mirror.s']
+    assert chain_at(read, sm.REGISTER_ALL_CALL, 'bl', sm.REGISTER_ALL) == ([], [m['sm_register']])
+    assert chain_at(read, sm.POST, 'entry', sm.POST_STOCK) == ([m['sm_event']], []), 'the event post'
     for va, code, _ in sm.CALLED:
         assert read(va, len(bytes.fromhex(code))) == bytes.fromhex(code)
-    assert stock(sm.POST, 4) == sm.POST_STOCK and read(sm.POST, 4) != sm.POST_STOCK, 'the event post is hooked'
     assert 'screen_mirror' not in [features.name(m) for m in menu_entry0(e0, None, {})[1]], 'opt-in'
 
 

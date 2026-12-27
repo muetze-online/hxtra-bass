@@ -4,26 +4,24 @@
 // Picks the first audio capture device whose name contains the first argument
 // and writes every sample buffer it delivers, as 32-bit float, all channels.
 // (AVCaptureAudioFileOutput dropped a quarter of the Stomp's 8-channel audio.)
-// A gap in the buffers' timestamps is reported and makes the exit status 3.
+// Exit status: 0 a whole recording; 1 no device, no access or not one sample arrived (no file is written);
+// 2 wrong call; 3 a gap in the buffers' timestamps; 4 more than 0.1 s shorter than asked for (gap or not).
+//   ./build/record_mac --fake FORMAT SECONDS out.wav N[,N..]
+// is for tests (tests/test_mac_audio.py): no device, but buffers of N samples each (gN: N samples missing before
+// the next one) in FORMAT int16, int24, int24low, int24high, int32 or float, "+planar" for one plane a channel.
 // The terminal needs microphone access (System Settings > Privacy & Security).
 import AVFoundation
 import CoreMedia
 import Foundation
 
 let args = CommandLine.arguments
-guard args.count == 4, let seconds = Double(args[2]) else {
+let fake = args.count == 6 && args[1] == "--fake"
+guard fake || args.count == 4, let seconds = Double(args[fake ? 3 : 2]) else {
     FileHandle.standardError.write("usage: record_mac DEVICE-NAME SECONDS OUT.wav\n".data(using: .utf8)!)
     exit(2)
 }
-let want = args[1], outPath = args[3]
+let want = args[1], outPath = args[fake ? 4 : 3]
 func say(_ s: String) { FileHandle.standardError.write((s + "\n").data(using: .utf8)!) }
-
-let found = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio,
-                                             position: .unspecified).devices
-guard let dev = found.first(where: { $0.localizedName.contains(want) }) else {
-    say("no audio input like '\(want)'; have: " + found.map { $0.localizedName }.joined(separator: ", "))
-    exit(1)
-}
 
 final class Sink: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     var data = Data()
@@ -31,7 +29,9 @@ final class Sink: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     var nextTime: Int64? = nil
     let lock = NSLock()
 
-    func captureOutput(_ o: AVCaptureOutput, didOutput sb: CMSampleBuffer, from c: AVCaptureConnection) {
+    func captureOutput(_ o: AVCaptureOutput, didOutput sb: CMSampleBuffer, from c: AVCaptureConnection) { add(sb) }
+
+    func add(_ sb: CMSampleBuffer) {
         guard let fd = CMSampleBufferGetFormatDescription(sb),
               let asbdp = CMAudioFormatDescriptionGetStreamBasicDescription(fd) else { return }
         let asbd = asbdp.pointee
@@ -100,25 +100,90 @@ final class Sink: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
     }
 }
 
-let auth = DispatchSemaphore(value: 0)
-var granted = false
-AVCaptureDevice.requestAccess(for: .audio) { granted = $0; auth.signal() }
-auth.wait()
-guard granted else { say("microphone access denied for this terminal"); exit(1) }
-
-let session = AVCaptureSession()
-let output = AVCaptureAudioDataOutput()
 let sink = Sink()
-let queue = DispatchQueue(label: "rec", qos: .userInteractive)
-output.setSampleBufferDelegate(sink, queue: queue)
-session.addInput(try AVCaptureDeviceInput(device: dev))
-session.addOutput(output)
-session.startRunning()
-Thread.sleep(forTimeInterval: seconds)
-session.stopRunning()
-queue.sync {}
+var source = "made-up buffers"
+
+func record() throws {
+    let found = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio,
+                                                 position: .unspecified).devices
+    guard let dev = found.first(where: { $0.localizedName.contains(want) }) else {
+        say("no audio input like '\(want)'; have: " + found.map { $0.localizedName }.joined(separator: ", "))
+        exit(1)
+    }
+    source = dev.localizedName
+    let auth = DispatchSemaphore(value: 0)
+    var granted = false
+    AVCaptureDevice.requestAccess(for: .audio) { granted = $0; auth.signal() }
+    auth.wait()
+    guard granted else { say("microphone access denied for this terminal"); exit(1) }
+
+    let session = AVCaptureSession()
+    let output = AVCaptureAudioDataOutput()
+    let queue = DispatchQueue(label: "rec", qos: .userInteractive)
+    output.setSampleBufferDelegate(sink, queue: queue)
+    session.addInput(try AVCaptureDeviceInput(device: dev))
+    session.addOutput(output)
+    session.startRunning()
+    Thread.sleep(forTimeInterval: seconds)
+    session.stopRunning()
+    queue.sync {}
+}
+
+/// Sample i of channel c is ((2 i + c) % 200 - 100) / 128, which every format holds exactly.
+func feed(_ format: String, _ plan: String) {
+    let planar = format.hasSuffix("+planar"), ch = 2
+    let kinds: [String: (Int, Int, AudioFormatFlags)] = [                     // bits, bytes, flags
+        "int16": (16, 2, kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked),
+        "int24": (24, 3, kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked),
+        "int24low": (24, 4, kAudioFormatFlagIsSignedInteger),
+        "int24high": (24, 4, kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsAlignedHigh),
+        "int32": (32, 4, kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked),
+        "float": (32, 4, kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked)]
+    let kind = format.replacingOccurrences(of: "+planar", with: "")
+    guard let (bits, width, flags) = kinds[kind] else { say("no format \(format)"); exit(2) }
+    let frame = UInt32(planar ? width : width * ch)
+    var asbd = AudioStreamBasicDescription(mSampleRate: 48000, mFormatID: kAudioFormatLinearPCM,
+        mFormatFlags: flags | (planar ? kAudioFormatFlagIsNonInterleaved : 0), mBytesPerPacket: frame, mFramesPerPacket: 1,
+        mBytesPerFrame: frame, mChannelsPerFrame: UInt32(ch), mBitsPerChannel: UInt32(bits), mReserved: 0)
+    var fd: CMAudioFormatDescription?
+    CMAudioFormatDescriptionCreate(allocator: nil, asbd: &asbd, layoutSize: 0, layout: nil, magicCookieSize: 0,
+                                   magicCookie: nil, extensions: nil, formatDescriptionOut: &fd)
+    var t = 1000, first = 0                                       // the clock; samples delivered
+    for step in plan.split(separator: ",") {
+        if step.hasPrefix("g") { t += Int(step.dropFirst()) ?? 0; continue }
+        guard let n = Int(step), n > 0 else { continue }
+        var bytes = [UInt8](repeating: 0, count: n * ch * width)
+        for f in 0..<n {
+            for c in 0..<ch {
+                let v = Double((2 * (first + f) + c) % 200 - 100) / 128
+                let word: UInt32
+                switch kind {
+                case "float": word = Float(v).bitPattern
+                case "int16": word = UInt32(bitPattern: Int32(v * 32768))
+                case "int24", "int24low": word = UInt32(bitPattern: Int32(v * 8388608))
+                default: word = UInt32(bitPattern: Int32(v * 2147483648))
+                }
+                let at = (planar ? c * n + f : f * ch + c) * width
+                for b in 0..<width { bytes[at + b] = UInt8(truncatingIfNeeded: word >> UInt32(8 * b)) }
+            }
+        }
+        var block: CMBlockBuffer?, sb: CMSampleBuffer?
+        CMBlockBufferCreateWithMemoryBlock(allocator: nil, memoryBlock: nil, blockLength: bytes.count, blockAllocator: nil,
+            customBlockSource: nil, offsetToData: 0, dataLength: bytes.count, flags: kCMBlockBufferAssureMemoryNowFlag,
+            blockBufferOut: &block)
+        CMBlockBufferReplaceDataBytes(with: bytes, blockBuffer: block!, offsetIntoDestination: 0, dataLength: bytes.count)
+        CMAudioSampleBufferCreateReadyWithPacketDescriptions(allocator: nil, dataBuffer: block!, formatDescription: fd!,
+            sampleCount: n, presentationTimeStamp: CMTime(value: Int64(t), timescale: 48000), packetDescriptions: nil,
+            sampleBufferOut: &sb)
+        sink.add(sb!)
+        t += n; first += n
+    }
+}
+
+if fake { feed(args[2], args[5]) } else { try record() }
 
 sink.lock.lock()
+guard sink.frames > 0 else { say("no audio arrived from \(source)"); exit(1) }
 let ch = sink.channels, rate = UInt32(sink.rate)
 var wav = Data()
 func u32(_ v: UInt32) { var x = v.littleEndian; wav.append(Data(bytes: &x, count: 4)) }
@@ -128,5 +193,6 @@ wav.append("fmt ".data(using: .ascii)!); u32(16); u16(3); u16(UInt16(ch)); u32(r
 u32(rate * UInt32(4 * ch)); u16(UInt16(4 * ch)); u16(32)
 wav.append("data".data(using: .ascii)!); u32(UInt32(sink.data.count)); wav.append(sink.data)
 try wav.write(to: URL(fileURLWithPath: outPath))
-say("recorded \(sink.frames) frames (\(String(format: "%.3f", Double(sink.frames) / sink.rate)) s), \(ch) channels at \(rate) Hz from \(dev.localizedName) to \(outPath); \(sink.gaps) gap(s)")
+say("recorded \(sink.frames) frames (\(String(format: "%.3f", Double(sink.frames) / sink.rate)) s), \(ch) channels at \(rate) Hz from \(source) to \(outPath); \(sink.gaps) gap(s)")
+if Double(sink.frames) / sink.rate < seconds - 0.1 { say("shorter than the \(seconds) s asked for"); exit(4) }
 exit(sink.gaps == 0 ? 0 : 3)

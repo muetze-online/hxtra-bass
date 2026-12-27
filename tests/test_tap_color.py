@@ -14,7 +14,7 @@ import patch_menu as pm
 import setting_ids
 import image_store
 from features import tap_color as tc
-from firmware import assert_virtual, branch_target, built, built_e0, reader, stock_e0, stock_entry
+from firmware import (assert_virtual, branch_target, built, built_e0, built_modules, chain_at, reader, stock_e0, stock_entry)
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -499,10 +499,9 @@ def test_xl_ring_calls_are_guarded_and_patched(m4emu, tmp_path):
         targets.append((branch_target(site, read(site, 4)), handler))
     module = targets[0][0] - sym[targets[0][1]]
     assert [target for target, _ in targets] == [module + sym[handler] for _, _, handler in tc.XL.ring_calls]
-    for site, original in ((tc.CHANGED + pm.XL_MENU_SHIFT, tc.CHANGED_STOCK),
-                           (tc.PAGE + pm.XL_MENU_SHIFT, tc.PAGE_STOCK)):
-        assert stock(site, len(original)) == original and read(site, len(original)) != original
-    assert struct.unpack('<I', read(0x28d99a44, 4))[0] != struct.unpack('<I', stock(0x28d99a44, 4))[0]
+    assert chain_at(read, tc.CHANGED + pm.XL_MENU_SHIFT, 'entry', tc.CHANGED_STOCK) == ([], [module + sym['tap_changed']])
+    assert chain_at(read, tc.PAGE + pm.XL_MENU_SHIFT, 'entry', tc.PAGE_STOCK) == ([], [module + sym['tap_sync_page']])
+    assert chain_at(read, 0x28d99a44, 'ptr', struct.unpack('<I', stock(0x28d99a44, 4))[0])[0] == [module + sym['tap_sync_page']]
 
     entries, enabled = pm.menu_entries(load, MODS, {}, IDS, layout=pm.XL_MENU)
     assert 'tap_color' not in [features.name(feature) for feature in enabled]
@@ -520,8 +519,10 @@ def test_xl_ring_calls_are_guarded_and_patched(m4emu, tmp_path):
 def test_the_global_settings_repaints_are_chained_and_stay_stock_without_the_flag():
     stock = reader(stock_e0())
     assert stock(tc.CHANGED, 4) == tc.CHANGED_STOCK and stock(tc.PAGE, 4) == tc.PAGE_STOCK
-    read, _ = built({'HX_TAP_COLOR': '1'})
-    assert read(tc.CHANGED, 4) != tc.CHANGED_STOCK and read(tc.PAGE, 4) != tc.PAGE_STOCK
+    read, _, modules = built_modules({'HX_TAP_COLOR': '1'})
+    m = modules[tc.MODULE]
+    assert chain_at(read, tc.CHANGED, 'entry', tc.CHANGED_STOCK) == ([], [m['tap_changed']])
+    assert chain_at(read, tc.PAGE, 'entry', tc.PAGE_STOCK) == ([], [m['tap_sync_page']])
 
 
 @pytest.mark.firmware

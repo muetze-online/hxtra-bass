@@ -39,7 +39,7 @@ WRAP_ASM, KERNEL_ASM = os.path.join(SHARC, 'phones_block.asm'), os.path.join(SHA
 NAME, DISPLAY = 'HD2_Phone', 'Phones'
 FOLDER = (17, 'Phones')             # Send/Return > Phones
 PRESET_ID = 381                     # fixed for ever: presets store it
-DSP_COST = 10
+DSP_COST = 42                       # 1.25% of the DSP in HP Block, 1.10% else; the stock Volume block, 1.05%, declares 35 (unit, docs/research/features/phones-block.md)
 P = fx_block.param
 PARAMS = [P(1, 'Level', 5, 3, -60.0, 6.0, 0.0, [('displayType', 'db')]),
           P(2, 'Dry Thru', 6, 3, -60.0, 6.0, 0.0, [('displayType', 'db')])]
