@@ -416,7 +416,8 @@ def signal_faults(y, sig, mute=32, quiet=1e-4):
     k, ratio, heard_as = find_wave(y, sig)
     if ratio < WAVE_FOUND:                                   # a block that shifts the pitch leaves the envelope only
         k, match = find_signal(y, sig)
-        if match < 0.3:
+        even = _levels(y, 2400)                              # steady noise has an envelope too: its start and end
+        if match < 0.3 or np.percentile(even, 90) < 2 * even.min():
             return [f"the signal is not found (envelope match {match:.2f}, waveform {ratio:.0f})"]
     out, near = [], 480                                      # the envelopes place it to within 10 ms
     heard = np.flatnonzero(np.abs(sig) > quiet)
@@ -432,7 +433,7 @@ def signal_faults(y, sig, mute=32, quiet=1e-4):
         played = sig[max(g - k, 0):max(e - k, 0)]
         if not len(played) or np.sqrt(np.mean(played ** 2)) <= quiet:
             continue
-        beside = max(np.max(np.abs(y[max(g - 240, 0):g])), np.max(np.abs(y[e:e + 240])))
+        beside = min(np.max(np.abs(y[max(g - 240, 0):g])), np.max(np.abs(y[e:e + 240])))
         if beside > 1e-5 or not np.any(y[g:e]):              # else a tone near -120 dBFS crosses zero: no loss
             holes.append(e - g)
     if holes:

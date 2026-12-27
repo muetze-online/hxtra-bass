@@ -144,6 +144,13 @@ def test_what_a_block_leaves_of_the_signal_is_a_clean_take(block):
     assert fr.signal_faults(_signal_take(sig, block=BLOCKS[block]), sig) == []
 
 
+@pytest.mark.parametrize("level", [1e-6, 1e-3])
+def test_the_blocks_noise_alone_is_not_the_signal(level):
+    sig = _bass(22.0)
+    y = level * np.random.default_rng(3).standard_normal(len(sig) + 120000)
+    assert "not found" in fr.signal_faults(y, sig)[0]
+
+
 def test_a_tone_near_the_last_bit_has_no_holes():
     """At -120 dBFS a bass note stays below -140 dBFS for 50 samples at each zero crossing; lost samples are 0."""
     sig = 0.3 * np.sin(2 * np.pi * 41.2 * np.arange(4 * RATE) / RATE) * np.repeat([1, 0.3, 0.6, 0.1], RATE)
