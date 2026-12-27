@@ -225,6 +225,16 @@ in_save:                            @ before the save worker writes the main sto
 2:  pop {r4, pc}
 
 .thumb_func
+in_restored:                        @ after HX Edit's Global Settings write: the names it brought, at once
+    push {r3, lr}
+    bl decode
+    cbz r0, 1f                      @ no set of names: the unit keeps its own
+    adr r1, in_named
+    movs r0, #0
+    strb r0, [r1, #1]
+1:  pop {r3, pc}
+
+.thumb_func
 in_reset:                           @ after the Global Settings reset, which put the records back to the stock ones
     push {r4, lr}
     adr r1, in_named

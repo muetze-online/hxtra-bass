@@ -203,6 +203,27 @@ def test_a_restored_backup_brings_its_names(unit):
     assert unit.name(1) == 'Jazz'
 
 
+def test_a_restore_shows_its_names_at_once(unit):
+    """The write's end takes them over: with a rename not saved yet, and with no save after it."""
+    unit.rename(1, 'Jazz')
+    unit.call('in_save')
+    backup = unit.records()
+    unit.rename(1, 'Other')
+    for i, r in enumerate(backup):
+        unit.m.write(FIRST + 40 * i, r)
+    unit.call('in_restored')
+    assert unit.name(1) == 'Jazz'
+    unit.call('in_save')
+    assert unit.name(1) == 'Jazz' and unit.records() == backup
+
+
+def test_a_write_without_a_set_of_names_leaves_the_rename_to_be_saved(unit):
+    unit.rename(1, 'Other')
+    unit.call('in_restored')
+    unit.call('in_save')
+    assert unit.name(1) == 'Other' and unit.records() != [STOCK_FLOAT] * 12
+
+
 def test_a_restore_from_hx_edit_leaves_the_units_names(unit):
     """HX Edit sends records 33 and 38 as a bool and 35 and 36 as a float, the others as they were (measured, inst-level.md)."""
     unit.rename(1, 'Jazz')

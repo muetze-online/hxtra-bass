@@ -152,13 +152,13 @@ def test_a_preset_from_hx_edit_sets_its_pad_again(unit):
 
 def test_fields_leave_the_other_settings_bits_alone(unit):
     for cid in (105, 106, 114):
-        unit.record(cid, 2, 0xff000000 | {105: 0xff, 106: 0xfff, 114: 0x3}[cid])
+        unit.record(cid, 2, {105: 0xff, 106: 0xfff, 114: 0x3}[cid])
     for n in range(7):
         unit.pick(n)
         unit.level(15.0)
     for cid, low in ((105, 0xff), (106, 0xfff), (114, 0x3)):
         kind, value = struct.unpack('<II', unit.m.read(RECORDS + 40 * cid + 8, 8))
-        assert kind == 2 and value & low == low and value >> 24 == 0xff
+        assert kind == 2 and value & low == low and value >> 24 == 0
 
 
 def test_picking_repaints_the_level(unit):
@@ -231,6 +231,32 @@ def test_a_click_or_reset_is_sent(unit):
     assert unit.call('il_reset') == [(0, 0.0), (1, 0.0)]
 
 
+def test_hx_edits_restore_brings_the_levels_and_the_instrument(unit):
+    """It sends the containers as floats and sets the Guitar Pad again before they are ints: the level goes out after it."""
+    unit.select(0, MAIN)
+    levels = (1.5, -15.0, 15.0, 0.5, -2.0, 7.0, -8.5)
+    for n, db in enumerate(levels):
+        unit.pick(n)
+        unit.level(db)
+    unit.pick(4)
+    backup = {cid: struct.unpack('<II', unit.m.read(RECORDS + 40 * cid + 8, 8)) for cid in setting_ids.CONTAINERS}
+    for n in range(7):
+        unit.pick(n)
+        unit.level(9.0)
+
+    def upload(m):
+        for cid, (kind, value) in backup.items():
+            word = struct.unpack('<I', struct.pack('<f', value))[0] if kind == 2 else value
+            unit.record(cid, 3, word)
+        m.reg('r0', 0)
+    unit.m.stub(STOCKS['globals'], upload)
+    unit.m.call(ENGINE + unit.esym['virt_globals'], 0x28e7a000, 704, 5)
+    assert unit.call('il_restored') == [(0, -2.0), (1, 0.0)] and unit.value(INST) == 4
+    for n, db in enumerate(levels):
+        unit.pick(n)
+        assert il.LEVEL_DB[unit.value(LEVEL)] == db
+
+
 def test_nothing_is_sent_before_the_app_is_there(unit):
     assert unit.level(4.0) == []
     assert unit.select(0, MAIN) == [(0, 4.0)]
@@ -250,7 +276,8 @@ def test_the_build_hooks_its_places_beside_di_blend():
     for flags in ({il.FLAG: '1'}, {il.FLAG: '1', 'HX_DI_BLEND': '1', 'HX_USB_MONITOR': '1', 'HX_VOLUME_OFF': '1'}):
         e0 = built_e0(flags)
         read = reader(e0)
-        for fn in (il.SELECT, il.STORE, il.CHANGED, il.PAGE, il.RESET_CALL, il.CLICK, il.KEY, il.CURSOR, il.SAVE_CALL, il.LOAD_CALL):
+        for fn in (il.SELECT, il.STORE, il.CHANGED, il.PAGE, il.RESET_CALL, il.CLICK, il.KEY, il.CURSOR, il.SAVE_CALL, il.LOAD_CALL,
+                   il.UPLOAD_TAKEN_CALL, il.UPLOAD_REPLY_CALL):
             assert branch_target(fn, read(fn, 4)) > 0x28e3f000, f'{fn:#x}'
 
 

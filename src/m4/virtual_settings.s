@@ -10,12 +10,16 @@
 @ stored number, so the choices after it keep theirs: a stored removed number reads the default, a turn steps over it, and virt_set
 @ refuses it. GET_VALUE and the limits give stored numbers, as the menu paints the text and slider from them; only the turn's step
 @ counts knob positions. VIRT_REMOVED assembles that code only into a build that has one.
-@ virt_globals wraps HX Edit's globals upload (0x56): a container the upload leaves as no int gets its record from before back.
+@ virt_globals wraps HX Edit's globals upload (0x56). HX Edit sends the containers as floats, exact up to 2^24, so a field keeps to
+@ bits 0..23 and a whole number becomes the int again; 1.0, what a stock backup holds, and all else gets its record from before
+@ back. A container worth 1 holds 1 | ONE instead, which HX Edit sends as 2^24.
 .syntax unified
 .thumb
 .include "virtual.inc"
 .equ RECORD, 40
 .equ INT, 2
+.equ FLOAT, 3
+.equ ONE, 0x1000000               @ on a container that would hold 1, a stock record's value
 .equ ENTRY, 8                       @ a table entry: ID (2 bytes), container, first bit, bits, max, default, label index
 .equ STEP_RANGE, 0x80               @ the widest int range the stock step moves one value a detent
 
@@ -278,8 +282,27 @@ virt_globals:                       @ HX Edit's globals upload (r0 data, r1 leng
     movs r2, #0
 1:  ldrb r0, [r5]
     cmp r0, #INT
-    beq 2f                          @ an int from the upload is kept: a backup taken under HXtra restores HXtra's settings
-    ldrd r0, r3, [r4]               @ a float (a stock backup, or the reset after a failed record) gets its old record back
+    beq 2f                          @ an int from the upload is kept
+    cmp r0, #FLOAT
+    bne 4f
+    vldr s0, [r5, #4]
+    vcvt.u32.f32 s1, s0
+    vcvt.f32.u32 s2, s1
+    vcmp.f32 s0, s2
+    vmrs APSR_nzcv, fpscr
+    bne 4f                          @ no whole number, below 0 or no number
+    vmov r0, s1
+    cmp r0, #1
+    beq 4f                          @ a stock backup, a container never set, or the reset after a failed record
+    cmp r0, #ONE
+    bhi 4f
+    it eq
+    addeq r0, #1                    @ 1 | ONE, rounded
+    movs r3, #INT                   @ a backup taken under HXtra restores HXtra's settings
+    strd r3, r0, [r5]
+    movs r2, #1
+    b 2f
+4:  ldrd r0, r3, [r4]               @ its old record back
     ldrd r12, lr, [r5]
     cmp r0, r12
     it eq
@@ -407,7 +430,7 @@ mask:                               @ r0 entry -> r0 its field's mask, in place
 .endif
     ldrb r2, [r0, #3]
     movs r0, #1
-    lsls r0, r1                     @ a shift by 32 gives 0, so a 32-bit field's mask is all ones
+    lsls r0, r1
     subs r0, #1
     lsls r0, r2
     bx lr
@@ -515,6 +538,10 @@ store:                              @ r0 entry, r1 value: its field set in the c
     lsl.w r3, r5, r2
     ands r3, r0
     orrs r1, r3
+    bic r1, r1, #0xff000000
+    cmp r1, #1
+    it eq
+    orreq r1, r1, #ONE
     str r1, [r6, #12]
     movs r1, #INT
     strb r1, [r6, #8]
