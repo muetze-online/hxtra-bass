@@ -64,6 +64,7 @@ class FakeUnit:
         self.links = 0                    # links open now
         self.open_ports = set()           # streams not closed by a FIN
         self.dead = set()                 # ports that do not answer a SYN
+        self.stray = b""                  # comes before the reply to the notify service's select, in one packet
 
     @property
     def cmds(self):
@@ -201,7 +202,10 @@ class FakeLink:
                 if not c["selected"]:
                     assert body == bytes([PORTS[port]])
                     c["selected"] = True
-                    self.message(port, body)
+                    d = self.unit.stray if port == 0x3F0 else b""
+                    self._send(port, hxu.F_DATA, d + struct.pack("<HHIB", 0, PORTS[port], 1, PORTS[port]))
+                    if d:
+                        self.notify({hx_ctl.K_NOTE: 22, hx_ctl.K_NOTE_BODY: None})
                 else:
                     self._request(port, msgpack.unpackb(body, strict_map_key=False, raw=False,
                                                         unicode_errors="surrogateescape")

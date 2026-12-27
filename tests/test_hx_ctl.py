@@ -61,6 +61,25 @@ def preset(tmp_path):
 
 # ---- requests and replies
 
+@pytest.mark.parametrize("stray", [            # what came before the reply in its packet (Helix Floor, 2026-12-27)
+    "00 00 04 00 01 00 00 00",
+    "00 00 04 00 0d 00 00 00",
+    "00 00 04 00 01 00 00 00 04 00 00 04 00",
+    "82 69 14 6a 83 66 cd 00 01 67 00 68 c0"])
+def test_pieces_of_notifications_before_the_select_reply(unit, stray):
+    unit.stray = bytes.fromhex(stray)
+    with h.HxCtl() as hx:
+        assert hx.current()["preset"] == unit.preset
+        assert [m[h.K_NOTE] for m in hx.nf.drain(0.5)] == [22]
+
+
+def test_no_select_reply(unit, monkeypatch):
+    monkeypatch.setattr(fake_unit.FakeLink, "_send", lambda self, port, flags, data=b"", send=fake_unit.FakeLink._send:
+                        send(self, port, flags, data[:-1] if data[:3] == b"\0\0\4" else data))
+    with pytest.raises(h.HxError, match="service 4 select: no reply within 3.0 s, but 00 00 04 00 01 00 00 00$"):
+        h.HxCtl()
+
+
 def test_a_late_reply_is_not_taken_for_the_next_request(unit):
     """The completion of a pending request that comes after the wait: the next request still gets its own reply."""
     unit.pending, unit.completes_on_editor = {LOAD: 1.7}, True
