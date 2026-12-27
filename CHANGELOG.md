@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-27
+
+- **HXtra bass Edit writes the added knobs' names as the unit does** ([docs/hx-edit.md](docs/hx-edit.md)): the Edit view showed the internal name where the two differ: DIBlend and DIDelay on the Output, NoiseGate, GateThreshold and GateDecay on the FX Loop and Return blocks, GRPosition, GRDirection and GRThickness on the compressors. Now it reads DI Blend, DI Delay, Gate, Threshold, Decay, Mtr Position, Mtr Direction and Mtr Size, and the Phones block's knob Dry Thru as on HX Edit's own Send. Presets and `.hlx` files keep the same names inside, so old and new copies read each other's files. `check` names a copy without them; make a new one. Compared offline with the unit's own list of knobs.
+
 ## 2026-12-25
 
 - **HXtra bass Edit for the Helix Floor knows the newer blocks and knobs** (development builds only, [docs/hx-edit.md](docs/hx-edit.md#helix-floor)): the Metronome, MIDI and Phones blocks, the FX Loop gate, Input Sidechain, DI Blend and DI Delay. Ran on a Helix Floor: set from HX Edit on both paths and read back, shown, saved, exported, imported, copied, pasted and moved with every value kept.

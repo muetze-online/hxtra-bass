@@ -247,6 +247,31 @@ def test_patch(app):
     assert bad[1].startswith('HD2_NewOne: the image has it at preset id 6') and 'HD2_Other' in bad[1]     # unknown one
 
 
+def test_knob_labels(app, monkeypatch):
+    """The edit view shows a new knob's display name (it showed the symbol: "DIBlend"), and HX Edit's own label where
+    the image has no display name; null only where the symbol is the name. check finds a copy without the labels."""
+    new = [knob('DIBlend', displayName='DI Blend'), knob('DryThru'), knob('Mix', displayName='Mix'), knob('Freq')]
+    image = [model('HD2_FooMono', [GAIN(), LEVEL()] + new)] + STOCK[1:]
+    monkeypatch.setattr(hp, 'e3_models', lambda p: {'stock.hxf': STOCK}.get(os.path.basename(str(p)), image))
+    r = app / 'Contents' / 'Resources'
+    old = files(app)
+    patch(app)
+    cat = hp.Catalog(str(r))
+    want = [{'DIBlend': 'DI Blend'}, {'DryThru': 'Dry Thru'}, {'Mix': None}, {'Freq': None}]
+    assert cat.json_occ('HD2_Foo')[0][1]['params'][2:] == want
+    assert cat.bin_occ('HD2_Foo')[0][1][z('params')][2:] == zcat(want)
+    names = {hp.s_(d[z('symbolicID')]): hp.s_(d[z('name')]) for d in cat.def_params('HD2_Foo')}
+    assert (names['DIBlend'], names['DryThru'], names['Mix'], names['Freq']) == ('DI Blend', 'Dry Thru', 'Mix', 'Freq')
+    args = str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf')
+    assert hp.check(*args) == []
+    # a copy as patched before: no labels
+    text = (r / 'HX_ModelCatalog.json').read_text()
+    assert '"DIBlend": "DI Blend"' in text and '"DIBlend"' not in old['HX_ModelCatalog.json'].decode()
+    (r / 'HX_ModelCatalog.json').write_text(text.replace('"DIBlend": "DI Blend"', '"DIBlend": null'))
+    bad = hp.check(*args)
+    assert len(bad) == 1 and 'knob labels' in bad[0] and '(json, Mono)' in bad[0] and 'DryThru' not in bad[0]
+
+
 def test_check_finds_unpatched(app):
     bad = hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'))
     assert any('HD2_FooMono' in b for b in bad) and any('edit view lacks' in b for b in bad)
@@ -450,6 +475,24 @@ def test_new_model(new_app):
     assert bad and all(b.startswith('HD2_QuxMono') for b in bad)     # only the skipped name clash
     assert json.loads(after['hxtra-knobs.json'])['added']['HD2_NewOneMono']['replaces'] == 'HD2_Other'
 
+
+
+def test_new_model_knob_labels(new_app, monkeypatch):
+    """An added model's knobs too: display names, and the like model's labels for the knobs both have."""
+    params = [dict(p, displayName={'Accent': 'First Beat', 'TempoSync1': 'TSync1'}.get(p['name'], '')) for p in NEW_ONE]
+    image = [m for m in IMAGE if m['name'] != 'HD2_NewOne'] + [model('HD2_NewOneMono', params)]
+    monkeypatch.setattr(hp, 'e3_models', lambda p: {'stock.hxf': STOCK}.get(os.path.basename(str(p)), image))
+    patch(new_app)
+    r = new_app / 'Contents' / 'Resources'
+    want = [[{'TempoSync1': None}, {'SyncSelect1': 'Note Sync'}, {'Time': None}], {'Accent': 'First Beat'}]
+    cat = hp.Catalog(str(r))
+    assert cat.json_occ('HD2_NewOne')[0][1]['params'] == want
+    assert cat.bin_occ('HD2_NewOne')[0][1][z('params')] == zcat(want)
+    args = str(new_app), str(new_app.parent / 'image.hxf'), str(new_app.parent / 'stock.hxf')
+    assert all(b.startswith('HD2_QuxMono') for b in hp.check(*args))
+    text = (r / 'HX_ModelCatalog.json').read_text()
+    (r / 'HX_ModelCatalog.json').write_text(text.replace('"Accent": "First Beat"', '"Accent": null'))
+    assert any('HD2_NewOne (json, Mono): knob labels' in b for b in hp.check(*args))
 
 
 def test_new_model_bare_name_gets_mono(new_app, monkeypatch):
