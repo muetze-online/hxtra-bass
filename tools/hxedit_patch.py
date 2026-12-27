@@ -446,11 +446,26 @@ def display_type(p, learned, cat, labels_mode, new_types):
     return {1: 'off_on', 3: 'generic_knob'}.get(p['type'])
 
 
+# new knobs the image has no display name for, under the label HX Edit gives a stock knob of that name (Phones: as Send)
+KNOB_LABELS = {'DryThru': 'Dry Thru'}
+
+
+def knob_name(p):
+    """What HX Edit should call a new knob: the image's display name, else KNOB_LABELS, else the name itself."""
+    return p['displayName'] or KNOB_LABELS.get(p['name']) or p['name']
+
+
+def shown_label(symbol, name):
+    """The label of a { symbol: label } line of the edit view: null shows the symbol as it is, so only a name that
+    differs is written (as in HX Edit's own { "DryThru": "Dry Thru" })."""
+    return name if name != symbol else None
+
+
 def def_entry(p, dtype, stereo_only):
     """A HelixModelDefs.bin knob for an Entry 3 knob (keys in the stock order)."""
     vt = {1: 2, 2: 0, 3: 1}[p['type']]
     on_off = p['type'] == 1          # Entry 3 keeps 0 as an on/off knob's limits; HX Edit wants False..True (all 318)
-    e = {'name': p['displayName'] or p['name'], 'min': False if on_off else value_of(p, 'min'), 'valueType': vt,
+    e = {'name': knob_name(p), 'min': False if on_off else value_of(p, 'min'), 'valueType': vt,
          'symbolicID': p['name']}
     if dtype:
         e['displayType'] = dtype
@@ -551,14 +566,17 @@ def new_model_plan(m, pid, stock_pids, entries, cat, learned, labels_mode, types
             like_labels.update(d)
     names = [p['name'] for p in m['params']]
     synced = all(n in names for n in SYNC_PAIR)
+    # a knob the like model has too is labeled as there
+    label = lambda p: (like_labels.get(p['name']) if p['name'] in like_params
+                       else shown_label(p['name'], knob_name(p)))
     shown = []
     for p in m['params']:
         if synced and p['name'] in SYNC_PAIR:
             continue
         if synced and p['meta'].get('sync') == '1' and p['meta'].get('coupledIndex'):
-            shown.append([{n: like_labels.get(n)} for n in SYNC_PAIR] + [{p['name']: None}])
+            shown.append([{n: like_labels.get(n)} for n in SYNC_PAIR] + [{p['name']: label(p)}])
         else:
-            shown.append({p['name']: None})
+            shown.append({p['name']: label(p)})
     entry = {'pid': pid, 'symbol': new_model_symbol(m['name']), 'names': names, 'did': base, 'place': (cname, sname),
              'def': {'params': knobs, 'name': m.get('displayName') or base, 'symbolicID': base, 'stereo': False,
                      'category': like_def.get(z('category')), 'mono': True, 'load': like_def.get(z('load'))},
@@ -835,7 +853,9 @@ def make_plan(stock, image, cat, labels_mode='own', pids=None, costs=None, share
                     plan['skipped'].setdefault(var, 'edit view list is grouped; knobs not shown')
                     continue
                 pos = next((j for j, n in enumerate(cur) if n in after), len(cur))
-                plan['cat'].setdefault(did, {})[(which, k)] = {'at': pos, 'names': [p['name'] for p in knobs]}
+                plan['cat'].setdefault(did, {})[(which, k)] = {
+                    'at': pos, 'names': [p['name'] for p in knobs],
+                    'labels': [shown_label(p['name'], knob_name(p)) for p in knobs]}
     for name, r in list(plan['relabel'].items()):
         if r['did'] in plan['cat'] or r['did'] in plan['defs']:
             plan['skipped'][name] = f'{r["did"]} also gets new knobs: relabel and knob insert in one entry'
@@ -906,7 +926,7 @@ def apply_plan(plan, cat):
         bo = cat.bin_occ(did)
         for (which, k), c in occ.items():
             if which == 'bin':
-                bo[k][1][z('params')][c['at']:c['at']] = [{z(n): None} for n in c['names']]
+                bo[k][1][z('params')][c['at']:c['at']] = [_zcat({n: v}) for n, v in zip(c['names'], c['labels'])]
     for r in plan.get('relabel', {}).values():
         _relabel_obj(model_slots(cat.cat_bin, r['did'], True), r, True)
         if r.get('place'):
@@ -1059,7 +1079,8 @@ def _json_params(text, head, fn):
 
 
 def _json_insert(text, head, c):
-    return _json_params(text, head, lambda ents: ents[:c['at']] + [{n: None} for n in c['names']] + ents[c['at']:])
+    new = [{n: v} for n, v in zip(c['names'], c['labels'])]
+    return _json_params(text, head, lambda ents: ents[:c['at']] + new + ents[c['at']:])
 
 
 def _relabel_obj(slots, r, binary):
@@ -1714,6 +1735,16 @@ def rows_said(app):
         f'; {_rows_why(a, v)}' for a, v in state.items() if v is not True)
 
 
+def check_labels(where, m, binary, knobs):
+    """Problems if the catalog entry m shows new knobs under another name than knob_name (copies patched before
+    2026-12-27 had no labels: HX Edit showed the symbol, "DIBlend")."""
+    have = {s_(k): s_(v) for e in m[z('params') if binary else 'params']
+            for d in (e if isinstance(e, list) else [e]) for k, v in d.items()}       # a list: a synced pair's group
+    off = {p['name']: (have.get(p['name']), shown_label(p['name'], knob_name(p))) for p in knobs}
+    off = {k: v for k, v in off.items() if v[0] != v[1]}
+    return [f'{where}: knob labels (copy, image) {off}'] if off else []
+
+
 def check(app, image, stock):
     """Problems of a patched copy against the image it is meant for (empty list: it fits). Per model the image
     changes: HX Edit names as many values as the image has, the new knobs at the image's places; per model it
@@ -1746,6 +1777,9 @@ def check(app, image, stock):
                 want = [add[var][1][i]['name'] for i in add[var][2]] if var in add else []
                 if var in add and not all(n in shown for n in want):
                     bad.append(f'{did} ({which}, {sub}): edit view lacks {[n for n in want if n not in shown]}')
+                elif var in add:
+                    bad += check_labels(f'{did} ({which}, {sub})', m, which == 'bin',
+                                        [add[var][1][i] for i in add[var][2]])
                 if var not in add and any(n in shown for v in variants if v in add
                                           for n in [add[v][1][i]['name'] for i in add[v][2]]):
                     bad.append(f'{did} ({which}, {sub}): edit view shows knobs {var} does not have')
@@ -1767,6 +1801,12 @@ def check(app, image, stock):
             bad.append(f'{name}: no HelixModelDefs entry {base} with its knobs')
         if not cat.json_occ(base) or not cat.bin_occ(base):
             bad.append(f'{name}: not in the block browser')
+        like = cat.defs_by_id.get(NEW_MODEL_PLACES[name][2])         # a knob it has too is labeled as there
+        theirs = {s_(p[z('symbolicID')]) for p in like[z('params')]} if like else set()
+        for which, occ in (('bin', cat.bin_occ(base)), ('json', cat.json_occ(base))):
+            for sub, mm in occ:
+                bad += check_labels(f'{base} ({which}, {sub})', mm, which == 'bin',
+                                    [p for p in m['params'] if p['name'] not in theirs])
     # models only the image has on a stock model's preset id, which the image gives that model no more (NAM on
     # Xenomorph Fuzz Mono): the donor's entry relabeled, no other list pointing to it
     stock_pids = model_pids(stock, list(st.values()))
