@@ -16,6 +16,7 @@ MOD, NAMES, CHAR_SET = 0x28e60000, 0x28710000, 0x28711000
 KEY_STOCK, CURSOR_STOCK, CLICK_STOCK = 0x28701000, 0x28701100, 0x28701200
 VIEW, EDITOR, PANEL, EVENT = 0x28714000, 0x28715000, 0x28716000, 0x28717000
 FIRST = pm.VIRTUAL_ADDRESSES['RECORDS'] + 40 * setting_ids.INST_NAMES.start + 8
+FIRST_ID = setting_ids.INST_NAMES.start
 SAVE, CANCEL, PRESS = 2, 0, 1
 STOCK_FLOAT = struct.pack('<If', 3, 1.0)
 
@@ -200,6 +201,24 @@ def test_a_restored_backup_brings_its_names(unit):
         unit.m.write(FIRST + 40 * i, r)
     unit.call('in_save')
     assert unit.name(1) == 'Jazz'
+
+
+def test_a_restore_from_hx_edit_leaves_the_units_names(unit):
+    """HX Edit sends records 33 and 38 as a bool and 35 and 36 as a float, the others as they were (measured, inst-level.md)."""
+    unit.rename(1, 'Jazz')
+    unit.call('in_save')
+    backup = unit.records()
+    unit.rename(1, 'Other')
+    unit.call('in_save')
+    own = unit.records()
+    for i, r in enumerate(backup):
+        if FIRST_ID + i in (33, 38):
+            r = struct.pack('<II', 1, 1)
+        elif FIRST_ID + i in (35, 36):
+            r = struct.pack('<If', 3, struct.unpack('<i', r[4:])[0])
+        unit.m.write(FIRST + 40 * i, r)
+    unit.call('in_save')
+    assert unit.name(1) == 'Other' and unit.records() == own
 
 
 def test_the_reset_brings_the_default_names(unit):
