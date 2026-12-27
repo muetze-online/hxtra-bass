@@ -12,6 +12,9 @@
 
 **BYOFX: build your own firmware.** Works with the Line 6 HX Stomp and HX Stomp XL. Based on [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny.
 
+> [!CAUTION]
+> **HX Stomp XL: NOT TESTED.** muetze has not tested LoXtra on an HX Stomp XL. Use it there at your own risk.
+
 > **LoXtra v1.2.1-bass.7, by muetze** (called HXtra bass until v1.2.1-bass.6)**:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4) (2026-12-22, after v1.2.1). It adds [Instrument Level](#-instrument-level) (swap basses, keep your sound, plus an input level of its own for each preset), [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) with DI Delay, the [Transient Shaper](#-transient-shaper), the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny) and in upstream `next` so far. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) · [Try it from RAM first](RAM_RUN.md)
 
 ## LoXtra and HXtra compared
@@ -22,7 +25,7 @@ As of 2026-12-27. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 |---|---|---|---|
 | All features of HXtra v1.2.1, such as BPM Display, Metronome, More Snapshots and NAM A2 Lite | ✓ | ✓ | ✓ |
 | HXtra's newer features, such as More Blocks, EXP Display, I/O Meters, MIDI Block and Phones Block | – | ✓ | ✓ |
-| HX Stomp XL, with most of the features | – | ✓ | ✓, not tried on an XL by muetze |
+| HX Stomp XL, with most of the features | – | ✓ | ✓ **not tested** |
 | [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | – | ✓ | ✓ and Dry Align (clean and drive line up in time); Auto-Gain measured again for Clawthorn Drive, Deez One Mod and Prize Drive |
 | [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | – | ✓ | ✓ and DI Delay, 0–20 ms |
 | [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) | – | ✓, from muetze | ✓ |
@@ -33,7 +36,6 @@ As of 2026-12-27. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 | HX Edit's Restore From Backup brings the added global settings back | – | – | ✓ |
 | An imported or pasted preset doesn't take knob values from the preset before it (Edit Keep) | no Edit Keep | – | ✓, but for a preset with exactly the same blocks |
 
-- New HXtra features reach LoXtra later, once they are merged.
 - Presets with knobs or blocks HXtra doesn't have may not load there.
 - HXtra is the original: the features LoXtra takes from it were built and tried there by their authors.
 
@@ -151,7 +153,7 @@ The setup page builds LoXtra locally from your own firmware file, right in your 
 
 <p align="center"><a href="https://muetze-online.github.io/hxtra-bass/web/"><img src="docs/assets/install-loxtra.svg" alt="Install LoXtra" width="60%"></a></p>
 
-LoXtra runs on the HX Stomp and the HX Stomp XL. The HX Stomp XL build has most of the features, and much less testing: see the [FAQ](#faq) for what it gets.
+LoXtra runs on the HX Stomp and the HX Stomp XL. **muetze has not tested the HX Stomp XL build on an HX Stomp XL: use it at your own risk.** It has most of the features: see the [FAQ](#faq) for what it gets.
 
 ## From HXtra v1.2.1 by wisemandenny
 
@@ -569,12 +571,12 @@ HXtra works the same way: one person, wisemandenny, chose every feature and deci
 &nbsp;
 
 ### <img src="docs/assets/icons/faq-xl.svg" width="28" height="28" align="top" alt=""> Does HXtra run on the HX Stomp XL?
-*Yes, with fewer features and much less testing than on the HX Stomp.*
+**Not tested: muetze has not tested LoXtra on an HX Stomp XL, so use it there at your own risk.** There is a build for it, with fewer features than on the HX Stomp.
 
 - Pick HX Stomp XL in the setup page's first step and give it your own HX Stomp XL 3.80.0 firmware file. The page builds every feature the HX Stomp XL has, with 2 NAM A2 Lite blocks; Real block names is the one choice.
 - **On the HX Stomp XL**: NAM A2 Lite, BPM Display, Breathing Line, DSP Usage Display, the gain reduction meter (without its GR Meter section), Label Color, Foot Switch Long Press and Virtual Footswitches, More Snapshots (1–4 and 5–8), Lit Snapshot Switches, Preset Mode LED Color, Real Block Names, TAP LED Color, Tap Command, the tuner settings, Volume Off, USB & Send Routing, the Looper settings, the Metronome, FX Loop Noise Gate and Noise Gate Input Sidechain.
 - **HX Stomp only**: EXP Display, I/O Meters, Footswitch View, More Blocks, the MIDI and Phones blocks, Hold Sustain, DI Blend, Instrument Level and Distortion Mix.
-- **Less tested**: HX Stomp XL builds have had far fewer hours on a real unit. They're checked by automated tests and by the test runs HX Stomp XL owners report on [#272](https://github.com/wisemandenny/hxtra/issues/272). Its open issues are under [Known issues](#known-issues).
+- **Not tested by muetze**: LoXtra's HX Stomp XL builds are checked by automated tests only. For HXtra, HX Stomp XL owners report test runs on [#272](https://github.com/wisemandenny/hxtra/issues/272). Its open issues are under [Known issues](#known-issues).
 
 &nbsp;
 

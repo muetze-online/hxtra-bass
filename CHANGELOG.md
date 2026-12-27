@@ -10,6 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2026-12-27
 
+- **HX Stomp XL: not tested** is now said at the top of the README, the setup page and the features page: muetze has not tested LoXtra on an HX Stomp XL.
 - **LoXtra and HXtra compared** ([README](README.md#loxtra-and-hxtra-compared)): the README and the features page show in one table what HXtra v1.2.1, its `next` branch and LoXtra have, and where they differ.
 - **HXtra bass is now LoXtra** (BYOFX: build your own firmware): the setup and features pages, README and docs carry the new name and logo; the boot screen shows it in place of the relabelled stock picture; the setup page's file downloads as `LoXtra_v….hxf`; the patched copy of HX Edit is called LoXtra Edit. A copy made earlier, HXtra bass Edit, stays where it is and can be deleted. Releases up to v1.2.1-bass.6, and the entries below, keep the old name. Still based on [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny.
 - **Serial and tail presets survive HX Edit's export and import** ([docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows)): a `.hlx` file has no place for how the two rows play, so a serial preset came back parallel. With More Blocks and DI Blend in the build the Output block now keeps it as a value, Rows (Parallel, Serial, Tail). HXtra bass Edit shows it as a knob, and turning it switches the preset as the Lower Knob on the unit does. The unit doesn't show the knob. Presets saved before open as they did. The copy of HX Edit has to be made anew for the new build.

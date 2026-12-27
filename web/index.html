@@ -101,6 +101,8 @@
     border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); font-size: 14.5px;
   }
   .warning b { color: var(--warn); }
+  .xlwarn { margin: 0 0 14px; padding: 14px 16px; border: 2px solid #b3261e; background: #fde8e6; color: #161b26; font-size: 17px; }
+  .xlwarn b { display: block; color: #b3261e; font-size: 20px; }
   .warning.sign { position: relative; padding-left: 40px; }
   .warning.sign::before {
     content: ""; position: absolute; left: 14px; top: 13px; width: 18px; height: 18px; background: var(--warn);
@@ -397,6 +399,7 @@
     </ol>
   </nav>
 
+  <div class="xlwarn" role="note" data-i18n="xl.warn"></div>
   <div class="warning sign" data-i18n="warn"></div>
 
   <!-- 1 -->
@@ -527,7 +530,10 @@
       </div>
     </div>
     <p class="tip" id="featNone" hidden data-i18n="feat.none"></p>
-    <p class="tip" id="featXl" hidden data-i18n="device.xlScope"></p>
+    <div id="featXl" hidden>
+      <p class="xlwarn" data-i18n="xl.warn"></p>
+      <p class="tip" data-i18n="device.xlScope"></p>
+    </div>
   </section>
 
   <!-- 3 -->
@@ -789,6 +795,7 @@ var EN = {
   "device.label": "Device",
   "device.stomp": "HX Stomp",
   "device.xl": "HX Stomp XL",
+  "xl.warn": "<b>HX Stomp XL: NOT TESTED.</b> muetze has not tested LoXtra on an HX Stomp XL. Use it there at your own risk.",
   "device.stompReady": "LoXtra supports HX Stomp and HX Stomp XL. An HX Stomp XL build has no choices: it always holds every feature ported to the XL. DI Blend, Instrument Level, I/O Meters, Distortion Mix with auto-gain, the MIDI and Phones blocks and Hold Sustain are HX Stomp only. HX Effects and other Helix devices are not supported.",
   "device.xlNoCache": "This copy of the page has no XL feature cache, so XL builds are unavailable here.",
   "device.xlStep": "Patching XL features…",
@@ -1055,6 +1062,7 @@ var LANGS = {
     "lang": "Idioma",
     "device.label": "Dispositivo",
     "device.stomp": "HX Stomp",
+    "xl.warn": "<b>HX Stomp XL: NO PROBADO.</b> muetze no ha probado LoXtra en un HX Stomp XL. Úsalo ahí bajo tu propia responsabilidad.",
     "device.xl": "HX Stomp XL",
     "device.stompReady": "LoXtra es compatible con HX Stomp y HX Stomp XL. Una versión para HX Stomp XL no tiene opciones: siempre incluye todas las funciones portadas al XL. DI Blend, Instrument Level, I/O Meters, Distortion Mix con ganancia automática, los bloques MIDI y Phones y Hold Sustain son solo para el HX Stomp. HX Effects y los demás dispositivos Helix no son compatibles.",
     "device.xlNoCache": "Esta copia de la página no incluye la caché de funciones XL, así que aquí no se pueden crear versiones XL.",
@@ -1319,6 +1327,7 @@ var LANGS = {
     "lang": "Idioma",
     "device.label": "Dispositivo",
     "device.stomp": "HX Stomp",
+    "xl.warn": "<b>HX Stomp XL: NÃO TESTADO.</b> muetze não testou o LoXtra em um HX Stomp XL. Use nele por sua conta e risco.",
     "device.xl": "HX Stomp XL",
     "device.stompReady": "O LoXtra é compatível com HX Stomp e HX Stomp XL. Uma versão para HX Stomp XL não tem opções: sempre traz todos os recursos portados para o XL. DI Blend, Instrument Level, I/O Meters, Distortion Mix com ganho automático, os blocos MIDI e Phones e Hold Sustain são só para o HX Stomp. HX Effects e outros aparelhos Helix não são compatíveis.",
     "device.xlNoCache": "Esta cópia da página não inclui o cache de recursos do XL, então não é possível gerar versões para XL aqui.",
@@ -1583,6 +1592,7 @@ var LANGS = {
     "lang": "Langue",
     "device.label": "Appareil",
     "device.stomp": "HX Stomp",
+    "xl.warn": "<b>HX Stomp XL : NON TESTÉ.</b> muetze n’a pas testé LoXtra sur un HX Stomp XL. Utilisation sur cet appareil à vos risques et périls.",
     "device.xl": "HX Stomp XL",
     "device.stompReady": "LoXtra est compatible avec HX Stomp et HX Stomp XL. Une version pour HX Stomp XL n'a pas d'options : elle contient toujours toutes les fonctions portées sur le XL. DI Blend, Instrument Level, I/O Meters, Distortion Mix avec gain automatique, les blocs MIDI et Phones et Hold Sustain sont réservés au HX Stomp. HX Effects et les autres appareils Helix ne sont pas pris en charge.",
     "device.xlNoCache": "Cette copie de la page ne contient pas le cache des fonctions XL ; la création pour XL n'est donc pas disponible ici.",
@@ -1847,6 +1857,7 @@ var LANGS = {
     "lang": "Sprache",
     "device.label": "Gerät",
     "device.stomp": "HX Stomp",
+    "xl.warn": "<b>HX Stomp XL: NICHT GETESTET.</b> muetze hat LoXtra nicht auf einem HX Stomp XL getestet. Nutzung dort auf eigene Gefahr.",
     "device.xl": "HX Stomp XL",
     "device.stompReady": "LoXtra unterstützt HX Stomp und HX Stomp XL. Eine Firmware für den HX Stomp XL hat keine Auswahl: Sie enthält immer alle Funktionen, die auf das XL portiert sind. DI Blend, Instrument Level, I/O Meters, Distortion Mix mit Auto-Gain, die Blöcke MIDI und Phones und Hold Sustain gibt es nur für den HX Stomp. HX Effects und andere Helix-Geräte werden nicht unterstützt.",
     "device.xlNoCache": "Diese Seitenkopie enthält keinen XL-Funktionscache; XL-Firmware kann hier daher nicht erstellt werden.",
@@ -2111,6 +2122,7 @@ var LANGS = {
     "lang": "Lingua",
     "device.label": "Dispositivo",
     "device.stomp": "HX Stomp",
+    "xl.warn": "<b>HX Stomp XL: NON TESTATO.</b> muetze non ha testato LoXtra su un HX Stomp XL. Usalo lì a tuo rischio.",
     "device.xl": "HX Stomp XL",
     "device.stompReady": "LoXtra supporta HX Stomp e HX Stomp XL. Un firmware per HX Stomp XL non ha opzioni: contiene sempre tutte le funzioni portate sull'XL. DI Blend, Instrument Level, I/O Meters, Distortion Mix con guadagno automatico, i blocchi MIDI e Phones e Hold Sustain sono solo per l'HX Stomp. HX Effects e gli altri dispositivi Helix non sono supportati.",
     "device.xlNoCache": "Questa copia della pagina non include la cache delle funzioni XL, quindi qui non è possibile creare firmware per XL.",
@@ -2375,6 +2387,7 @@ var LANGS = {
     "lang": "言語",
     "device.label": "デバイス",
     "device.stomp": "HX Stomp",
+    "xl.warn": "<b>HX Stomp XL：未テスト。</b>muetze は HX Stomp XL で LoXtra をテストしていません。使用は自己責任でお願いします。",
     "device.xl": "HX Stomp XL",
     "device.stompReady": "LoXtra の対応機種：HX Stomp と HX Stomp XL。HX Stomp XL 用のファームウェアには選択肢がなく、XL に移植された機能がすべて常に入ります。DI Blend、Instrument Level、I/O Meters、オートゲイン付き Distortion Mix、MIDI と Phones ブロック、Hold Sustain は HX Stomp 専用です。HX Effects とその他の Helix デバイスには対応していません。",
     "device.xlNoCache": "このページには XL 機能キャッシュが含まれていないため、ここでは XL 用ファームウェアを作成できません。",
@@ -2639,6 +2652,7 @@ var LANGS = {
     "lang": "语言",
     "device.label": "设备",
     "device.stomp": "HX Stomp",
+    "xl.warn": "<b>HX Stomp XL：未经测试。</b>muetze 没有在 HX Stomp XL 上测试过 LoXtra。在该设备上使用，风险自负。",
     "device.xl": "HX Stomp XL",
     "device.stompReady": "LoXtra 支持 HX Stomp 和 HX Stomp XL。HX Stomp XL 固件没有可选项：始终包含所有已移植到 XL 的功能。DI Blend、Instrument Level、I/O Meters、带自动增益的 Distortion Mix、MIDI 和 Phones 模块以及 Hold Sustain 仅适用于 HX Stomp。不支持 HX Effects 及其他 Helix 设备。",
     "device.xlNoCache": "此页面副本未包含 XL 功能缓存，因此无法在此构建 XL 固件。",
@@ -2903,6 +2917,7 @@ var LANGS = {
     "lang": "언어",
     "device.label": "기기",
     "device.stomp": "HX Stomp",
+    "xl.warn": "<b>HX Stomp XL: 테스트되지 않음.</b> muetze는 HX Stomp XL에서 LoXtra를 테스트하지 않았습니다. 해당 기기에서의 사용은 본인 책임입니다.",
     "device.xl": "HX Stomp XL",
     "device.stompReady": "LoXtra 지원 기기: HX Stomp 및 HX Stomp XL. HX Stomp XL용 펌웨어에는 선택 항목이 없으며 XL로 이식된 기능이 항상 모두 들어갑니다. DI Blend, Instrument Level, I/O Meters, 자동 게인이 있는 Distortion Mix, MIDI 및 Phones 블록, Hold Sustain은 HX Stomp 전용입니다. HX Effects와 다른 Helix 기기는 지원하지 않습니다.",
     "device.xlNoCache": "이 페이지 사본에는 XL 기능 캐시가 없어 여기서 XL 펌웨어를 빌드할 수 없습니다.",
@@ -3167,6 +3182,7 @@ var LANGS = {
     "lang": "Язык",
     "device.label": "Устройство",
     "device.stomp": "HX Stomp",
+    "xl.warn": "<b>HX Stomp XL: НЕ ПРОВЕРЕНО.</b> Проверки LoXtra на HX Stomp XL со стороны muetze не было. Используйте там на свой страх и риск.",
     "device.xl": "HX Stomp XL",
     "device.stompReady": "LoXtra поддерживает HX Stomp и HX Stomp XL. У прошивки для HX Stomp XL нет выбора: в ней всегда все функции, перенесённые на XL. DI Blend, Instrument Level, I/O Meters, Distortion Mix с автоусилением, блоки MIDI и Phones и Hold Sustain есть только для HX Stomp. HX Effects и другие устройства Helix не поддерживаются.",
     "device.xlNoCache": "В этой копии страницы нет кэша функций XL, поэтому собрать прошивку для XL здесь нельзя.",

@@ -91,6 +91,8 @@
   .cmp td { overflow-wrap: anywhere; }
   .cmp td:last-child { min-width: 6.5em; }
   @media (max-width: 640px) { .cmp th, .cmp td { padding-left: 6px; padding-right: 6px; } }
+  .xlwarn { margin: 20px 0 0; padding: 14px 16px; border: 2px solid #b3261e; background: #fde8e6; color: #161b26; font-size: 17px; }
+  .xlwarn b { display: block; color: #b3261e; font-size: 20px; }
   .note { margin: 0; color: var(--muted); font-size: 13.5px; font-style: italic; }
 
 
@@ -148,6 +150,8 @@
     <p class="eyebrow">BYOFX · build your own firmware<span id="release" hidden></span></p>
   </header>
 
+  <p class="xlwarn" role="note" data-i18n="xl.warn"><b>HX Stomp XL: NOT TESTED.</b> muetze has not tested LoXtra on an HX Stomp XL. Use it there at your own risk.</p>
+
   <section id="overview">
     <p data-i18n="overview.labels">LoXtra's settings and block knobs have teal labels, so you can tell them from the stock ones at a glance. Label Color (Global Settings &gt; Displays, beside Tap LED Color) picks another colour, or White for stock labels.</p>
     <h3 class="rel" id="compare" data-i18n="cmp.name">LoXtra and HXtra compared</h3>
@@ -178,7 +182,7 @@
     <td data-i18n="cmp.xl">HX Stomp XL</td>
     <td>–</td>
     <td>✓</td>
-    <td>✓</td>
+    <td data-i18n="cmp.xl2">✓ <b>not tested</b></td>
     </tr>
     <tr>
     <td><a href="#distortion-crossover" data-i18n="distortion-crossover.name">Distortion Mix</a></td>
@@ -230,7 +234,7 @@
     </tr>
     </tbody>
     </table></div>
-    <p class="note after" data-i18n="cmp.choose">New HXtra features reach LoXtra later, once they are merged. Presets with knobs or blocks HXtra doesn't have may not load there.</p>
+    <p class="note after" data-i18n="cmp.choose">Presets with knobs or blocks HXtra doesn't have may not load there.</p>
     <h3 class="rel" data-i18n="rel.bass.name">LoXtra</h3>
     <p class="note" data-i18n="rel.bass.note">Added by muetze in this fork, since <a href="https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2">v1.2.1-bass.2</a>.</p>
     <div class="tbl"><table>
@@ -1941,7 +1945,9 @@ var LANGS = {
     "cmp.gr2": "Uno por compresor (los dos primeros), también en el 3-Band Comp, sin código DSP propio",
     "cmp.edit": "Los controles añadidos en HX Edit, también al exportar e importar",
     "cmp.restore": "Restore From Backup de HX Edit recupera los ajustes globales añadidos",
-    "cmp.choose": "Las novedades de HXtra llegan a LoXtra más tarde, cuando se incorporan. Los presets con controles o bloques que HXtra no tiene pueden no cargarse allí.",
+    "cmp.choose": "Los presets con controles o bloques que HXtra no tiene pueden no cargarse allí.",
+    "cmp.xl2": "✓ <b>no probado</b>",
+    "xl.warn": "<b>HX Stomp XL: NO PROBADO.</b> muetze no ha probado LoXtra en un HX Stomp XL. Úsalo ahí bajo tu propia responsabilidad.",
     "rel.bass.note": "Añadidas por muetze en este fork, desde <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>.",
     "rel.up.name": "De HXtra v1.2.1",
     "rel.up.note": "De wisemandenny y los colaboradores de HXtra, de <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> y del upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>, aún sin publicar; LoXtra las tiene todas.",
@@ -2413,7 +2419,9 @@ var LANGS = {
     "cmp.gr2": "Um por compressor (os dois primeiros), também no 3-Band Comp, sem código DSP próprio",
     "cmp.edit": "Os controles adicionados no HX Edit, também ao exportar e importar",
     "cmp.restore": "O Restore From Backup do HX Edit recupera os ajustes globais adicionados",
-    "cmp.choose": "As novidades do HXtra chegam ao LoXtra mais tarde, quando são incorporadas. Presets com controles ou blocos que o HXtra não tem podem não carregar lá.",
+    "cmp.choose": "Presets com controles ou blocos que o HXtra não tem podem não carregar lá.",
+    "cmp.xl2": "✓ <b>não testado</b>",
+    "xl.warn": "<b>HX Stomp XL: NÃO TESTADO.</b> muetze não testou o LoXtra em um HX Stomp XL. Use nele por sua conta e risco.",
     "rel.bass.note": "Adicionados por muetze neste fork, desde <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>.",
     "rel.up.name": "Do HXtra v1.2.1",
     "rel.up.note": "De wisemandenny e dos colaboradores do HXtra, do <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> e do upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>, ainda não lançado; o LoXtra tem todos.",
@@ -2885,7 +2893,9 @@ var LANGS = {
     "cmp.gr2": "Un par compresseur (les deux premiers), 3-Band Comp compris, sans code DSP propre",
     "cmp.edit": "Les réglages ajoutés dans HX Edit, y compris à l’export et à l’import",
     "cmp.restore": "Restore From Backup de HX Edit rétablit les réglages globaux ajoutés",
-    "cmp.choose": "Les nouveautés de HXtra arrivent plus tard dans LoXtra, une fois intégrées. Les presets avec des réglages ou des blocs que HXtra n’a pas peuvent ne pas s’y charger.",
+    "cmp.choose": "Les presets avec des réglages ou des blocs que HXtra n’a pas peuvent ne pas s’y charger.",
+    "cmp.xl2": "✓ <b>non testé</b>",
+    "xl.warn": "<b>HX Stomp XL : NON TESTÉ.</b> muetze n’a pas testé LoXtra sur un HX Stomp XL. Utilisation sur cet appareil à vos risques et périls.",
     "rel.bass.note": "Ajoutées par muetze dans ce fork, depuis <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>.",
     "rel.up.name": "Issues de HXtra v1.2.1",
     "rel.up.note": "Par wisemandenny et les contributeurs de HXtra, issues de <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> et de l’upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>, pas encore publié ; LoXtra les a toutes.",
@@ -3357,7 +3367,9 @@ var LANGS = {
     "cmp.gr2": "Eine je Kompressor (die ersten zwei), auch beim 3-Band Comp, ohne eigenen DSP-Code",
     "cmp.edit": "Die zusätzlichen Regler in HX Edit, auch beim Export und Import",
     "cmp.restore": "Restore From Backup in HX Edit stellt die zusätzlichen globalen Einstellungen wieder her",
-    "cmp.choose": "Neue HXtra-Funktionen kommen später in LoXtra an, sobald sie übernommen sind. Presets mit Reglern oder Blöcken, die HXtra nicht hat, laden dort möglicherweise nicht.",
+    "cmp.choose": "Presets mit Reglern oder Blöcken, die HXtra nicht hat, laden dort möglicherweise nicht.",
+    "cmp.xl2": "✓ <b>nicht getestet</b>",
+    "xl.warn": "<b>HX Stomp XL: NICHT GETESTET.</b> muetze hat LoXtra nicht auf einem HX Stomp XL getestet. Nutzung dort auf eigene Gefahr.",
     "rel.bass.note": "Von muetze in diesem Fork ergänzt, seit <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>.",
     "rel.up.name": "Aus HXtra v1.2.1",
     "rel.up.note": "Von wisemandenny und den HXtra-Mitwirkenden, aus <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> und dem noch unveröffentlichten Upstream-Stand <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>; LoXtra enthält sie alle.",
@@ -3829,7 +3841,9 @@ var LANGS = {
     "cmp.gr2": "Uno per compressore (i primi due), anche nel 3-Band Comp, senza codice DSP proprio",
     "cmp.edit": "I controlli aggiunti in HX Edit, anche in esportazione e importazione",
     "cmp.restore": "Restore From Backup di HX Edit ripristina le impostazioni globali aggiunte",
-    "cmp.choose": "Le novità di HXtra arrivano in LoXtra più tardi, quando vengono integrate. I preset con controlli o blocchi che HXtra non ha potrebbero non caricarsi lì.",
+    "cmp.choose": "I preset con controlli o blocchi che HXtra non ha potrebbero non caricarsi lì.",
+    "cmp.xl2": "✓ <b>non testato</b>",
+    "xl.warn": "<b>HX Stomp XL: NON TESTATO.</b> muetze non ha testato LoXtra su un HX Stomp XL. Usalo lì a tuo rischio.",
     "rel.bass.note": "Aggiunte da muetze in questo fork, dalla <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>.",
     "rel.up.name": "Da HXtra v1.2.1",
     "rel.up.note": "Di wisemandenny e dei collaboratori di HXtra, da <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> e dall’upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>, non ancora pubblicato; LoXtra le ha tutte.",
@@ -4301,7 +4315,9 @@ var LANGS = {
     "cmp.gr2": "コンプレッサーごとに 1 つ（最初の 2 台）、3-Band Comp にも対応、専用の DSP コードなし",
     "cmp.edit": "追加されたノブを HX Edit に表示し、書き出しと読み込みでも保持",
     "cmp.restore": "HX Edit の Restore From Backup で追加のグローバル設定も復元",
-    "cmp.choose": "HXtra の新機能は、取り込まれてから LoXtra に入るため遅れて届きます。HXtra にないノブやブロックを含むプリセットは、HXtra では読み込めない場合があります。",
+    "cmp.choose": "HXtra にないノブやブロックを含むプリセットは、HXtra では読み込めない場合があります。",
+    "cmp.xl2": "✓ <b>未テスト</b>",
+    "xl.warn": "<b>HX Stomp XL：未テスト。</b>muetze は HX Stomp XL で LoXtra をテストしていません。使用は自己責任でお願いします。",
     "rel.bass.note": "このフォークで muetze が追加した機能（<a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a> から）。",
     "rel.up.name": "HXtra v1.2.1 から",
     "rel.up.note": "wisemandenny と HXtra の協力者による、<a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> と未リリースの upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a> の機能。LoXtra にはすべて含まれます。",
@@ -4773,7 +4789,9 @@ var LANGS = {
     "cmp.gr2": "每个压缩器一个（前两个），包括 3-Band Comp，不占用自己的 DSP 代码",
     "cmp.edit": "在 HX Edit 中显示新增旋钮，导出和导入时也保留",
     "cmp.restore": "HX Edit 的 Restore From Backup 会恢复新增的全局设置",
-    "cmp.choose": "HXtra 的新功能要在合并之后才会进入 LoXtra，因此会晚一些。含有 HXtra 所没有的旋钮或模块的预设，在 HXtra 上可能无法加载。",
+    "cmp.choose": "含有 HXtra 所没有的旋钮或模块的预设，在 HXtra 上可能无法加载。",
+    "cmp.xl2": "✓ <b>未经测试</b>",
+    "xl.warn": "<b>HX Stomp XL：未经测试。</b>muetze 没有在 HX Stomp XL 上测试过 LoXtra。在该设备上使用，风险自负。",
     "rel.bass.note": "muetze 在这个分支中添加的功能（自 <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a> 起）。",
     "rel.up.name": "来自 HXtra v1.2.1",
     "rel.up.note": "由 wisemandenny 和 HXtra 贡献者开发，来自 <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> 和尚未发布的 upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>；LoXtra 全部包含。",
@@ -5245,7 +5263,9 @@ var LANGS = {
     "cmp.gr2": "컴프레서마다 하나(처음 두 개), 3-Band Comp 포함, 자체 DSP 코드 없음",
     "cmp.edit": "추가된 노브를 HX Edit에 표시하고 내보내기와 가져오기에서도 유지",
     "cmp.restore": "HX Edit의 Restore From Backup이 추가된 글로벌 설정도 복원",
-    "cmp.choose": "HXtra의 새 기능은 병합된 뒤에야 LoXtra에 들어오므로 더 늦게 제공됩니다. HXtra에 없는 노브나 블록이 있는 프리셋은 HXtra에서 불러오지 못할 수 있습니다.",
+    "cmp.choose": "HXtra에 없는 노브나 블록이 있는 프리셋은 HXtra에서 불러오지 못할 수 있습니다.",
+    "cmp.xl2": "✓ <b>테스트되지 않음</b>",
+    "xl.warn": "<b>HX Stomp XL: 테스트되지 않음.</b> muetze는 HX Stomp XL에서 LoXtra를 테스트하지 않았습니다. 해당 기기에서의 사용은 본인 책임입니다.",
     "rel.bass.note": "muetze가 이 포크에 추가한 기능(<a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>부터).",
     "rel.up.name": "HXtra v1.2.1에서",
     "rel.up.note": "wisemandenny와 HXtra 기여자들이 만든 <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a>와 아직 공개되지 않은 upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>의 기능. LoXtra에 모두 들어 있습니다.",
@@ -5717,7 +5737,9 @@ var LANGS = {
     "cmp.gr2": "По одному на компрессор (первые два), включая 3-Band Comp, без собственного кода DSP",
     "cmp.edit": "Добавленные регуляторы в HX Edit, в том числе при экспорте и импорте",
     "cmp.restore": "Restore From Backup в HX Edit возвращает добавленные глобальные настройки",
-    "cmp.choose": "Новые функции HXtra попадают в LoXtra позже, после переноса. Пресеты с регуляторами или блоками, которых нет в HXtra, могут там не загрузиться.",
+    "cmp.choose": "Пресеты с регуляторами или блоками, которых нет в HXtra, могут там не загрузиться.",
+    "cmp.xl2": "✓ <b>не проверено</b>",
+    "xl.warn": "<b>HX Stomp XL: НЕ ПРОВЕРЕНО.</b> Проверки LoXtra на HX Stomp XL со стороны muetze не было. Используйте там на свой страх и риск.",
     "rel.bass.note": "Добавлено muetze в этом форке, начиная с <a href=\"https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2\">v1.2.1-bass.2</a>.",
     "rel.up.name": "Из HXtra v1.2.1",
     "rel.up.note": "От wisemandenny и участников HXtra, из <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> и ещё не выпущенной ветки upstream <a href=\"https://github.com/wisemandenny/hxtra/commit/34153d4\">next @ 34153d4</a>; в LoXtra есть все они.",
