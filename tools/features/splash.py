@@ -17,7 +17,7 @@ import patch_menu as pm
 import patch_splash as ps
 import splash_emoji
 
-TEXT = 'v1.2.1-bass.7'
+TEXT = 'v2.0.0'
 PICTURE = os.path.join(os.path.dirname(os.path.abspath(ps.__file__)), 'splash_loxtra.png')     # 320x181, by tools/loxtra_art.py
 XL_PORTED = True
 INPUTS = (Input('HX_SPLASH', path=True), Input('HX_SPLASH_FIT', choices=('fill', 'fit'), default='fill'),

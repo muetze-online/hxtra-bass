@@ -89,6 +89,11 @@ def check_version(tag, text):
         raise SystemExit(f'release: the boot text says {text} (tools/features/splash.py TEXT), not {tag}')
 
 
+def title(tag):
+    """The release's name: v2.0.0 is LoXtra 2.0, v2.0.1 LoXtra 2.0.1."""
+    return 'LoXtra ' + re.sub(r'^v(\d+\.\d+)\.0(?!\d)', r'\1', tag).removeprefix('v')
+
+
 def pyodide_version(worker=WORKER):
     """The Pyodide the page builds with: web/firmware-worker.js's PYODIDE."""
     m = re.search(r'var PYODIDE = "https://cdn\.jsdelivr\.net/pyodide/v([\d.]+)/full/";', open(worker).read())
@@ -181,7 +186,7 @@ def main():
     if a.dry_run:
         return
     cmd = ['gh', 'release', 'create', a.tag, *assets, '-R', repo(git('remote', 'get-url', 'origin')), '--target', sha,
-           '--title', f'LoXtra {a.tag}', *(['--notes', a.notes] if a.notes else ['--generate-notes'])]
+           '--title', title(a.tag), *(['--notes', a.notes] if a.notes else ['--generate-notes'])]
     subprocess.run(cmd, cwd=ROOT, check=True)
     print(f'[+] Released {a.tag}; the Pages workflow publishes the page for it')
 

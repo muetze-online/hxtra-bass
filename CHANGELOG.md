@@ -10,6 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2026-12-27
 
+- **LoXtra has version numbers of its own: the next release is LoXtra 2.0** (tag and boot text `v2.0.0`), planned until now as v1.2.1-bass.7. It follows v1.2.1-bass.6 and is not HXtra v2.0.0; the README names the HXtra state it is built on. The first number goes up for a new unit or when an update needs care (such as saving presets first), the second for new features, the third for fixes only. Releases up to v1.2.1-bass.6 keep their names.
 - **HX Stomp XL: not tested** is now said at the top of the README, the setup page and the features page: muetze has not tested LoXtra on an HX Stomp XL.
 - **LoXtra and HXtra compared** ([README](README.md#loxtra-and-hxtra-compared)): the README and the features page show in one table what HXtra v1.2.1, its `next` branch and LoXtra have, and where they differ.
 - **HXtra bass is now LoXtra** (BYOFX: build your own firmware): the setup and features pages, README and docs carry the new name and logo; the boot screen shows it in place of the relabelled stock picture; the setup page's file downloads as `LoXtra_v….hxf`; the patched copy of HX Edit is called LoXtra Edit. A copy made earlier, HXtra bass Edit, stays where it is and can be deleted. Releases up to v1.2.1-bass.6, and the entries below, keep the old name. Still based on [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny.

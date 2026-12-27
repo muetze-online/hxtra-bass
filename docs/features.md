@@ -12,12 +12,12 @@ Added by muetze in this fork.
 | [LoXtra Edit: HX Edit with LoXtra knobs](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [v1.2.1-bass.3](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.3) |
 | [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [v1.2.1-bass.4](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.4) |
 | [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) | [v1.2.1-bass.6](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.6) |
-| [DI Delay: a knob on DI Blend's Output block that plays the DI 0 to 20 ms later](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
-| [Transient Shaper: the hidden Dynamics block in the browser and in LoXtra Edit](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
-| [Dry Align: Distortion Mix's clean path delayed by the drive's latency, no comb filter](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
-| [Gain-reduction meter for several compressors, a number at the end of each bar](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
-| [LoXtra Edit shows and edits both block rows of More Blocks](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
-| [Instrument Level: a level for each of up to seven instruments, and an input level of its own for each preset](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | [v1.2.1-bass.7](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) |
+| [DI Delay: a knob on DI Blend's Output block that plays the DI 0 to 20 ms later](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
+| [Transient Shaper: the hidden Dynamics block in the browser and in LoXtra Edit](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
+| [Dry Align: Distortion Mix's clean path delayed by the drive's latency, no comb filter](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
+| [Gain-reduction meter for several compressors, a number at the end of each bar](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
+| [LoXtra Edit shows and edits both block rows of More Blocks](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
+| [Instrument Level: a level for each of up to seven instruments, and an input level of its own for each preset](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
 
 ## From HXtra v1.2.1
 

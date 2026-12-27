@@ -15,11 +15,11 @@
 > [!CAUTION]
 > **HX Stomp XL: NOT TESTED.** muetze has not tested LoXtra on an HX Stomp XL. Use it there at your own risk.
 
-> **LoXtra v1.2.1-bass.7, by muetze** (called HXtra bass until v1.2.1-bass.6)**:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4) (2026-12-22, after v1.2.1). It adds [Instrument Level](#-instrument-level) (swap basses, keep your sound, plus an input level of its own for each preset), [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) with DI Delay, the [Transient Shaper](#-transient-shaper), the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny) and in upstream `next` so far. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.7) · [Try it from RAM first](RAM_RUN.md)
+> **LoXtra 2.0, by muetze** (called HXtra bass until v1.2.1-bass.6; from 2.0 on LoXtra counts its own versions, so LoXtra 2.0 is not HXtra v2.0.0)**:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4) (2026-12-22, after v1.2.1). It adds [Instrument Level](#-instrument-level) (swap basses, keep your sound, plus an input level of its own for each preset), [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) with DI Delay, the [Transient Shaper](#-transient-shaper), the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny) and in upstream `next` so far. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) · [Try it from RAM first](RAM_RUN.md)
 
 ## LoXtra and HXtra compared
 
-As of 2026-12-27. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) is wisemandenny's current release (2026-11-19), `next` its development version, not released yet ([`34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4), 2026-12-23). The LoXtra column is v1.2.1-bass.7, not released yet either; the current LoXtra release is v1.2.1-bass.6.
+As of 2026-12-27. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) is wisemandenny's current release (2026-11-19), `next` its development version, not released yet ([`34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4), 2026-12-23). The LoXtra column is LoXtra 2.0, not released yet either; the current LoXtra release is v1.2.1-bass.6.
 
 | | HXtra v1.2.1 | HXtra `next` | LoXtra |
 |---|---|---|---|
@@ -66,7 +66,7 @@ As of 2026-12-27. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 - **Mix** (0–100 %) sets the balance: 0 % is the clean input alone, 100 % the drive alone. The block's own Level still sets the volume of the whole block.
 - **Auto-Gain** (Global Settings > Distortion > Dist Mix Auto-Gain, **Off by default**, as in upstream HXtra: turn it On once if you want it): a drive sounds louder than the clean input, and more so the higher its Gain. Mix lowers the drive by that much, measured on each block over its Gain knob and weighted by ear, so the block stays about as loud as its input at every Mix and Gain, and turning Mix or Gain changes the sound more than the volume. How far depends on the block (second graph); with Frequency on, the drive's share is raised again for the lows it no longer gets.
 - At the defaults (Frequency Off, Mix 100 %, Full, Auto-Gain Off) a block sounds as on stock firmware. With Auto-Gain On it sits at the volume of its clean input: for the stock volume, turn its Level up by the drop in the second graph.
-- **Dry Align** (v1.2.1-bass.7): the clean path of the Mix knob is delayed by the drive's own latency, fixed per block (a few samples), so clean and drive add in step and Mix makes no comb filter. Mix 0 % matches the stock block's delay; Mix 50 % is 0.5 dB quieter than in v1.2.1-bass.6, the ends are unchanged. No new knob.
+- **Dry Align** (LoXtra 2.0): the clean path of the Mix knob is delayed by the drive's own latency, fixed per block (a few samples), so clean and drive add in step and Mix makes no comb filter. Mix 0 % matches the stock block's delay; Mix 50 % is 0.5 dB quieter than in v1.2.1-bass.6, the ends are unchanged. No new knob.
 - Every mono distortion, the 17 legacy ones included. Obsidian 7000, which mixes a clean path of its own, gets Frequency and Mode only; Minotaur gets Mix as well. Pillars names the new Mode knob Crossover. Kinky Boost, Vital Boost, Regal Bass DI and the stereo distortions stay stock; Xenomorph Fuzz gets the knobs only in a build without NAM A2 Lite.
 - Each of these blocks then counts 1% more toward the DSP limit. It goes with every choice on the setup page, 3 NAM A2 Lite blocks included.
 
@@ -104,7 +104,7 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 
 HX Edit only knows the knobs in its own catalog, so it hides the ones LoXtra adds and leaves them out of `.hlx` and `.hls` exports. `tools/hxedit_patch.py` teaches a **copy** of HX Edit, named LoXtra Edit, the knobs of your build: the copy shows them, its exports and imports keep them, and it counts DSP as your build does. It runs on a Mac and needs the `.hxf` you installed. Easiest: step 5 of the [setup page](https://muetze-online.github.io/hxtra-bass/web/#hx-edit) patches it in the browser and gives you an installer to double-click, no command line. Step by step, and from the command line: [docs/hx-edit.md](docs/hx-edit.md).
 
-Since v1.2.1-bass.7 LoXtra Edit also shows and edits both block rows of More Blocks (up to 16 blocks), on a Mac or on Windows (HX Edit 3.82), made with the command line or the setup page. Ran on an HX Stomp from RAM with parallel and serial presets; see [docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows).
+Since LoXtra 2.0, LoXtra Edit also shows and edits both block rows of More Blocks (up to 16 blocks), on a Mac or on Windows (HX Edit 3.82), made with the command line or the setup page. Ran on an HX Stomp from RAM with parallel and serial presets; see [docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows).
 
 Planned next: a port to the Helix Floor. See the [Roadmap](#roadmap).
 
@@ -413,7 +413,7 @@ Up to 16 blocks a preset, on the two rows of eight the Edit view already has: th
 - **Move mode** moves the selected block within its own row. The Path knob moves it to the other row when that row's cell is empty.
 - A preset with no Split looks and works as stock.
 - **HX Edit**, as installed, shows the top row's 8 blocks only. While a preset has two blocks in a column, or is serial or tail with a block on the bottom row, the HX Stomp refuses HX Edit's drags that would rewrite the whole preset ("Failed to move item(s)"), so nothing on the bottom row is lost. Edit those presets on the HX Stomp or in LoXtra Edit.
-- **[LoXtra Edit](docs/hx-edit.md#more-blocks-both-rows)** shows and edits both rows when it is made with `tools/hxedit_patch.py` or the setup page, on a Mac (Apple silicon or Intel) or on Windows (HX Edit 3.82, not yet run on a Windows PC), for a build whose More Blocks takes both rows from HX Edit (v1.2.1-bass.7). A serial preset shows as two rows with a Split and a Merge and stays serial. In a build with DI Blend the Output block's knob **Rows** (Parallel, Serial, Tail) shows how the preset plays and switches it, and exported `.hlx` files keep it. Move the blocks of a preset with a tail on the HX Stomp.
+- **[LoXtra Edit](docs/hx-edit.md#more-blocks-both-rows)** shows and edits both rows when it is made with `tools/hxedit_patch.py` or the setup page, on a Mac (Apple silicon or Intel) or on Windows (HX Edit 3.82, not yet run on a Windows PC), for a build whose More Blocks takes both rows from HX Edit (LoXtra 2.0). A serial preset shows as two rows with a Split and a Merge and stays serial. In a build with DI Blend the Output block's knob **Rows** (Parallel, Serial, Tail) shows how the preset plays and switches it, and exported `.hlx` files keep it. Move the blocks of a preset with a tail on the HX Stomp.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#more-blocks"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
@@ -683,10 +683,10 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 **Done**
 
 - ✅ **Distortion Mix** (v1.2.1-bass.2, one Mix knob with Auto-Gain since v1.2.1-bass.3): drive above an adjustable frequency, the clean lows underneath. See [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover).
-- ✅ **LoXtra Edit** (v1.2.1-bass.3, on Windows since v1.2.1-bass.5, both rows of More Blocks since v1.2.1-bass.7): a copy of HX Edit that knows the added knobs. See [docs/hx-edit.md](docs/hx-edit.md).
-- ✅ **DI blend at the output** (v1.2.1-bass.4, DI Delay since v1.2.1-bass.7): the HX Stomp's input signal, unprocessed, mixed into the output at an adjustable level. See [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend).
-- ✅ **Input level per bass and per preset** (v1.2.1-bass.7): one level for each bass, which every preset follows, and one of its own for each preset. See [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level).
-- ✅ **Transient Shaper** (v1.2.1-bass.7): the stock firmware's hidden block, in the browser. See [Transient Shaper](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper).
+- ✅ **LoXtra Edit** (v1.2.1-bass.3, on Windows since v1.2.1-bass.5, both rows of More Blocks since LoXtra 2.0): a copy of HX Edit that knows the added knobs. See [docs/hx-edit.md](docs/hx-edit.md).
+- ✅ **DI blend at the output** (v1.2.1-bass.4, DI Delay since LoXtra 2.0): the HX Stomp's input signal, unprocessed, mixed into the output at an adjustable level. See [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend).
+- ✅ **Input level per bass and per preset** (LoXtra 2.0): one level for each bass, which every preset follows, and one of its own for each preset. See [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level).
+- ✅ **Transient Shaper** (LoXtra 2.0): the stock firmware's hidden block, in the browser. See [Transient Shaper](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper).
 
 ## Known issues
 

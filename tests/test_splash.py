@@ -98,7 +98,7 @@ def build(stock, env, cwd=None):
 
 
 def test_default_text_is_plain_ascii():
-    assert splash.TEXT == "v1.2.1-bass.7" and all(" " <= c <= "~" for c in splash.TEXT)
+    assert splash.TEXT == "v2.0.0" and all(" " <= c <= "~" for c in splash.TEXT)
 
 
 @pytest.mark.firmware
@@ -106,8 +106,8 @@ def test_default_text_without_inputs(stock):
     entries, on = build(stock, {})
     assert "splash" in on and set(entries) == {0, 8}
     e0 = entries[0]
-    assert reader(e0)(splash.TEXT_SITE, len(splash.TEXT_STOCK)) == b"v1.2.1-bass.7".ljust(len(splash.TEXT_STOCK), b"\0")
-    assert int.from_bytes(reader(e0)(splash.VERSION_LITERAL, 4), "little") == splash.TEXT_SITE + len("v1.2.1-bass.7")
+    assert reader(e0)(splash.TEXT_SITE, len(splash.TEXT_STOCK)) == b"v2.0.0".ljust(len(splash.TEXT_STOCK), b"\0")
+    assert int.from_bytes(reader(e0)(splash.VERSION_LITERAL, 4), "little") == splash.TEXT_SITE + len("v2.0.0")
     # no emoji: the line keeps its stock grey
     assert int.from_bytes(reader(e0)(splash.TEXT_COLOUR_LITERAL, 4), "little") == splash.TEXT_COLOUR
 
@@ -341,5 +341,5 @@ def test_setup_page_names_the_boot_text():
     """The setup page's install step tells the user which boot text to expect: every language must name splash.TEXT."""
     import pathlib, re
     page = (pathlib.Path(__file__).resolve().parents[1] / 'web' / 'index.html').read_text(encoding='utf-8')
-    named = re.findall(r'v\d+\.\d+\.\d+-bass\.\d+', page)
+    named = re.findall(r'<b>(v\d+\.\d+\.\d+[^<]*)</b>', page)
     assert len(named) == 10 and set(named) == {splash.TEXT}

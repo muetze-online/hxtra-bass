@@ -4,7 +4,7 @@ HX Edit knows each block's knobs from its own catalog. Knobs LoXtra adds (Distor
 
 `tools/hxedit_patch.py` adds the knobs your build has to a **copy** of HX Edit, called **LoXtra Edit**. The copy shows them, exports them and imports them again, and it counts DSP as your build does. The installed HX Edit stays as it is.
 
-**Status:** ran on an HX Stomp with HX Edit 3.82 on macOS. With v1.2.1-bass.2 (every feature ticked, run from RAM): the probe accepted every block, and HX Edit showed the new knobs with the values set on the unit. With a development build that has Distortion Mix's Mix knob: the same, plus a preset exported, changed, imported and read back on the unit, exported again with the same values, and a setlist export (`.hls`) with the knobs. With v1.2.1-bass.2 from RAM, the copy's name, NAM A2 Lite under Amp > NAM and NAM's values ran on the unit too, and a copy patched with `--keep-xenomorph` showed NAM A2 Lite and Xenomorph Fuzz Stereo blocks both as Xenomorph Fuzz with Xenomorph's values. With v1.2.1-bass.2 and with an upstream HXtra build from RAM: a preset with two NAM A2 Lite blocks, the FX Loop gate, the GR meter, Input Sidechain and the Metronome exported, changed, imported and read back on the unit; a NAM A2 Lite block moved in HX Edit kept both blocks and their values. The icon shows in the Dock, and the DSP count holds: the copy greyed out a block that the unit refused when stock HX Edit sent it. With v1.2.1-bass.3 installed (not from RAM): LoXtra Edit patched for it ran on the unit, and presets built on the unit or imported with HX Edit kept every block and the crossover knobs through saving, reloading and a power-cycle. With v1.2.1-bass.6 installed: the probe accepted every block it can test (all but the Output block), and a preset with the MIDI, Phones and Hold Sustain blocks exported, imported and changed knob by knob in LoXtra Edit read back on the unit with every block and value. With v1.2.1-bass.7 from RAM: the probe accepted all 11 blocks it tests, the Output block (DI Blend, DI Delay) among them, and both block rows of More Blocks ran with parallel and serial presets (section below). With a v1.2.1-bass.7 build with NAM A2 Lite from RAM: the probe accepted all 11 blocks, NAM's ten knobs read the same on the unit and in HX Edit in both directions, and in six cases near the DSP limit the copy greyed out exactly the blocks the unit refused (once each; saving and importing not tried with this build). Not tried on an HX Stomp XL or the Helix Floor.
+**Status:** ran on an HX Stomp with HX Edit 3.82 on macOS. With v1.2.1-bass.2 (every feature ticked, run from RAM): the probe accepted every block, and HX Edit showed the new knobs with the values set on the unit. With a development build that has Distortion Mix's Mix knob: the same, plus a preset exported, changed, imported and read back on the unit, exported again with the same values, and a setlist export (`.hls`) with the knobs. With v1.2.1-bass.2 from RAM, the copy's name, NAM A2 Lite under Amp > NAM and NAM's values ran on the unit too, and a copy patched with `--keep-xenomorph` showed NAM A2 Lite and Xenomorph Fuzz Stereo blocks both as Xenomorph Fuzz with Xenomorph's values. With v1.2.1-bass.2 and with an upstream HXtra build from RAM: a preset with two NAM A2 Lite blocks, the FX Loop gate, the GR meter, Input Sidechain and the Metronome exported, changed, imported and read back on the unit; a NAM A2 Lite block moved in HX Edit kept both blocks and their values. The icon shows in the Dock, and the DSP count holds: the copy greyed out a block that the unit refused when stock HX Edit sent it. With v1.2.1-bass.3 installed (not from RAM): LoXtra Edit patched for it ran on the unit, and presets built on the unit or imported with HX Edit kept every block and the crossover knobs through saving, reloading and a power-cycle. With v1.2.1-bass.6 installed: the probe accepted every block it can test (all but the Output block), and a preset with the MIDI, Phones and Hold Sustain blocks exported, imported and changed knob by knob in LoXtra Edit read back on the unit with every block and value. With LoXtra 2.0 from RAM: the probe accepted all 11 blocks it tests, the Output block (DI Blend, DI Delay) among them, and both block rows of More Blocks ran with parallel and serial presets (section below). With a LoXtra 2.0 build with NAM A2 Lite from RAM: the probe accepted all 11 blocks, NAM's ten knobs read the same on the unit and in HX Edit in both directions, and in six cases near the DSP limit the copy greyed out exactly the blocks the unit refused (once each; saving and importing not tried with this build). Not tried on an HX Stomp XL or the Helix Floor.
 
 ## On the setup page (no command line)
 
@@ -32,15 +32,15 @@ cd hxtra-bass
 export HX_STOMP_HXF=path/to/HX_Stomp_v3.80.0_0x103966115.hxf
 
 # what would change (writes nothing)
-python3 tools/hxedit_patch.py plan path/to/LoXtra_v1.2.1-bass.7.hxf --app "/Applications/HX Edit.app"
+python3 tools/hxedit_patch.py plan path/to/LoXtra_v2.0.0.hxf --app "/Applications/HX Edit.app"
 
 # copy HX Edit and patch the copy
-python3 tools/hxedit_patch.py patch "$HOME/Applications/LoXtra Edit.app" path/to/LoXtra_v1.2.1-bass.7.hxf --from "/Applications/HX Edit.app"
+python3 tools/hxedit_patch.py patch "$HOME/Applications/LoXtra Edit.app" path/to/LoXtra_v2.0.0.hxf --from "/Applications/HX Edit.app"
 # to leave Xenomorph Fuzz as it is (see Limits)
 # ... --from "/Applications/HX Edit.app" --keep-xenomorph
 
 # check the copy against the build (reads only)
-python3 tools/hxedit_patch.py check "$HOME/Applications/LoXtra Edit.app" path/to/LoXtra_v1.2.1-bass.7.hxf
+python3 tools/hxedit_patch.py check "$HOME/Applications/LoXtra Edit.app" path/to/LoXtra_v2.0.0.hxf
 ```
 
 On Windows (PowerShell) HX Edit is a folder: give the folder where a `.app` is named above, and a copy outside Program Files (you can't write there without admin rights):
@@ -48,8 +48,8 @@ On Windows (PowerShell) HX Edit is a folder: give the folder where a `.app` is n
 ```powershell
 cd hxtra-bass
 $env:HX_STOMP_HXF = "path\to\HX_Stomp_v3.80.0_0x103966115.hxf"
-python tools\hxedit_patch.py patch "$env:LOCALAPPDATA\Programs\LoXtra Edit" path\to\LoXtra_v1.2.1-bass.7.hxf --from "C:\Program Files (x86)\Line6\HX Edit"
-python tools\hxedit_patch.py check "$env:LOCALAPPDATA\Programs\LoXtra Edit" path\to\LoXtra_v1.2.1-bass.7.hxf
+python tools\hxedit_patch.py patch "$env:LOCALAPPDATA\Programs\LoXtra Edit" path\to\LoXtra_v2.0.0.hxf --from "C:\Program Files (x86)\Line6\HX Edit"
+python tools\hxedit_patch.py check "$env:LOCALAPPDATA\Programs\LoXtra Edit" path\to\LoXtra_v2.0.0.hxf
 ```
 
 There `patch` copies the folder without `HX Edit Uninstaller.exe` (a folder with the uninstaller counts as the installed HX Edit and is refused), patches `res\`, keeps the files' line endings, leaves `HX Edit.exe` as it is, and adds `LoXtraEdit.ico` and the shortcut **LoXtra Edit** in the copy and in the Start menu. Start the copy from that shortcut. The note is `res\hxtra-knobs.json`.
@@ -77,7 +77,7 @@ A patched HX Edit sends every block of a patched model with the patched number o
 3. Run:
 
 ```sh
-python3 tools/hxedit_patch.py probe path/to/LoXtra_v1.2.1-bass.7.hxf
+python3 tools/hxedit_patch.py probe path/to/LoXtra_v2.0.0.hxf
 ```
 
 It writes one block for each kind of change and reads it back. The knobs on path A's Output block (DI Blend, DI Delay) are tested in that block, with values other than the defaults; the preset's other blocks stay. "N of N accepted" means the copy fits. Any block dropped: don't use the copy, and check that the `.hxf` is the one installed.
@@ -98,7 +98,7 @@ Apart from the two block rows and the names in a backup (next sections) only dat
 
 ## More Blocks: both rows
 
-Stock HX Edit shows the 8 blocks of the top row. If your build's More Blocks takes both rows from HX Edit (v1.2.1-bass.7 does; the tests below ran on an HX Stomp from RAM with that build), `patch` also changes the copy's program: the Edit view then shows up to 16 blocks on both rows, and you can add, delete and move blocks on the bottom row. `plan` and `patch` say so (`both block rows shown and edited`), `check` finds a copy that doesn't fit the build.
+Stock HX Edit shows the 8 blocks of the top row. If your build's More Blocks takes both rows from HX Edit (LoXtra 2.0 does; the tests below ran on an HX Stomp from RAM with that build), `patch` also changes the copy's program: the Edit view then shows up to 16 blocks on both rows, and you can add, delete and move blocks on the bottom row. `plan` and `patch` say so (`both block rows shown and edited`), `check` finds a copy that doesn't fit the build.
 
 - **Parallel presets** are tested on an HX Stomp with HX Edit 3.82: add, delete, move, change the row, drag a block between two others, undo and redo.
 - **Serial presets** show as two rows with a Split and a Merge, as HX Edit has no serial view. They stay serial. In a build with DI Blend the Output block has a knob **Rows** (Parallel, Serial, Tail) that says how the preset plays, and turning it switches the preset, as the Lower Knob on the unit does. Tail needs a parallel preset with the Merge behind column 4 to 7; otherwise the knob goes back. Rows is tested on an HX Stomp from RAM: Parallel and Serial with 16 blocks, Tail with 12, a refused Tail, undo and redo; undo of a turn from Tail to Serial leaves Serial, as the Merge has moved. Tested on an HX Stomp: add, delete, move, change the row, drag a block between two others, undo and redo.
