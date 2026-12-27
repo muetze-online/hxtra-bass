@@ -456,6 +456,7 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     gains = set() if p['gain'] is None else {p['gain']}             # the delta's gain knob, if any
     fm = {q['slot'] for q in rn['params'] if q['disp'] in ('Frequency', _mode_disp(ro))} - {r['slot'] for r in ro['params']}
     extra = fm | ({p['bits']} if p.get('bits') else set())        # E, the exponent (Freq, Mode); Bitcrusher's BitDepth
+    extra |= set(p['switch']['slots']) if p.get('switch') else set()   # MIX_SWITCH: the switches Auto-Gain reads
     assert _slots(wet, set()) - {mixn['slot']} == (gains | extra if auto else set())
     slots = _slots(dry, set()) - {mixn['slot']} - ({p['level'][0]} if p['level'] else set())
     assert slots == (gains | fm if auto else gains)   # auto: the exponent on gain, Freq and Mode
@@ -1133,6 +1134,35 @@ def test_bitcrusher_wet_follows_bitdepth_below_8_bits(full, monkeypatch):
         for bd in (1.0, 2.0, 4.0, 5.0, 6.0, 8.0, 12.0, 24.0):
             kn = {**knobs, p['gain']: k / 8 * 48.0, p['bits']: bd, sl['freq']: pdist.FREQ_OFF, sl['mix']: 1.0}
             assert pmap.evaluate(wet, kn) == pytest.approx(0.0, abs=1e-3), ('Off', k, bd)
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('name', sorted(pdist.MIX_SWITCH))
+def test_auto_gain_reads_the_blocks_switches(full, monkeypatch, name):
+    """MIX_SWITCH, Auto-Gain On: with all the switches on the wet signal is lowered by D as in the tables; every other setting
+    adds its own D, and with Freq on its own E. Every setting has its row. Auto-Gain Off: no switch changes anything."""
+    import pmap
+    _, _, plans, reports = full
+    p, (ro, rn) = plans[name], reports[name]
+    wet, dry, knobs, sl = _mixer(p, ro, rn)
+    sw, n = pdist.MIX_SWITCH[name], len(p['switch']['slots'])
+    assert set(sw['off']) == {format(i, f'0{n}b') for i in range(2 ** n - 1)}
+    fc = pdist.MIX_FREQ[name]
+    for st in [format(i, f'0{n}b') for i in range(2 ** n)]:
+        v = sw['off'].get(st, {'d': [0.0] * 9})
+        assert len(v['d']) == 9 and all(len(r) == 9 for r in v.get('e', ()))
+        for g in (0.0, 0.1875, 0.5, 1.0):
+            for f in (pdist.FREQ_OFF, 100.0, 300.0, 1000.0):
+                kn = {**knobs, p['gain']: g, sl['freq']: f, sl['mix']: 1.0, **dict(zip(p['switch']['slots'], map(int, st)))}
+                want = -pt.curve_at(p['delta'], g) - pt.curve_at(v['d'], g)
+                if f > pdist.FREQ_ON:
+                    u = pt.curve_at(pdist.MIX_WARP, f / 1000)
+                    want += _e_want(fc, g, f) + sum(pt.curve_at(h, g) * pt.curve_at(r, u) for h, r in zip(pdist.E_HATS, v.get('e', ())))
+                monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 1.0)
+                assert pmap.evaluate(wet, kn) == pytest.approx(want, abs=0.01), (st, g, f)
+                monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 0.0)
+                assert pmap.evaluate(wet, kn) == pytest.approx(0.0, abs=1e-3), ('Off', st, g, f)
+    assert not _slots(dry, set()) & set(p['switch']['slots'])
 
 
 # ---- whole builds through build.py, pinned as the other features' builds are

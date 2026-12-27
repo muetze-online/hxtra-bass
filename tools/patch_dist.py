@@ -910,6 +910,12 @@ if MIX_SONE_K:
             if _k in _v:
                 _fc[_k] = [(a, [round(_s * x, 3) for x in b]) for a, b in _v[_k]]
 # -- end MIX_GAIN_P
+# Switches of the stock block that change its level by more than a player would put up with: every table above holds with
+# them on, as a new block has them. 'off' maps the other settings (a digit a switch, in the order of 'knobs', 1 = on) to
+# what they add: 'd' to D over the gain, 'e' to E with Freq on (E_HATS over the grid of MIX_FREQ's 'e'). The exponents stay.
+MIX_SWITCH = {
+}
+# -- end MIX_SWITCH
 MIX_RISE = [math.sin(math.pi * min(k / 8, 0.5)) for k in range(9)]
 MIX_NAMES = ('Mix', 'Blend')                           # Entry 3 name: Blend where the model has a Mix of its own
 GAIN_KNOBS = ('Gain', 'Drive', 'Fuzz', 'Sustain', 'Grit', 'Dist')   # D's knob: the first of these the model has
@@ -1073,6 +1079,11 @@ def plan_model(fw, m):
             assert b['min'] <= 1.0 and MIX_BITS_TOP < b['max'] and b['default'] == MIX_BITS_TOP, \
                 f"{m['name']}: {bits['knob']} {b['min']}..{b['max']}, default {b['default']}"
             plan['bits'] = b['slot']
+        sw = MIX_SWITCH.get(m['name'])
+        if sw:                                             # switches Auto-Gain reads (mix_exprs): bools (no range), on by default
+            q = [next(p for p in r['params'] if p['name'] == n) for n in sw['knobs']]
+            assert all((x['min'], x['max'], x['default']) == (0, 0, 1) for x in q), f"{m['name']}: {sw['knobs']} not switches, on by default"
+            plan['switch'] = {'slots': [x['slot'] for x in q], 'off': sw['off']}
     lname = LEVEL.get(m['name'], LEVEL_KNOBS)
     if lname is None:
         return plan
@@ -1551,7 +1562,7 @@ def mix_exprs(plan):
     reference level; else the dry signal raised by D along MIX_RISE. plan['freq'] (MIX_FREQ): with Freq on, the wet
     signal raised by E_cap(g, Freq) (the drive path lost the lows below Freq) and the exponent p taken from Freq and
     Mode (p_full, MIX_P_XOVER, with g_full and g_xover also from the gain) in place of the Off curve; Bitcrusher adds its BitDepth term (plan['bits']) below
-    MIX_BITS_TOP. All three (D, E, the BitDepth term) only with Auto-Gain On (AG_KEY). Freq Off leaves both gains as they
+    MIX_BITS_TOP, a model in MIX_SWITCH what its switches change (plan['switch']). All of these only with Auto-Gain On (AG_KEY). Freq Off leaves both gains as they
     were."""
     m = ('in',)
     law = plan.get('law', MIX_LAW)
@@ -1621,6 +1632,17 @@ def mix_exprs(plan):
             b = ('mul', kb, ('curve', [1.0 / MIX_BITS_TOP] * 9, m))
             eb = _sum([('mul', ('curve', z(a), g), ('curve', z(r), b)) for a, r in zip(E_HATS, fc['bits']['e']) if any(r)])
             ag = ('add', ag, ('sel', ('gt', kb, MIX_BITS_TOP), eb, ('const', 0.0)))
+        if plan.get('switch'):                             # MIX_SWITCH: a select per switch, 0 with all of them on
+            def off(st):
+                if len(st) < len(plan['switch']['slots']):
+                    return ('sel', ('knob', plan['switch']['slots'][len(st)]), off(st + '0'), off(st + '1'))
+                v = plan['switch']['off'].get(st)
+                if v is None:
+                    return ('const', 0.0)
+                o = ('curve', z([0.0 - d for d in v['d']]), g)
+                oe = [('mul', ('curve', z(a), g), ('curve', z(b), x)) for a, b in zip(E_HATS, v.get('e', ())) if any(b)]
+                return ('add', o, ('sel', on, ('const', 0.0), _sum(oe))) if oe else o
+            ag = ('add', ag, off(''))
         wet = ('add', wdb, ('sel', ('recv', AG_KEY), ('const', 0.0), ag))   # Global Setting Auto-Gain Off (0): none
         dry = ddb
     else:
