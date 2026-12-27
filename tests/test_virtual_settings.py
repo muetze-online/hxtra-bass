@@ -34,7 +34,7 @@ POS = Setting('pos', b'Demo\nPosition', tuple(b'P%d' % i for i in range(5)), def
 DIR = Setting('dir', b'Demo\nDirection', (b'Normal', b'Reverse'))
 WIDE = Setting('wide', b'Demo\nWide', tuple(b'%d' % i for i in range(200)), default=7)
 VIRT = [(0xcc, POS), (0xcd, DIR), (0xce, WIDE)]
-PACKING = {0xcc: (105, 0, 3), 0xcd: (105, 3, 1), 0xce: (116, 24, 8)}
+PACKING = {0xcc: (105, 0, 3), 0xcd: (105, 3, 1), 0xce: (116, 16, 8)}
 
 
 def record(cid):
@@ -63,7 +63,8 @@ def test_virtual_problems_finds_each_mistake():
     assert any('bits 30..33' in s for s in problems)
     assert any('bit 3 of 106' in s for s in problems)
     assert any('0xcf is listed twice' in s for s in problems)
-    assert setting_ids.virtual_problems([(0xcc, 105, 0, 32, 'a', ''), (0xff, 116, 31, 1, None, '')]) == []
+    assert setting_ids.virtual_problems([(0xcc, 105, 0, 24, 'a', ''), (0xff, 116, 23, 1, None, '')]) == []
+    assert any('bits 23..24' in s for s in setting_ids.virtual_problems([(0xcc, 105, 23, 2, 'a', '')]))
 
 
 def test_packing_and_by_name_take_virtual_lines():
@@ -86,7 +87,7 @@ def test_virtual_inc_lists_the_table_and_labels():
     inc = pm.virtual_inc(VIRT, PACKING, {'get': 0x28e60000, 'limits': 0x28e60010, 'label': 0x28e60020})
     assert '.equ VIRT_FIRST, 0xcc\n' in inc and '.equ VIRT_LAST, 0xff\n' in inc and '.equ VIRT_COUNT, 3\n' in inc
     assert '.equ GET_STOCK, 0x28e60001\n' in inc and '.equ LABEL_STOCK, 0x28e60021\n' in inc
-    assert '    .hword 0xce\n    .byte 116, 24, 8, 199, 7, 2\n' in inc
+    assert '    .hword 0xce\n    .byte 116, 16, 8, 199, 7, 2\n' in inc
     assert inc.count('    .byte 68, 101, 109, 111, 10') == 3     # b'Demo\n', each label padded to 36 bytes
 
 
@@ -262,11 +263,11 @@ def test_get_reads_defaults_while_the_container_is_unset(m4emu):
 def test_get_reads_each_field_and_the_default_above_max(m4emu):
     e = Engine(m4emu)
     e.set(105, 2, 4 | 1 << 3 | 0xfffffff0)
-    e.set(116, 2, 199 << 24 | 0xffffff)
+    e.set(116, 2, 199 << 16 | 0xffff)
     assert e.get(0xcc)[1] == (2, 4) and e.get(0xcd)[1] == (2, 1) and e.get(0xce)[1] == (2, 199)
     e.set(105, 2, 7)                        # 7 > Position's max 4: a value from another build
     assert e.get(0xcc)[1] == (2, 2)
-    e.set(116, 2, 0xff << 24)
+    e.set(116, 2, 0xff << 16)
     assert e.get(0xce)[1] == (2, 7)
 
 
@@ -410,7 +411,7 @@ def test_globals_upload_that_resets_every_record_keeps_the_containers_not_the_st
 @STOMP_AND_XL
 def test_globals_upload_of_ints_sets_the_containers(m4emu, addresses):
     """A backup taken under HXtra holds the containers as ints: they are HXtra's settings, and the upload sets them."""
-    ints = {105: (2, 0x11), 107: (2, 0x1234), 111: (2, 0x5), 116: (2, 0x3000000)}
+    ints = {105: (2, 0x11), 107: (2, 0x1234), 111: (2, 0x5), 116: (2, 0x300000)}
     r0, _, e, log = upload(m4emu, addresses, ints)
     assert r0 == 0
     for cid in setting_ids.CONTAINERS:
@@ -434,11 +435,51 @@ def test_globals_upload_mixed_keeps_ints_and_undoes_floats(m4emu, addresses):
     assert e.container(111) == (2, 0xa) and e.container(113) == (3, FLOAT_ONE)
 
 
+def f32(x):
+    return struct.unpack('<I', struct.pack('<f', x))[0]
+
+
+ONE = 1 << setting_ids.CONTAINER_BITS       # on a container that would hold 1
+
+
+@STOMP_AND_XL
+def test_globals_upload_of_whole_floats_sets_the_containers(m4emu, addresses):
+    """HX Edit's Restore From Backup sends each container as a float of the backup's value (measured, settings.md): the int again."""
+    values = {105: 0, 106: 787, 107: 2, 108: 0xffffff, 109: 0xfffffe, 110: 0x800001, 111: 1 | ONE}
+    r0, _, e, _ = upload(m4emu, addresses, {cid: (3, f32(v)) for cid, v in values.items()})
+    assert r0 == 0 and e.m.read(addresses['DIRTY'], 1) == b'\1'
+    for cid in setting_ids.CONTAINERS:
+        assert e.container(cid) == ((2, values[cid]) if cid in values else BEFORE.get(cid, (3, FLOAT_ONE))), cid
+
+
+@STOMP_AND_XL
+@pytest.mark.parametrize('word', [FLOAT_ONE, f32(0.5), f32(787.5), f32(-3), f32(2 ** 25), 0x7f800000, 0x7fc00000, 0xff800000])
+def test_globals_upload_of_another_float_keeps_the_container(m4emu, addresses, word):
+    _, _, e, _ = upload(m4emu, addresses, {106: (3, word), 116: (3, word)})
+    assert e.container(106) == (2, 0x393) and e.container(116) == (3, FLOAT_ONE)
+
+
+def test_a_container_worth_one_survives_the_backup(m4emu):
+    """1 would come back as a stock backup's 1.0: it is stored as 1 | ONE, and only it, as a float holds no odd number past 2^24."""
+    e = Engine(m4emu)
+    e.m.call(e.va('virt_set'), 0xcc, 1)
+    assert e.container(105) == (2, 1 | ONE) and e.get(0xcc)[1] == (2, 1) and e.get(0xcd)[1] == (2, 0)
+    e.m.stub(GLOBALS_STOCK, lambda m: e.set(105, 3, f32(1 | ONE)))
+    e.m.call(e.va('virt_globals'), *UPLOAD)
+    assert e.container(105) == (2, 1 | ONE)
+    e.m.call(e.va('virt_set'), 0xcd, 1)
+    assert e.container(105) == (2, 1 | 1 << 3)
+    e.m.call(e.va('virt_set'), 0xcd, 0)
+    assert e.container(105) == (2, 1 | ONE)
+    e.m.call(e.va('virt_set'), 0xcc, 0)
+    assert e.container(105) == (2, 0)
+
+
 def test_turn_of_a_wide_field_keeps_the_others(m4emu):
     e = Engine(m4emu)
-    e.set(116, 2, 0x00abcdef)
+    e.set(116, 2, 0xcdef)
     e.turn(0, 100, page=1)
-    assert e.container(116) == (2, 100 << 24 | 0xabcdef)
+    assert e.container(116) == (2, 100 << 16 | 0xcdef)
 
 
 @pytest.mark.parametrize('value, window', [(7, (0, 128)), (64, (0, 128)), (100, (36, 164)), (150, (71, 199)), (199, (71, 199))])
@@ -446,9 +487,9 @@ def test_turn_of_a_wide_setting_hands_the_step_a_window_of_its_range(m4emu, valu
     """The stock step moves an int whose range is wider than 0x80 by range / 50 a detent: Wide (0..199) gets a 0x80 window
     around its value, within 0..199, so a detent moves it one value; a narrow setting gets its own range."""
     e = Engine(m4emu)
-    e.set(116, 2, value << 24)
+    e.set(116, 2, value << 16)
     e.turn(0, 1, page=1)
-    assert e.windows == [window] and e.container(116) == (2, min(value + 1, 199) << 24)
+    assert e.windows == [window] and e.container(116) == (2, min(value + 1, 199) << 16)
     e.turn(0, 1)
     assert e.windows[-1] == (0, 4), 'Position: 0..4'
 
@@ -526,7 +567,7 @@ def test_a_from_default_setting_clicks_to_0_turns_and_starts_others_from_their_d
 def test_plain_fields_beside_a_from_default_one_are_as_before(biased):
     e = biased
     e.set(105, 2, 4 | 1 << 3)
-    e.set(116, 2, 199 << 24)
+    e.set(116, 2, 199 << 16)
     assert e.get(0xcc)[1] == (2, 4) and e.get(0xcd)[1] == (2, 1) and e.get(0xce)[1] == (2, 199)
     e.turn(0, -1)
     assert e.container(105) == (2, 3 | 1 << 3)
@@ -1138,7 +1179,7 @@ def test_built_turn_on_the_displays_page(m4emu):
     m.write(VIEW + 0xa, bytes([5, 0]))      # Displays, its one page: LED Ring Brightness, Tap LED Color, an empty slot
     m.call(0x28dcef50, VIEW, 1, 4)
     assert b.get(SETTINGS_IDS['tap_color.color']) == (0, (2, 1))     # Red -> DkOrange
-    assert struct.unpack('<BxxxI', m.read(record(111) + 8, 8)) == (2, 1)
+    assert struct.unpack('<BxxxI', m.read(record(111) + 8, 8)) == (2, 1 | 1 << 24)      # a container worth 1 (ONE)
 
 
 @pytest.mark.firmware
@@ -1152,7 +1193,7 @@ def test_built_turn_on_the_displays_second_page(m4emu):
     m.write(VIEW + 0xa, bytes([5, 1]))      # Displays, its second page: Preset LED Color
     m.call(0x28dcef50, VIEW, 0, 4)
     assert b.get(SETTINGS_IDS['preset_color.color']) == (0, (2, 1))     # Red -> DkOrange
-    assert struct.unpack('<BxxxI', m.read(record(113) + 8, 8)) == (2, 1)
+    assert struct.unpack('<BxxxI', m.read(record(113) + 8, 8)) == (2, 1 | 1 << 24)      # a container worth 1 (ONE)
 
 
 @pytest.mark.firmware

@@ -245,14 +245,46 @@ def test_main_divides_by_the_reference_and_takes_louder_out(monkeypatch, tmp_pat
     want = 20 * np.log10(0.5 * np.abs(np.cos(np.pi * hz / RATE)))
     assert np.max(np.abs(t["tap"] - want)[hz <= 16000]) < 0.1
     assert np.max(np.abs(t["lin"])) < 0.01
-    # another noise: the mean of the bins' ratios lies above the ratio of the means, by 0.35 dB for these 3 s
-    assert abs(np.mean(t["psd"][hz > 1000])) < 0.5
+    # another noise at the same level: 0 dB. The mean of the bins' ratios would lie 0.35 dB above for these 3 s
+    assert abs(np.mean(t["psd"][hz > 1000])) < 0.1
     assert list(t) == ["Hz", "dry", "tap", "lin", "psd", "tap~exp", "tap~exp|half"]
     assert np.all(t["tap~exp"] == -6.02) and np.all(t["tap~exp|half"] == -7.02)
     s = (tmp_path / "out" / "summary.txt").read_text()
     assert "lin  [H1" in s and "psd  [PSD ratio" in s
+    assert "linear part only" not in s
     dev = np.max(np.abs(t["tap"] + 6.02)[(hz >= 30) & (hz <= 16000)])
     assert f"largest deviation measured - expected: {dev:.2f} dB" in s
+
+
+def test_power_ratio_divides_the_bands_not_the_bins():
+    f = np.fft.rfftfreq(fr.NFFT, 1 / RATE)
+    rng = np.random.default_rng(8)
+    d = []
+    for _ in range(12):
+        a, b = (fr.welch(rng.standard_normal(3 * RATE))[0] for _ in range(2))
+        c, p = fr.power_ratio(f, a * 10, b, 10.0)
+        bins = fr.bands(f, a / b)[1]
+        d.append([10 * np.log10(v[c > 1000]).mean() for v in (p, bins)])
+    new, old = np.mean(d, axis=0)
+    assert abs(new) < 0.06
+    assert old - new == pytest.approx(0.3, abs=0.1)
+
+
+def test_a_curve_far_below_the_output_is_named(monkeypatch, tmp_path):
+    """A fuzz: the noise at a tenth of its power and nine tenths that do not follow it. The curve lies far below 0 dB, the
+    output is as loud as the reference, and summary.txt says so; a clean case has no such line."""
+    rng = np.random.default_rng(4)
+    dirt = rng.uniform(-1, 1, SECS * RATE) * np.sqrt(3) * 10 ** (-40 / 20)
+    _case_file(tmp_path, {"name": "fuzz", "model": 1, "params": [0.5]}, {"name": "clean", "model": 260, "params": [0.0]})
+    _wavs(tmp_path, dry=fa.noise_take(SECS), clean=fa.noise_take(SECS),
+          fuzz=np.sqrt(0.1) * fa.noise_take(SECS) + np.sqrt(0.9) * dirt)
+    assert _main(monkeypatch, tmp_path, "--reanalyse") == 0
+    t = _table(tmp_path)
+    # chance adds the dirt's power over the number of segments to the linear part: near -8 dB for these 3 s
+    low = np.median(t["fuzz"][(t["Hz"] >= 40) & (t["Hz"] <= 8000)])
+    assert -10.5 < low < -6
+    lines = [l for l in (tmp_path / "out" / "summary.txt").read_text().splitlines() if "linear part only" in l]
+    assert len(lines) == 1 and float(lines[0].split("the output is ")[1].split()[0]) == pytest.approx(-low, abs=0.3)
 
 
 def _gain_takes(unit):

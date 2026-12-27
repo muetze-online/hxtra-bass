@@ -105,9 +105,11 @@ EMPTY_TYPE = 8
 BLOCK_TYPE = 6
 SECTION_ORDER = [0, 1, 3, 4, 2, 5, 6, 7, 10]   # offset-table order after the map offset
 
-# Block "kind" (body key 9) for models whose kind can't be found in the current preset.
-# 572 (Kit Probe, amp category 12) and 147 (NAM) are amps without cab: 17 (seen on the unit).
-KNOWN_KIND = {572: 17, 147: 17}
+# Block "kind" (body key 9) of models no factory preset holds, or holds with another kind than the unit keeps.
+# 572 (Kit Probe, amp category 12) and 147 (NAM) are amps without cab: 17. 377 and 379 (3 Note and 4 OSC
+# Generator, mono) are 23, 573 (Poly Pitch) and 786 (Feedbacker) 24: whatever is sent, the unit reads back these
+# (HX Stomp, 2026-12-26; 301 other effects 1). The factory presets carry the Feedbacker with 1.
+KNOWN_KIND = {572: 17, 147: 17, 377: 23, 379: 23, 573: 24, 786: 24}
 # Kinds whose parameter list carries one more value than its key-3 count says (delay and
 # reverb 8, 9, 15, 16: every such block in the 122 factory presets; the rest list as many as
 # they count). A block written with key 3 = len(values) for these is dropped by the unit,
@@ -477,9 +479,11 @@ def find_cab_template(sec, model_id, cab_id=None, factory=FACTORY_PRESETS):
 
 def find_kind_and_params(sec, model_id, factory=FACTORY_PRESETS):
     """(kind, values) of a block with this model: first in the given preset, then in the
-    stock factory presets (Entry 12 of the stock .hxf), else (None, None)."""
+    stock factory presets (Entry 12 of the stock .hxf), else (None, None). KNOWN_KIND goes before the kind found."""
     k, p = _find_in_blocks(blocks(sec), model_id)
-    if k is not None or not factory or not os.path.exists(factory):
+    if k is not None:
+        return KNOWN_KIND.get(model_id, k), p
+    if not factory or not os.path.exists(factory):
         return k, p
     d = _factory_bytes(factory)
     up = msgpack.Unpacker(raw=False, strict_map_key=False, unicode_errors='surrogateescape')
@@ -501,7 +505,7 @@ def find_kind_and_params(sec, model_id, factory=FACTORY_PRESETS):
             for bl in cands:
                 k, p = _find_in_blocks(bl, model_id)
                 if k is not None:
-                    return k, p
+                    return KNOWN_KIND.get(model_id, k), p
     except Exception:
         pass
     return None, None
@@ -555,7 +559,7 @@ def set_model(sec, path, pos, model_id, params=None, kind=None, enabled=True, cl
         raise HxError('block kind for model %d unknown: pass --kind (amp 17)' % model_id)
     if params is None:
         params = p0 if p0 is not None else KNOWN_PARAMS.get(model_id)
-    if params is None and k0 is None:
+    if params is None and k0 is None and model_id not in KNOWN_KIND:     # those have knobs of their own
         params = kind_params(kind)       # a model no preset holds: its kind's knob layout (single cabs)
     if params is None:
         raise HxError('no parameter values known for model %d: pass --params v1,v2,...' % model_id)
@@ -739,13 +743,29 @@ class Channel:
             _STREAMS.append(self.st)
         try:
             with _Quiet(verbose):
-                self._write(struct.pack('<HHIB', 1, svc, 1, svc))
-                a, s, body = self._read_msg(timeout)
-            if body != bytes([svc]):
-                raise HxError('service %d select: unexpected reply %r' % (svc, (a, s, body)))
+                self._select(timeout)
         except BaseException:
             self.close()
             raise
+
+    def _select(self, timeout):
+        """Select the service. While the unit has notifications to send, its reply may come behind pieces of them, in one
+        packet: a header without its body, a body without its header, the reply itself cut short (Helix Floor, 6 of about
+        420 openings, 2026-12-27). Read as messages, such a piece gave a wrong reply, or a length of 262144 and a read that did
+        not end. The reply was the last thing in the packet each time and the next packet began with a header.
+        For the first links after the unit's start the header's second field is 0, not the service, and whole notifications
+        may follow the reply (measured the same day)."""
+        self._write(struct.pack('<HHIB', 1, self.svc, 1, self.svc))
+        svc = b'[\\x00\\x%02x]\\x00' % self.svc                    # the header's second field; then the length and the body
+        want = re.compile(svc + re.escape(struct.pack('<IB', 1, self.svc)))
+        end = time.monotonic() + timeout
+        while not (found := list(want.finditer(self.st.rxbuf))):
+            if time.monotonic() > end:
+                raise HxError('service %d select: no reply within %.1f s, but %s'
+                              % (self.svc, timeout, hxu.hexs(self.st.rxbuf[:64]) or 'nothing'))
+            self.st.poll()
+        self.st.read(found[-1].end(), timeout, 'select reply')
+        self.st.window_update()
 
     def _check(self):
         """Raise what went wrong on this stream while another one was reading."""

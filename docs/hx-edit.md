@@ -111,6 +111,15 @@ Stock HX Edit shows the 8 blocks of the top row. If your build's More Blocks tak
 
 `tools/hxedit_rows.py` finds the places by function names and the instructions around them, in the arm64 and the x86_64 code, and in each code changes all of them or none. `HX Edit.exe` has no function names: the patcher knows HX Edit 3.82's by its SHA-256 and changes the same places by address, all of them or none; any other `HX Edit.exe` stays as it is. No code of Line 6 is in this repository.
 
+## Global settings in a backup
+
+Stock HX Edit's **File > Create Backup** saves the names of Instrument Level's instruments with the global settings, but its **Restore From Backup** loses them: it sends four of the twelve integers that hold them as on/off or a float. The unit then keeps the names it has. If your build has Instrument Level, `patch` makes those four integers in the copy's own table of the global settings (four bytes in each of the program's codes), so a restore with **Global Settings** ticked brings the names back, also from a backup stock HX Edit made. Tried on an HX Stomp with HX Edit 3.82 on Apple Silicon: all seven names came back into the unit's settings; Active Instr. shows them at once (firmware built before 2026-12-27: after its next save of the global settings). `patch` and `check` say so (`Restore From Backup brings them back`); a copy made before 2026-12-27 doesn't have it, make a new one.
+
+- The levels, the active instrument and the other settings HXtra adds come back too, with stock HX Edit as well as with the copy, on firmware built from 2026-12-27 on. Older firmware keeps the ones on the unit. Turn the unit off and on after the restore, so every feature takes its settings over.
+- A backup of stock firmware, or one made before you changed any of a feature's settings, has none of them: the restore leaves the ones on the unit.
+- On a Mac it needs the `patch` command: the setup page's Mac copy leaves the program as it is. The Intel code gets the same change (tested offline only). On Windows `patch` and the setup page both change `HX Edit.exe` (tested offline only).
+- `tools/hxedit_globals.py` finds the table by its rows, in each code exactly one, or that code stays as it is.
+
 ## Limits
 
 - Tap command footswitches need no patch: HX Edit exports and imports them as they are (tested with the Command Center on FS1 and FS2).

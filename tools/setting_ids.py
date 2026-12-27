@@ -45,9 +45,10 @@ IDS = (   # (ID, the '<feature>.<key>' using it or None, what is known: its stoc
 
 VIRTUAL_IDS = range(0xcc, 0x100)    # no stock store holds these: get, set, limits and label return -3; the engine answers their class
 CONTAINERS = range(105, 117)        # the main-store records whose bits hold the virtual settings' values
+CONTAINER_BITS = 24                 # what a float holds exactly: HX Edit's Restore From Backup sends a container as one
 
 VIRTUAL = (   # (virtual ID, container ID, first bit, bits, the '<feature>.<key>' using it or None, notes)
-    # a container per feature, bits 0..23 only; a two-value setting takes 2 bits and a longer one 4, so either can grow
+    # a container per feature, bits 0..23 only (CONTAINER_BITS); a two-value setting takes 2 bits and a longer one 4, so either can grow
     (0xcc, 105, 0, 2, 'tuner.activate', ''),
     (0xcd, 105, 2, 2, 'tuner.lock', ''),
     (0xce, 106, 0, 4, 'bpm.font', ''),
@@ -130,7 +131,7 @@ def virtual_problems(entries=VIRTUAL, fields=None):
     out, used = [], {}
     fields = (FIELDS if entries is VIRTUAL else ()) if fields is None else fields
     for cid, bit, bits, name, _ in fields:
-        if cid not in CONTAINERS or bit + bits > 32:
+        if cid not in CONTAINERS or bit + bits > CONTAINER_BITS:
             out.append(f'{name}: bits {bit}..{bit + bits - 1} of {cid} are not in a container')
         for b in range(bit, bit + bits):
             if (cid, b) in used:
@@ -142,8 +143,8 @@ def virtual_problems(entries=VIRTUAL, fields=None):
             out.append(f'{vid:#x} is not a virtual ID ({VIRTUAL_IDS.start:#x}..{VIRTUAL_IDS.stop - 1:#x})')
         if cid not in CONTAINERS:
             out.append(f'{vid:#x}: {cid} is not a container ({CONTAINERS.start}..{CONTAINERS.stop - 1})')
-        if not (bits >= 1 and bit >= 0 and bit + bits <= 32):
-            out.append(f'{vid:#x}: bits {bit}..{bit + bits - 1} are not in a 32-bit record')
+        if not (bits >= 1 and bit >= 0 and bit + bits <= CONTAINER_BITS):
+            out.append(f'{vid:#x}: bits {bit}..{bit + bits - 1} are not in a container\'s {CONTAINER_BITS} bits')
         for b in range(bit, bit + bits):
             if (cid, b) in used:
                 out.append(f'{vid:#x}: bit {b} of {cid} is also {used[cid, b]}\'s')

@@ -7,7 +7,8 @@ usage: python3 tools/hx_smoke.py IMAGE [--stock STOCK.hxf]
 
 IMAGE (.hxf or .l6ia, e.g. build/HX_Stomp_v3.80.0_HXtra.hxf) runs from RAM
 (tools/hx_ramrun.sh: the eMMC is not touched, what the image saves stays in RAM, a power
-cycle brings the installed firmware back) and is driven with tools/hx_ctl.py. Cases, with
+cycle brings the installed firmware back) and is driven with tools/hx_ctl.py. HX_RAMRUN=COMMAND
+in the environment starts it with COMMAND IMAGE STOCK instead (exit 0: it runs). Cases, with
 their tags (--only / --skip take names or tags, comma-separated; --list prints them):
 
   boot              control   the unit answers after the RAM run
@@ -63,6 +64,7 @@ purpose). Exit status 0 when nothing failed.
 import json
 import math
 import os
+import shlex
 import statistics
 import struct
 import subprocess
@@ -115,8 +117,14 @@ def read_wav(path):
     return x[::ch], rate
 
 
+AMP_CAB_KINDS = (18, 33)              # block kinds of the Amp+Cab lists: amp with a legacy cab, amp with a mic cab
+
+
 def entry3_layouts(l6ia):
-    """{preset_id: (model name, [param dicts in slot order, ints decoded])} through the browser rows' name index."""
+    """{preset_id: (model name, [param dicts in slot order, ints decoded])} through the browser rows' name index.
+
+    The rows of the Amp+Cab lists name the amp but carry the preset ID of its cab: they are left out. The amp has
+    its own ID in the Amp list, and the number of a cab then gives the cab (80 numbers gave an amp before)."""
     e3 = patch_amp.parse_entry3_full(patch_amp.get_entry_swapped(l6ia, 3))
     by_name = {m["words"][2]: m for m in e3["models"]}
     e0 = patch_amp.get_entry_swapped(l6ia, 0)
@@ -129,9 +137,9 @@ def entry3_layouts(l6ia):
     for idx in range(patch_amp.E0_BLIST_SLOTS):
         lp, lc = u32(A.BLIST_PTR_TAB + 4 * idx), u32(A.BLIST_CNT_TAB + 4 * idx)
         for k in range(lc if lp else 0):
-            _, mi, _, pid = struct.unpack("<IIiH", vr(lp + 48 * k, 14))
+            kind, mi, _, pid = struct.unpack("<IIiH", vr(lp + 48 * k, 14))
             m = by_name.get(mi)
-            if m is None or pid in out:
+            if m is None or pid in out or kind in AMP_CAB_KINDS:
                 continue
             ps = []
             for p in sorted(m["params"], key=lambda p: p["slot"]):
@@ -232,11 +240,12 @@ def kind1_fillers(costs):
 
 
 # Browser categories (Entry 0 list index // 4) whose blocks hx_ctl can place (kind 1 effects,
-# kind 17 amps and preamps, kind 8 delays and reverbs, kind 31 single cabs: category 14 sub 0, which
-# no factory preset holds, built on hx_ctl.kind_params). Send/return blocks are left out.
+# kind 24 Poly Pitch and Feedbacker, kind 17 amps and preamps, kind 8 delays and reverbs, kind 31
+# single cabs: category 14 sub 0, which no factory preset holds, built on hx_ctl.kind_params).
+# Send/return blocks are left out.
 STOCK_CATEGORIES = {2: "distortion", 3: "dynamics", 4: "eq", 5: "modulation", 6: "delay", 7: "reverb",
                     8: "pitch", 9: "filter", 10: "wah", 12: "amp", 13: "preamp", 14: "cab", 16: "volume"}
-PLACEABLE_KINDS = (1, 8, 17, 31)
+PLACEABLE_KINDS = (1, 8, 17, 24, 31)
 KIND_OF = {}                                 # preset_id -> kind for blocks hx_ctl cannot look up (single cabs)
 
 
@@ -339,6 +348,9 @@ def record(seconds, tries=4):
 
 def ramrun(image, stock):
     l6ia, _ = patch_amp.load_l6ia_from_any(image)
+    if os.environ.get("HX_RAMRUN"):                          # one's own way to start an image, see the docstring
+        r = subprocess.run([*shlex.split(os.environ["HX_RAMRUN"]), image, stock], cwd=ROOT, timeout=900)
+        return r.returncode == 0 and alive(tries=40), l6ia
     tmp = tempfile.mktemp(suffix=".l6ia")
     open(tmp, "wb").write(l6ia)
     r = subprocess.run(["sh", "tools/hx_ramrun.sh", tmp, stock], cwd=ROOT, capture_output=True, text=True, timeout=600)

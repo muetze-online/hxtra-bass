@@ -43,6 +43,8 @@ STORE, STORE_STOCK = 0x28e1f0d8, bytes.fromhex('2de9 f041')         # the main s
 CHANGED, CHANGED_STOCK = 0x28dceb30, bytes.fromhex('70b5 1029')     # Global Settings' repaint of a changed slot (view, ID)
 PAGE, PAGE_STOCK = 0x28dce854, bytes.fromhex('2de9 f047')           # and of a page (view), as after a click's reset
 RESET_CALL, RESET = 0x28dcf346, 0x28e1fe98                          # the Global Settings reset's last step
+UPLOAD_TAKEN_CALL, UPLOAD_TAKEN = 0x28e1bf5e, 0x28d9625c            # HX Edit's Global Settings write (0x56): once it is taken
+UPLOAD_REPLY_CALL, UPLOAD_REPLY = 0x28e1bed6, 0x28e160f0            # and its reply, taken or not
 EDIT_LOAD_CALL, EDIT_LOAD = 0x28df1fca, 0x28deb1f4                  # a preset from HX Edit: its settings go past the store's write
 # The names: the press of a knob in Global Settings (view, slot), the name editor's buttons (event, panel) and cursor (editor, place),
 # and the main store's save (in the save worker) and load (at boot)
@@ -95,6 +97,7 @@ def apply(p):
     p.chain_entry(CHANGED, CHANGED_STOCK, after=m['il_changed'])
     p.chain_entry(PAGE, PAGE_STOCK, before=m['il_page_before'], after=m['il_page'])
     p.chain_bl(RESET_CALL, RESET, after=m['il_reset'])
+    p.chain_bl(UPLOAD_REPLY_CALL, UPLOAD_REPLY, before=m['il_restored'])
     p.chain_bl(EDIT_LOAD_CALL, EDIT_LOAD, after=m['il_loaded'])
     char_set = p.u32(CHAR_SET_LIT)
     p.expect(char_set, CHAR_SET, "the name editor's characters")
@@ -109,3 +112,4 @@ def apply(p):
     p.chain_bl(SAVE_CALL, SAVE, before=n['in_save'])
     p.chain_bl(LOAD_CALL, LOAD, after=n['in_loaded'])
     p.chain_bl(RESET_CALL, RESET, after=n['in_reset'])
+    p.chain_bl(UPLOAD_TAKEN_CALL, UPLOAD_TAKEN, before=n['in_restored'])

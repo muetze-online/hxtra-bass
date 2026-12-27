@@ -20,6 +20,8 @@ xorshift noise into USB 5/6 (the input block set to USB 5/6 once, after the firs
 records USB 1. The noise is regenerated here and found in the recording by cross-correlation, so
 H = S_yx / S_xx (Welch, Hann, 16384 points = 2.9 Hz at 48 kHz), divided by the reference case's H. Where the
 noise is not found (a correlation peak under 20 times the median) the case falls back to the PSD ratio.
+H is the linear part only, what still follows the input. What a distortion adds is not in it, so a fuzz can look
+far quieter than it is; summary.txt says where the whole output lies 3 dB or more above the curve.
 Shown on 1/12-octave bands, 20 Hz .. 20 kHz (a band's mean where it holds 3 bins or more, below about
 400 Hz interpolated between bins on log scales).
 
@@ -63,6 +65,8 @@ NFFT = 16384
 PER_OCT = 12
 RATE = 48000
 FOUND = 20                                   # align()'s ratio from which the noise counts as found
+LIN_BELOW = 3.0                              # dB between output and linear part from which summary.txt says so
+WAVE_FOUND = 100                             # find_wave()'s ratio from which a recording counts as found
 TRIM = 0.3                                   # seconds dropped at the start of each recording
 
 
@@ -155,7 +159,7 @@ def not_set(model, vals, kind=None):
 
 
 def place(c):
-    kind = c.get("kind", 1)
+    kind = c.get("kind", hx_ctl.KNOWN_KIND.get(c["model"], 1))
     r = ctl("set-model", "--slot", "0", "--model-id", str(c["model"]), "--clear-after", "--clear-path-b",
             "--kind", str(kind), "--params", fmt_params(c["params"]))
     if "verified" not in r.stdout:
@@ -368,13 +372,11 @@ def find_signal(y, sig, hop=240):
     """(first sample of sig in the recording y, match 0..1) by the two envelopes, in steps of `hop` samples: a drive or
     a filter changes the waveform more than the envelope. The start is negative, or the end past y, where y holds
     only a part of sig."""
-    def env(v):
-        return np.sqrt(np.mean(v[:len(v) // hop * hop].reshape(-1, hop) ** 2, axis=1))
     rest = 20                                                # steps of silence around sig: an even tone has edges too
-    b = np.pad(env(sig), rest)
+    b = np.pad(_levels(sig, hop), rest)
     b = b - b.mean()
     pad = len(b) // 2 + rest
-    a = np.pad(env(y), pad)
+    a = np.pad(_levels(y, hop), pad)
     n = 1 << int(np.ceil(np.log2(len(a) + len(b))))
     c = np.fft.irfft(np.fft.rfft(a, n) * np.conj(np.fft.rfft(b, n)), n)[:len(a) - len(b) + 1]
     k = int(np.argmax(c))
@@ -383,29 +385,83 @@ def find_signal(y, sig, hop=240):
     return (k - pad + rest) * hop, float(q)
 
 
+def _levels(v, hop):
+    return np.sqrt(np.mean(v[:len(v) // hop * hop].reshape(-1, hop) ** 2, axis=1))
+
+
+def find_wave(y, sig, near=480):
+    """(first sample of sig in y, the peak's ratio to the median of |correlation|, sig as the block colours it) by the
+    waveforms. For a take whose envelope is not sig's: a high pass at 1 kHz leaves a bass its attacks only, a fuzz
+    levels it. sig is whitened, or its loudest notes alone would make broad peaks; the plain correlation, less
+    ambiguous for one note, then sets the sample. The colour is |Y| / |S| in 1/3 octaves."""
+    n = 1 << int(np.ceil(np.log2(len(y) + len(sig))))
+    Y, S = np.fft.rfft(y, n), np.fft.rfft(sig, n)
+    lags = np.r_[-len(sig) + 1:len(y)]
+    plain = np.abs(np.fft.irfft(Y * np.conj(S), n)[lags])
+    white = np.abs(np.fft.irfft(Y * np.conj(S) / (np.abs(S) + 1e-3 * np.abs(S).max() + 1e-30), n)[lags])
+    i = int(np.argmax(white))
+    lo = max(i - near, 0)
+    band = np.floor(3 * np.log2(np.maximum(np.arange(len(S)) * RATE / n, 20) / 20)).astype(int)
+    gain = np.sqrt(np.bincount(band, np.abs(Y) ** 2) / (np.bincount(band, np.abs(S) ** 2) + 1e-30))
+    return (int(lags[lo + np.argmax(plain[lo:i + near + 1])]), float(white[i] / (np.median(white) + 1e-30)),
+            np.fft.irfft(S * gain[band], n)[:len(sig)])
+
+
 def signal_faults(y, sig, mute=32, quiet=1e-4):
-    """What is wrong with a take of the recording sig, as a list of texts: not in it, its start or end cut off, or
-    `mute` samples or more of digital silence while sig is above `quiet` (-80 dBFS). A sample jump is not judged:
-    a tone's phase through a block moves its lag as much."""
+    """What is wrong with a take of the recording sig, as a list of texts: not in it, its start or end cut off or
+    not played (unplayed), or `mute` samples or more of digital silence while sig is above `quiet` (-80 dBFS). A sample
+    jump is not judged: a tone's phase through a block moves its lag as much."""
     if np.max(np.abs(y)) < 1e-7:
         return ["silence throughout"]
-    k, match = find_signal(y, sig)
-    if match < 0.3:
-        return [f"the signal is not found (envelope match {match:.2f})"]
+    k, ratio, heard_as = find_wave(y, sig)
+    if ratio < WAVE_FOUND:                                   # a block that shifts the pitch leaves the envelope only
+        k, match = find_signal(y, sig)
+        even = _levels(y, 2400)                              # steady noise has an envelope too: its start and end
+        if match < 0.3 or np.percentile(even, 90) < 2 * even.min():
+            return [f"the signal is not found (envelope match {match:.2f}, waveform {ratio:.0f})"]
     out, near = [], 480                                      # the envelopes place it to within 10 ms
     heard = np.flatnonzero(np.abs(sig) > quiet)
     if k + heard[0] < -near:
         out.append(f"cut off: the start of the signal, {-k - heard[0]} samples")
     if k + heard[-1] > len(y) + near:
         out.append(f"cut off: the end of the signal, {k + heard[-1] - len(y)} samples")
+    out += unplayed(y, heard_as, k)
     loud = np.flatnonzero(np.abs(y) >= 1e-7)
-    gaps = np.diff(loud) - 1
-    holes = [int(gaps[i]) for i in np.flatnonzero(gaps >= mute)
-             if np.sqrt(np.mean(np.square(sig[max(loud[i] + 1 - k, 0):max(loud[i + 1] - k, 0)] if loud[i + 1] > k
-                                          and loud[i] + 1 - k < len(sig) else [0.0]))) > quiet]
+    holes = []
+    for i in np.flatnonzero(np.diff(loud) - 1 >= mute):
+        g, e = int(loud[i]) + 1, int(loud[i + 1])
+        played = sig[max(g - k, 0):max(e - k, 0)]
+        if not len(played) or np.sqrt(np.mean(played ** 2)) <= quiet:
+            continue
+        beside = min(np.max(np.abs(y[max(g - 240, 0):g])), np.max(np.abs(y[e:e + 240])))
+        if beside > 1e-5 or not np.any(y[g:e]):              # else a tone near -120 dBFS crosses zero: no loss
+            holes.append(e - g)
     if holes:
         out.append(f"silence {len(holes)} x, longest {max(holes)} samples")
     return out
+
+
+def unplayed(y, ref, k, hop=2400):
+    """Ends of the take where ref (the signal as the block colours it, from sample k of y on) should sound and only the
+    block's own noise is there: the player started late or stopped early. A gate and a high pass mute quiet notes at
+    an end too, so a step of `hop` samples counts only when ref is louder there than in most steps that do sound."""
+    a, b = max(k, 0), min(k + len(ref), len(y))
+    want, got = _levels(ref[a - k:b - k], hop), _levels(y[a:b], hop)
+    if len(got) < 8:
+        return []
+    floor = max(float(np.min(_levels(y, hop))), 1e-7)
+    on = (got > 2 * floor) & (got > 0.01 * want)              # noise may differ before and after the signal (a gate)
+    if not on.any():
+        return []
+    first, last = int(np.argmax(on)), len(on) - int(np.argmax(on[::-1]))
+    inner = np.arange(len(on))
+    inner = (inner >= first) & (inner < last)
+    need = np.median(want[inner & on])
+    mute = want[inner & ~on]
+    if len(mute):
+        need = max(need, float(mute.max()))
+    return [f"not played: the {words} {len(part) * hop / RATE:.2f} s of the signal"
+            for part, words in ((want[:first], "first"), (want[last:], "last")) if np.sum(part > need) >= 2]
 
 
 def welch(y, x=None, n=NFFT):
@@ -438,6 +494,19 @@ def bands(f, p, lo=20.0, hi=20000.0, per_oct=PER_OCT):
         m = (f >= fc * 2 ** (-0.5 / per_oct)) & (f < fc * 2 ** (0.5 / per_oct))
         out.append(p[m].mean() if m.sum() >= 3 else np.exp(np.interp(np.log(fc), np.log(f[1:]), lp)))
     return c, np.array(out)
+
+
+def power_ratio(f, pyy, ref, louder=0.0):
+    """(band centres, output power over the reference's a band), `louder` dB taken out. The bands' means are divided,
+    not the bins: the mean of the bins' ratios lies 10 lg(K / (K - 1)) dB too high for K segments (0.1 dB at 8 s)."""
+    c, p = bands(f, pyy)
+    return c, p / bands(f, ref)[1] / 10 ** (louder / 10)
+
+
+def lin_below(c, lin, out):
+    """How far the linear part lies below the whole output: the median in dB over 40 Hz .. 8 kHz."""
+    m = (c >= 40) & (c <= 8000)
+    return float(np.median(out[m] - lin[m]))
 
 
 def crossings(c, db, level):
@@ -560,17 +629,18 @@ def main():
         sys.exit("no reference recorded")
     f = np.fft.rfftfreq(NFFT, 1 / rate)
     R = res[ref]
-    cols, how = {}, {}
+    cols, how, below = {}, {}, {}
     for c in cases:
         r = res.get(c["name"])
         if r is None:
             continue
+        bc, out = power_ratio(f, r["pyy"], R["pyy"], c.get("louder", 0))
         if r["h"] is not None and R["h"] is not None:
-            p, how[c["name"]] = np.abs(r["h"] / R["h"]) ** 2, f"H1 (peak {r['peak']:.0f})"
+            _, h = bands(f, np.abs(r["h"] / R["h"]) ** 2)
+            how[c["name"]] = f"H1 (peak {r['peak']:.0f})"
+            below[c["name"]] = lin_below(bc, 10 * np.log10(h), 10 * np.log10(out))
         else:
-            p = r["pyy"] / R["pyy"] / 10 ** (c.get("louder", 0) / 10)
-            how[c["name"]] = f"PSD ratio (peak {r['peak']:.0f})"
-        bc, h = bands(f, p)
+            h, how[c["name"]] = out, f"PSD ratio (peak {r['peak']:.0f})"
         cols[c["name"]] = 10 * np.log10(h)
     exp = {}
     if a.expect:
@@ -590,6 +660,8 @@ def main():
             continue
         lines.append(f"{n}" + (f"  ({c['note']})" if c.get("note") else "") + f"  [{how[n]}]")
         lines.append(f"    measured  {describe(bc, cols[n])}")
+        if below.get(n, 0) >= LIN_BELOW:
+            lines.append(f"    linear part only: the output is {below[n]:.1f} dB above this curve (distortion, noise)")
         if own_silence(faults[n]):
             lines.append(f"    {'; '.join(faults[n])} (a gate?)")
         elif faults[n]:

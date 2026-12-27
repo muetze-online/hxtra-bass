@@ -61,6 +61,33 @@ def preset(tmp_path):
 
 # ---- requests and replies
 
+@pytest.mark.parametrize("stray", [            # what came before the reply in its packet (Helix Floor, 2026-12-27)
+    "00 00 04 00 01 00 00 00",
+    "00 00 04 00 0d 00 00 00",
+    "00 00 04 00 01 00 00 00 04 00 00 04 00",
+    "82 69 14 6a 83 66 cd 00 01 67 00 68 c0"])
+def test_pieces_of_notifications_before_the_select_reply(unit, stray):
+    unit.stray = bytes.fromhex(stray)
+    with h.HxCtl() as hx:
+        assert hx.current()["preset"] == unit.preset
+        assert [m[h.K_NOTE] for m in hx.nf.drain(0.5)] == [22]
+
+
+def test_the_select_reply_after_the_units_start(unit):
+    """Its header has 0 where the service's number is later (Helix Floor, after a RAM start and a restart, 2026-12-27)."""
+    unit.started = True
+    with h.HxCtl() as hx:
+        assert hx.current()["preset"] == unit.preset
+        assert [m[h.K_NOTE] for m in hx.nf.drain(0.5)] == [22]
+
+
+def test_no_select_reply(unit, monkeypatch):
+    monkeypatch.setattr(fake_unit.FakeLink, "_send", lambda self, port, flags, data=b"", send=fake_unit.FakeLink._send:
+                        send(self, port, flags, data[:-1] if data[:3] == b"\0\0\4" else data))
+    with pytest.raises(h.HxError, match="service 4 select: no reply within 3.0 s, but 00 00 04 00 01 00 00 00$"):
+        h.HxCtl()
+
+
 def test_a_late_reply_is_not_taken_for_the_next_request(unit):
     """The completion of a pending request that comes after the wait: the next request still gets its own reply."""
     unit.pending, unit.completes_on_editor = {LOAD: 1.7}, True
@@ -288,6 +315,34 @@ def test_a_change_of_type_alone_is_sent():
     a, b = fake_unit.with_block(params=[1]), fake_unit.with_block(params=[True])
     blob = h.encode_preset("l6-helix\0", b, like=h.encode_preset("l6-helix\0", a))
     assert h.blocks(h.decode_preset(blob)[1])[1][20][11][4][0] is True
+
+
+@pytest.mark.parametrize("model,kind", [(377, 23), (379, 23), (573, 24), (786, 24)])
+def test_set_model_sends_the_kind_the_unit_keeps(unit, run, model, kind):
+    """The unit makes these kinds of any other: sent as 1, a block that works read back as different."""
+    def keep(sec):
+        sec[0][22][1][20][9] = kind
+        return sec
+    unit.alter = keep
+    args = "set-model", "--slot", 0, "--model-id", model, "--params", "0.5"
+    code, out, err = run(*args)
+    assert code == 0 and "verified" in out, err
+    code, _, err = run(*args, "--kind", 1)                       # what is asked for goes out as it is
+    assert code == h.EXIT_DIFFERS and "sent 1, came back %d" % kind in err
+
+
+def test_a_known_kind_goes_before_the_one_in_a_preset():
+    """The factory presets carry the Feedbacker with kind 1."""
+    old = fake_unit.with_block(model_id=786, params=[0.5], kind=1)
+    assert h.find_kind_and_params(old, 786) == (24, [0.5])
+    assert h.blocks(h.set_model(old, 0, 1, 786))[2][20][9] == 24
+
+
+def test_a_known_kind_brings_no_knobs_of_another_model(monkeypatch):
+    monkeypatch.setattr(h, "FACTORY_PRESETS", "")
+    monkeypatch.setattr(h, "kind_params", lambda *a, **k: [0.5] * 24)
+    with pytest.raises(h.HxError, match="no parameter values known for model 379"):
+        h.set_model(fake_unit.empty_preset(), 0, 0, 379)
 
 
 def test_a_cab_nobody_has_is_refused(unit, run, monkeypatch):

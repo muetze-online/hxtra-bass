@@ -82,3 +82,16 @@ def test_smoke_reads_the_built_image(tmp_path):
     cat = hx_smoke.stock_catalog(l6ia, costs)
     assert {"distortion", "delay", "reverb", "amp", "cab"} <= set(cat)
     assert hx_ctl.find_kind_and_params(hx_smoke._EMPTY, 182, factory=stock)[0] == 1
+
+
+@pytest.mark.parametrize("code, up", [(0, True), (5, False)])
+def test_smoke_starts_the_image_with_the_command_of_hx_ramrun(tmp_path, monkeypatch, code, up):
+    monkeypatch.syspath_prepend(str(ROOT / "tools"))
+    import hx_smoke
+    starter, seen = tmp_path / "start it.py", tmp_path / "seen"
+    starter.write_text(f"import sys\nopen({str(seen)!r}, 'w').write('|'.join(sys.argv[1:]))\nsys.exit({code})\n")
+    monkeypatch.setenv("HX_RAMRUN", f"'{sys.executable}' '{starter}' --only-start")
+    monkeypatch.setattr(hx_smoke.patch_amp, "load_l6ia_from_any", lambda image: (b"l6ia", None))
+    monkeypatch.setattr(hx_smoke, "alive", lambda tries: True)
+    assert hx_smoke.ramrun("/a b/image.hxf", "/stock.hxf") == (up, b"l6ia")
+    assert seen.read_text() == "--only-start|/a b/image.hxf|/stock.hxf"

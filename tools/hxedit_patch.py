@@ -56,6 +56,8 @@ everything is read from the user's own files at patch time):
                         the arm64 code and 63 of the x86_64 code, in place, so the copy shows and edits both rows on
                         Apple silicon and on Intel Macs (hxedit_rows.py); a code hxedit_rows does not know stays as it
                         is, with a note
+  Contents/MacOS/HX Edit  for an image with Instrument Level the types of four global settings, so that Restore From Backup
+  HX Edit.exe           brings the instruments' names back (hxedit_globals.py), on Apple silicon, Intel Macs and Windows
   HX Edit.exe (Windows) the same for HX Edit 3.82's HX Edit.exe (51 instructions and two small functions of our own in
                         padding, hxedit_rows.py), Line 6's signature taken off (the change breaks it). Any other
                         HX Edit.exe stays as it is: the copy shows the top row only, with a note
@@ -106,6 +108,8 @@ PROGRAM = os.path.join('Contents', 'MacOS', STOCK_NAME)
 # a preset with both rows from HX Edit and keeps it serial. Builds before that refuse or flatten such presets.
 PAD_STOCK, PAD_TEXT_LEN = (b'Global', b'Off', b'On'), 20    # a preset's Guitar Pad: stock's values; a value text (patch_menu.VALUE_LEN)
 PAD_TYPE = 'guitar_pad'                                    # its display type, used by nothing else
+# in_names' literals and texts in Entry 0: its check's start, the default names, the editor's title (the Floor has none of the first)
+INST_NAMES_CODE = re.compile(rb'\x31\x4c\x49\x00.{0,200}Inst 1\0\0 {8}Rename Instrument\0', re.S)
 KEEPS_SERIAL = bytes.fromhex('112804d0012804d1112004f8010c012030bd002030bd')
 HIDE_EXTRA = ()                                     # extras never to add (none so far)
 SUFFIXES = ('Mono', 'Stereo')
@@ -1354,6 +1358,71 @@ def patch_rows(app, image, write=True):
             'only on ' + '; '.join(f'{a} ({hxedit_rows.WHERE[a]}): not a code this knows ({w})' for a, w in left.items()))
 
 
+def keeps_names(image):
+    """Does the unit with IMAGE keep its instruments' names in the global settings (src/m4/inst_names.s)?"""
+    kp = _fw()
+    return bool(INST_NAMES_CODE.search(bytes(kp.get_entry_swapped(kp.load_l6ia_from_any(image)[0], 0))))
+
+
+def patch_names(app, image, write=True):
+    """The instruments' names through Restore From Backup in the copy's program (hxedit_globals), for an image that has them:
+    'kept', or why a restore loses them; None for an image without them. WRITE False: only say it."""
+    if not keeps_names(image):
+        return None
+    path = program(app)
+    if not os.path.isfile(path):
+        return 'the program is not here (the setup page patches the catalog only); hxedit_patch.py patch does it'
+    import hxedit_globals
+    from hxedit_rows import WHERE, RowsError
+    with open(path, 'rb') as f:
+        data = f.read()
+    try:
+        new, why = hxedit_globals.patch(data)
+    except RowsError as e:
+        return f'not a program this knows ({e})'
+    left = [f'{a} ({WHERE[a]}): {w}' for a, w in why.items() if w]
+    if write and len(left) < len(why):
+        with open(path, 'wb') as f:
+            f.write(new)
+    return 'not on ' + '; '.join(left) if left else 'kept'
+
+
+def names_state(app):
+    """{arch: True (a restore keeps the names), False or why neither} of the copy's program; {} without one it can read."""
+    path = program(app)
+    if not os.path.isfile(path):
+        return {}
+    import hxedit_globals
+    from hxedit_rows import RowsError
+    with open(path, 'rb') as f:
+        data = f.read()
+    try:
+        return hxedit_globals.state(data)
+    except RowsError:
+        return {}
+
+
+def names_said(app, image):
+    """check's line on the instruments' names, or None for an image without them or a copy without its program."""
+    state = names_state(app)
+    if not state or not keeps_names(image):
+        return None
+    if all(v is True for v in state.values()):
+        return "instrument names: Restore From Backup brings them back"
+    return "instrument names: Restore From Backup loses them; a new copy keeps them"
+
+
+def check_names(app, image):
+    """check's part for the names: a copy whose note says 'kept' has the change in every code."""
+    mk = os.path.join(resources(app), MARKER)
+    if not os.path.exists(mk):
+        return []
+    with open(mk) as f:
+        if json.load(f).get('names') != 'kept' or not keeps_names(image):
+            return []
+    return [f'{MARKER} says the instrument names are kept, but {a} is not changed' for a, v in names_state(app).items() if v is not True]
+
+
 def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME, shared='model', icon='make'):
     """Patch the copy APP for IMAGE and name it NAME (brand_app; ICON as there). Returns the plan; a second call for
     the same image changes nothing."""
@@ -1397,7 +1466,8 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     note['dsp_load_skipped'] = plan['load_skipped']
     note['types'] = sorted(plan['types'])
     note['guitar_pad'] = plan.get('pad')
-    note['rows'] = plan['rows'] = patch_rows(app, image)
+    note['rows'] = plan['rows'] = patch_rows(app, image)             # first: it knows HX Edit.exe by its SHA-256
+    note['names'] = plan['names'] = patch_names(app, image)
     note['branded'] = brand_app(app, name, log, icon)
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)
@@ -1587,6 +1657,10 @@ def report(plan, log=print):
         log(f'+ More Blocks: {rows}')
     elif rows:
         log(f'! More Blocks: the copy shows the top row only: {rows}')
+    if plan.get('names') == 'kept':
+        log('+ Restore From Backup brings the instrument names back (Instrument Level)')
+    elif plan.get('names'):
+        log(f'! Instrument Level: Restore From Backup loses the instrument names: {plan["names"]}')
 
 
 def check_rows(app, image):
@@ -1612,6 +1686,10 @@ def rows_state(path):
     with open(path, 'rb') as f:
         data = f.read()
     try:
+        if hxedit_rows._pe(data):                       # known by its SHA-256: without the names' types (patch_names)
+            import hxedit_globals
+            if True in hxedit_globals.state(data).values():
+                data = hxedit_globals.patch(data, undo=True)[0]
         return hxedit_rows.has_both(data)
     except hxedit_rows.RowsError as e:
         return {'program': str(e)}
@@ -1644,7 +1722,7 @@ def check(app, image, stock):
     st = {m['name']: m for m in e3_models(stock)}
     add = added_knobs(list(st.values()), e3_models(image))
     add.pop(None)
-    bad = check_rows(app, image)
+    bad = check_rows(app, image) + check_names(app, image)
     for name, names in cat.sym.items():
         if name not in st:
             continue
@@ -2126,6 +2204,7 @@ def main(argv=None):
             plan = make_plan(sm, im, cat, args.labels, pids, (dsp_costs(args.stock), dsp_costs(args.image)),
                              'keep' if args.keep_xenomorph else 'model', (browser_pids(args.stock), browser_pids(args.image)))
             plan['rows'] = patch_rows(args.app, args.image, write=False)
+            plan['names'] = patch_names(args.app, args.image, write=False)
             report(plan)
         elif args.cmd == 'patch':
             if args.src:
@@ -2141,8 +2220,8 @@ def main(argv=None):
         elif args.cmd == 'check':
             bad = check(args.app, args.image, args.stock)
             said = rows_said(args.app)
-            if said:
-                print(said)
+            for line in filter(None, (said, names_said(args.app, args.image))):
+                print(line)
             for b in bad:
                 print('! ' + b)
             print(f'{args.app}: ' + ('fits the image' if not bad else f'{len(bad)} problems'))

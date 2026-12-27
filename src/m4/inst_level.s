@@ -83,6 +83,10 @@ il_loaded:                          @ after the load of a preset HX Edit sent, w
 il_reset:                           @ after the Global Settings reset
     b il_apply
 
+.thumb_func
+il_restored:                        @ after HX Edit's Global Settings write, taken or not: its re-apply of the Guitar Pad ran while the
+    b il_apply                      @ containers held no level
+
 il_apply:                           @ the gain of both paths again, when it is not what they last got
     push {r4, lr}
     bl il_sync
