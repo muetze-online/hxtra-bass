@@ -1,31 +1,34 @@
-// hxedit-web.js - HXtra bass Edit from the setup page, with no Terminal typing: the page reads the few catalog files
+// hxedit-web.js - LoXtra Edit from the setup page, with no Terminal typing: the page reads the few catalog files
 // of the user's own HX Edit (dropped on the page), firmware-worker.js patches them for the .hxf just built
 // (tools/hxedit_patch.py, the same bytes as the command line's patch), and this file packs a zip:
 //
-//   Install HXtra bass Edit/
-//     Install HXtra bass Edit.command   double-clicked once (macOS asks first: Privacy & Security > Open Anyway)
-//     files/Contents/…                  the patched files
+//   Install LoXtra Edit/
+//     Install LoXtra Edit.command   double-clicked once (macOS asks first: Privacy & Security > Open Anyway)
+//     files/Contents/…                  the patched files, with HX Edit's program (Contents/MacOS/HX Edit) for a build whose
+//                                       More Blocks takes both block rows or whose instruments have names
 //     icon.js                           draws the copy's icon on the Mac (tools/hxedit_icon.js)
 //
-// The script asks for a folder (suggested /Applications), copies HX Edit to HXtra bass Edit.app there, lays the files into the copy, gives it its icon,
+// The script asks for a folder (suggested /Applications), copies HX Edit to LoXtra Edit.app there, lays the files into the copy, gives it its icon,
 // removes the quarantine flag and signs it ad hoc, as `hxedit_patch.py patch` does; then it opens the copy. It first
 // checks that HX Edit is the very one the page read (MD5 of each file), so a copy never mixes two HX Edit versions.
 //
 // On Windows HX Edit is a folder (HX Edit.exe next to res\, which holds the same catalog files), and the zip holds
-//     Install HXtra bass Edit.cmd       double-clicked once after extracting the zip; runs install.ps1
-//     install.ps1                       the installer: copy to %LOCALAPPDATA%\Programs\HXtra bass Edit, files, icon, shortcuts
+//     Install LoXtra Edit.cmd       double-clicked once after extracting the zip; runs install.ps1
+//     install.ps1                       the installer: copy to %LOCALAPPDATA%\Programs\LoXtra Edit, files, icon, shortcuts
 //     icon.ps1                          draws the icon with Windows' own System.Drawing (tools/hxedit_icon.ps1)
 //     files\res\…                       the patched files
-// HX Edit.exe itself is never changed (Line 6 signed it): the copy is told apart by its icon and Start-menu entry.
+// The copy is told apart by its icon and Start-menu entry; its HX Edit.exe changes only for a build whose More Blocks
+// takes both block rows (hxedit_rows.py, then among the patched files).
 // No Line 6 file is in here or on the site: everything comes from the user's HX Edit, in the browser.
 "use strict";
 
 var HXEditWeb = (function () {
-  var NAME = "HXtra bass Edit";
+  var NAME = "LoXtra Edit";
   var DIR = "Install " + NAME;
   // What hxedit_patch.py reads and may write, relative to the app (Catalog, brand_app); on Windows relative to the
   // HX Edit folder, with HX Edit.exe for its version and so the installer finds the very same HX Edit.
-  var NEED = ["Contents/Info.plist", "Contents/Resources/Helix.sym", "Contents/Resources/HelixModelDefs.bin",
+  var PROGRAM = "Contents/MacOS/HX Edit";
+  var NEED = ["Contents/Info.plist", PROGRAM, "Contents/Resources/Helix.sym", "Contents/Resources/HelixModelDefs.bin",
               "Contents/Resources/HX_ModelCatalog.bin", "Contents/Resources/HX_ModelCatalog.json",
               "Contents/Resources/HelixControls.json", "Contents/Resources/Base.lproj/MainMenu.nib"];
   var EXE = "HX Edit.exe";
@@ -102,7 +105,7 @@ var HXEditWeb = (function () {
 
   // ---- the installer
   var ICON_JS = [
-    "// Draws HXtra bass Edit's icon: HX Edit's own (from its asset catalog) with a band reading LABEL (tools/hxedit_icon.js).",
+    "// Draws LoXtra Edit's icon: HX Edit's own (from its asset catalog) with a band reading LABEL (tools/hxedit_icon.js).",
     "ObjC.import('AppKit');",
     "function run(argv) {",
     "  const app = argv[0], dir = argv[1], label = argv[2];",
@@ -119,7 +122,7 @@ var HXEditWeb = (function () {
     "      $.NSGraphicsContext.setCurrentContext(ctx);",
     "      icon.drawInRectFromRectOperationFraction($.NSMakeRect(0, 0, w, h), $.NSZeroRect, $.NSCompositingOperationSourceOver, 1.0);",
     "      const bw = w * 0.80, bh = h * 0.25, bx = (w - bw) / 2, by = h * 0.09;",
-    "      $.NSColor.colorWithSRGBRedGreenBlueAlpha(0.91, 0.33, 0.10, 1.0).setFill;",
+    "      $.NSColor.colorWithSRGBRedGreenBlueAlpha(0.0, 0.592, 0.894, 1.0).setFill;",
     "      $.NSBezierPath.bezierPathWithRoundedRectXRadiusYRadius($.NSMakeRect(bx, by, bw, bh), bh * 0.22, bh * 0.22).fill;",
     "      const attrs = $.NSMutableDictionary.dictionary;",
     "      attrs.setObjectForKey($.NSFont.boldSystemFontOfSize(bh * 0.72), $('NSFont'));",
@@ -145,8 +148,8 @@ var HXEditWeb = (function () {
     var checks = NEED.map(function (rel) { return "  " + md5[rel] + " '" + rel + "'"; }).join(" \\\n");
     return [
       "#!/bin/zsh",
-      "# Install HXtra bass Edit - made by the HXtra bass setup page for " + image + " and HX Edit " + version + ".",
-      "# Copies HX Edit to HXtra bass Edit.app in a folder you choose (suggested: /Applications), lays in the patched files, draws the icon, removes the",
+      "# Install LoXtra Edit - made by the LoXtra setup page for " + image + " and HX Edit " + version + ".",
+      "# Copies HX Edit to LoXtra Edit.app in a folder you choose (suggested: /Applications), lays in the patched files, draws the icon, removes the",
       "# quarantine flag and signs the copy ad hoc (as tools/hxedit_patch.py patch does), then opens it.",
       "# HX Edit itself stays as it is. Keep the copy to yourself: it is Line 6's program.",
       "setopt pipefail",
@@ -194,13 +197,14 @@ var HXEditWeb = (function () {
       "mkdir -p \"${dst:h}\" || fail \"Could not make ${dst:h}.\"",
       "ditto \"$src\" \"$dst\" || fail \"Could not copy HX Edit.\"",
       "ditto \"$here/files\" \"$dst\" || fail \"Could not lay the patched files into the copy.\"",
+      "chmod 755 \"$dst/" + PROGRAM + "\" || fail \"Could not make the copy's program executable.\"",   // an unzipper may drop the mode
       "tmp=$(mktemp -d) || fail \"No temporary folder.\"",
-      "if osascript -l JavaScript \"$here/icon.js\" \"$src\" \"$tmp/icon.iconset\" bass >/dev/null 2>&1 &&",
-      "   iconutil -c icns \"$tmp/icon.iconset\" -o \"$dst/Contents/Resources/HXtraBassEdit.icns\" 2>/dev/null; then",
+      "if osascript -l JavaScript \"$here/icon.js\" \"$src\" \"$tmp/icon.iconset\" LoXtra >/dev/null 2>&1 &&",
+      "   iconutil -c icns \"$tmp/icon.iconset\" -o \"$dst/Contents/Resources/LoXtraEdit.icns\" 2>/dev/null; then",
       "  pb=(/usr/libexec/PlistBuddy -c)  # the Info.plist points at it (a patcher older than icon='later' left HX Edit's)",
       "  $pb 'Delete :CFBundleIconName' \"$dst/Contents/Info.plist\" >/dev/null 2>&1",
-      "  $pb 'Set :CFBundleIconFile HXtraBassEdit' \"$dst/Contents/Info.plist\" >/dev/null 2>&1 ||",
-      "    $pb 'Add :CFBundleIconFile string HXtraBassEdit' \"$dst/Contents/Info.plist\" >/dev/null 2>&1",
+      "  $pb 'Set :CFBundleIconFile LoXtraEdit' \"$dst/Contents/Info.plist\" >/dev/null 2>&1 ||",
+      "    $pb 'Add :CFBundleIconFile string LoXtraEdit' \"$dst/Contents/Info.plist\" >/dev/null 2>&1",
       "  print \"  icon drawn\"",
       "else",
       "  /usr/libexec/PlistBuddy -c 'Delete :CFBundleIconFile' \"$dst/Contents/Info.plist\" >/dev/null 2>&1",
@@ -225,11 +229,11 @@ var HXEditWeb = (function () {
     "# LABEL, written as a .ico. Run by tools/hxedit_patch.py (brand_win) and by the setup page's Windows installer:",
     "#   powershell -NoProfile -ExecutionPolicy Bypass -File hxedit_icon.ps1 <HX Edit.exe> <out.ico> <label>",
     "# Uses only Windows' own System.Drawing; the picture comes from the user's own HX Edit. The Mac's counterpart is",
-    "# tools/hxedit_icon.js (same band: 80 % wide, 25 % high, 9 % above the bottom edge, orange, white bold label).",
+    "# tools/hxedit_icon.js (same band: 80 % wide, 25 % high, 9 % above the bottom edge, blue, white bold label).",
     "param(",
     "    [Parameter(Mandatory = $true)][string]$Exe,",
     "    [Parameter(Mandatory = $true)][string]$Out,",
-    "    [string]$Label = 'bass'",
+    "    [string]$Label = 'LoXtra'",
     ")",
     "$ErrorActionPreference = 'Stop'",
     "Add-Type -AssemblyName System.Drawing",
@@ -265,7 +269,7 @@ var HXEditWeb = (function () {
     "    $path.AddArc($bx + $bw - $d, $by + $bh - $d, $d, $d, 0, 90)",
     "    $path.AddArc($bx, $by + $bh - $d, $d, $d, 90, 90)",
     "    $path.CloseFigure()",
-    "    $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 232, 84, 26))",
+    "    $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 0, 151, 228))",
     "    $g.FillPath($brush, $path)",
     "    $font = New-Object System.Drawing.Font 'Segoe UI', ([single]($bh * 0.72)), ([System.Drawing.FontStyle]::Bold),",
     "                                           ([System.Drawing.GraphicsUnit]::Pixel)",
@@ -299,7 +303,7 @@ var HXEditWeb = (function () {
     ""].join("\r\n");
   var INSTALL_CMD = [
     "@echo off",
-    "rem Install HXtra bass Edit: runs install.ps1 next to this file (made by the HXtra bass setup page).",
+    "rem Install LoXtra Edit: runs install.ps1 next to this file (made by the LoXtra setup page).",
     "if not exist \"%~dp0install.ps1\" (",
     "  echo The installer is still inside the zip. Right-click the zip, choose Extract All, then double-click the installer in the extracted folder.",
     "  pause",
@@ -308,13 +312,13 @@ var HXEditWeb = (function () {
     "powershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0install.ps1\"",
     ""].join("\r\n");
   var INSTALL_PS1 = [
-    "# Install HXtra bass Edit - made by the HXtra bass setup page for @@IMAGE@@ and HX Edit @@VERSION@@.",
-    "# Copies HX Edit to %LOCALAPPDATA%\\Programs\\HXtra bass Edit (or $env:HXE_DST), lays in the patched files, draws the icon",
+    "# Install LoXtra Edit - made by the LoXtra setup page for @@IMAGE@@ and HX Edit @@VERSION@@.",
+    "# Copies HX Edit to %LOCALAPPDATA%\\Programs\\LoXtra Edit (or $env:HXE_DST), lays in the patched files, draws the icon",
     "# and makes a Start-menu shortcut (as tools/hxedit_patch.py patch does on Windows), then starts the copy.",
-    "# HX Edit itself stays as it is, HX Edit.exe too. Keep the copy to yourself: it is Line 6's program.",
+    "# HX Edit itself stays as it is. Keep the copy to yourself: it is Line 6's program.",
     "$ErrorActionPreference = 'Stop'",
     "$here = Split-Path -Parent $MyInvocation.MyCommand.Path",
-    "$name = 'HXtra bass Edit'",
+    "$name = 'LoXtra Edit'",
     "function Fail($text) {",
     "    Write-Host ''",
     "    Write-Host \"X $text\" -ForegroundColor Red",
@@ -368,9 +372,9 @@ var HXEditWeb = (function () {
     "    Copy-Item -Path (Join-Path $here 'files\\*') -Destination $dst -Recurse -Force",
     "} catch { Fail \"Could not lay the patched files into the copy: $($_.Exception.Message)\" }",
     "Get-ChildItem -LiteralPath $dst -Recurse -File | Unblock-File -ErrorAction SilentlyContinue",
-    "$ico = Join-Path $dst 'HXtraBassEdit.ico'",
+    "$ico = Join-Path $dst 'LoXtraEdit.ico'",
     "try {",
-    "    & (Join-Path $here 'icon.ps1') $exe $ico 'bass'",
+    "    & (Join-Path $here 'icon.ps1') $exe $ico 'LoXtra'",
     "    Write-Host '  icon drawn'",
     "} catch {",
     "    $ico = $exe",
@@ -467,7 +471,7 @@ var HXEditWeb = (function () {
     done.files.forEach(function (f) {
       var name = DIR + "/files/" + f.path;
       dir(name.slice(0, name.lastIndexOf("/")));
-      entries.push({ name: name, data: new Uint8Array(f.bytes), mode: 0o644 });
+      entries.push({ name: name, data: new Uint8Array(f.bytes), mode: f.path === PROGRAM ? 0o755 : 0o644 });
     });
     return zip(entries);
   }

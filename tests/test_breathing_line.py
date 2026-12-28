@@ -866,7 +866,7 @@ def test_off_draws_nothing_and_hands_the_line_back_to_the_stock_segments(line):
     assert not any(line.dirty(k) for k in range(4))
 
 
-def test_line_yields_only_to_a_middle_gr_meter(line_gr):
+def test_line_hides_for_a_middle_gr_meter(line_gr):
     line_gr.m.u32(GR_SHOWN, 1)
     line_gr.m.u32(GR_LAYOUT, 4 << 8)  # Right: the meter does not overlap the divider
     assert len(line_gr.paint(motion=3)) == 80 and line_gr.data(0) == 1
@@ -879,7 +879,49 @@ def test_line_yields_only_to_a_middle_gr_meter(line_gr):
     assert len(line_gr.paint(motion=3)) == 80 and line_gr.data(0) == 1
 
 
-def test_stomp_edit_yields_only_to_a_drawn_middle_gr_meter(line_gr):
+
+
+@pytest.mark.parametrize('fixture', ['line', 'line_gr'])
+def test_line_holds_while_a_gr_meter_has_the_divider_segments(request, fixture):
+    """Loading a preset, the meter's shown word can read 0 while its Middle lights still have the divider's four segments (23 px
+    wide): a line drawn then takes their height across the whole width and stays beside and between the lights. It holds as for
+    a meter there, and runs again once the segments are the stock divider's."""
+    line = request.getfixturevalue(fixture)
+    assert len(line.paint(motion=3)) == 80 and line.data(0) == 1
+    width = [bl.STOMP.play_segments + 0x1c * k + 12 for k in range(4)]
+    for w in width:
+        line.m.u32(w, 23)
+    assert line.paint(motion=3) == []
+    assert all(line.dirty(k) for k in range(4)) and line.data(0) == 2, 'the segments marked, so the lights draw again'
+    assert line.paint(motion=3) == [] and line.data(0) == 0
+    line.m.u32(width[3], 80)
+    assert line.paint(motion=3) == [], 'one segment still the meter\'s'
+    for w in width:
+        line.m.u32(w, 80)
+    assert len(line.paint(motion=3)) == 80
+
+
+@pytest.mark.parametrize('view', ['home', 'edit'])
+@pytest.mark.parametrize('position', [1, 2, 3, 4])                  # Top, Left, Bottom, Right
+@pytest.mark.parametrize('number', [0x10, 0x70])                    # Show dB; Number (alone, tenths, and bit 4)
+def test_line_runs_beside_a_gr_number_off_middle(line_gr, view, position, number):
+    """Show dB's and Number's number sits at the bars' end, off the middle line at every Position but Middle: there the line runs
+    as with the lights alone, and at Middle it yields as to any meter."""
+    line_gr.m.u32(GR_SHOWN, 1)
+    kw = {'view': 'edit', 'views': 1} if view == 'edit' else {}
+
+    def lay(layout):
+        line_gr.m.u32(GR_LAYOUT, layout)
+        line_gr.m.u32(GR_SHOWN + gr.DRAWN - gr.SHOWN, layout)
+
+    lay(0x8a000000 | position << 8 | number)
+    line_gr.paint(motion=3, **kw)
+    assert len(line_gr.paint(motion=3, **kw)) == 80
+    lay(0x8a000000 | number)                                        # Middle
+    assert line_gr.paint(motion=3, **kw) == []
+
+
+def test_stomp_edit_hides_only_for_a_drawn_middle_gr_meter(line_gr):
     line_gr.m.u32(GR_SHOWN, 1)
     line_gr.m.u32(GR_LAYOUT, 0x8a000000)
     line_gr.m.u32(GR_SHOWN + gr.DRAWN - gr.SHOWN, 0)

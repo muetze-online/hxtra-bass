@@ -1,6 +1,6 @@
-# Building HXtra bass
+# Building LoXtra
 
-Most people never need this page: the [setup page](https://muetze-online.github.io/hxtra-bass/web/) does the whole build in your browser. Build from the command line to pick features one by one, to use your own boot picture, or to work on HXtra bass.
+Most people never need this page: the [setup page](https://muetze-online.github.io/hxtra-bass/web/) does the whole build in your browser. Build from the command line to pick features one by one, to use your own boot picture, or to work on LoXtra.
 
 ## Requirements
 
@@ -11,6 +11,7 @@ Most people never need this page: the [setup page](https://muetze-online.github.
 - Python 3.10 or newer with `numpy`: `pip install numpy`. To run a build from RAM from the command line, also `pyusb` and `dfu-util`.
 - For every feature but the boot screen and real block names, clang: their M4 code is assembled with it at build time. On a Mac, Apple's Command Line Tools (`xcode-select --install`); on Linux or WSL, `apt install clang` (clang 18 gives the same bytes as Apple's). `tools/m4asm.py` takes `HX_CLANG` (a path, or a name on `PATH`) first, then the Command Line Tools' clang, then `clang` on `PATH`. For the boot screen, macOS converts pictures (`sips`) and renders emoji (`swift`); elsewhere give a 320x240 PNG and `--splash-glyph` pictures.
 - **Line 6 Updater** to install, and **HX Edit** to import captures.
+- Not needed to build: the RAM loader in `tools/ramboot/` comes built. Only to rebuild it from `src/ramboot/` (and for `tests/test_ramrun.py::test_built_files_match_source`, which skips without it), `arm-none-eabi-gcc` from the GNU Arm Embedded Toolchain **10.3-2021.10** (`gcc-arm-none-eabi-10.3-2021.10`, with newlib's `nano.specs`): it gives the checked-in files byte for byte. Other versions build a working loader with other bytes (checked: Arm GNU Toolchain 11.3.rel1 to 15.2.rel1 and Homebrew's `arm-none-eabi-gcc` 16.2.0, which also lacks newlib).
 
 ## Build
 
@@ -24,13 +25,13 @@ This writes `build/HX_Stomp_v3.80.0_HXtra.hxf`. It takes about 2 minutes, most o
 
 1. Assembles the NAM kernel for the NAM slot count and runs it in the SHARC simulator, checking every block's output bit for bit against a reference NAM A2 implementation (`src/sharc/nam_a2.asm`). Add `--no-check` to skip this step.
 2. Adds NAM A2 Lite in place of Xenomorph Fuzz Mono (preset ID 555): `tools/patch_amp.py remove-model`, `add-fx-model --knobs eq`, `move-folder` (into Amp > NAM) and `ir-title --knob 6` (the IR name in the block title, from the Model knob). These are `build.py`'s `STEPS`.
-3. Adds the HXtra bass features that are turned on to the main application (`tools/patch_menu.py`, from `tools/features/`); on the HX Stomp XL, only the ported ones (see [HX Stomp XL](#hx-stomp-xl)).
+3. Adds the LoXtra features that are turned on to the main application (`tools/patch_menu.py`, from `tools/features/`); on the HX Stomp XL, only the ported ones (see [HX Stomp XL](#hx-stomp-xl)).
 4. Adds the kernel to the DSP's boot code (`patch_amp.py patch`).
 5. Recomputes and verifies every checksum: the container MD5, the archive Fletcher-32 and CRC-32, and the image CRCs.
 
 For XL, supply its stock file instead. NAM A2 Lite uses the same slot counts and DSP memory budget as on the HX Stomp. Only features marked `XL_PORTED` are supported on XL.
 
-The build is deterministic. The default HX Stomp build (no switches) has MD5 `64720b1ce38fec109c3cbb2a1d85f053`, pinned in `tests/test_firmware.py`.
+The build is deterministic. The default HX Stomp build (no switches) has MD5 `8b357ffe4dd4e407acc450bc6a40d712`, pinned in `tests/test_firmware.py`.
 
 A default build changes only 5 of the 15 parts of the firmware: the main application, the DSP program, the model list, the DSP graph library and the image store (the boot picture; emoji in the boot text also change the font table). **The bootloader is never touched**, which is what keeps [recovery](https://muetze-online.github.io/hxtra-bass/web/#recovery) possible.
 
@@ -60,13 +61,14 @@ To add features, set their switches (the [features page](https://muetze-online.g
 | [MIDI Block](https://muetze-online.github.io/hxtra-bass/web/features.html#midi-block) | `HX_MIDI_BLOCK=1` |
 | [Phones Block](https://muetze-online.github.io/hxtra-bass/web/features.html#phones-block) | `HX_PHONES_BLOCK=1` |
 | [Volume Off](https://muetze-online.github.io/hxtra-bass/web/features.html#volume-off) | `HX_VOLUME_OFF=1` |
+| [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | `HX_INST_LEVEL=1` |
 | [Lit Snapshot Switches](https://muetze-online.github.io/hxtra-bass/web/features.html#cycling-snapshots) | `HX_CC_SNAP_LIT=1` |
 | [Hold Sustain](https://muetze-online.github.io/hxtra-bass/web/features.html#hold-sustain) | `HX_HOLD_SUSTAIN=1` |
 | [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) (Frequency, Mode, Mix (Blend on Megaphone and Bitcrusher) on the mono distortions, the legacy ones included, but Kinky Boost, Vital Boost and Regal Bass DI; Xenomorph Fuzz only with `HX_NAM_SLOTS=0`, as NAM A2 Lite takes its place otherwise; [how it works](research/sharc/cores/teemah.md#rollout-d8-root-switches-minotaur-and-xenomorph-2026-11-22)) | `HX_DIST_XOVER=1` |
-| [NAM A2 Lite](https://muetze-online.github.io/hxtra-bass/web/features.html#nam-a2-lite) | `HX_NAM_SLOTS=3`, `2`, `1`, `0` (off); unset, the most that fit |
+| [NAM A2 Lite](https://muetze-online.github.io/hxtra-bass/web/features.html#nam-a2-lite) | `HX_NAM_SLOTS=3`, `2`, `1`, `0` (off); unset, the most that fit; the setup page offers 2 at most |
 | [Boot screen](#boot-screen) | `--splash`, `--splash-text` |
 
-Switches combine. Every build has the [Compressor Gain Reduction Meter](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter) (`tools/patch_comp.py`), which has no switch and puts no code on the DSP. The Metronome, the FX Loop gate, USB & Send Routing, Input Sidechain, the MIDI and Phones blocks and the Hold Sustain block put code on the DSP, in the room NAM A2 Lite's blocks leave in Block 3 and in Entry 2, the DSP's boot stream (`python3 tools/block3.py` prints both; the Hold Sustain block fits only beside 1 NAM slot or none): `HX_NAM_SLOTS=3`, `2`, `1` or `0` sets how many NAM blocks can play at once (`0`: no NAM A2 Lite, which skips steps 1, 2 and 4), and unset, `build.py` takes the most that leave room for the features you turned on. A build whose DSP features don't fit beside `HX_NAM_SLOTS` stops with what they take and what is left. For example, every feature but the boot picture:
+Switches combine. `HX_...=0` is the same as unset, and an `HX_` variable that nothing reads (a typo) stops the build; the build prints the switches that are on. A second build in the same directory stops too, on macOS and Linux: give each its own with `--work`. Every build has the [Compressor Gain Reduction Meter](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter) (`tools/patch_comp.py`), which has no switch and puts no code on the DSP. The Metronome, the FX Loop gate, USB & Send Routing, Input Sidechain, the MIDI and Phones blocks and the Hold Sustain block put code on the DSP, in the room NAM A2 Lite's blocks leave in Block 3 and in Entry 2, the DSP's boot stream (`python3 tools/block3.py` prints both; the Hold Sustain block fits only beside 1 NAM slot or none): `HX_NAM_SLOTS=3`, `2`, `1` or `0` sets how many NAM blocks can play at once (`0`: no NAM A2 Lite, which skips steps 1, 2 and 4), and unset, `build.py` takes the most that leave room for the features you turned on. A build whose DSP features don't fit beside `HX_NAM_SLOTS` stops with what they take and what is left. For example, every feature but the boot picture:
 
 ```sh
 HX_TUNER=1 HX_BPM=1 HX_DSP_METER=1 HX_BREATHING_LINE=1 HX_LONG_PRESS=1 HX_MORE_SNAPSHOTS=1 HX_CLICK=1 HX_TAP_COLOR=1 HX_PRESET_COLOR=1 HX_CC_TAP=1 HX_REAL_NAMES=1 HX_LOOPER=1 HX_EXP_DISPLAY=1 HX_FOOTSWITCH_VIEW=1 HX_MORE_BLOCKS=1 HX_VOLUME_OFF=1 HX_CC_SNAP_LIT=1 \
@@ -75,17 +77,17 @@ HX_TUNER=1 HX_BPM=1 HX_DSP_METER=1 HX_BREATHING_LINE=1 HX_LONG_PRESS=1 HX_MORE_S
 
 ## Boot screen
 
-HX Stomp and HX Stomp XL; on the HX Stomp XL the default picture is the XL's own, relabelled the same way.
+HX Stomp and HX Stomp XL.
 ```sh
 python3 build.py path/to/HX_Stomp_v3.80.0_0x103966115.hxf --splash my_picture.jpg --splash-text "HXS OS v0.1"
 ```
 
-- Without `--splash`, the boot picture is the stock one with "HX STOMP" relabelled "HXtra STOMP" (`tools/splash_hxtra.py`). It's made from the firmware's own pixels at build time, so the repo holds no Line 6 artwork.
+- Without `--splash`, the boot picture is LoXtra's own (`tools/splash_loxtra.png`, drawn by `tools/loxtra_art.py`), the same on the HX Stomp and the HX Stomp XL.
 - `--splash` takes any picture macOS can open (PNG, JPEG, HEIC, ...) at any size. The screen is **320x240**; a 320x240 PNG is used exactly as it is, and anything else is converted to it with macOS's `sips`: scaled to cover the screen and cropped at the centre, or with `--splash-fit fit`, scaled to fit inside it on black. Off macOS, give a 320x240 PNG.
 - The loading bar crosses the picture about halfway down, and the text sits on it in the bottom 40 rows, in grey (`0xb1b1b1`), so keep the bottom darkish.
-- The boot text reads the HXtra bass version (e.g. "v1.2.1-bass.3") in place of "Firmware 3.80.0". `--splash-text` replaces it with up to 23 characters: ASCII, and emoji, each of which counts as one, e.g. `--splash-text "HXS OS v0.1 🎸"`.
+- The boot text reads the LoXtra version (e.g. "v2.0.0") in place of "Firmware 3.80.0". `--splash-text` replaces it with up to 23 characters: ASCII, and emoji, each of which counts as one, e.g. `--splash-text "HXS OS v0.1 🎸"`.
 - Each emoji becomes a colour glyph of the line's font, 18 px tall, level with the capitals. On macOS it's rendered from Apple Color Emoji; `--splash-glyph 🎸=guitar.png` (repeatable) gives your own picture instead, and off macOS it's required. A line with emoji is drawn white, not grey, as the firmware shows a glyph's own colours only on a white line.
-- The boot screen is an HXtra bass feature (`tools/features/splash.py`). The flags set its inputs `HX_SPLASH`, `HX_SPLASH_FIT`, `HX_SPLASH_TEXT` and `HX_SPLASH_GLYPHS`, which work as environment variables too, as the other features' flags do.
+- The boot screen is an LoXtra feature (`tools/features/splash.py`). The flags set its inputs `HX_SPLASH`, `HX_SPLASH_FIT`, `HX_SPLASH_TEXT` and `HX_SPLASH_GLYPHS`, which work as environment variables too, as the other features' flags do.
 - `python3 tools/splash_topo.py out.png [--seed N]` draws a neon contour-map picture to start from; `python3 tools/patch_splash.py export firmware.hxf out.png` saves the picture an image has now.
 - The bootloader shows its own copy of the stock picture for a moment at power-on, before the firmware starts; that copy is not changed.
 
@@ -93,9 +95,9 @@ This also changes the image store (part 8 of the 15), and with emoji, the font t
 
 ## Build in the browser
 
-The setup page, **[muetze-online.github.io/hxtra](https://muetze-online.github.io/hxtra-bass/web/)**, does the same build in the browser, and your file never leaves your computer: you drop your stock `.hxf` and download `HXtra_v<version>.hxf` (e.g. `HXtra_v1.2.0.hxf`), with every feature on and the ones you tick: the DSP features (how many NAM A2 Lite blocks, the GR meter, the Metronome block, the FX Loop gate, USB & Send Routing, Input Sidechain), which share the DSP memory and show what is left as you tick, and the others (Real block names). It also runs the build from RAM and converts `.nam` captures, and it reads in 10 languages. It runs `build.py`'s own commands in [Pyodide](https://pyodide.org) (`web/firmware-worker.js`); its builds have the same MD5s as `build.py`'s.
+The setup page, **[muetze-online.github.io/hxtra](https://muetze-online.github.io/hxtra-bass/web/)**, does the same build in the browser, and your file never leaves your computer: you drop your stock `.hxf` and download `LoXtra_v<version>.hxf` (e.g. `LoXtra_v2.0.0.hxf`), with every feature on and the ones you tick: the DSP features (how many NAM A2 Lite blocks, the GR meter, the Metronome block, the FX Loop gate, USB & Send Routing, Input Sidechain), which share the DSP memory and show what is left as you tick, and the others (Real block names). It also runs the build from RAM and converts `.nam` captures, and it reads in 10 languages. It runs `build.py`'s own commands in [Pyodide](https://pyodide.org) (`web/firmware-worker.js`); its builds have the same MD5s as `build.py`'s.
 
-The browser has no clang to assemble the features' M4 code, so each release brings that code made in advance: `tools/m4cache.py` runs the page's features on the stock file and keeps what each module assembled to, in `m4cache.json`, with the MD5 of the build, and `tools/m4asm.py` reads it when `HX_M4_CACHE` names it. The page compares its build with that MD5 and says **Verified**. The page runs `build.py`'s other steps for them too: the Metronome block (`tools/patch_click.py`), the FX Loop gate (`tools/patch_gate.py`), the distortions' crossover knobs (`tools/patch_dist.py`), and the GR meter's knobs and DSP code (`tools/patch_comp.py`). `m4cache.json` also holds the DSP memory each NAM slot count leaves and each DSP feature's cost (`"dsp"`), and the MD5 of every combination that fits. A copy of the page served from a checkout (`python3 -m http.server`, then `/web/`) has no `m4cache.json` and builds without features, unless you make one: `python3 tools/m4cache.py path/to/HX_Stomp_v3.80.0_0x103966115.hxf -o m4cache.json`.
+The browser has no clang to assemble the features' M4 code, so each release brings that code made in advance: `tools/m4cache.py` runs the page's features on the stock file and keeps what each module assembled to, in `m4cache.json`, with the MD5 of the build, and `tools/m4asm.py` reads it when `HX_M4_CACHE` names it. The page compares its build with that MD5 and says **Verified**. The page runs `build.py`'s other steps for them too: the Metronome block (`tools/patch_click.py`), the FX Loop gate (`tools/patch_gate.py`), the distortions' crossover knobs (`tools/patch_dist.py`), and the GR meter's knobs and DSP code (`tools/patch_comp.py`). `m4cache.json` also holds the DSP memory each NAM slot count leaves and each DSP feature's cost (`"dsp"`), and the MD5 of every combination that fits. A copy of the page served from a checkout (`python3 -m http.server`, then `/web/`) has no `m4cache.json` and builds without features, unless you make one: `python3 tools/m4cache.py path/to/HX_Stomp_v3.80.0_0x103966115.hxf -o m4cache.json`. Such a cache pins each build's image as well as its `.hxf`: a Python linked with another zlib (zlib-ng, as on some Linux systems) packs the same image to another `.hxf`, and the page then says **Verified** by the image's MD5, which its log shows next to the `.hxf`'s.
 
 Select HX Stomp XL on the setup page to build its NAM and XL-ported features. The XL release has two NAM slots and every supported web feature enabled; Real block names is the only option. XL requires its own cache; generate it for a local page with `python3 tools/m4cache.py path/to/HX_Stomp_XL_v3.80.0_0x103966115.hxf --unit HX_Stomp_XL -o m4cache-xl.json`. New releases require `--xl-stock` with the stock XL file so both unit caches are published. Older releases without the XL cache cannot build XL firmware in the browser.
 
@@ -135,7 +137,7 @@ The live viewer and `.mov` recording are macOS-only; recordings with a bare file
 
 ## Try it first, from RAM
 
-You can run the built firmware from the HX Stomp's memory for one session before you install it. The firmware isn't installed, and turning it off and on brings back what is installed. Don't save presets while it runs: a save can still reach the HX Stomp's preset memory. The HX Stomp must have stock 3.80.0 installed. This is how every HXtra bass change is tested.
+You can run the built firmware from the HX Stomp's memory for one session before you install it. The firmware isn't installed, and turning it off and on brings back what is installed. Don't save presets while it runs: a save can still reach the HX Stomp's preset memory. The HX Stomp must have stock 3.80.0 installed. This is how every LoXtra change is tested.
 
 Close HX Edit, then:
 
@@ -159,9 +161,9 @@ python3 build.py path/to/HX_Stomp_XL_v3.80.0_0x103966115.hxf
 
 This writes `build/HX_Stomp_XL_v3.80.0_HXtra.hxf` (`-o` names another file). The published setup page can build XL only from a release that includes its XL cache, `m4cache-xl.json`; older releases without that cache cannot build XL firmware.
 
-The port goes feature by feature ([#222](https://github.com/wisemandenny/hxtra/issues/222)). A ported feature keeps one `tools/features/<name>.py` and its HX Stomp `src/m4/<name>.s`; XL code that needs its own file goes in `src/m4/<name>_xl.s` (see [CONTRIBUTING.md](../CONTRIBUTING.md#rules)). The XL browser release includes NAM A2 Lite with two slots, the boot screen, the GR meter (its lights alone, without its Global Settings section) and all supported web features: `HX_BPM`, `HX_BREATHING_LINE`, `HX_CC_TAP`, `HX_CLICK`, `HX_DSP_METER`, `HX_FX_GATE`, `HX_GATE_SC`, `HX_LABEL_COLOR`, `HX_LONG_PRESS`, `HX_MORE_SNAPSHOTS`, `HX_PRESET_COLOR`, `HX_REAL_NAMES`, `HX_TAP_COLOR`, `HX_TUNER`, `HX_USB_MONITOR` (without USB In 3/4 Trim, which is HX Stomp only) and `HX_VOLUME_OFF`. Real Names is the only release option, off or on. `HX_SCREEN_MIRROR` and `HX_USB_INPUT` are XL-ported developer tools; they are not included in browser release builds.
+The port goes feature by feature ([#222](https://github.com/wisemandenny/hxtra/issues/222)). A ported feature keeps one `tools/features/<name>.py` and its HX Stomp `src/m4/<name>.s`; XL code that needs its own file goes in `src/m4/<name>_xl.s` (see [CONTRIBUTING.md](../CONTRIBUTING.md#rules)). The XL browser release includes NAM A2 Lite with two slots, the boot screen, the GR meter (its lights alone, without its Global Settings section) and all supported web features: `HX_BPM`, `HX_BREATHING_LINE`, `HX_CC_TAP`, `HX_CLICK`, `HX_DSP_METER`, `HX_FX_GATE`, `HX_GATE_SC`, `HX_LABEL_COLOR`, `HX_LONG_PRESS`, `HX_LOOPER`, `HX_MORE_SNAPSHOTS`, `HX_PRESET_COLOR`, `HX_REAL_NAMES`, `HX_TAP_COLOR`, `HX_TUNER`, `HX_USB_MONITOR` and `HX_VOLUME_OFF`. The XL USB In 3/4 Trim and looper ports have been tested offline, but not yet on an XL unit. Real Names is the only release option, off or on. `HX_SCREEN_MIRROR` and `HX_USB_INPUT` are XL-ported developer tools; they are not included in browser release builds.
 
-The remaining feature switches, `HX_EXP_DISPLAY`, `HX_FOOTSWITCH_VIEW`, `HX_HOLD_SUSTAIN`, `HX_LOOPER`, `HX_MIDI_BLOCK` and `HX_PHONES_BLOCK`, are not ported. Enabling one for an XL build stops `patch-menu` with `patch-menu: HX Stomp XL features are not ported yet`.
+The remaining feature switches, `HX_EXP_DISPLAY`, `HX_FOOTSWITCH_VIEW`, `HX_HOLD_SUSTAIN`, `HX_MIDI_BLOCK` and `HX_PHONES_BLOCK`, are not ported. Enabling one for an XL build stops `patch-menu` with `patch-menu: HX Stomp XL features are not ported yet`.
 
 Then run it from RAM as in [Try it first, from RAM](#try-it-first-from-ram), with `--stock` naming your HX Stomp XL file (the HX Stomp XL must have stock 3.80.0 installed), or install it with Line 6 Updater.
 

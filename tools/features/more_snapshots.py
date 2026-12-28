@@ -48,6 +48,9 @@ PARSE, PARSE_STOCK = 0x28de42c4, bytes.fromhex('2de9 f04f')     # the preset's s
 LOAD_CALL, LOAD = 0x28df2360, 0x28df2234
 PARSED_CALL, PARSED = 0x28deb86c, 0x28df3400
 PENDING_SELECT_CALL = 0x28deb8a0
+# Set edit buffer (0x15, 0x28df03a8 -> 0x28df2038, which takes D around its one call of 0x28df1fa4 -> 0x28deb1f4, whose parser call
+# is the preset file engine's pk_buffer): a buffer that kept the bank B live goes back to it there, once the call returns
+BUFFER_CALL, BUFFER = 0x28df204c, 0x28df1fa4
 # The preset serializers: each copies the blocks, with their live values, then calls the snapshot writer 0x28de3c9c; a load takes the
 # live values as its current snapshot's. 0x28dea8c4 (push.w {r4-r8,lr}) is the one a save on the unit took [verified on unit],
 # 0x28deacf4 (push.w {r4-r11,lr}) the other save path's and HX Edit's (0x28e1c5b2). They are the writer's only callers.
@@ -118,6 +121,11 @@ XL_PLAY_SET_CALLS = tuple((site, 0x28e2ade0) for site in (
     0x28dca844, 0x28dca876, 0x28dd5532, 0x28dca91c, 0x28dca93c, 0x28dca94c, 0x28dca95e,
     0x28dca96c, 0x28dca97a, 0x28dca986, 0x28dca992, 0x28dcf3d4, 0x28dcf3f4,
     0x28dcf404, 0x28dcf416, 0x28dcf424, 0x28dcf432, 0x28dcf43e, 0x28dcf44a))
+# The XL snapshot cameras' layouts, Play's header 0x28dca8f0(view, index) and Pedal Edit Select's (view 10) 0x28dcf39c, set by
+# snapshot event {2, 0x0d, index}, whose index CC 69 out makes 4..7 in bank B: their cmp r4, #3; bhi skipped it and left a stale
+# 1..4. and.w r4, r4, #3 takes the bank's place, whose camera the tile sets above turn to 5..8 while bank B is live
+XL_CAMERA_INDEX = (0x28dca904, 0x28dcf3bc)
+XL_CAMERA_INDEX_STOCK, XL_CAMERA_INDEX_ANY = bytes.fromhex('032c 0bd8'), bytes.fromhex('04f0 0304')
 XL_PLAY_LOOKUP = (0x28dcbae8, bytes.fromhex('53f82610'))
 XL_PLAY_LOOKUP_MEDIUM = (0x28dcbcd0, bytes.fromhex('52f82610'))   # the same tile's Medium tables: ldr.w r1, [r2, r6, lsl #2]
 XL_PLAY_STYLE_NAMES = (
@@ -257,6 +265,9 @@ def apply_xl(p):
     for (site, stock), handler in ((XL_PLAY_LOOKUP, 'snaps_xl_play_lookup'), (XL_PLAY_LOOKUP_MEDIUM, 'snaps_xl_play_lookup_medium')):
         p.expect(site, stock, 'the XL Play snapshot tile lookup')
         p.put(site, pm.bl(site, m[handler]), 'the XL Play snapshot tile lookup')
+    for site in XL_CAMERA_INDEX:
+        p.expect(site, XL_CAMERA_INDEX_STOCK, "an XL snapshot camera's index check")
+        p.put(site, XL_CAMERA_INDEX_ANY, "an XL snapshot camera's index, 4..7 in bank B")
 
 
 def apply(p):
@@ -279,6 +290,7 @@ def apply(p):
     p.chain_bl(PARSED_CALL, PARSED, before=m['snaps_parsed'])
     p.chain_bl(PENDING_SELECT_CALL, SELECT, before=m['snaps_load_pending'])
     p.chain_bl(LOAD_CALL, LOAD, after=m['snaps_load_end'])
+    p.chain_bl(BUFFER_CALL, BUFFER, before=m['snaps_buffer_start'], after=m['snaps_buffer_end'])
     p.preset_key(FILE_KEY, m['snaps_key_write'], m['snaps_key_found'])
     for fn, stock in SERIALIZERS:
         p.chain_entry(fn, stock, before=m['snaps_saving'], after=m['snaps_saved'])

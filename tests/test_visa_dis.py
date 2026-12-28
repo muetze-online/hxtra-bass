@@ -5,6 +5,7 @@ import re
 import struct
 
 import pytest
+from stockhash import digest
 
 import sasm
 import visa_dis as v
@@ -159,7 +160,7 @@ def test_stock_pm_code_reencodes_with_sasm():
 def test_stock_pm_listing_has_no_holes():
     pm = _img().pm
     assert sorted(pm) == list(range(0x8C100, 0x8EE96))
-    assert [i.text for i in v.disasm_pm(pm, 0x8C111, 0x8C117)] == ["R0 = DM(0x200000)"] + ["NOP"] * 4 + ["I12 = DM(M7,I6)"]
+    assert digest(i.text for i in v.disasm_pm(pm, 0x8C111, 0x8C117)) == "61fe70f1a5b57d71"    # six instructions
 
 
 @pytest.mark.firmware
@@ -193,16 +194,16 @@ def test_stock_visa_leaves_only_the_filler_raw():
 @pytest.mark.firmware
 def test_stock_sport_setup():
     got = [i.text for i in v.disasm(_img().sw, 0x60925B, 0x6092B8)]
-    assert got[:3] == ["R2 = DM(0xe149a)", "NOP", "DM(0xc43) = R2"]
-    assert got[24:27] == ["I4 = 0x13d29f1", "DM(0xc00) = I4", "I4 = 0xd29f1"]
-    assert got[-4:] == ["JUMP (M14,I12) (DB)", "RFRAME", "NOP", "MODIFY(I7,-0xa)"]
+    assert digest(got[:3]) == "d9fb9234ccbfba2f"          # the listing by checksum (stockhash.py)
+    assert digest(got[24:27]) == "8ff31bac79968131"
+    assert digest(got[-4:]) == "8f1bc64e155d41d9"
 
 
 @pytest.mark.firmware
 def test_stock_blob0_buffer_size_patch_site():
     # patch_amp.expand_sharc_blob0_buffer's w[37192..37193]: word 11732 of the tag-3 block at 0x1707e0
     a = 0x1707E0 + 2 * 11732
-    assert [i.text for i in v.disasm(_img().sw, a, a + 4)] == ["R0 = 0x77aac", "RFRAME"]
+    assert digest(i.text for i in v.disasm(_img().sw, a, a + 4)) == "1142beb84709d80c"
 
 
 @pytest.mark.firmware

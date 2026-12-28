@@ -897,9 +897,9 @@ def test_a_build_s_level_gain_reads_k_30_through_its_registry_row(every_dsp_feat
     assert row[0] == pu.GAIN
     level = [ph['CTRL_80'], ph['ENTRY_80']] if ph else [syms['CTRL_80'], pu.GAIN_PROC]
     if env.get(pg.FLAG):
-        # bass's Auto-Gain: build.py runs it before DI Blend, so its control function wraps the one above, DI Blend's wraps it
-        asecs, ag = sasm.assemble(pg.dsp_asm(*block3.place(pg.FLAG, env), level[0]), 'auto_gain.asm')
-        for sec in (s for s in asecs if s.kind == 'pm'):
+        # Distortion Mix's Auto-Gain wraps it next, taking only its own K 40/41
+        gsecs, ag = sasm.assemble(pg.dsp_asm(*block3.place(pg.FLAG, env), level[0]), 'dist_xover.asm')
+        for sec in (s for s in gsecs if s.kind == 'pm'):
             assert [built.pm.get(sec.addr + i) for i in range(len(sec.words))] == sec.words, 'Auto-Gain chained as the build has it'
         level[0] = ag['CTRL_80']
     if env.get(pd.FLAG):

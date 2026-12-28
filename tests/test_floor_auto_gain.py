@@ -230,6 +230,15 @@ def inst(handle):
     return INST + 0x200 * handle + 0x100
 
 
+def test_new_block_starts_at_its_gain():
+    """The mixer's init value, heard until a knob moves: the Floor's Auto-Gain is On by default, so -D; the Stomp's is
+    Off, so 0 dB."""
+    plan = dict(delta=[8.0] * 9, gain_default=0.5)
+    wet = {off_1: struct.unpack('<f', struct.pack('<I', pd.mix_init(dict(plan, ag_off_1=off_1))[0][1]))[0]
+           for off_1 in (True, False)}
+    assert wet == {True: -8.0, False: 0.0}
+
+
 def test_settings_page(m4emu, images):
     """The setting as the unit shows it: its place, limits, default, label and text, by the firmware's own functions."""
     stock, _, new = images

@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from stockhash import digest
 
 import patch_amp as pa
 import visa_dis as vd
@@ -108,10 +109,11 @@ def test_the_boot_kernel_zero_fills_the_words_a_data_block_would_write():
     assert sorted(tag) == list(range(11)) and tag[0] == 0x8c07c
     assert tag[7] == tag[8] == tag[1] and tag[9] == tag[10] == tag[4]
     dispatch = next(a for a, t in code.items() if t == 'R0 = PASS R8')
-    assert run(dispatch - 3, 3) == ['R8 = DM(0x92003)', 'R2 = DM(0x92004)', 'R3 = DM(0x92005)']    # tag, count, address
+    # the dispatcher's three reads (tag, count, address) and the handlers of tags 1 and 4, by checksum (stockhash.py)
+    assert digest(run(dispatch - 3, 3)) == 'a3e0e2ae5e9ca905'
     nxt = re.fullmatch(r'JUMP (0x[0-9a-f]+)', code[tag[1] + 5])[1]
-    assert run(tag[1], 6) == ['I0 = R3', 'R0 = 0', 'R1 = 0', f'LCNTR = R2, DO {tag[1] + 4:#x} UNTIL LCE',
-                              'DM(I0,M6) = R0', f'JUMP {nxt}']
-    assert run(tag[4], 7) == ['I0 = R3', f'LCNTR = R2, DO {tag[4] + 5:#x} UNTIL LCE', 'CALL 0x8c033 (DB)', 'NOP', 'NOP',
-                              'DM(I0,M6) = R8', f'JUMP {nxt}']
+    assert code[tag[1] + 3] == f'LCNTR = R2, DO {tag[1] + 4:#x} UNTIL LCE' and code[tag[4] + 1] == f'LCNTR = R2, DO {tag[4] + 5:#x} UNTIL LCE'
+    assert code[tag[4] + 6] == f'JUMP {nxt}'
+    assert digest(run(tag[1], 6)) == 'e4035a5401fee4bb'
+    assert digest(run(tag[4], 7)) == 'c93dc818bba33508'
     assert [(a, t) for a, t in code.items() if re.search(r'\bM6 =', t or '')] == [(0x8c00f, 'M6 = 1')]

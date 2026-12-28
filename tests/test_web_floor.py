@@ -1,6 +1,7 @@
 """The setup page's Helix Floor (web/floor.js, web/floor-worker.js, tools/floor_web.py, tools/floor_cache.py): the page builds the
 file the command tools/floor_choice.py builds, without clang and from the files it loads alone; its rules are the command's; a new
 feature is data only; and the HX Stomp's page is what it was. The builds need HELIX_FLOOR_HXF and, for the cache, clang."""
+import contextlib
 import dataclasses
 import hashlib
 import itertools
@@ -137,7 +138,7 @@ def test_words_name_the_floor_and_never_a_base():
 for (const lang of ["en", "de", "fr"]) for (const k in args[1]) out[lang + " " + k] = Floor.words(lang, k, args[1][k]);
 console.log(JSON.stringify(out))''', data(), en)
     hidden = ('ram.', 'hxe.', 's5.kMid', 's5.kCut', 'feat.', 'dsp.', 'opt.o', 'device.', 'nav.', 's1.c1', 's3.li7', 'rec.xl', 'faq.q7',
-              'faq.a7', 'faq.a8')
+              'faq.a7', 'faq.a8', 'xl.warn')            # xl.warn is about the HX Stomp XL on every unit's page
     for k, text in words.items():
         if not k.split()[1].startswith(hidden):
             assert not re.search(r'HX Stomp|HX_Stomp|Page ›|Xenomorph|page 3|(step|Schritt) [67]|\{(file|boot)\}', text), k
@@ -260,8 +261,19 @@ def test_release_attaches_the_floors_file(tmp_path, monkeypatch):
     monkeypatch.setattr(release.floor_cache, 'make', lambda stock, tag, n: {'stock': stock, 'release': tag, 'choices': [], 'modules': {},
                                                                           'md5': {}})
     calls = []
-    monkeypatch.setattr(release.subprocess, 'run', lambda command, **k: calls.append(command))
+    monkeypatch.setattr(release, 'check_commit', lambda sha: None)
+    monkeypatch.setattr(release, 'pack_check', lambda *_: None)
+    monkeypatch.setattr(release, 'checkout', lambda sha: contextlib.nullcontext(str(tmp_path)))
+    monkeypatch.setattr(release.shutil, 'which', lambda tool: tool)
+
+    def run(command, **k):
+        calls.append(command)
+        if '--commit' in command:                                   # the caches' own call, here in this process
+            monkeypatch.setattr(sys, 'argv', command[1:])
+            release.main()
+        return subprocess.CompletedProcess(command, 0)
+    monkeypatch.setattr(release.subprocess, 'run', run)
     monkeypatch.setattr(sys, 'argv', ['release.py', 'stomp.hxf', 'v1.0.0', '--xl-stock', 'xl.hxf', '--floor-stock', 'floor.hxf'])
     release.main()
-    assert str(tmp_path / 'build/m4cache-floor.json') in calls[0]
-    assert json.loads((tmp_path / 'build/m4cache-floor.json').read_text())['stock'] == 'floor.hxf'
+    assert len(calls) == 2 and str(tmp_path / 'build/m4cache-floor.json') in calls[1]
+    assert json.loads((tmp_path / 'build/m4cache-floor.json').read_text())['stock'] == os.path.abspath('floor.hxf')

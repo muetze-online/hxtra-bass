@@ -26,7 +26,7 @@ ASM = os.path.join(SCRIPT_DIR, '..', 'src', 'sharc', 'midi_block.asm')
 NAME, DISPLAY = 'HD2_Midi', 'MIDI'      # short: Entry 3's strings (fx_block.param)
 FOLDER = (5, 'MIDI')                # Modulation > MIDI
 PRESET_ID = 380                     # fixed for ever: presets store it (tools/features/midi_block.py looks for it)
-DSP_COST = 10
+DSP_COST = 35                       # as the stock Volume block, which takes the same: 1.02% of the DSP against 1.05% (unit, docs/research/features/midi-block.md)
 P = fx_block.param
 # Chan (All, 1..16), Type (CC, PC), Num (the CC or program number), On and Off (the CC's value as the block turns on and off)
 PARAMS = [P(1, 'Chan', 5, 2, 0, 16, 1, [('displayType', 'list'), ('0', 'All')] + [(str(c), str(c)) for c in range(1, 17)]),

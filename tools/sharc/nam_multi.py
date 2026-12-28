@@ -822,6 +822,8 @@ class ChainDma:
     `cycles_busy` sums the time the channel was busy (the DMA time of the calls).
     """
     POISON = 0x7FC0BAD0
+    # Writes here do more than store (wr); every other access goes past the model while no chain runs (ssim_blocks.py)
+    REGISTERS = frozenset({DMAC0, ICEP0, *range(EIEP0, CPEP0 + 1)})
 
     def __init__(self, sim, mode="ok", start=20, tcb=40, word=2.1):
         self.sim, self.mode, self.c_start, self.c_tcb, self.c_word = sim, mode, start, tcb, word

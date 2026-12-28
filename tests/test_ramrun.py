@@ -199,7 +199,8 @@ def test_plan_of_the_build(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     regions, checks, summary = hxf_ram.plan(str(out), stock)
     assert [i for i, *_ in summary["changed"]] == [2, 3, 4, 7, 8]       # 7 and 8: the GR Meter category's strip icons; 8: the boot picture
-    assert summary["end"] <= hxf_ram.RB_STAGE_BASE
+    assert summary["end"] <= hxf_ram.RB_DESC
+    assert next(a + len(b) for a, b, label in regions if label.startswith("hook")) <= hxf_ram.RB_STAGE_BASE     # what is sent
     assert summary["pool"][2] >= hxf_ram.POOL_MIN       # the compacted Entry 4 moves every blob: most of it is overlay
     # --installed: the eMMC holds another build. Over itself the build needs no overlay; over stock as installed,
     # the same overlay and checks as without
@@ -209,10 +210,12 @@ def test_plan_of_the_build(tmp_path):
 
 
 def test_pool_takes_what_the_overlay_leaves():
-    s, top = hxf_ram.SECTOR, hxf_ram.RB_STAGE_BASE
+    s, top = hxf_ram.SECTOR, hxf_ram.RB_DESC           # the data may lie over the staging area, unused after the jump
     end = lambda at, p: ((at + 4 * p + s - 1) & ~(s - 1)) + s * p
     assert hxf_ram.pool_fit(0x29000000) == hxf_ram.POOL_MAX
-    for at in (0x29c00000, 0x29d00000, 0x29d40000):
+    for at in (0x29d00000, 0x29d40000, 0x29d80000):
         p = hxf_ram.pool_fit(at)
         assert hxf_ram.POOL_MIN <= p < hxf_ram.POOL_MAX and end(at, p) <= top < end(at, p + 64)
-    assert hxf_ram.pool_fit(0x29d80000) < hxf_ram.POOL_MIN        # 512 KiB left: plan() refuses
+    assert hxf_ram.pool_ok(0x29d58000, 3328), "a full build's overlay: 2496 sectors usable, 960 lost saved presets"
+    assert hxf_ram.pool_fit(0x29e00000) < hxf_ram.POOL_MIN        # no room for the keys, which are sent: plan() refuses
+    assert hxf_ram.pool_fit(0x29dfe000) == 1984                   # the keys fit exactly in what is left

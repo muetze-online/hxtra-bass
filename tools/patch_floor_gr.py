@@ -20,7 +20,8 @@ beside the bar). SETTINGS gives them to patch_floor_menu.py, which makes their l
 
 The module holds the Stomp's code for the subscriptions, the knobs and the bars line for line, but for the Floor's offsets in the
 DSP model, its 32 blocks with their IDs, its own unsubscribe and a slot gone silent (CHANGES): selecting another block takes the
-subscriptions with the stock meter's, so the meter subscribes again after about half a second and holds its last value until then. shared() makes those blocks from src/m4/gr.s; patch()
+subscriptions with the stock meter's, so the meter subscribes again after about half a second and holds its last value until then. shared() makes those blocks from src/m4/floor/gr_base.s, the Stomp's
+gr.s of the port (2026-12-20); patch()
 refuses a module they are not in.
 Floor functions (CALLED) and what the module relies on were read in the stock image (Ghidra, disassembly) and on a unit
 2026-12-20. Checked: tests/test_floor_gr.py (emulator, on the built image); on a unit 2026-12-20: Middle, two and three compressors
@@ -44,7 +45,8 @@ from patch_floor_mirror import add_code, assemble, jump, offset
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_gr.s')
-STOMP_SRC = os.path.join(ROOT, gr.MODULE)
+STOMP_MODULE = 'src/m4/floor/gr_base.s'               # the Stomp's gr.s as of the port; its later changes are not on the Floor
+STOMP_SRC = os.path.join(ROOT, STOMP_MODULE)
 
 # Device block: Helix Floor 3.80.0, Entry 0
 FLOOR = types.SimpleNamespace(redraw=0x2808a061, repaint_shift=26, dsp_ptr=0x284e5758, dsp_lock=0x2813e63d, dsp_unlock=0x2813e655)
@@ -68,7 +70,7 @@ STOCK = (            # what else the module relies on: (address, bytes, what)
 )
 SEG_SIZE, SHOW_DB = gr.SETTINGS
 SETTINGS = (         # spare main-store IDs (HX Unbound Floor FINDINGS), as patch_floor_breathing_line.SETTINGS; their records: floor_gr.s
-    (132, b'Segment\nSize', SEG_SIZE.values, SEG_SIZE.default),
+    (132, b'Segment\nSize', SEG_SIZE.values[:2], SEG_SIZE.default),
     (119, b'Show dB', SHOW_DB.values, SHOW_DB.default),
 )
 SLEEP_SITE, SLEEP_ARG, SLEEP = bpm.SLEEP_SITE, bpm.SLEEP_ARG, bpm.SLEEP
@@ -77,7 +79,7 @@ PAINT_LIT = bpm.PAINT_LIT
 ENTRIES, ENTRIES_LEN = bl.GR_PANEL - 8, 0x20   # gr_tick's jump, gr_panel's jump, gr_covered's address
 ENTRIES_MD5 = '162f8df5978330fb0bb9f6b28133e7bf'            # its stock bytes (Entry 2's, as the copy has them)
 
-# src/m4/gr.s's blocks in floor_gr.s: name -> (first line's start, the start of the line after the last)
+# gr_base.s's blocks in floor_gr.s: name -> (first line's start, the start of the line after the last)
 BLOCKS = {
     'equates': ('.equ MAXC,', '.if GR_XL'),
     'frame': ('frame:', 'stockdiv:'),                       # with barword
@@ -179,10 +181,10 @@ def block(text, name):
     lines = text.splitlines(keepends=True)
     start = [i for i, ln in enumerate(lines) if ln.startswith(first)]
     if len(start) != 1:
-        raise SystemExit(f'patch_floor_gr.py: {len(start)} lines start with {first!r} in {gr.MODULE}')
+        raise SystemExit(f'patch_floor_gr.py: {len(start)} lines start with {first!r} in {STOMP_MODULE}')
     end = next((i for i in range(start[0] + 1, len(lines)) if lines[i].startswith(after)), None)
     if end is None:
-        raise SystemExit(f'patch_floor_gr.py: no {after!r} after {first!r} in {gr.MODULE}')
+        raise SystemExit(f'patch_floor_gr.py: no {after!r} after {first!r} in {STOMP_MODULE}')
     return ''.join(lines[start[0]:end])
 
 
@@ -194,7 +196,7 @@ def shared(text=None):
         b = block(text, name)
         for old, new, n in CHANGES.get(name, ()):
             if b.count(old) != n:
-                raise SystemExit(f'patch_floor_gr.py: {name} of {gr.MODULE} has {b.count(old)} times, not {n}: {old!r}')
+                raise SystemExit(f'patch_floor_gr.py: {name} of {STOMP_MODULE} has {b.count(old)} times, not {n}: {old!r}')
             b = b.replace(old, new)
         out[name] = b
     return out
@@ -247,7 +249,7 @@ def patch_code(e0, meta, log=print):
     """Entry 0 with the module and its three places, for the Entry 4 it goes with."""
     bad = drifted()
     if bad:
-        raise SystemExit(f'patch_floor_gr.py: floor_gr.s differs from {gr.MODULE} in {", ".join(bad)}')
+        raise SystemExit(f'patch_floor_gr.py: floor_gr.s differs from {STOMP_MODULE} in {", ".join(bad)}')
 
     def rd(va, n):
         at = offset(e0, va, n)

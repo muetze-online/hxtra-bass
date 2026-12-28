@@ -2,7 +2,7 @@
 """patch_dist.py IN OUT [--models NAME,...] [--cost N] [--donor STOCK.hxf]
 
 Mono distortions with Freq, Mix and Mode (test build D's knobs, docs/research/sharc/cores/teemah.md, Test build D, with
-Mix in place of Dry and Wet Level: branch bass-mix), every model in one pass: the core mono distortions, the
+Mix in place of Dry and Wet Level), every model in one pass: the core mono distortions, the
 legacy ones and Bronze Master (candidates), but SKIP:
 
   Full      (Mode 0): y = w * T(HP(x)) + d * L * x        (the low-passes type 0)
@@ -84,7 +84,8 @@ import pmap  # noqa: E402
 # The Auto-Gain setting: the Stomp's DSP code would reach only the Floor's DSP0. There, with floor_overlay's auto_gain
 # (patch_dist's hidden_ag), every auto-gain distortion gets a hidden parameter AG_PARAM the M4 sets
 # (tools/patch_floor_auto_gain.py), and its mixer reads that instead of AG_KEY. Without it the Floor's mixers read AG_KEY,
-# which nothing posts there: 0.0 = On (pmap.POSTED), auto gain always on, the Stomp's default (muetze 2026-12-10).
+# which nothing posts there. So on the Floor 0.0 is On and 1.0 Off (ag_off_1), the other way round than the HX Stomp's
+# AG_KEY: auto gain is always on without the setting, and On by default with it (muetze 2026-12-10).
 STOMP_DEV = dict(name='HX Stomp', META=3, DB=4, COMP_SHIFT=0, E0=None, E4_MAX=kp.E4_MAX, RECLAIM=True)
 FLOOR_DEV = dict(name='Helix Floor', META=4, DB=5, COMP_SHIFT=1, E4_MAX=None, RECLAIM=False,
                  E0=dict(TAB1_BASE_PTR=0x28134d70, TAB1_END_PTR=0x28134db8, TAB1_CNT_INSN=0x28134dc0,
@@ -227,13 +228,13 @@ GAIN = {'0x80': 'db', '0x225': 'lin'}                 # members whose pid 1 the 
 # paths into buffers of their own, then the drive path (the one with the clipper 0x832) in place, nested composites
 # all, so the mix group's nesting would put them three levels deep (silent on the unit, 2026-11-22)
 XOVER = {'HD2_DistObsidian7000Mono': 'split', 'HD2_DistMinotaurMono': 'parallel'}
-# group xover models that get a Mix as well (muetze 2026-11-29, Mix 0 the plain input as on every other block): two
+# group xover models that get a Mix as well (2026-11-29: Mix 0 the plain input as on every other block): two
 # LR4 low-passes from the in-port's buffer into one buffer more than stock (before the high-pass) are the dry and follow
 # Mode, the wet is copied to the buffer below it and a 0x84 mixer [wet copy, dry] feeds the out-port; nothing nested,
 # so the composites stay two levels deep
 XOVER_MIX = {'HD2_DistMinotaurMono'}
 # in slot order: Mode before Mix, so the mixer's expressions can read Mode (an expression reads only knobs on lower
-# slots, Blob.add_param; muetze 2026-11-29: Frequency, Mode, Mix)
+# slots, Blob.add_param; 2026-11-29: Frequency, Mode, Mix)
 ALL_KNOBS, XOVER_KNOBS = ('freq', 'mode', 'mix'), ('freq', 'mode')
 # (parameter, state) names of the Mode knob; the second (stock strings of the Split XOver) where the model has a Mode
 # of its own (Pillars), shown as "Crossover" / "Xover" there
@@ -281,7 +282,8 @@ DRY_ALIGN = {
 # up to m = 0.5, then 1, raises the dry signal by D (how much louder the drive is than the clean input, dB) on the
 # way to the middle, so at 50 % both are equally loud and at 0 % the dry signal is the input at 0 dB. D is a curve
 # on the model's gain knob (GAIN_KNOBS): MIX_DELTAS where measured, else constant MIX_DELTA. Where D is measured
-# (auto gain, plan['auto']), the wet signal is lowered by D instead: wet dB = C_w(m) - D(gain), dry dB = C_d(m) +
+# (auto gain, plan['auto']), with Global Setting Auto-Gain On (AG_KEY; Off, the default, keeps the stock level and
+# no rise), the wet signal is lowered by D instead: wet dB = C_w(m) - D(gain), dry dB = C_d(m) +
 # L(Level), so at the reference level the block is as loud as its input at every Mix and Gain; Level raises both.
 MIX_FLOOR = -120.0                                     # op 0x28's dB for 0
 MIX_END = 0.001                                        # Mix below (above 1 - it): wet (dry) at MIX_FLOOR
@@ -305,7 +307,7 @@ def mix_curves(law=MIX_LAW):
 MIX_WET, MIX_DRY = mix_curves()
 # the exponent per model where measured: the law that keeps the 50 % sum at the wet end's level, from the dry/wet
 # correlation rho in the bass (L = 10 log10(2 (1 + rho)) dB each); Teemah! rho 0.97..0.80 over Gain, best L 5.6..6.0
-# dB (Messungen/Mix-Regler Teemah, mixlaw.py, 2026-11-25)
+# dB (measured 2026-11-25)
 MIX_LAWS = {'HD2_DistTeemahMono': 2.0}
 # All other mix models (M3, 2026-11-27/28): D as above (Riff, LUFS, Wet at Mix 100 % against Dry at Mix 0 %); the
 # exponent per gain point (a 9-point curve on the gain knob, mix_exprs: dB(sin^p) = p * dB(sin)) from the loudness of
@@ -316,6 +318,12 @@ MIX_LAWS = {'HD2_DistTeemahMono': 2.0}
 # (rho down to -0.58). Valve Driver, DM4 Classic Distortion, Deranged Master and Pocket Fuzz are silent at gain 0:
 # D there is D at 1/8. Clawthorn Drive (on ODGain), Bitcrusher (on Gain / 48) and Xenomorph Fuzz (a build without NAM
 # A2 Lite) the same way (M5, 2026-11-28), within 0.15 LU at every Mix and Gain.
+# Clawthorn Drive (Low Boost, Fuzz), Deez One Mod (Clipping) and Prize Drive (Bass Cut) have switches that are on in a
+# new block. Their constants in every table here (MIX_DELTAS, MIX_LAWS, MIX_SONE, MIX_FREQ, MIX_SONE_FREQ) are measured
+# with those switches on (2026-12-25; before, off: Clawthorn Drive came out up to 19 dB too loud). With the switches off
+# they do not fit. These takes ran with Dry Align, so MIX_P_SHIFT is already taken off their exponents.
+# Their dlaw, dp_full and dp_xover had a second step (2026-12-25): what a check on the unit with Auto-Gain On left over at
+# Mix 50% (up to 1.4 dB too loud), divided by 3.01 dB.
 MIX_DELTAS.update({
     'HD2_DistArbitratorFuzzMono': [-0.1, 0.0, 0.1, 0.2, 0.2, 0.4, 0.5, 0.6, 0.7],
     'HD2_DistCompulsiveDriveMono': [-7.8, 0.0, 2.1, 3.1, 3.8, 4.3, 4.7, 5.0, 5.3],
@@ -347,7 +355,7 @@ MIX_DELTAS.update({
     'HD2_DM4Screamer': [0.1, 3.0, 5.5, 7.1, 7.9, 9.1, 10.4, 11.4, 11.9],
     'HD2_DM4SubOctFuzz': [-21.8, -7.7, 0.5, 8.8, 12.3, 13.8, 14.6, 15.0, 15.3],
     'HD2_DM4TubeDrive': [-18.1, -9.2, -0.2, 8.2, 12.1, 13.8, 16.9, 18.9, 19.5],
-    'HD2_DistDeezOneModMono': [-0.9, -0.6, -0.1, 0.3, 0.9, 1.6, 2.4, 3.5, 4.2],
+    'HD2_DistDeezOneModMono': [2.2, 2.5, 3.1, 3.6, 4.4, 5.3, 6.3, 7.8, 8.7],
     'HD2_DistDeezOneVintageMono': [4.0, 4.3, 4.6, 5.3, 6.0, 6.7, 7.6, 8.8, 9.1],
     'HD2_DistDerangedMasterMono': [-27.0, -27.0, -10.8, -5.5, -1.6, 5.7, 14.4, 18.7, 19.9],
     'HD2_DistAmpegScramblerODMono': [-7.3, -6.2, -4.6, -3.3, -2.2, -1.3, 3.2, 5.3, 5.9],
@@ -368,8 +376,8 @@ MIX_DELTAS.update({
     'HD2_DistVitalDistMono': [-24.2, -8.9, -0.5, 3.1, 4.5, 6.9, 11.4, 12.8, 13.1],
     'HD2_DistPillarsMono': [-5.3, -3.6, 0.4, 2.6, 3.9, 6.2, 7.5, 8.2, 8.3],
     'HD2_DistDarkDoveFuzzMono': [-1.4, 3.6, 5.6, 6.3, 6.7, 7.1, 7.6, 7.8, 8.0],
-    'HD2_DistPrizeDriveMono': [-12.2, -4.5, 2.1, 3.2, 4.1, 4.6, 6.7, 7.1, 6.9],
-    'HD2_DistClawthornDriveMono': [-14.7, -11.4, -7.5, -3.8, -2.0, 0.6, 2.6, 3.7, 4.1],
+    'HD2_DistPrizeDriveMono': [-14.5, -7.4, -0.2, 1.5, 2.1, 2.8, 5.3, 5.9, 5.7],
+    'HD2_DistClawthornDriveMono': [-0.2, 0.8, 2.2, 4.1, 4.9, 6.1, 7.0, 7.3, 7.5],
     'HD2_DistBitcrusherMono': [0.2, 5.9, 10.7, 14.0, 16.2, 17.8, 18.8, 19.5, 19.9],
     'HD2_DistXenomorphFuzzMono': [-0.9, 1.5, 1.8, 1.9, 2.0, 2.1, 2.2, 2.4, 2.5],
 })
@@ -404,7 +412,7 @@ MIX_LAWS.update({
     'HD2_DM4Screamer': [1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3, 1.3],
     'HD2_DM4SubOctFuzz': [1.8, 1.75, 1.75, 1.7, 1.7, 1.7, 1.65, 1.65, 1.65],
     'HD2_DM4TubeDrive': [1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.3, 1.3, 1.35],
-    'HD2_DistDeezOneModMono': [1.55, 1.55, 1.55, 1.55, 1.55, 1.5, 1.4, 1.35, 1.25],
+    'HD2_DistDeezOneModMono': [1.297, 1.298, 1.298, 1.299, 1.3, 1.228, 1.157, 1.085, 1.014],
     'HD2_DistDeezOneVintageMono': [1.7, 1.7, 1.65, 1.65, 1.65, 1.6, 1.55, 1.55, 1.5],
     'HD2_DistDerangedMasterMono': [0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85],
     'HD2_DistAmpegScramblerODMono': [1.8, 1.8, 1.8, 1.8, 1.8, 1.75, 1.7, 1.7, 1.65],
@@ -425,8 +433,8 @@ MIX_LAWS.update({
     'HD2_DistVitalDistMono': [1.8, 1.75, 1.75, 1.7, 1.65, 1.65, 1.65, 1.65, 1.65],
     'HD2_DistPillarsMono': [1.6, 1.55, 1.5, 1.45, 1.45, 1.45, 1.45, 1.45, 1.45],
     'HD2_DistDarkDoveFuzzMono': [1.55, 1.55, 1.55, 1.55, 1.6, 1.55, 1.55, 1.55, 1.5],
-    'HD2_DistPrizeDriveMono': [1.85, 1.85, 1.85, 1.85, 1.8, 1.8, 1.8, 1.75, 1.75],
-    'HD2_DistClawthornDriveMono': [1.95, 1.9, 1.8, 1.7, 1.55, 1.55, 1.55, 1.55, 1.5],
+    'HD2_DistPrizeDriveMono': [1.536, 1.446, 1.356, 1.265, 1.175, 1.177, 1.18, 1.182, 1.184],
+    'HD2_DistClawthornDriveMono': [1.35, 1.429, 1.508, 1.587, 1.667, 1.666, 1.666, 1.665, 1.665],
     'HD2_DistBitcrusherMono': [1.75, 1.75, 1.75, 1.75, 1.75, 1.75, 1.7, 1.7, 1.65],
     'HD2_DistXenomorphFuzzMono': [1.4, 1.45, 1.45, 1.45, 1.5, 1.45, 1.45, 1.45, 1.45],
 })
@@ -436,7 +444,7 @@ MIX_DELTAS['HD2_DistMinotaurMono'] = [-0.9, 2.8, 3.4, 3.4, 4.2, 5.1, 7.2, 9.8, 1
 MIX_LAWS['HD2_DistMinotaurMono'] = [2.0, 1.95, 1.95, 1.95, 1.9, 1.9, 1.85, 1.8, 1.55]
 # Auto gain with Freq on (M2, 2026-11-29): above the high-pass at Freq the drive gets less of the bass and the block
 # turns quieter (Mix 100 %, Riff, Mode Full: median over the models 5 dB at gain 0 / 200 Hz, 19 dB at 500 Hz). With Freq
-# on the wet signal is raised by E(g, f) on top of D, at most MIX_FREQ_CAP (muetze 2026-11-28: 6 dB, above it the highs
+# on the wet signal is raised by E(g, f) on top of D, at most MIX_FREQ_CAP (2026-11-28: 6 dB, above it the highs
 # turn too loud and hiss): E = -(Delta100(f) - Delta100(Off)) measured at gains 0, 1/2, 1 and Freq 100, 200, 300,
 # 500, 700, 1000 Hz (a silent take: the cap), linear in g, in f a least-squares fit of the log-f interpolation, so
 # E(g, u) = sum_j E_HATS[j](g) * e[j](u), exact on the gain points, within 0.61 dB at the measured ones (mean 0.40).
@@ -448,7 +456,7 @@ MIX_LAWS['HD2_DistMinotaurMono'] = [2.0, 1.95, 1.95, 1.95, 1.9, 1.9, 1.85, 1.8, 
 # keeps its own rank-3 sum on t = Freq / 1000 and its curves. Bitcrusher: below 8 bits its level moves with BitDepth
 # (Freq Off, Mix 100 %: up to +3.9 LU at Gain 0, -16 LU at Gain 48), so its wet also takes
 # sum_j E_HATS[j](g) * bits.e[j](BitDepth / 8) below 8 bits (D was measured at 8), uncapped like D.
-# Mix balance (muetze 2026-11-29, from playing: Xover is set near 50 % and wants a fine middle, its ends matter little;
+# Mix balance (2026-11-29, from playing: Xover is set near 50 % and wants a fine middle, its ends matter little;
 # Full wants a fine middle and fine ends below 10 %, a little drive under the clean signal being easy to hear, while
 # above 90 % a little dry under the drive is hard to hear, so there the dry comes in faster). The exponent p tied the
 # feel of the knob to the loudness (the middle's steepness was 0.27 p dB per %), so the balance R = wet - dry takes a
@@ -461,7 +469,7 @@ MIX_LAWS['HD2_DistMinotaurMono'] = [2.0, 1.95, 1.95, 1.95, 1.9, 1.9, 1.85, 1.8, 
 # on each), 2 N + 6.02 and its scaled form as curves of their own: fewer flat constants (Entry 4).
 # Loudness by ear (2026-11-30, stage A: Mix 100 %, Freq Off, Full, the riff at 85 dB SPL): c in dB by which the wet
 # sounds louder than the dry signal at equal LUFS, mean of ISO 532-1 N5 and ISO 532-3 (long-term loudness maximum),
-# on D's 9 gain points; silent takes at gain 0 take their neighbour's value. D rises by k c; k = 2/3 by muetze's
+# on D's 9 gain points; silent takes at gain 0 take their neighbour's value. D rises by k c; k = 2/3 by a
 # listening test 2026-11-30 (k 1 and 3/4: distortion a bit too quiet at Mix 100 %, 1/2: too loud). HX_MIX_SONE = k
 # overrides it, 0 gives D by LUFS alone
 MIX_SONE = {
@@ -485,10 +493,10 @@ MIX_SONE = {
     'HD2_DistArbitratorFuzzMono': [6.8, 7.0, 7.2, 7.3, 7.5, 7.8, 8.2, 8.4, 8.6],
     'HD2_DistBallisticFuzzMono': [-1.7, 4.0, 7.2, 7.6, 7.9, 8.0, 8.0, 8.2, 8.2],
     'HD2_DistBitcrusherMono': [5.9, 3.9, 2.9, 3.0, 3.4, 4.2, 5.3, 6.4, 7.2],
-    'HD2_DistClawthornDriveMono': [0.6, 1.8, 2.5, 3.1, 3.5, 4.1, 4.5, 4.5, 4.6],
+    'HD2_DistClawthornDriveMono': [7.6, 7.0, 6.4, 5.5, 5.3, 5.0, 4.8, 4.8, 4.7],
     'HD2_DistCompulsiveDriveMono': [2.9, 4.8, 5.6, 6.0, 6.2, 6.4, 6.4, 6.4, 6.4],
     'HD2_DistDarkDoveFuzzMono': [1.3, 3.7, 4.3, 4.3, 4.5, 4.8, 5.3, 5.8, 6.3],
-    'HD2_DistDeezOneModMono': [6.1, 6.3, 6.8, 7.2, 7.8, 8.6, 9.3, 10.7, 11.4],
+    'HD2_DistDeezOneModMono': [4.9, 5.2, 5.6, 6.1, 6.8, 7.5, 8.5, 10.1, 11.3],
     'HD2_DistDeezOneVintageMono': [4.3, 4.4, 4.9, 5.3, 5.7, 6.2, 7.1, 8.6, 9.1],
     'HD2_DistDerangedMasterMono': [5.8, 5.8, 5.9, 5.9, 5.9, 5.9, 5.9, 5.9, 5.9],
     'HD2_DistDhyanaDriveMono': [-1.4, 0.6, 3.0, 3.3, 3.7, 3.9, 4.0, 4.2, 4.2],
@@ -502,7 +510,7 @@ MIX_SONE = {
     'HD2_DistMinotaurMono': [0.4, 2.1, 2.0, 2.1, 2.4, 2.7, 3.3, 4.0, 5.8],
     'HD2_DistPillarsMono': [2.9, 3.0, 3.1, 3.6, 4.2, 5.7, 6.7, 7.1, 7.2],
     'HD2_DistPocketFuzzMono': [4.3, 4.3, 6.2, 7.8, 8.3, 8.7, 9.0, 9.2, 9.3],
-    'HD2_DistPrizeDriveMono': [-1.0, -0.6, 0.4, 1.1, 1.5, 1.7, 3.1, 3.5, 3.5],
+    'HD2_DistPrizeDriveMono': [0.9, 1.8, 2.4, 3.3, 3.8, 4.0, 5.2, 5.5, 5.4],
     'HD2_DistRamsHeadMono': [2.4, 5.0, 4.9, 4.8, 5.0, 5.0, 5.3, 5.9, 6.7],
     'HD2_DistRatatouilleDistMono': [-0.0, 0.9, 5.2, 7.1, 8.2, 8.9, 9.3, 8.7, 8.5],
     'HD2_DistScream808Mono': [2.0, 2.1, 2.3, 2.7, 3.0, 3.6, 4.3, 4.8, 5.1],
@@ -527,7 +535,7 @@ MIX_SONE_K = float(os.environ.get('HX_MIX_SONE', '0.6667'))
 if MIX_SONE_K:
     for _n, _c in MIX_SONE.items():
         MIX_DELTAS[_n] = [round(d + MIX_SONE_K * x, 2) for d, x in zip(MIX_DELTAS[_n], _c)]
-MIX_BALANCE = set(MIX_DELTAS)                         # every auto-gain model (muetze 2026-11-29)
+MIX_BALANCE = set(MIX_DELTAS)                         # every auto-gain model (2026-11-29)
 MIX_BAL_K = {'full': [1.2, 1.2, 1.05, 0.9, 0.7, 0.86, 0.85, 0.7, 0.5],
              'xover': [1.0, 1.0, 0.9, 0.8, 0.7, 0.8, 0.9, 1.0, 1.0]}
 MIX_BAL_SX = [0.0] + [round(10 ** ((-48 + 6 * j) / 20), 6) for j in range(1, 9)]   # s at dB(s) = -48, -42 .. 0
@@ -572,8 +580,8 @@ MIX_FREQ = {
         'p_full': [0.397, 0.392, 0.452, 0.491, 0.434, 0.372, 0.304, 0.551, 0.795]},
     'HD2_DistStuporODMono': {'e': [[0.02, 0.25, 2.31, 3.6, 5.11, 6.0, 5.96, 6.0, 5.99], [0.06, -0.18, 0.73, 1.3, 2.96, 4.56, 5.94, 6.0, 5.99], [0.05, -0.18, 0.48, 0.9, 2.23, 3.81, 5.95, 6.0, 5.99]],
         'p_full': [1.098, 1.08, 1.293, 1.433, 1.228, 1.01, 0.758, 0.845, 0.943]},
-    'HD2_DistClawthornDriveMono': {'e': [[-0.15, 1.32, 3.99, 5.67, 5.87, 6.0, 5.99, 6.0, 6.0], [0.12, -0.45, 1.09, 2.05, 4.42, 6.0, 5.93, 6.0, 5.99], [0.05, -0.2, 0.52, 0.98, 2.37, 3.94, 5.95, 6.0, 5.99]],
-        'p_full': [0.643, 0.671, 0.336, 0.116, 0.438, 0.78, 1.178, 1.132, 1.067]},
+    'HD2_DistClawthornDriveMono': {'e': [[-0.02, 0.18, 0.43, 0.6, 1.14, 2.15, 4.42, 6.0, 5.97], [0.08, -0.37, 0.09, 0.42, 1.39, 2.95, 5.95, 6.0, 5.99], [0.06, -0.34, -0.24, -0.14, 0.47, 1.81, 5.02, 6.0, 5.98]],
+        'p_full': [0.301, 0.333, 0.1, 0.1, 0.1, 0.287, 0.685, 0.379, 0.1]},
     'HD2_DistThrifterFuzzMono': {'e': [[0.13, -0.45, 1.37, 2.51, 4.71, 6.0, 5.94, 6.0, 5.99], [0.21, -1.16, -0.55, -0.11, 1.18, 2.97, 5.94, 6.0, 5.99], [0.23, -1.36, -1.22, -1.06, -0.45, 0.88, 4.1, 6.0, 5.96]],
         'p_full': [0.372, 0.379, 0.306, 0.259, 0.329, 0.401, 0.49, 0.732, 0.964]},
     'HD2_DM4BuzzSaw': {'e': [[0.1, -0.3, 1.35, 2.37, 4.67, 6.0, 5.94, 6.0, 5.99], [0.16, -0.73, 0.36, 1.04, 3.35, 5.22, 5.93, 6.0, 5.99], [0.12, -0.63, -0.33, -0.1, 1.11, 2.87, 5.94, 6.0, 5.99]],
@@ -606,8 +614,8 @@ MIX_FREQ = {
         'p_full': [0.595, 0.606, 0.481, 0.398, 0.519, 0.646, 0.796, 0.904, 1.001]},
     'HD2_DM4TubeDrive': {'e': [[-0.05, 0.72, 3.07, 4.55, 5.46, 6.0, 5.97, 6.0, 6.0], [0.08, -0.13, 1.98, 3.32, 5.01, 6.0, 5.95, 6.0, 5.99], [0.04, -0.16, 0.41, 0.8, 1.73, 3.2, 5.95, 6.0, 5.99]],
         'p_full': [0.78, 0.803, 0.539, 0.367, 0.62, 0.889, 1.2, 1.12, 1.027]},
-    'HD2_DistDeezOneModMono': {'e': [[0.01, 0.13, 1.29, 1.98, 4.16, 5.77, 5.94, 6.0, 5.99], [0.07, -0.25, 0.72, 1.35, 2.62, 4.07, 5.95, 6.0, 5.99], [0.03, -0.2, -0.17, -0.14, -0.07, 0.03, 0.22, 0.62, 1.44]],
-        'p_full': [0.755, 0.778, 0.517, 0.347, 0.597, 0.862, 1.17, 1.116, 1.047]},
+    'HD2_DistDeezOneModMono': {'e': [[0.01, 0.24, 1.97, 3.04, 4.91, 6.0, 5.95, 6.0, 5.99], [0.08, -0.28, 0.86, 1.58, 3.46, 5.06, 5.94, 6.0, 5.99], [0.03, -0.17, -0.12, -0.09, 0.07, 0.35, 0.95, 1.84, 3.27]],
+        'p_full': [0.119, 0.116, 0.146, 0.155, 0.469, 0.603, 0.28, 0.116, 0.1]},
     'HD2_DistDeezOneVintageMono': {'e': [[0.05, -0.01, 1.63, 2.64, 4.77, 6.0, 5.94, 6.0, 5.99], [0.03, 0.03, 1.25, 2.01, 3.86, 5.35, 5.94, 6.0, 5.99], [0.01, 0.05, 0.63, 1.01, 1.63, 2.49, 3.93, 5.27, 6.0]],
         'p_full': [0.66, 0.683, 0.425, 0.257, 0.504, 0.766, 1.071, 1.072, 1.058]},
     'HD2_DistDerangedMasterMono': {'e': [[-0.01, 0.41, 2.33, 3.52, 5.08, 6.0, 5.96, 6.0, 5.99], [-0.02, 0.42, 2.34, 3.53, 5.09, 6.0, 5.96, 6.0, 5.99], [-0.02, 0.42, 2.34, 3.53, 5.09, 6.0, 5.96, 6.0, 5.99]],
@@ -648,8 +656,8 @@ MIX_FREQ = {
         'p_full': [0.765, 0.789, 0.51, 0.327, 0.595, 0.879, 1.209, 1.131, 1.037]},
     'HD2_DistDarkDoveFuzzMono': {'e': [[0.01, 0.27, 2.13, 3.28, 5.0, 6.0, 5.95, 6.0, 5.99], [0.05, -0.14, 0.82, 1.46, 2.54, 3.91, 5.95, 6.0, 5.99], [0.02, -0.04, 0.59, 1.0, 1.71, 2.78, 4.79, 6.0, 5.98]],
         'p_full': [0.64, 0.652, 0.511, 0.418, 0.554, 0.697, 0.866, 1.02, 1.162]},
-    'HD2_DistPrizeDriveMono': {'e': [[-0.2, 1.63, 4.32, 6.0, 6.0, 6.0, 6.0, 6.0, 6.0], [-0.01, 0.43, 2.5, 3.79, 5.18, 6.0, 5.96, 6.0, 5.99], [0.03, 0.09, 1.55, 2.47, 3.87, 5.12, 5.95, 6.0, 5.99]],
-        'p_full': [0.594, 0.608, 0.439, 0.328, 0.491, 0.663, 0.865, 0.938, 1.0]},
+    'HD2_DistPrizeDriveMono': {'e': [[-0.13, 1.22, 4.01, 5.77, 5.91, 6.0, 6.0, 6.0, 6.0], [0.06, -0.13, 1.23, 2.07, 4.23, 5.82, 5.94, 6.0, 5.99], [0.01, 0.1, 1.0, 1.57, 2.67, 4.01, 5.95, 6.0, 5.99]],
+        'p_full': [0.1, 0.1, 0.109, 0.157, 0.476, 0.595, 0.208, 0.1, 0.1]},
     'HD2_DistXenomorphFuzzMono': {'e': [[-0.01, 0.19, 1.1, 1.67, 2.37, 3.14, 4.07, 4.98, 6.0], [0.01, -0.03, 0.18, 0.33, 0.75, 1.52, 3.26, 5.63, 5.97], [0.0, 0.03, 0.06, 0.08, 0.17, 0.4, 0.98, 2.19, 6.0]],
         'p_full': [0.832, 0.828, 0.872, 0.901, 0.858, 0.813, 0.762, 0.862, 0.962]},
     'HD2_DistMegaphoneMono': {'e': [[-0.08, 0.57, 1.18, 1.56, 1.99, 2.63, 3.91, 6.0, 5.96], [-0.03, 0.36, 1.51, 2.25, 3.03, 3.99, 5.39, 6.0, 5.99], [-0.01, 0.27, 1.67, 2.55, 3.73, 4.89, 5.96, 6.0, 5.99]],
@@ -756,10 +764,10 @@ MIX_SONE_FREQ = {
         'dlaw': [-0.144, -0.137, -0.13, -0.124, -0.117, -0.113, -0.11, -0.106, -0.102],
         'dp_full': [0.516, 0.527, 0.399, 0.316, 0.368, 0.459, 0.642, 0.458, 0.273],
         'dp_xover': [-0.111, -0.13, -0.014, 0.09, 0.172, 0.175, 0.174, 0.174, 0.174]},
-    'HD2_DistClawthornDriveMono': {'de': [[0.08, -0.56, -1.15, -1.54, -0.52, 0, -0.02, 0, 0], [-0.04, 0.15, -0.3, -0.56, -1.22, -1.29, 0.07, 0, 0.01], [-0.02, 0.05, -0.18, -0.32, -0.8, -1.14, -1.09, 0, -0.01]],
-        'dlaw': [-0.126, -0.094, -0.063, -0.031, 0, 0.01, 0.02, 0.031, 0.041],
-        'dp_full': [0.071, 0.052, 0.284, 0.434, 0.43, 0.409, 0.335, 0.213, 0.095],
-        'dp_xover': [-0.098, -0.125, 0.006, 0.145, 0.227, 0.232, 0.231, 0.231, 0.231]},
+    'HD2_DistClawthornDriveMono': {'de': [[0.02, -0.17, -0.39, -0.53, -0.81, -1.19, -1.83, -1.21, 0.03], [-0.01, -0.03, -0.44, -0.7, -1.15, -1.71, -2.45, -0.67, 0.0], [0.03, -0.25, -0.54, -0.73, -1.03, -1.58, -2.73, -1.66, 0.02]],
+        'dlaw': [0.148, 0.107, 0.067, 0.026, -0.015, -0.026, -0.038, -0.049, -0.062],
+        'dp_full': [0.679, 0.68, 0.524, 0.465, 0.473, 0.519, 0.431, 0.691, 0.912],
+        'dp_xover': [-0.337, -0.315, -0.108, -0.017, 0.079, 0.08, 0.08, 0.08, 0.08]},
     'HD2_DistCompulsiveDriveMono': {'de': [[0.11, -0.79, -1.47, -1.9, -0.94, -0.21, -0.03, 0, 0], [0.02, -0.17, -0.56, -0.79, -1.27, -1.51, -1.05, 0, -0.01], [0.02, -0.2, -0.58, -0.82, -1.25, -1.63, -1.76, -0.13, -0.01]],
         'dlaw': [-0.085, -0.048, -0.01, 0.027, 0.065, 0.067, 0.069, 0.07, 0.072],
         'dp_full': [0.129, 0.118, 0.248, 0.334, 0.323, 0.344, 0.439, 0.448, 0.455],
@@ -768,10 +776,10 @@ MIX_SONE_FREQ = {
         'dlaw': [-0.062, -0.057, -0.052, -0.047, -0.042, -0.031, -0.02, -0.009, 0.002],
         'dp_full': [0.458, 0.464, 0.398, 0.36, 0.284, 0.277, 0.439, 0.348, 0.261],
         'dp_xover': [-0.314, -0.259, 0.032, 0.149, 0.286, 0.284, 0.285, 0.285, 0.285]},
-    'HD2_DistDeezOneModMono': {'de': [[0.05, -0.3, -0.46, -0.52, -1.07, -1.12, 0.06, 0, 0.01], [0.02, -0.17, -0.39, -0.52, -0.84, -1.07, -1.06, 0, -0.01], [0, -0.01, -0.12, -0.2, -0.38, -0.57, -0.77, -0.55, -0.35]],
-        'dlaw': [0.049, 0.063, 0.078, 0.092, 0.107, 0.157, 0.207, 0.257, 0.307],
-        'dp_full': [0.139, 0.127, 0.265, 0.355, 0.339, 0.356, 0.452, 0.478, 0.503],
-        'dp_xover': [-0.324, -0.27, 0.026, 0.163, 0.322, 0.32, 0.321, 0.321, 0.321]},
+    'HD2_DistDeezOneModMono': {'de': [[0.02, -0.13, -0.38, -0.52, -0.84, -0.83, 0.0, 0.0, 0.0], [-0.01, 0.01, -0.24, -0.38, -0.88, -0.97, 0.01, 0.0, 0.0], [0.0, 0.0, -0.14, -0.24, -0.44, -0.68, -0.98, -0.93, -0.88]],
+        'dlaw': [0.156, 0.164, 0.173, 0.181, 0.189, 0.254, 0.317, 0.382, 0.445],
+        'dp_full': [0.629, 0.64, 0.52, 0.447, 0.395, 0.478, 0.908, 0.858, 0.651],
+        'dp_xover': [-0.402, -0.53, -0.114, -0.118, -0.141, -0.136, -0.138, -0.137, -0.137]},
     'HD2_DistDeezOneVintageMono': {'de': [[0.02, -0.2, -0.62, -0.86, -1.26, -1.19, 0.06, 0, 0.01], [0.03, -0.25, -0.67, -0.91, -1.44, -1.59, -0.75, 0, 0], [0.02, -0.18, -0.56, -0.8, -1.22, -1.75, -2.56, -2.77, -2.37]],
         'dlaw': [-0.064, -0.042, -0.02, 0.003, 0.025, 0.062, 0.098, 0.135, 0.172],
         'dp_full': [0.33, 0.325, 0.374, 0.407, 0.329, 0.308, 0.428, 0.427, 0.428],
@@ -824,10 +832,10 @@ MIX_SONE_FREQ = {
         'dlaw': [0, 0.085, 0.169, 0.254, 0.339, 0.332, 0.324, 0.317, 0.31],
         'dp_full': [0.07, 0.054, 0.241, 0.363, 0.352, 0.363, 0.427, 0.363, 0.301],
         'dp_xover': [-0.106, -0.143, -0.1, 0.034, 0.171, 0.171, 0.171, 0.171, 0.171]},
-    'HD2_DistPrizeDriveMono': {'de': [[0.09, -0.61, -0.92, -1.12, -0.41, 0, -0.02, 0, 0], [0.07, -0.51, -1, -1.3, -1.08, -0.72, 0.03, 0, 0.01], [0.06, -0.45, -1.09, -1.47, -1.94, -2.22, -1.9, -0.42, 0]],
-        'dlaw': [-0.261, -0.249, -0.237, -0.225, -0.213, -0.192, -0.172, -0.152, -0.132],
-        'dp_full': [0.379, 0.381, 0.366, 0.358, 0.291, 0.229, 0.175, 0.079, -0.013],
-        'dp_xover': [-0.225, -0.211, 0.032, 0.05, -0.004, 0.007, 0.004, 0.005, 0.005]},
+    'HD2_DistPrizeDriveMono': {'de': [[0.01, -0.2, -0.98, -1.5, -0.55, 0.0, -0.03, 0.0, 0.0], [-0.01, 0.01, -0.36, -0.57, -1.36, -1.5, 0.01, 0.0, 0.0], [0.01, -0.11, -0.47, -0.7, -1.24, -1.77, -2.21, -0.85, 0.01]],
+        'dlaw': [0.085, 0.123, 0.159, 0.196, 0.233, 0.237, 0.24, 0.244, 0.25],
+        'dp_full': [0.463, 0.462, 0.459, 0.41, 0.393, 0.504, 0.933, 0.82, 0.59],
+        'dp_xover': [-0.402, -0.565, -0.207, -0.219, -0.258, -0.25, -0.253, -0.253, -0.253]},
     'HD2_DistRamsHeadMono': {'de': [[0.07, -0.42, -0.39, -0.35, -0.46, -0.4, 0.06, 0, 0.01], [0.13, -0.96, -2, -2.64, -2.89, -3.3, -4.14, -3.79, -1.54], [0.11, -0.77, -1.65, -2.2, -2.54, -3.03, -3.89, -4.36, -4.3]],
         'dlaw': [-0.021, -0.03, -0.039, -0.047, -0.056, -0.047, -0.037, -0.028, -0.019],
         'dp_full': [0.493, 0.497, 0.452, 0.427, 0.349, 0.328, 0.457, 0.55, 0.643],
@@ -957,8 +965,6 @@ MIX_SONE_P50 = {
         'dp_xover': [0.106, 0.106, 0.106, 0.106, 0.106, 0.106, 0.106, 0.106, 0.106]},
     'HD2_DistCompulsiveDriveMono': {'dp_full': [0.086, 0.086, 0.086, 0.086, 0.065, 0.036, 0, -0.044, -0.087]},
     'HD2_DistDarkDoveFuzzMono': {'dp_full': [0.063, 0.063, 0.117, 0.155, 0.098, 0.02, -0.076, -0.076, -0.076]},
-    'HD2_DistDeezOneModMono': {'dp_full': [0.13, 0.13, 0.13, 0.13, 0.098, 0.054, 0, -0.048, -0.094],
-        'dp_xover': [0.067, 0.067, 0.067, 0.067, 0.067, 0.067, 0.067, 0.067, 0.067]},
     'HD2_DistDeezOneVintageMono': {'dp_full': [0.12, 0.12, 0.12, 0.12, 0.09, 0.05, 0, -0.038, -0.075],
         'dp_xover': [0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.08]},
     'HD2_DistHorizonDriveMono': {'dp_full': [0.121, 0.121, 0.05, 0, -0.019, -0.047, -0.08, -0.08, -0.08]},
@@ -1641,8 +1647,10 @@ def _sum(terms):
     return out
 
 
-# Global Setting Auto-Gain (src/m4/auto_gain.s, src/sharc/auto_gain.asm): the DSP posts 1.0 on this message key while it
-# is Off, 0 while On; every auto mixer's wet gain takes it in an op 0x2 node and leaves out -D and E while it is 1.
+# Global Setting Auto-Gain (src/m4/dist_xover.s, src/sharc/dist_xover.asm): the DSP posts 1.0 on this message key while it
+# is On, 0 while Off; every auto mixer's wet gain takes it in an op 0x2 node and adds -D, E and Bitcrusher's BitDepth term
+# only while it is 1. A reader holds 0 until a post, so a block nothing has posted to is Off: the stock block's level at
+# Mix 100 %, whatever its Gain, Freq and BitDepth.
 # Stock keys are (1, odd 13..111, 0 or 1) (docs/research/sharc/model-blobs.md, Messages)
 AG_KEY = (1, 201, 1)
 # The Floor's way (hidden_ag): a hidden float parameter, 0.0 On (its default), 1.0 Off, last in the model's list behind a
@@ -1658,7 +1666,8 @@ def mix_exprs(plan):
     reference level; else the dry signal raised by D along MIX_RISE. plan['freq'] (MIX_FREQ): with Freq on, the wet
     signal raised by E_cap(g, Freq) (the drive path lost the lows below Freq) and the exponent p taken from Freq and
     Mode (p_full, MIX_P_XOVER) in place of the Off curve; Bitcrusher adds its BitDepth term (plan['bits']) below
-    MIX_BITS_TOP. Freq Off leaves both gains as they were."""
+    MIX_BITS_TOP. All three (D, E, the BitDepth term) only with Auto-Gain On (AG_KEY). Freq Off leaves both gains as they
+    were."""
     m = ('in',)
     law = plan.get('law', MIX_LAW)
     wcur, dcur = mix_curves(1.0 if plan.get('auto') or isinstance(law, list) else law)
@@ -1715,13 +1724,16 @@ def mix_exprs(plan):
         ag = ('curve', z([0.0 - d for d in plan['delta']]), g)      # Auto-Gain: -D, and with Freq on its E
         if e is not None:
             ag = ('add', ag, ('sel', on, ('const', 0.0), e))
-        off = ('knob', AG_SLOT) if plan.get('hidden_ag') else ('recv', AG_KEY)
-        wet = ('add', wdb, ('sel', off, ag, ('const', 0.0)))   # Global Setting Auto-Gain Off: none
         if plan.get('bits') is not None:                   # Bitcrusher below 8 bits (MIX_BITS_TOP), else 0
             kb = ('knob', plan['bits'])
             b = ('mul', kb, ('curve', [1.0 / MIX_BITS_TOP] * 9, m))
             eb = _sum([('mul', ('curve', z(a), g), ('curve', z(r), b)) for a, r in zip(E_HATS, fc['bits']['e']) if any(r)])
-            wet = ('add', wet, ('sel', ('gt', kb, MIX_BITS_TOP), eb, ('const', 0.0)))
+            ag = ('add', ag, ('sel', ('gt', kb, MIX_BITS_TOP), eb, ('const', 0.0)))
+        if plan.get('ag_off_1'):                           # the Floor: 1 is Off, and nothing posts AG_KEY there
+            sw = ('sel', ('knob', AG_SLOT) if plan.get('hidden_ag') else ('recv', AG_KEY), ag, ('const', 0.0))
+        else:
+            sw = ('sel', ('recv', AG_KEY), ('const', 0.0), ag)
+        wet = ('add', wdb, sw)                             # Global Setting Auto-Gain Off: none
         dry = ddb
     else:
         delta = (('curve', plan['delta'], ('knob', plan['gain'])) if plan.get('gain') is not None
@@ -1737,11 +1749,14 @@ def mix_exprs(plan):
 
 def mix_init(plan):
     """The mixer's init values [(pid, word)] for an auto-gain model: what mix_exprs gives at the knob defaults (Mix
-    MIX_DEFAULT, the gain knob at its default, Level at its default: 0 dB). The unit evaluates the expressions only when
-    a knob moves; a block inserted on the unit starts from these values, with the shared composite's (WET 0 dB, the
-    stock sound) it was D too loud until a knob moved (muetze 2026-11-28). A preset load evaluates them at once."""
+    MIX_DEFAULT, the gain knob at its default, Level at its default: 0 dB) with Auto-Gain Off, as nothing has posted
+    yet. The unit evaluates the expressions only when a knob moves or a post arrives; a block inserted on the unit
+    starts from these values (2026-11-28), and with Auto-Gain On src/sharc/dist_xover.asm posts On to its new reader.
+    A preset load evaluates them at once."""
     assert MIX_DEFAULT > 1.0 - MIX_END, 'mix_init assumes Mix at its wet end'
-    return [(1, f2u(0.0 - pt.curve_at(plan['delta'], plan['gain_default']))), (2, f2u(MIX_FLOOR))]
+    # the Floor starts with Auto-Gain On (ag_off_1): there the wet gain begins at -D, or a new block is D too loud
+    wet = 0.0 - pt.curve_at(plan['delta'], plan['gain_default']) if plan.get('ag_off_1') else 0.0
+    return [(1, f2u(wet)), (2, f2u(MIX_FLOOR))]
 
 HIDDEN_SLOT = pt.HIDDEN_SLOT                           # Bronze Master's Smart: hidden, no state, writes nothing
 SHOWN_META = ('displayParamCount', 'presetParamCount')
@@ -1854,6 +1869,7 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print, hidden_ag=False)
     plans = {m['name']: plan_model(fw, m) for m in ms}
     for p in plans.values():
         p['hidden_ag'] = bool(hidden_ag and p.get('auto'))
+        p['ag_off_1'] = dev['name'] == FLOOR_DEV['name']
     roots = {}
     for name, p in plans.items():
         key = (p['group'] == 'xover', p['at'])

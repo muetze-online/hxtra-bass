@@ -49,6 +49,13 @@ class SimError(Exception):
 # SSIM_RECIPS_HW=1 selects the unit's.
 RECIPS_HW = os.environ.get("SSIM_RECIPS_HW") == "1"
 _RECIPS_T = None
+# Sim.call runs straight code as Python functions (ssim_blocks.py), step() and SSIM_BLOCKS=0 one instruction at a time
+BLOCKS = os.environ.get("SSIM_BLOCKS") != "0"
+
+
+def ssim_blocks():
+    import ssim_blocks                  # here: it takes this module's names
+    return ssim_blocks
 
 
 def recips_hw(b):
@@ -117,7 +124,7 @@ class Sim:
         self.hle = hle or {}
         self.u = [0] * 128                  # universal registers by code
         self.dm = {}                        # 32-bit words by normal-word address
-        self.pm = {}                        # 48-bit instructions by address
+        self.pm = ssim_blocks().Code() if BLOCKS else {}     # 48-bit instructions by address
         self.pc = 0
         self.pcstk, self.loops, self.stsstk = [], [], []     # loops: [top, end, count]
         self.pending_branch = None          # (target, slots_left)
@@ -133,10 +140,10 @@ class Sim:
         # The chip wraps circular buffers only with MODE1 CBUFEN set, and puts an
         # index back into the buffer by one length only: a step longer than the
         # buffer can leave it outside (heard on the unit as a tone at each long
-        # ring's rate, nam_lite_kernel.asm). With strict_cbufen ssim does both;
-        # off by default, since older tests call kernels without their callers'
-        # MODE1 and some may step further.
-        self.strict_cbufen = False
+        # ring's rate, nam_lite_kernel.asm). With strict_cbufen ssim does both, so
+        # a kernel that counts on its caller's CBUFEN needs it set in u[U_MODE1];
+        # False wraps every index that has a length, by any step.
+        self.strict_cbufen = True
 
     # ---------------------------------------------------------- loading
     def load(self, sections):
@@ -1055,7 +1062,13 @@ class Sim:
         """Run from `entry` until its RTS; returns the instructions executed."""
         self.pc, self.pcstk, self.loops, self.pending_branch = entry, [], [], None
         start = self.cycles
-        while self.step():
-            if self.cycles - start > limit:
-                raise SimError(f"no return after {limit} instructions (pc {self.pc:#x})")
+        if BLOCKS:
+            ssim_blocks().run(self, start, limit)
+        else:
+            while self.step():
+                if self.cycles - start > limit:
+                    self.too_long(limit)
         return self.cycles - start
+
+    def too_long(self, limit):
+        raise SimError(f"no return after {limit} instructions (pc {self.pc:#x})")

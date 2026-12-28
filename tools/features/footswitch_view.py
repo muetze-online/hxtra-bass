@@ -7,7 +7,9 @@ for a MIDI foot controller's switches.
 The screen is drawn over the Play view (src/m4/footswitch_view.s, after the Play view's two paints), which stays the active view under
 it, so the footswitches and knobs work as they do in Play. Leaving it reactivates the Play view (a handler before the view controller),
 which redraws it whole. VIEW is read before the key events' post: a press the screen takes is turned into a key no listener knows.
-Leaving Play any other way (the tuner, the Menu) turns the screen off: any event while another screen is up clears it.
+Leaving Play any other way (the tuner, the Menu) turns the screen off: any event while another screen is up clears it. The Menu
+(PAGE◀ + PAGE▶) takes only the bottom half's place, with the view still Play, so the post and the paint both look for its panel;
+VIEW from the Menu then returns to Play, as from the tuner.
 While the screen shows, the Play view's animators (the breathing line, the BPM display, the EXP display, the GR meter) ask for no
 paints: each paint under the screen is a full black fill and redraw, and paints close together let the panel catch one half drawn.
 
@@ -15,7 +17,7 @@ The tiles' names and categories come from the firmware's own model tables as the
 model ID, Table 2: name and category; their pointer literals and the movw instructions holding their counts, which every add-model
 step keeps up to date), so a block added by a later build step (the Metronome, the MIDI and Phones blocks) has its tile too."""
 import patch_amp as pa
-from features import bpm, breathing_line, exp_display, gr
+from features import bpm, breathing_line, exp_display, gr, io_meter
 
 FLAG = 'HX_FOOTSWITCH_VIEW'
 ORDER = 200                         # after every other Play-view painter (more_snapshots' bank numbers)
@@ -31,11 +33,12 @@ INC = (f'.equ TAB1_BASE_PTR, {TAB1_BASE_PTR:#x}\n.equ TAB1_CNT_INSN, {TAB1_CNT_I
        f'.equ TAB2_BASE_PTR, {TAB2_BASE_PTR:#x}\n.equ TAB2_CNT_INSN, {TAB2_CNT_INSN:#x}\n')
 # The Play view's animators, held while the screen shows (src/m4/footswitch_view.s hold_animators): the breathing line's ms since
 # the last Home paint (past HOME_GONE_MS), the BPM display's shown byte, the EXP display's SIDES (each one's own "not visible"),
-# and the GR meter's hold word. Each is set again by its own handler on the next Home paint, after the screen is left.
+# and the GR meter's and I/O meters' hold words. Each is set again by its own handler on the next Home paint, after the screen is left.
 HOLDS = (('FSV_LINE_HOME_GONE', breathing_line.MODULE, 'bl_data', 4),
          ('FSV_BPM_SHOWN', bpm.MODULE, 'bpm_data', 7),
          ('FSV_EXP_SIDES', exp_display.MODULE, 'exp_data', 20),
-         ('FSV_GR_HELD', gr.MODULE, 'data', gr.HELD))
+         ('FSV_GR_HELD', gr.MODULE, 'data', gr.HELD),
+         ('FSV_IO_HELD', io_meter.MODULE, 'io_data', io_meter.HELD))
 
 
 def holds_inc(modules):

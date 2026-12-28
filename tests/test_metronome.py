@@ -13,7 +13,7 @@ import patch_click
 import patch_menu as pm
 import setting_ids
 from features import metronome as mt, splash
-from firmware import branch_target, built, reader, stock_e0
+from firmware import branch_target, built, built_xl, calls, goes_on, jumps, r12_constant, reader, stock_e0
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -46,6 +46,14 @@ def test_xl_add_switch_keeps_other_blocks_unchanged(m4emu):
     assert add_category(m4emu, 509, VOLUME_PAN, mt.XL, pm.XL_MENU) == VOLUME_PAN
 
 
+def assert_led_colour_hook(read, site, handler):
+    """The LED colour lookup at site: its veneer gives the handler, in r12, the stock lookup to go on with."""
+    veneer = jumps(read, site)
+    stock = r12_constant(read, veneer)
+    assert stock & 1 and jumps(read, veneer + 8) == handler
+    goes_on(read, stock & ~1, site, mt.LED_COLOUR_STOCK)
+
+
 @pytest.mark.firmware
 def test_xl_metronome_ui_hooks_match_stock(m4emu):
     path = os.environ.get('HX_STOMP_XL_HXF')
@@ -64,6 +72,8 @@ def test_xl_metronome_ui_hooks_match_stock(m4emu):
     code, sym = m4emu.assemble('src/m4/metronome.s', MODS, IDS, inc={'metronome.inc': mt.metronome_inc(mt.XL)}, layout=pm.XL_MENU)
     module = branch_target(mt.XL.add_switch, read(mt.XL.add_switch, 4)) - sym['metronome_add_cat']
     assert read(module, len(code)) == code
+    assert calls(read, mt.XL.assign) == module + sym['metronome_assign_cat']
+    assert_led_colour_hook(read, mt.XL.led_colour, module + sym['metronome_led_colour'])
     for site in mt.XL.tile_calls:
         assert branch_target(site, stock(site, 4)) == mt.TILE_CATEGORY
         assert stock(site + 4, 8) == bytes.fromhex('97f82030 9df81420'), 'ldrb r3, [r7, #0x20]; ldrb r2, [sp, #0x14]: r2, r3 reloaded'
@@ -208,8 +218,7 @@ def test_build_sends_the_add_switchs_category_load_to_the_module(m4emu):
     assert read(module, len(code)) == code
     assert read(mt.ADD_SWITCH + 4, 2) == bytes.fromhex('083b'), 'the stock subs r3, #8 follows'
     assert branch_target(mt.ASSIGN_CATEGORY, read(mt.ASSIGN_CATEGORY, 4)) == module + sym['metronome_assign_cat']
-    tramp = branch_target(mt.LED_COLOUR, read(mt.LED_COLOUR, 4))
-    assert branch_target(tramp + 8, read(tramp + 8, 4)) == module + sym['metronome_led_colour'], 'movw/movt r12, then b.w'
+    assert_led_colour_hook(read, mt.LED_COLOUR, module + sym['metronome_led_colour'])
 
 
 @pytest.mark.firmware
@@ -287,7 +296,48 @@ def test_build_puts_a_created_off_hook_after_each_list():
         code = read(hook, 16)
         tramp = branch_target(hook + 12, code[12:])
         assert code == mt.created_off(hook, tramp, off)
-        assert read(tramp, len(stock)) == stock and branch_target(tramp + 4, read(tramp + 4, 4)) == site + 4
+        goes_on(read, tramp, site, stock)
+
+
+@pytest.mark.firmware
+def test_xl_created_off_hooks_name_the_metronome(m4emu):
+    import l6ia
+
+    path = os.environ.get('HX_STOMP_XL_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_XL_HXF is not set')
+    archive = pa.load_l6ia_from_any(path)[0]
+    stock = reader(pa.get_entry_swapped(archive, 0))
+    assert stock(0x28e027ce, 4) == bytes.fromhex('00f0 5481')
+    assert stock(0x28e03364, 2) == bytes.fromhex('9ed0')
+    for last, site, expected, off, off_expected in mt.XL_CREATED_OFF:
+        assert stock(last, 6) == mt.LIST_END
+        assert stock(site, len(expected)) == expected
+        assert stock(off, len(off_expected)) == off_expected
+    no_click, _ = pm.menu_entries(lambda n: pa.get_entry_swapped(archive, n), [splash, mt],
+                                  {}, IDS, layout=pm.XL_MENU)
+    no_click_read = reader(no_click[0])
+    for _, site, expected, _, _ in mt.XL_CREATED_OFF:
+        assert no_click_read(site, len(expected)) == expected
+    read, _, _ = built_xl({'HX_CLICK': '1'}, [splash, mt], IDS)
+    for _, site, expected, off, _ in mt.XL_CREATED_OFF:
+        hook = jumps(read, site)
+        tramp = branch_target(hook + 12, read(hook + 12, 4))
+        assert read(hook, 16) == mt.created_off(hook, tramp, off)
+        goes_on(read, tramp, site, expected)
+    entries, _ = pm.menu_entries(lambda n: pa.get_entry_swapped(archive, n), [splash, mt],
+                                 {'HX_CLICK': '1'}, IDS, layout=pm.XL_MENU)
+    added, info = patch_click.add_click(l6ia.rebuild_archive(archive, entries)[0], log=lambda *_: None)
+    out, hooks = patch_click.created_off(added, info['name'], log=lambda *_: None)
+    read = reader(pa.get_entry_swapped(out, 0))
+    for site, off in ((0x28e027d2, 0x28e027dc), (0x28e03366, 0x28e032a4)):
+        hook = branch_target(site, read(site, 4))
+        assert hook in hooks
+        code = read(hook, 16)
+        assert code == mt.created_off(hook, branch_target(hook + 12, code[12:]), off, name=info['name'])
+        relocated = mt.created_off(CODE, ON, OFF, name=info['name'])
+        assert created_off(m4emu, relocated, info['name'])[0] == OFF
+        assert created_off(m4emu, relocated, 0x8a8)[0] == ON
 
 
 @pytest.mark.firmware

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """hx_xover_resp.py IMAGE OUTDIR [--models 302,386,431,595] [--freq 250] [--level -40] [--secs 6] [--wavdir DIR]
                    [--set KNOB=VALUE ...] [--sweep KNOB=V1,V2,... ...] [--tag SUFFIX] [--signal WAV]
-: the Distortion Crossover (HX_DIST_XOVER) of HXtra bass measured on the HX Stomp over USB.
+: the Distortion Crossover (HX_DIST_XOVER) measured on the HX Stomp over USB.
 
 IMAGE is the .hxf running on the unit (its Entry 3 gives each model's knobs, its parameter map their defaults).
 Per model (Table 1 preset IDs) the block goes alone into slot 0 of path A with its stock defaults and, for the
@@ -25,22 +25,27 @@ and clicks a take.
 
 Writes OUTDIR/response.csv (one row a band: Hz, then lin and res of each model/case), OUTDIR/summary.md (a table a model: lin and res at a few frequencies, dropouts) and the .wav takes to
 --wavdir (default OUTDIR; 8 channels of 32-bit float, ~9 MB a take). The edit buffer is saved first and written
-back at the end. One preset write a case, one for the input block, one for the restore: 22 for four models (stock
-3.80 stops answering after about 30 a boot; this script refuses more than 28). --reanalyse reads the takes in
+back at the end. One preset write a case, one for the input block, one for the restore: 22 for four models (more
+than 70, or than hx_ctl.py has left since the unit started, are refused). --reanalyse reads the takes in
 --wavdir again instead of measuring (the noise level and length must be the ones they were recorded with).
 
 --signal WAV plays that recording (its first channel, 48 kHz) into USB 5/6 instead of the noise, once a take,
 and only records: no spectra, no response.csv; summary.md lists each take's RMS, peak and dropouts, and the takes
 are for a loudness tool (BS.1770) to compare. --level and --secs do not apply then.
 
+A take is recorded, checked and repeated as in hx_freqresp.py; one of --signal is checked for a gap, a cut start or
+end, an end that was not played, and digital silence while the signal plays. Knob values and the input are read back from the unit. Exit status
+3: the results are written, but a take is disturbed or missing; summary.md names it.
+
 Helpers (built once; HX_MAC_HELPERS names their folder, default build/):
   swiftc -O tools/mac/noise_mac.swift -o build/noise_mac
   swiftc -O tools/mac/record_mac.swift -o build/record_mac
 """
-import argparse, json, os, struct, subprocess, sys, time
+import argparse, json, os, sys, time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "sharc"))
+import hx_freqresp
 import hx_smoke as hs
 import patch_dist as pdist
 import pmap
@@ -54,7 +59,7 @@ CASES = (("wet", 0, -60.0, 0.0), ("full0", 0, 0.0, -60.0), ("full18", 0, 18.0, -
          ("xover0", 1, 0.0, -60.0), ("off", 0, -60.0, -60.0), ("lvlmax", 0, 0.0, -60.0))
 DEFAULT_CASES = ("wet", "full0", "full18", "xover0", "off")
 SHOW_HZ = (63, 125, 250, 500, 1000, 2000, 4000)
-MAX_WRITES = 28
+MAX_WRITES = 70
 
 
 def noise(n, level_db):
@@ -85,16 +90,14 @@ def defaults(image, pids):
         name, ps = lay[pid]
         m = next(m for m in fw.e3["models"] if m["name"] == name)
         rep = {p["name"]: p for p in pmap.model_report(fw, m)["params"]}
-        raw = {p["name"]: p["default"] for p in m["params"]}
         # a hidden knob (slot 10000: Smart of Bronze Master and Killer Z) is not in a preset; sent along, the unit
         # drops the preset (2026-11-22)
         ps = [p for p in ps if rep.get(p["name"], {}).get("slot") != pdist.pt.HIDDEN_SLOT]
         vals = []
         for p in ps:
             d = rep[p["name"]]["default"] if p["name"] in rep else p["lo"]
-            if p["type"] == 2:      # Entry 3 holds an int knob's default as its bits (4 reads 5.6e-45; pmap rounds to 0)
-                d = struct.unpack("<I", struct.pack("<f", raw.get(p["name"], d)))[0]
-                d = min(max(d, int(p["lo"])), int(p["hi"]))
+            if p["type"] == 2:
+                d = min(max(int(d), int(p["lo"])), int(p["hi"]))
             # type 1 is a switch, a bool in a preset (Kinky Boost's Boost and Bright): sent as 0.0, the unit drops
             # the preset (2026-11-22)
             vals.append(int(d) if p["type"] == 2 else bool(d) if p["type"] == 1 else float(d))
@@ -110,54 +113,43 @@ def place(pid, vals, kind=1):
     if vals is not None:
         a += ["--kind", str(kind), "--params", ",".join(str(v) for v in vals)]
     r = ctl(*a)
-    return "verified" in r.stdout, r.stdout + r.stderr
+    if "verified" not in r.stdout:
+        return False, r.stdout + r.stderr
+    lost = hx_freqresp.not_set(pid, vals)
+    return not lost, r.stdout + r.stderr + (f"read back: {lost}" if lost else "")
 
 
 def usb_input(tmp, gate_off=False):
     j = os.path.join(tmp, "edit_usb.json")
-    ctl("get-preset", "-o", j)
-    d = json.load(open(j)); d["preset"]["0"]["22"][0]["20"]["5"] = 6        # the input block: USB 5/6
+    d = hx_freqresp.get_preset(j); d["preset"]["0"]["22"][0]["20"]["5"] = 6        # the input block: USB 5/6
     if gate_off:                                       # its noise gate [on, threshold dB, decay s]: off, so quiet
         d["preset"]["0"]["22"][0]["20"]["7"]["4"][0] = False   # note tails stay in the take
     json.dump(d, open(j, "w"))
-    return "verified" in ctl("load-preset", j).stdout
+    if "verified" not in ctl("load-preset", j).stdout:
+        return False
+    usb_ok, gate_on = input_state(tmp)
+    return usb_ok and not (gate_off and gate_on)
 
 
 def input_state(tmp):
     """(USB input set, noise gate on) of the edit buffer's input block, read back from the unit (a read, no write)."""
-    j = os.path.join(tmp, "edit_check.json")
-    ctl("get-preset", "-o", j)
-    b = json.load(open(j))["preset"]["0"]["22"][0]["20"]
+    b = hx_freqresp.get_preset(os.path.join(tmp, "edit_check.json"))["preset"]["0"]["22"][0]["20"]
     return b["5"] == 6, bool(b["7"]["4"][0])
 
 
-def take(wav, secs, level_db):
-    play = subprocess.Popen([NOISE, "HX Stomp", str(secs + 2), "5,6", str(level_db)], stderr=subprocess.DEVNULL)
-    time.sleep(1.0)
-    subprocess.run([RECORDER, "HX Stomp", str(secs), wav], capture_output=True, timeout=secs + 30)
-    play.wait()
-    x, rate = hs.read_wav(wav)
-    assert rate == FS, f"{wav}: {rate} Hz"
-    return np.asarray(x, dtype=np.float64)
+take = hx_freqresp.take                                      # of the noise: (wav, secs, level_db) -> its faults
+align = hx_freqresp.align                                    # (lag, peak/median ratio): y[k] ~ u[k + lag]
 
 
 def take_signal(wav, f32, n):
-    """Record USB 1 while playf32_mac plays the float32 file f32 (n samples) once into USB 5/6."""
-    secs = n / FS + 2.5
-    rec = subprocess.Popen([RECORDER, "HX Stomp", f"{secs:.2f}", wav], stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL)
-    time.sleep(0.8)
-    subprocess.run([PLAYF32, "HX Stomp", f32, "5,6"], capture_output=True, timeout=secs + 30)
-    rec.wait(timeout=secs + 30)
+    """Record USB 1 while playf32_mac plays the float32 file f32 (n samples) once into USB 5/6, until the take is
+    clean. Returns the faults of the take kept, as hx_freqresp.take does."""
+    sig = np.fromfile(f32, dtype="<f4", count=n).astype(np.float64)
 
-
-def align(y, u):
-    """(lag, peak/median ratio): y[k] ~ u[k + lag], the lag where |xcorr| peaks."""
-    n = 1 << int(np.ceil(np.log2(len(u) + len(y))))
-    c = np.fft.irfft(np.fft.rfft(u, n) * np.conj(np.fft.rfft(y, n)), n)[:len(u) - len(y) + 1]
-    a = np.abs(c)
-    k = int(np.argmax(a))
-    return k, float(a[k] / (np.median(a) + 1e-30))
+    def once():
+        y, _, faults = hx_freqresp.record(wav, round(n / FS + 2.5, 2), [PLAYF32, "HX Stomp", f32, "5,6"], -0.8)
+        return faults + hx_freqresp.signal_faults(y, sig)
+    return hx_freqresp.clean_take(wav, once)
 
 
 def spectra(y, x):
@@ -217,7 +209,7 @@ def main():
                     help="an Entry 3 knob (e.g. ODLowBoost=1) set in every case of each model that has it")
     ap.add_argument("--sweep", action="append", default=[], metavar="KNOB=V1,V2,...",
                     help="one take per value (several --sweep: every combination) on top of each case; the take's "
-                         "key gets _KNOBVALUE per swept knob (branch bass-mix: Mix and Gain)")
+                         "key gets _KNOBVALUE per swept knob (Mix and Gain)")
     ap.add_argument("--tag", default="", help="appended to each take's key (and wav name), so takes with other "
                     "--set values keep their own")
     ap.add_argument("--gate-off", action="store_true", help="the input block's noise gate off (on at -60 dB in the "
@@ -233,9 +225,15 @@ def main():
     combos = list(itertools.product(*[[(k, x) for x in vs] for k, vs in sweeps])) or [()]
     pids = [int(p) for p in a.models.split(",")]
     cases = [c for c in CASES if c[0] in a.cases.split(",")]
+    if len(cases) < len(set(a.cases.split(","))):
+        sys.exit(f"--cases {a.cases}: the cases are {', '.join(c[0] for c in CASES)}")
     writes = len(pids) * len(cases) * len(combos) + 2
-    if writes > MAX_WRITES:
-        sys.exit(f"{writes} preset writes: more than {MAX_WRITES} a boot; fewer models or cases")
+    if not a.reanalyse:
+        if writes > MAX_WRITES:
+            sys.exit(f"{writes} preset writes: more than {MAX_WRITES} a run; fewer models or cases")
+        room = hs.run("tools/hx_ctl.py", "writes", "--need", str(writes))
+        if room.returncode:
+            sys.exit(f"{room.stdout}{room.stderr}".strip())
     if not a.reanalyse:
         for tool in (PLAYF32 if a.signal else NOISE, RECORDER):
             if not os.path.exists(tool):
@@ -243,6 +241,9 @@ def main():
     wavdir = a.wavdir or a.outdir
     os.makedirs(a.outdir, exist_ok=True); os.makedirs(wavdir, exist_ok=True)
     lay = defaults(a.image, pids)
+    for knob, _ in sets:
+        if not any(knob in idx for _, _, idx, _ in lay.values()):
+            sys.exit(f"--set {knob}: none of the models has that knob")
     if a.signal:
         sig, rate = hs.read_wav(a.signal)
         assert rate == FS, f"{a.signal}: {rate} Hz, not {FS}"
@@ -273,11 +274,12 @@ def main():
                         sys.exit(f"{name} has no knob {knob!r} to sweep")
                     w[idx[knob]] = type(w[idx[knob]])(val)
                 runs.append((f"{pid}_{tag}" + "".join(f"_{k}{x:g}" for k, x in combo) + a.tag, pid, w))
-    res = {}
+    res, faults = {}, {}
 
     def evaluate(key, wav):
         if a.signal:
             rms, peak, rep, drop, clicks = hs.scan(wav)
+            peak = 20 * np.log10(peak + 1e-12)
             res[key] = dict(rms=rms, peak=peak, rep=rep, drop=drop, clicks=clicks)
             print(f"{key:12} rms {rms:6.1f} dBFS  peak {peak:6.1f}  drop {drop} rep {rep} click {clicks}", flush=True)
             return
@@ -292,12 +294,19 @@ def main():
         for key, _, _ in runs:
             wav = os.path.join(wavdir, key + ".wav")
             if os.path.exists(wav):
+                y, rate = hs.read_wav(wav)
+                y = np.asarray(y, dtype=np.float64)
+                faults[key] = (hx_freqresp.signal_faults(y, np.asarray(sig, dtype=np.float64)) if a.signal else
+                               hx_freqresp.take_faults(y[int(0.3 * FS):], rate, a.level))
                 evaluate(key, wav)
     else:
         if not hs.alive(2):
             sys.exit("the HX Stomp does not answer (USB connected? HX Edit closed?)")
         backup = os.path.join(a.outdir, "edit_buffer_before.json")
-        ctl("get-preset", "-o", backup)
+        try:
+            hx_freqresp.get_preset(backup)
+        except RuntimeError as e:
+            sys.exit(str(e))
         usb_set = False
         try:
             for key, pid, vals in runs:
@@ -315,15 +324,30 @@ def main():
                 time.sleep(0.5)
                 wav = os.path.join(wavdir, key + ".wav")
                 if a.signal:
-                    take_signal(wav, f32, len(sig))
+                    faults[key] = take_signal(wav, f32, len(sig))
                 else:
-                    take(wav, a.secs, a.level)
+                    faults[key] = take(wav, a.secs, a.level)
                 evaluate(key, wav)
+        except RuntimeError as e:
+            sys.exit(str(e))
         finally:
             r = ctl("load-preset", backup)
             print("edit buffer restored" if "verified" in r.stdout else f"edit buffer NOT restored:\n{r.stdout}{r.stderr}")
     if not res:
         sys.exit("nothing recorded")
+
+    def finish(lines):
+        """summary.md, with what is wrong with the takes; exit status 3 when one is disturbed or missing."""
+        notes = [f"- {k}: {'; '.join(f)}" + (" (Gate?)" if hx_freqresp.own_silence(f) else " **gestört**")
+                 for k, f in faults.items() if f]
+        lines = lines + (["", "Auffällige Aufnahmen:", ""] + notes if notes else [])
+        open(os.path.join(a.outdir, "summary.md"), "w").write("\n".join(lines) + "\n")
+        print("\n".join(lines))
+        bad = [k for k, _, _ in runs if k not in res or faults[k] and not hx_freqresp.own_silence(faults[k])]
+        if bad:
+            print("NOT all takes are good: " + ", ".join(bad), flush=True)
+            sys.exit(3)
+
     if a.signal:
         lines = [f"# Distortion Crossover, Aufnahme durchgespielt ({time.strftime('%Y-%m-%d %H:%M')})", "",
                  f"Image `{os.path.basename(a.image)}`, Freq {a.freq:g} Hz, Signal `{os.path.basename(a.signal)}`.", "",
@@ -332,8 +356,7 @@ def main():
             r = res.get(key)
             lines.append(f"| {key} | nicht gesetzt |" if r is None else
                          f"| {key} | {r['rms']:.1f} | {r['peak']:.1f} | {r['drop']}/{r['rep']}/{r['clicks']} |")
-        open(os.path.join(a.outdir, "summary.md"), "w").write("\n".join(lines) + "\n")
-        print("\n".join(lines))
+        finish(lines)
         return
     cols = {}
     for key, r in res.items():
@@ -362,9 +385,7 @@ def main():
             r = res[key]
             cell = [f"{cols[key + '_lin'][k]:+.1f} / {cols[key + '_res'][k]:+.0f}" for k in sel]
             lines.append(f"| {tag} | " + " | ".join(cell) + f" | {r['rms']:.1f} | {r['drop']}/{r['rep']}/{r['clicks']} | {r['q']:.0f} |")
-    lines += ["", "Zellen: lin / res (dB)."]
-    open(os.path.join(a.outdir, "summary.md"), "w").write("\n".join(lines) + "\n")
-    print("\n".join(lines))
+    finish(lines + ["", "Zellen: lin / res (dB)."])
 
 
 if __name__ == "__main__":

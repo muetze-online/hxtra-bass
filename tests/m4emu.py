@@ -21,6 +21,7 @@ STACK_TOP = 0x28f00000
 RETURN = 0x28ff0000                 # where the called function returns to; emulation stops there
 STEPS = 2_000_000
 BX_LR = struct.pack('<H', 0x4770)
+REG = {k[len('UC_ARM_REG_'):].lower(): v for k, v in vars(A).items() if k.startswith('UC_ARM_REG_')}
 CLANG = pytest.mark.skipif(not os.path.exists(m4asm.CLANG), reason='no clang')
 
 
@@ -48,13 +49,26 @@ class M4:
         self.code = [(RETURN, RETURN + 2)]
         self.log = []               # (stub address, the log_regs' values) of every stub call, in order; clear it with log.clear()
         self.stray = None
-        self.uc.hook_add(unicorn.UC_HOOK_CODE, self._fetch)
+        self.gaps = {}              # (first, last address) without code -> its hook: unicorn calls Python for a stray fetch only
+        self._gap(0, 0xffffffff)
+        self._cut(*self.code[0])
         self.load(at, code)
 
     def _fetch(self, uc, addr, size, data):
-        if self.stray is None and not any(a <= addr < b for a, b in self.code):
+        if self.stray is None:
             self.stray = addr
             uc.emu_stop()
+
+    def _gap(self, first, last):
+        if first <= last:
+            self.gaps[first, last] = self.uc.hook_add(unicorn.UC_HOOK_CODE, self._fetch, begin=first, end=last)
+
+    def _cut(self, a, b):
+        """Take the code at a..b-1 out of the gaps."""
+        for first, last in [g for g in self.gaps if a <= g[1] and g[0] < b]:
+            self.uc.hook_del(self.gaps.pop((first, last)))
+            self._gap(first, a - 1)
+            self._gap(b, last)
 
     def map(self, base, size):
         """More memory, e.g. the M4's internal SRAM at 0x20000000 (base and size in 4 KB pages)."""
@@ -64,6 +78,8 @@ class M4:
         """Code that may run, at va."""
         self.uc.mem_write(va, bytes(code))
         self.code.append((va, va + len(code)))
+        if code:
+            self._cut(va, va + len(code))
 
     def stub(self, fn, handler=None, code=BX_LR):
         """At fn (bit 0 ignored): log the call, handler(m4), then run code (by default bx lr: return to the caller)."""
@@ -81,7 +97,7 @@ class M4:
         return [regs for at, regs in self.log if at == fn & ~1]
 
     def reg(self, n, value=None):
-        r = getattr(A, f'UC_ARM_REG_{n.upper()}')
+        r = REG[n]
         if value is None:
             return self.uc.reg_read(r)
         self.uc.reg_write(r, value & 0xffffffff)

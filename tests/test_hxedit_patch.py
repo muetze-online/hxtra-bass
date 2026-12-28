@@ -163,6 +163,7 @@ def fake_firmware(monkeypatch):
     monkeypatch.setattr(hp, 'browser_pids', lambda hxf: set())    # no browser lists: nothing to show (test_unhide sets them)
     monkeypatch.setattr(hp, 'pad_labels', lambda hxf: None)       # no Instrument Level (test_guitar_pad sets it)
     monkeypatch.setattr(hp, 'takes_rows', lambda hxf: False)      # no More Blocks (tests/test_hxedit_rows.py)
+    monkeypatch.setattr(hp, 'keeps_names', lambda hxf: False)     # no Instrument Level (tests/test_hxedit_globals.py)
 
 
 def files(app):
@@ -245,6 +246,31 @@ def test_patch(app):
     bad = hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'))
     assert len(bad) == 2 and bad[0].startswith('HD2_QuxMono')        # the skipped model stays a misfit, and so does the
     assert bad[1].startswith('HD2_NewOne: the image has it at preset id 6') and 'HD2_Other' in bad[1]     # unknown one
+
+
+def test_knob_labels(app, monkeypatch):
+    """The edit view shows a new knob's display name (it showed the symbol: "DIBlend"), and HX Edit's own label where
+    the image has no display name; null only where the symbol is the name. check finds a copy without the labels."""
+    new = [knob('DIBlend', displayName='DI Blend'), knob('DryThru'), knob('Mix', displayName='Mix'), knob('Freq')]
+    image = [model('HD2_FooMono', [GAIN(), LEVEL()] + new)] + STOCK[1:]
+    monkeypatch.setattr(hp, 'e3_models', lambda p: {'stock.hxf': STOCK}.get(os.path.basename(str(p)), image))
+    r = app / 'Contents' / 'Resources'
+    old = files(app)
+    patch(app)
+    cat = hp.Catalog(str(r))
+    want = [{'DIBlend': 'DI Blend'}, {'DryThru': 'Dry Thru'}, {'Mix': None}, {'Freq': None}]
+    assert cat.json_occ('HD2_Foo')[0][1]['params'][2:] == want
+    assert cat.bin_occ('HD2_Foo')[0][1][z('params')][2:] == zcat(want)
+    names = {hp.s_(d[z('symbolicID')]): hp.s_(d[z('name')]) for d in cat.def_params('HD2_Foo')}
+    assert (names['DIBlend'], names['DryThru'], names['Mix'], names['Freq']) == ('DI Blend', 'Dry Thru', 'Mix', 'Freq')
+    args = str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf')
+    assert hp.check(*args) == []
+    # a copy as patched before: no labels
+    text = (r / 'HX_ModelCatalog.json').read_text()
+    assert '"DIBlend": "DI Blend"' in text and '"DIBlend"' not in old['HX_ModelCatalog.json'].decode()
+    (r / 'HX_ModelCatalog.json').write_text(text.replace('"DIBlend": "DI Blend"', '"DIBlend": null'))
+    bad = hp.check(*args)
+    assert len(bad) == 1 and 'knob labels' in bad[0] and '(json, Mono)' in bad[0] and 'DryThru' not in bad[0]
 
 
 def test_check_finds_unpatched(app):
@@ -450,6 +476,24 @@ def test_new_model(new_app):
     assert bad and all(b.startswith('HD2_QuxMono') for b in bad)     # only the skipped name clash
     assert json.loads(after['hxtra-knobs.json'])['added']['HD2_NewOneMono']['replaces'] == 'HD2_Other'
 
+
+
+def test_new_model_knob_labels(new_app, monkeypatch):
+    """An added model's knobs too: display names, and the like model's labels for the knobs both have."""
+    params = [dict(p, displayName={'Accent': 'First Beat', 'TempoSync1': 'TSync1'}.get(p['name'], '')) for p in NEW_ONE]
+    image = [m for m in IMAGE if m['name'] != 'HD2_NewOne'] + [model('HD2_NewOneMono', params)]
+    monkeypatch.setattr(hp, 'e3_models', lambda p: {'stock.hxf': STOCK}.get(os.path.basename(str(p)), image))
+    patch(new_app)
+    r = new_app / 'Contents' / 'Resources'
+    want = [[{'TempoSync1': None}, {'SyncSelect1': 'Note Sync'}, {'Time': None}], {'Accent': 'First Beat'}]
+    cat = hp.Catalog(str(r))
+    assert cat.json_occ('HD2_NewOne')[0][1]['params'] == want
+    assert cat.bin_occ('HD2_NewOne')[0][1][z('params')] == zcat(want)
+    args = str(new_app), str(new_app.parent / 'image.hxf'), str(new_app.parent / 'stock.hxf')
+    assert all(b.startswith('HD2_QuxMono') for b in hp.check(*args))
+    text = (r / 'HX_ModelCatalog.json').read_text()
+    (r / 'HX_ModelCatalog.json').write_text(text.replace('"Accent": "First Beat"', '"Accent": null'))
+    assert any('HD2_NewOne (json, Mono): knob labels' in b for b in hp.check(*args))
 
 
 def test_new_model_bare_name_gets_mono(new_app, monkeypatch):
@@ -869,14 +913,14 @@ def test_brand(app, monkeypatch):
     r = app / 'Contents' / 'Resources'
     info = plistlib.loads((app / 'Contents' / 'Info.plist').read_bytes())
     assert info == {k: v for k, v in INFO.items() if k != 'CFBundleIconName'} | {
-        'CFBundleName': 'HXtra bass Edit', 'CFBundleDisplayName': 'HXtra bass Edit', 'CFBundleIconFile': 'HXtraBassEdit'}
+        'CFBundleName': 'LoXtra Edit', 'CFBundleDisplayName': 'LoXtra Edit', 'CFBundleIconFile': 'LoXtraEdit'}
     assert info['CFBundleIdentifier'] == INFO['CFBundleIdentifier']          # never both running at once
-    assert (r / 'HXtraBassEdit.icns').read_bytes() == b'icns'
+    assert (r / 'LoXtraEdit.icns').read_bytes() == b'icns'
     nib = plistlib.loads((r / 'Base.lproj' / 'MainMenu.nib').read_bytes())
-    assert nib['$objects'] == ['$null', 'HXtra bass Edit', 'About HXtra bass Edit', 'Hide HXtra bass Edit',
-                               'Quit HXtra bass Edit', 'HX Edit Online Help', 'Edit']
+    assert nib['$objects'] == ['$null', 'LoXtra Edit', 'About LoXtra Edit', 'Hide LoXtra Edit',
+                               'Quit LoXtra Edit', 'HX Edit Online Help', 'Edit']
     assert json.loads((r / 'hxtra-knobs.json').read_text())['branded'] == [
-        'icon HXtraBassEdit.icns', 'Info.plist HXtra bass Edit', 'MainMenu.nib 4 menu items']
+        'icon LoXtraEdit.icns', 'Info.plist LoXtra Edit', 'MainMenu.nib 4 menu items']
     assert not any('called' in b for b in hp.check(str(app), str(d / 'image.hxf'), str(d / 'stock.hxf')))
 
 
@@ -897,9 +941,9 @@ def test_brand_icon_later(app, monkeypatch):
                  log=lambda *a: None, icon='later')
     r = app / 'Contents' / 'Resources'
     info = plistlib.loads((app / 'Contents' / 'Info.plist').read_bytes())
-    assert info['CFBundleIconFile'] == 'HXtraBassEdit' and 'CFBundleIconName' not in info
-    assert not (r / 'HXtraBassEdit.icns').exists()
-    assert json.loads((r / 'hxtra-knobs.json').read_text())['branded'][0] == 'icon HXtraBassEdit.icns (made by the installer)'
+    assert info['CFBundleIconFile'] == 'LoXtraEdit' and 'CFBundleIconName' not in info
+    assert not (r / 'LoXtraEdit.icns').exists()
+    assert json.loads((r / 'hxtra-knobs.json').read_text())['branded'][0] == 'icon LoXtraEdit.icns (made by the installer)'
 
 
 # A donor model the unit lists elsewhere (DONOR_PLACES): upstream's NAM on Xenomorph Fuzz Mono, under Amp > NAM.
@@ -1029,7 +1073,7 @@ H.e3_models = lambda p: models[os.path.basename(p)]
 H.model_pids = lambda hxf, ms: {{m['name']: {pids!r}[m['name']] for m in ms}}
 H.device_name, H.require_stock = lambda hxf: 'HX Stomp', lambda hxf: None
 H.dsp_costs, H.browser_pids, H.pad_labels = lambda hxf: {{}}, lambda hxf: set(), lambda hxf: None
-H.takes_rows = lambda hxf: True
+H.takes_rows = H.keeps_names = lambda hxf: True
 print(hxedit({str(win_copy(app))!r}, {str(d / 'image.hxf')!r}, {str(d / 'stock.hxf')!r}, 'model'))
 """
     r = subprocess.run([sys.executable, '-I', '-c', code], cwd=d, capture_output=True, text=True)
@@ -1070,7 +1114,7 @@ def test_win_installed_refused(app):
     assert any('installed HX Edit' in b for b in hp.check(str(inst), str(d / 'image.hxf'), str(d / 'stock.hxf')))
     assert hp.main(['--stock', str(d / 'stock.hxf'), 'patch', str(inst), str(d / 'image.hxf')]) == 2
     assert not (inst / 'res' / hp.MARKER).exists()
-    copy = d / 'HXtra bass Edit'
+    copy = d / 'LoXtra Edit'
     assert hp.main(['--stock', str(d / 'stock.hxf'), 'patch', str(copy), str(d / 'image.hxf'), '--from', str(inst)]) == 0
     assert not (copy / 'HX Edit Uninstaller.exe').exists() and not hp.installed(str(copy))
     assert (copy / 'res' / hp.MARKER).exists() and not (inst / 'res' / hp.MARKER).exists()
@@ -1104,19 +1148,19 @@ def test_win_brand(app, monkeypatch, icon_ok):
     made = []
 
     def icon(exe, ico, label=hp.ICON_LABEL):
-        assert (exe, label) == (str(w / 'HX Edit.exe'), 'bass')
+        assert (exe, label) == (str(w / 'HX Edit.exe'), 'LoXtra')
         if not icon_ok:
             raise OSError('no powershell')
         open(ico, 'wb').write(b'ico')
     monkeypatch.setattr(hp, 'make_icon_win', icon)
     monkeypatch.setattr(hp, 'make_shortcut', lambda lnk, exe, ico, name: made.append((lnk, exe, ico, name)))
     hp.patch_app(str(w), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=True, log=lambda *a: None)
-    start = str(appdata / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / 'HXtra bass Edit.lnk')
-    ico = str(w / 'HXtraBassEdit.ico') if icon_ok else str(w / 'HX Edit.exe')
-    assert made == [(str(w / 'HXtra bass Edit.lnk'), str(w / 'HX Edit.exe'), ico, 'HXtra bass Edit'),
-                    (start, str(w / 'HX Edit.exe'), ico, 'HXtra bass Edit')]
+    start = str(appdata / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / 'LoXtra Edit.lnk')
+    ico = str(w / 'LoXtraEdit.ico') if icon_ok else str(w / 'HX Edit.exe')
+    assert made == [(str(w / 'LoXtra Edit.lnk'), str(w / 'HX Edit.exe'), ico, 'LoXtra Edit'),
+                    (start, str(w / 'HX Edit.exe'), ico, 'LoXtra Edit')]
     branded = json.loads((w / 'res' / hp.MARKER).read_text())['branded']
-    assert branded == (['icon HXtraBassEdit.ico'] if icon_ok else []) + [f'shortcut {m[0]}' for m in made]
+    assert branded == (['icon LoXtraEdit.ico'] if icon_ok else []) + [f'shortcut {m[0]}' for m in made]
     assert (w / 'HX Edit.exe').read_bytes() == b'MZ exe'
 
 
@@ -1128,7 +1172,7 @@ def test_win_brand_icon_later(app, monkeypatch):
     hp.patch_app(str(w), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=False,
                  log=lambda *a: None, icon='later')
     assert json.loads((w / 'res' / hp.MARKER).read_text())['branded'] == [
-        'icon HXtraBassEdit.ico and shortcut HXtra bass Edit.lnk (made by the installer)']
+        'icon LoXtraEdit.ico and shortcut LoXtra Edit.lnk (made by the installer)']
 
 
 def test_unhide(app, monkeypatch):
@@ -1188,6 +1232,10 @@ a, unit = sys.argv[1:], os.environ['FAKE_UNIT']
 open(unit + '.pid', 'w').write(a[a.index('--pid') + 1] if '--pid' in a else 'a Stomp')
 if 'get-preset' in a:
     shutil.copy(unit, a[a.index('-o') + 1])
+elif 'writes' in a:
+    print('0 preset writes since the unit started, ' + os.environ.get('FAKE_WRITES', 'limit 70, 70 left'))
+elif os.environ.get('FAKE_FAILS'):
+    sys.exit('error: the unit is gone')
 else:
     d, full = json.load(open(a[-1])), json.loads(os.environ['FAKE_DEFAULTS'])
     open(os.environ['FAKE_LOG'], 'a').write(json.dumps(d['preset']['0']['22']) + '\\n')
@@ -1200,6 +1248,10 @@ else:
     keep = [] if os.environ.get('FAKE_IGNORE') else e['4']
     e['4'] = keep + full[len(keep):]
     e['2'] = e['3'] = len(full)
+    knows = int(os.environ.get('FAKE_KNOWS', 99))                    # values a block may have, else it is dropped
+    for b in d['preset']['0']['22']:
+        if b['19'] == 6 and len(b['20']['11']['4']) > knows:
+            b.update({'19': 8, '20': None})
     json.dump(d, open(unit, 'w'))
 '''
 
@@ -1316,6 +1368,54 @@ def forty(monkeypatch, tmp_path):
     return run
 
 
+def _sent_blocks(tmp_path):
+    return [json.loads(s)[3]['20'] for s in (tmp_path / 'log').read_text().splitlines()]
+
+
+def test_probe_accepts_blocks_and_sends_their_count(forty, tmp_path):
+    """Key 3 of a block's values is the image's knob count, not the stock one."""
+    status, res, writes = forty(False)
+    assert (status, writes) == (0, 40) and all(r[3] is True for r in res)
+    assert {(b['11']['2'], b['11']['3'], len(b['11']['4'])) for b in _sent_blocks(tmp_path)} == {(2, 2, 2)}
+
+
+def test_probe_tells_a_build_without_the_knobs_from_a_wrong_block(forty, monkeypatch, capsys):
+    monkeypatch.setenv('FAKE_KNOWS', '1')
+    status, res, writes = forty(False, '--max-writes', '4')
+    assert status == 1 and [r[3] for r in res[:2]] == [False] * 2 and writes == 4
+    assert capsys.readouterr().out.count('stock knobs accepted: the unit runs a build without these knobs') == 2
+    monkeypatch.setenv('FAKE_KNOWS', '0')
+    status, res, writes = forty(False, '--max-writes', '4')
+    assert status == 1 and capsys.readouterr().out.count('stock knobs dropped too: model id or block kind wrong') == 2
+
+
+def test_probe_reports_an_unknown_kind_as_not_tested(forty, monkeypatch, capsys):
+    monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})
+    status, res, writes = forty(False)
+    assert (status, writes) == (1, 0) and all(r[3] is None for r in res)
+    assert '0 of 40 accepted, 40 not tested' in capsys.readouterr().out
+    status, res, writes = forty(False, '--kind', '103=1')
+    assert (status, writes) == (1, 1) and [r[0] for r in res if r[3]] == ['M03']
+
+
+def test_probe_stops_when_a_write_fails(forty, monkeypatch, capsys):
+    """It read the old buffer and called the block dropped."""
+    monkeypatch.setenv('FAKE_FAILS', '1')
+    status, res, writes = forty(False)
+    assert (status, res) == (2, [])
+    assert 'load-preset failed: error: the unit is gone' in capsys.readouterr().err
+
+
+def test_probe_counts_the_writes_before_it(forty, monkeypatch, capsys):
+    monkeypatch.setenv('FAKE_WRITES', 'limit 70, 5 left')
+    status, res, writes = forty(False)
+    assert (status, writes) == (3, 4) and 'at most 5 in this run' in capsys.readouterr().out
+    monkeypatch.setenv('FAKE_WRITES', 'limit 70, 1 left')
+    assert forty(False)[0] == 2 and 'Restart the unit' in capsys.readouterr().err
+    monkeypatch.setenv('FAKE_WRITES', 'no limit')
+    assert forty(False)[::2] == (0, 40)
+
+
 def test_probe_stops_at_the_write_limit_and_reports_the_rest_as_not_tested(forty, capsys):
     status, res, writes = forty(True)
     assert writes == 60 == hp.MAX_WRITES and status == 1
@@ -1412,7 +1512,7 @@ def test_guitar_pad_in_another_form_skipped(pad_app, monkeypatch):
 def test_pad_labels(monkeypatch):
     """Read from the value texts an image keeps, up to the end of the rising levels."""
     import types
-    inst_level = pytest.importorskip('features.inst_level', reason='this branch has no Instrument Level for the Stomp yet')
+    from features import inst_level
     texts = inst_level.WIDENS[0][1].values
     table = b''.join(t.ljust(hp.PAD_TEXT_LEN, b'\0') for t in texts)
     head = b''.join(t.ljust(hp.PAD_TEXT_LEN, b'\0') for t in texts[:3])

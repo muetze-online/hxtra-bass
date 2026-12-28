@@ -25,6 +25,7 @@ The opcode tables are adapted from tools/sharc_isa.py of the ghidra-sharc
 extension (Apache License 2.0), which transcribes them from the ADI "SHARC
 Processor Programming Reference".
 """
+import functools
 import re
 import struct
 import sys
@@ -209,6 +210,7 @@ def _ints(m):
     return g
 
 
+@functools.lru_cache(maxsize=None)          # assemble() asks twice for each instruction, and sources share many
 def compute_fields(text):
     """All 23-bit compute encodings of canonical `text`."""
     out = []
@@ -218,7 +220,7 @@ def compute_fields(text):
             g = _ints(m)
             if g is not None:
                 out.append(fn(g))
-    return out
+    return tuple(out)
 
 
 class Ctx:

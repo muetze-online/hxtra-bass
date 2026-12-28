@@ -8,7 +8,7 @@ the stock .hxf) to a COPY of HX Edit, and nothing else:
 
     plan   <image.hxf> --app <HX Edit.app>             what would be patched, per model (writes nothing)
     patch  <copy.app> <image.hxf> [--from <HX Edit.app>] [--labels own|stock] [--keep-xenomorph]
-                                                       [--name "HXtra bass Edit"]
+                                                       [--name "LoXtra Edit"]
     check  <copy.app> <image.hxf>                      check a patched copy against an image (reads only)
     probe  <image.hxf> [--slot 0:2] [--all] [--kind PID=K]  check on the unit that it runs this build (edit buffer only)
 
@@ -25,7 +25,7 @@ into the edit buffer of the current preset, with the patched count, and reads it
 
 On Windows HX Edit is a folder (C:\\Program Files (x86)\\Line6\\HX Edit: HX Edit.exe next to res\\, which holds the same
 catalog files); give that folder where a .app is named, and a copy outside Program Files (e.g.
-%LOCALAPPDATA%\\Programs\\HXtra bass Edit). The layout is told by the files (layout), not by the system this runs on.
+%LOCALAPPDATA%\\Programs\\LoXtra Edit). The layout is told by the files (layout), not by the system this runs on.
 
 What the patch changes, in Contents/Resources (Windows: res\\) of the copy (the original stays untouched; no Line 6 data in here,
 everything is read from the user's own files at patch time):
@@ -54,12 +54,14 @@ everything is read from the user's own files at patch time):
   HelixModelDefs.bin    for an image with Instrument Level a preset's Guitar Pad takes the image's values (Global, Off, On, then
   HelixControls.json    the levels in dB) instead of stock's three, as a list
   hxtra-knobs.json      a note what was patched for which image (makes patch idempotent)
-  Info.plist, Base.lproj/MainMenu.nib, HXtraBassEdit.icns   the copy's name "HXtra bass Edit" (--name) and its own icon
-                        (HX Edit's with a band "bass"), so it is never taken for HX Edit (brand_app)
+  Info.plist, Base.lproj/MainMenu.nib, LoXtraEdit.icns   the copy's name "LoXtra Edit" (--name) and its own icon
+                        (HX Edit's with a band "LoXtra"), so it is never taken for HX Edit (brand_app)
   Contents/MacOS/HX Edit  for an image whose More Blocks takes HX Edit's writes of the bottom row: 68 instructions of
                         the arm64 code and 63 of the x86_64 code, in place, so the copy shows and edits both rows on
                         Apple silicon and on Intel Macs (hxedit_rows.py); a code hxedit_rows does not know stays as it
                         is, with a note
+  Contents/MacOS/HX Edit  for an image with Instrument Level the types of four global settings, so that Restore From Backup
+  HX Edit.exe           brings the instruments' names back (hxedit_globals.py), on Apple silicon, Intel Macs and Windows
   HX Edit.exe (Windows) the same for HX Edit 3.82's HX Edit.exe (51 instructions and two small functions of our own in
                         padding, hxedit_rows.py), Line 6's signature taken off (the change breaks it). Any other
                         HX Edit.exe stays as it is: the copy shows the top row only, with a note
@@ -69,7 +71,7 @@ display data have (dB, Hz with Off, seconds, on/off), and a list knob the stock 
 --labels own (default) makes a type for list knobs whose labels no stock type has (Full/Xover, meter positions);
 --labels stock takes a stock type with as many labels instead (wrong labels, e.g. Off/On for Full/Xover).
 On Windows HX Edit.exe keeps its name and window title (it changes for More Blocks only, above); the copy gets
-HXtraBassEdit.ico and a shortcut "HXtra bass Edit" in the copy and in the Start menu instead (brand_win).
+LoXtraEdit.ico and a shortcut "LoXtra Edit" in the copy and in the Start menu instead (brand_win).
 Then a Mac copy is signed ad hoc (codesign --force --deep -s -) after removing the quarantine flag.
 
 Never give the patched app to others; patch your own copy. How to use it: docs/hx-edit.md.
@@ -99,9 +101,9 @@ else:
     TOOLS = None
 
 MARKER = 'hxtra-knobs.json'
-APP_NAME = 'HXtra bass Edit'                          # what the patched copy is called (menu bar, Dock, window title)
-ICON_LABEL = 'bass'                                   # the band on the copy's icon
-ICON_FILE = 'HXtraBassEdit'                           # Contents/Resources/<ICON_FILE>.icns, on Windows <copy>/<ICON_FILE>.ico
+APP_NAME = 'LoXtra Edit'                          # what the patched copy is called (menu bar, Dock, window title)
+ICON_LABEL = 'LoXtra'                                 # the band on the copy's icon
+ICON_FILE = 'LoXtraEdit'                           # Contents/Resources/<ICON_FILE>.icns, on Windows <copy>/<ICON_FILE>.ico
 STOCK_NAME = 'HX Edit'
 WIN_EXE = STOCK_NAME + '.exe'                         # Windows: the program, next to res/ (changed for More Blocks only)
 WIN_UNINSTALLER = STOCK_NAME + ' Uninstaller.exe'     # only in the installed HX Edit, never in a copy
@@ -116,6 +118,8 @@ PAD_STOCK, PAD_TEXT_LEN = (b'Global', b'Off', b'On'), 20    # a preset's Guitar 
 FLOOR_PAD_JUMPS, FLOOR_PAD_JUMP = (0x28118c88, 0x280941c0), bytes.fromhex('5ff800f0')
 PAD_LEVELS = [f'{i / 2:+.1f} dB' for i in range(-24, 25) if i]
 PAD_TYPE = 'guitar_pad'                                    # its display type, used by nothing else
+# in_names' literals and texts in Entry 0: its check's start, the default names, the editor's title (the Floor has none of the first)
+INST_NAMES_CODE = re.compile(rb'\x31\x4c\x49\x00.{0,200}Inst 1\0\0 {8}Rename Instrument\0', re.S)
 KEEPS_SERIAL = bytes.fromhex('112804d0012804d1112004f8010c012030bd002030bd')
 HIDE_EXTRA = ()                                     # extras never to add (none so far)
 SUFFIXES = ('Mono', 'Stereo')
@@ -492,11 +496,26 @@ def display_type(p, learned, cat, labels_mode, new_types):
     return {1: 'off_on', 3: 'generic_knob'}.get(p['type'])
 
 
+# new knobs the image has no display name for, under the label HX Edit gives a stock knob of that name (Phones: as Send)
+KNOB_LABELS = {'DryThru': 'Dry Thru'}
+
+
+def knob_name(p):
+    """What HX Edit should call a new knob: the image's display name, else KNOB_LABELS, else the name itself."""
+    return p['displayName'] or KNOB_LABELS.get(p['name']) or p['name']
+
+
+def shown_label(symbol, name):
+    """The label of a { symbol: label } line of the edit view: null shows the symbol as it is, so only a name that
+    differs is written (as in HX Edit's own { "DryThru": "Dry Thru" })."""
+    return name if name != symbol else None
+
+
 def def_entry(p, dtype, stereo_only):
     """A HelixModelDefs.bin knob for an Entry 3 knob (keys in the stock order)."""
     vt = {1: 2, 2: 0, 3: 1}[p['type']]
     on_off = p['type'] == 1          # Entry 3 keeps 0 as an on/off knob's limits; HX Edit wants False..True (all 318)
-    e = {'name': p['displayName'] or p['name'], 'min': False if on_off else value_of(p, 'min'), 'valueType': vt,
+    e = {'name': knob_name(p), 'min': False if on_off else value_of(p, 'min'), 'valueType': vt,
          'symbolicID': p['name']}
     if dtype:
         e['displayType'] = dtype
@@ -623,14 +642,17 @@ def new_model_plan(m, pid, stock_pids, entries, cat, learned, labels_mode, types
             like_labels.update(d)
     names = [p['name'] for p in m['params']]
     synced = all(n in names for n in SYNC_PAIR)
+    # a knob the like model has too is labeled as there
+    label = lambda p: (like_labels.get(p['name']) if p['name'] in like_params
+                       else shown_label(p['name'], knob_name(p)))
     shown = []
     for p in m['params']:
         if synced and p['name'] in SYNC_PAIR:
             continue
         if synced and p['meta'].get('sync') == '1' and p['meta'].get('coupledIndex'):
-            shown.append([{n: like_labels.get(n)} for n in SYNC_PAIR] + [{p['name']: None}])
+            shown.append([{n: like_labels.get(n)} for n in SYNC_PAIR] + [{p['name']: label(p)}])
         else:
-            shown.append({p['name']: (p['displayName'] or None) if amp and p['displayName'] != p['name'] else None})
+            shown.append({p['name']: (p['displayName'] or None) if amp and p['displayName'] != p['name'] else label(p)})
     own = [q for n, q in like_params.items() if n.startswith('@')] if amp else [enabled]
     entry = {'pid': pid, 'symbol': new_model_symbol(m['name']), 'names': names, 'did': base, 'place': (cname, sname),
              'def': {'params': knobs, 'name': m.get('displayName') or base, 'symbolicID': base,
@@ -909,7 +931,9 @@ def make_plan(stock, image, cat, labels_mode='own', pids=None, costs=None, share
                     plan['skipped'].setdefault(var, 'edit view list is grouped; knobs not shown')
                     continue
                 pos = next((j for j, n in enumerate(cur) if n in after), len(cur))
-                plan['cat'].setdefault(did, {})[(which, k)] = {'at': pos, 'names': [p['name'] for p in knobs]}
+                plan['cat'].setdefault(did, {})[(which, k)] = {
+                    'at': pos, 'names': [p['name'] for p in knobs],
+                    'labels': [shown_label(p['name'], knob_name(p)) for p in knobs]}
     for name, r in list(plan['relabel'].items()):
         if r['did'] in plan['cat'] or r['did'] in plan['defs']:
             plan['skipped'][name] = f'{r["did"]} also gets new knobs: relabel and knob insert in one entry'
@@ -980,7 +1004,7 @@ def apply_plan(plan, cat):
         bo = cat.bin_occ(did)
         for (which, k), c in occ.items():
             if which == 'bin':
-                bo[k][1][z('params')][c['at']:c['at']] = [{z(n): None} for n in c['names']]
+                bo[k][1][z('params')][c['at']:c['at']] = [_zcat({n: v}) for n, v in zip(c['names'], c['labels'])]
     for r in plan.get('relabel', {}).values():
         _relabel_obj(model_slots(cat.cat_bin, r['did'], True), r, True)
         if r.get('place'):
@@ -1168,7 +1192,8 @@ def _json_params(text, head, fn):
 
 
 def _json_insert(text, head, c):
-    return _json_params(text, head, lambda ents: ents[:c['at']] + [{n: None} for n in c['names']] + ents[c['at']:])
+    new = [{n: v} for n, v in zip(c['names'], c['labels'])]
+    return _json_params(text, head, lambda ents: ents[:c['at']] + new + ents[c['at']:])
 
 
 def _relabel_obj(slots, r, binary):
@@ -1450,7 +1475,7 @@ def patch_rows(app, image, write=True):
         return None
     path = program(app)
     if not os.path.isfile(path):
-        return 'the program is not here (the setup page patches the catalog only); hxedit_patch.py patch does both'
+        return 'the program is not here (a setup page loaded before 2026-12-27 patches the catalog only: load it again)'
     import hxedit_rows                                # here: only a copy with HX Edit's program needs it
     with open(path, 'rb') as f:
         data = f.read()
@@ -1466,6 +1491,71 @@ def patch_rows(app, image, write=True):
         return 'both'
     return ('both on ' + ', '.join(f'{a} ({hxedit_rows.WHERE[a]})' for a, w in why.items() if not w) + '; the top row '
             'only on ' + '; '.join(f'{a} ({hxedit_rows.WHERE[a]}): not a code this knows ({w})' for a, w in left.items()))
+
+
+def keeps_names(image):
+    """Does the unit with IMAGE keep its instruments' names in the global settings (src/m4/inst_names.s)?"""
+    kp = _fw()
+    return bool(INST_NAMES_CODE.search(bytes(kp.get_entry_swapped(kp.load_l6ia_from_any(image)[0], 0))))
+
+
+def patch_names(app, image, write=True):
+    """The instruments' names through Restore From Backup in the copy's program (hxedit_globals), for an image that has them:
+    'kept', or why a restore loses them; None for an image without them. WRITE False: only say it."""
+    if not keeps_names(image):
+        return None
+    path = program(app)
+    if not os.path.isfile(path):
+        return 'the program is not here (a setup page loaded before 2026-12-27 patches the catalog only: load it again)'
+    import hxedit_globals
+    from hxedit_rows import WHERE, RowsError
+    with open(path, 'rb') as f:
+        data = f.read()
+    try:
+        new, why = hxedit_globals.patch(data)
+    except RowsError as e:
+        return f'not a program this knows ({e})'
+    left = [f'{a} ({WHERE[a]}): {w}' for a, w in why.items() if w]
+    if write and len(left) < len(why):
+        with open(path, 'wb') as f:
+            f.write(new)
+    return 'not on ' + '; '.join(left) if left else 'kept'
+
+
+def names_state(app):
+    """{arch: True (a restore keeps the names), False or why neither} of the copy's program; {} without one it can read."""
+    path = program(app)
+    if not os.path.isfile(path):
+        return {}
+    import hxedit_globals
+    from hxedit_rows import RowsError
+    with open(path, 'rb') as f:
+        data = f.read()
+    try:
+        return hxedit_globals.state(data)
+    except RowsError:
+        return {}
+
+
+def names_said(app, image):
+    """check's line on the instruments' names, or None for an image without them or a copy without its program."""
+    state = names_state(app)
+    if not state or not keeps_names(image):
+        return None
+    if all(v is True for v in state.values()):
+        return "instrument names: Restore From Backup brings them back"
+    return "instrument names: Restore From Backup loses them; a new copy keeps them"
+
+
+def check_names(app, image):
+    """check's part for the names: a copy whose note says 'kept' has the change in every code."""
+    mk = os.path.join(resources(app), MARKER)
+    if not os.path.exists(mk):
+        return []
+    with open(mk) as f:
+        if json.load(f).get('names') != 'kept' or not keeps_names(image):
+            return []
+    return [f'{MARKER} says the instrument names are kept, but {a} is not changed' for a, v in names_state(app).items() if v is not True]
 
 
 def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME, shared='model', icon='make'):
@@ -1511,7 +1601,8 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     note['dsp_load_skipped'] = plan['load_skipped']
     note['types'] = sorted(plan['types'])
     note['guitar_pad'] = plan.get('pad')
-    note['rows'] = plan['rows'] = patch_rows(app, image)
+    note['rows'] = plan['rows'] = patch_rows(app, image)             # first: it knows HX Edit.exe by its SHA-256
+    note['names'] = plan['names'] = patch_names(app, image)
     note['branded'] = brand_app(app, name, log, icon)
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)
@@ -1701,6 +1792,10 @@ def report(plan, log=print):
         log(f'+ More Blocks: {rows}')
     elif rows:
         log(f'! More Blocks: the copy shows the top row only: {rows}')
+    if plan.get('names') == 'kept':
+        log('+ Restore From Backup brings the instrument names back (Instrument Level)')
+    elif plan.get('names'):
+        log(f'! Instrument Level: Restore From Backup loses the instrument names: {plan["names"]}')
 
 
 def check_rows(app, image):
@@ -1726,6 +1821,10 @@ def rows_state(path):
     with open(path, 'rb') as f:
         data = f.read()
     try:
+        if hxedit_rows._pe(data):                       # known by its SHA-256: without the names' types (patch_names)
+            import hxedit_globals
+            if True in hxedit_globals.state(data).values():
+                data = hxedit_globals.patch(data, undo=True)[0]
         return hxedit_rows.has_both(data)
     except hxedit_rows.RowsError as e:
         return {'program': str(e)}
@@ -1750,6 +1849,16 @@ def rows_said(app):
         f'; {_rows_why(a, v)}' for a, v in state.items() if v is not True)
 
 
+def check_labels(where, m, binary, knobs):
+    """Problems if the catalog entry m shows new knobs under another name than knob_name (copies patched before
+    2026-12-27 had no labels: HX Edit showed the symbol, "DIBlend")."""
+    have = {s_(k): s_(v) for e in m[z('params') if binary else 'params']
+            for d in (e if isinstance(e, list) else [e]) for k, v in d.items()}       # a list: a synced pair's group
+    off = {p['name']: (have.get(p['name']), shown_label(p['name'], knob_name(p))) for p in knobs}
+    off = {k: v for k, v in off.items() if v[0] != v[1]}
+    return [f'{where}: knob labels (copy, image) {off}'] if off else []
+
+
 def check(app, image, stock):
     """Problems of a patched copy against the image it is meant for (empty list: it fits). Per model the image
     changes: HX Edit names as many values as the image has, the new knobs at the image's places; per model it
@@ -1761,7 +1870,7 @@ def check(app, image, stock):
     add.pop(None)
     mk = os.path.join(resources(app), MARKER)
     note = json.load(open(mk)) if os.path.exists(mk) else {}
-    bad = check_rows(app, image)
+    bad = check_rows(app, image) + check_names(app, image)
     for name, names in cat.sym.items():
         if name not in st:
             continue
@@ -1788,6 +1897,9 @@ def check(app, image, stock):
                 want = [add[var][1][i]['name'] for i in add[var][2]] if var in add else []
                 if var in add and not all(n in shown for n in want):
                     bad.append(f'{did} ({which}, {sub}): edit view lacks {[n for n in want if n not in shown]}')
+                elif var in add:
+                    bad += check_labels(f'{did} ({which}, {sub})', m, which == 'bin',
+                                        [add[var][1][i] for i in add[var][2]])
                 if var not in add and any(n in shown for v in variants if v in add
                                           for n in [add[v][1][i]['name'] for i in add[v][2]]):
                     bad.append(f'{did} ({which}, {sub}): edit view shows knobs {var} does not have')
@@ -1809,6 +1921,12 @@ def check(app, image, stock):
             bad.append(f'{name}: no HelixModelDefs entry {base} with its knobs')
         if not cat.json_occ(base) or not cat.bin_occ(base):
             bad.append(f'{name}: not in the block browser')
+        like = cat.defs_by_id.get(NEW_MODEL_PLACES[name][2])         # a knob it has too is labeled as there
+        theirs = {s_(p[z('symbolicID')]) for p in like[z('params')]} if like else set()
+        for which, occ in (('bin', cat.bin_occ(base)), ('json', cat.json_occ(base))):
+            for sub, mm in occ:
+                bad += check_labels(f'{base} ({which}, {sub})', mm, which == 'bin',
+                                    [p for p in m['params'] if p['name'] not in theirs])
     # models only the image has on a stock model's preset id, which the image gives that model no more (NAM on
     # Xenomorph Fuzz Mono): the donor's entry relabeled, no other list pointing to it
     stock_pids = model_pids(stock, list(st.values()))
@@ -2021,7 +2139,7 @@ def same_values(got, sent):
         (x == y) if isinstance(y, bool) else abs(float(x) - float(y)) < 1e-4 for x, y in zip(got, sent))
 
 
-MAX_WRITES = 60                 # preset writes per run of the probe: every write the unit takes since its start counts
+MAX_WRITES = 60                 # preset writes per run of the probe; hx_ctl also counts those since the unit's start
 CASE_WRITES = 2                 # a case writes once, a refused one again with the stock knobs
 
 
@@ -2073,7 +2191,8 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
     a case whose kind is unknown is reported, not written. Path A's Output has a fixed place and an entry of its own
     (output_entry): its case keeps the preset's blocks and replaces that entry.
     Cases are counted from 1, in an order the two images fix; from_case leaves out those before it. A case starts only
-    while max_writes leaves room for both its writes, so the rest is never written and never reads as dropped.
+    while max_writes, and what hx_ctl has left of its limit since the unit started, leave room for both its writes, so the
+    rest is never written and never reads as dropped.
     Returns [(name, pid, patched count, accepted)], accepted True, False, None (block kind unknown) or a
     NotReached, for the cases from from_case on."""
     import copy
@@ -2098,14 +2217,21 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
     if from_case != 1 and not 1 <= from_case <= len(cases):
         raise PatchError(f'no case {from_case}: this image has {len(cases)}')
     todo = cases[from_case - 1:]
+
+    def run(*a):
+        return subprocess.run([python, hx_cli, *unit, '--timeout', '8', *a], capture_output=True, text=True, env=env)
+
+    g = run('writes')
+    if g.returncode != 0:
+        raise PatchError(f'writes failed: {g.stderr.strip()[-300:]}')
+    left = re.search(r'(\d+) left', g.stdout)
+    if left and int(left[1]) < CASE_WRITES:
+        raise PatchError(f'no room for a case: {g.stdout.strip()}. Restart the unit with the same build')
+    max_writes = min(max_writes, int(left[1])) if left else max_writes
     writes = WriteBudget(max_writes)
     log(f'cases {from_case} to {len(cases)} of {len(cases)}: up to {CASE_WRITES * len(todo)} preset writes, '
         f'at most {max_writes} in this run')
     results = []
-
-    def run(*a):
-        return subprocess.run([python, hx_cli, *unit, '--timeout', '8', *a],
-                              capture_output=True, text=True, env=env)
 
     with tempfile.TemporaryDirectory() as tmp:
         cur, put_f = os.path.join(tmp, 'cur.json'), os.path.join(tmp, 'put.json')
@@ -2126,7 +2252,9 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
         def write(sec):
             json.dump({'magic': magic, 'preset': H.to_json(sec)}, open(put_f, 'w'))
             writes.spend()
-            run('load-preset', put_f)
+            g = run('load-preset', put_f)
+            if g.returncode not in (0, H.EXIT_DIFFERS):          # not written at all: that says nothing about the block
+                raise PatchError(f'load-preset failed: {(g.stderr or g.stdout).strip()[-300:]}')
             g = run('get-preset', '-o', cur)
             if g.returncode != 0:
                 raise PatchError(f'get-preset failed: {g.stderr.strip()[-300:]}')
@@ -2244,6 +2372,7 @@ def main(argv=None):
             plan = make_plan(sm, im, cat, args.labels, pids, (dsp_costs(args.stock), dsp_costs(args.image)),
                              'keep' if args.keep_xenomorph else 'model', (browser_pids(args.stock), browser_pids(args.image)))
             plan['rows'] = patch_rows(args.app, args.image, write=False)
+            plan['names'] = patch_names(args.app, args.image, write=False)
             report(plan)
         elif args.cmd == 'patch':
             if args.src:
@@ -2259,8 +2388,8 @@ def main(argv=None):
         elif args.cmd == 'check':
             bad = check(args.app, args.image, args.stock)
             said = rows_said(args.app)
-            if said:
-                print(said)
+            for line in filter(None, (said, names_said(args.app, args.image))):
+                print(line)
             for b in bad:
                 print('! ' + b)
             print(f'{args.app}: ' + ('fits the image' if not bad else f'{len(bad)} problems'))

@@ -239,6 +239,7 @@ h1: RTS;
             u[0x20 + k] = {5: 0, 6: 1, 7: 0xffffffff}.get(k & 7, 0)
         u[0x10], u[0x11], u[0x12], u[0x18] = INST, i1, i2, MST
         u[0x41], u[0x42] = i1, i2
+        u[ssim.U_MODE1] = ssim.CBUFEN                           # the graph calls with it set, as the Stomp's (tests/test_di_blend.py)
 
     def process(self, rid, bus, i1=None, i2=None):
         """One instance of a primitive -> every register after it."""

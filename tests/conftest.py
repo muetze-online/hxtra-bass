@@ -1,10 +1,15 @@
 import gc
 import json
+import os
 import re
+import sys
+from pathlib import Path
 
 import pytest
 
 import nam_lite
+
+PACKS_MAX = 4 << 30                 # bytes of packed images kept between runs (packs_dir): the ones used last
 
 
 def nam_json(weights, slimmable=False, metadata=None, **layer):
@@ -50,6 +55,65 @@ def m4emu():
     return m4emu
 
 
+def packs_dir():
+    """Where the builds of the tests keep their packed images (tools/hxf.py compress), outside the repo: they hold the stock firmware.
+    None in CI, which must not keep them and starts empty every time."""
+    if os.environ.get("CI"):
+        return None
+    base = Path.home() / "Library/Caches" if sys.platform == "darwin" else Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    return base / "hxtra-bass" / "packs"
+
+
+@pytest.hookimpl(trylast=True)              # after pytest's own, which makes the base directory's name
+def pytest_configure(config):
+    """What the builds the tests start get from here on: the packed images of earlier runs (HXTRA_PACKS= turns that off) and, where
+    the shell keeps Python from writing bytecode, a place for it that lasts this run, or each of a build's 15 steps compiles its
+    modules again."""
+    if "HXTRA_PACKS" not in os.environ and (packs := packs_dir()):
+        os.environ["HXTRA_PACKS"] = str(packs)
+    if os.environ.pop("PYTHONDONTWRITEBYTECODE", None):
+        os.environ["PYTHONPYCACHEPREFIX"] = str(config._tmp_path_factory.getbasetemp() / "pycache")
+
+
+def pytest_sessionfinish(session):
+    """Controller only: the packed images not used for longest go, down to PACKS_MAX bytes."""
+    packs = os.environ.get("HXTRA_PACKS")
+    if hasattr(session.config, "workerinput") or not packs or not os.path.isdir(packs):
+        return
+    kept = 0
+    for e in sorted(os.scandir(packs), key=lambda e: -e.stat().st_mtime):
+        kept += e.stat().st_size
+        if kept > PACKS_MAX:
+            os.remove(e.path)
+
+
+def pytest_collection_finish(session):
+    """The modules and the collected tests stay until the end: out of the garbage collector's sight, or the collection after each
+    unicorn test (below) goes over all of them, 30 ms every time."""
+    gc.collect()
+    gc.freeze()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def assembled_once():
+    """m4asm.assemble_module runs clang (15 ms) once in a process for the same module: 3000 calls, most of them for code assembled
+    before. The key is what the code depends on (m4asm.key), here with the source's own directory, where clang looks as well."""
+    import m4asm
+    real, seen = m4asm.assemble_module, {}
+
+    def assemble_module(src, include=()):
+        if os.environ.get(m4asm.CACHE) or not os.path.isfile(src):
+            return real(src, include)
+        key = m4asm.CLANG, m4asm.key(src, (*include, os.path.dirname(os.path.abspath(src))))
+        if key not in seen:
+            seen[key] = real(src, include)
+        code, symbols = seen[key]
+        return code, dict(symbols)
+    m4asm.assemble_module = assemble_module
+    yield
+    m4asm.assemble_module = real
+
+
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_teardown(item):
     """Free the unicorn engines a test leaves: their hooks refer back to them, so only the garbage collector does, and each one
@@ -60,13 +124,18 @@ def pytest_runtest_teardown(item):
     return result
 
 
+# Marked nam upstream, but they check the setup page (web/index.html, web/nam2ir-core.js), which bass changes: they run in every run.
+NAM_ALWAYS = ("test_web_i18n.py", "test_web_parity.py")
+
+
 def pytest_collection_modifyitems(config, items):
-    """Upstream NAM A2 Lite tests (marked nam) are skipped unless the -m expression names nam, e.g. pytest -m nam."""
+    """Upstream NAM A2 Lite tests (marked nam) are skipped unless the -m expression names nam, e.g. pytest -m nam;
+    the files in NAM_ALWAYS run either way."""
     if re.search(r"\bnam\b", config.getoption("markexpr") or ""):
         return
     skip = pytest.mark.skip(reason="upstream NAM test: run with -m nam")
     for item in items:
-        if "nam" in item.keywords:
+        if "nam" in item.keywords and item.path.name not in NAM_ALWAYS:
             item.add_marker(skip)
 
 
@@ -76,7 +145,6 @@ def _remove_old_runs(config):
     A finished run has no .lock any more; a killed run (timeout, Ctrl-C) keeps a .lock naming a process that is
     gone, which pytest would honour for three days (1-8 GB per run piled up). Runs whose process is alive
     (another worktree, another session) are left alone."""
-    import os
     import shutil
     import uuid
 

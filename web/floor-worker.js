@@ -53,7 +53,7 @@ async function floorBuild(stock, ids) {
   var bytes = p.FS.readFile("/repo/build/floor.hxf");
   var made = md5("/repo/build/floor.hxf"), want = cache.md5[ids.join("+")];
   var buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-  post({ type: "done", unit: cache.unit, file: "HXtra_Floor" + (cache.release ? "_" + cache.release : "") + ".hxf", bytes: buf,
+  post({ type: "done", unit: cache.unit, file: "LoXtra_Floor" + (cache.release ? "_" + cache.release : "") + ".hxf", bytes: buf,
          md5: made, pinned: want ? made === want : null, ram: { error: "not on the Helix Floor" } }, [buf]);
 }
 

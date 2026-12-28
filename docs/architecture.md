@@ -50,7 +50,7 @@ tools/release.py              makes a release: its m4cache.json on a GitHub rele
 src/m4/                       the features' M4 code (tuner.s, bpm.s, breathing_line.s, dsp_meter.s, long_press.s, more_snapshots.s)
 tools/image_store.py          the image store (Entries 7 and 8): images, fonts, items
 tools/icon_library.py         the icon library: every stock icon drawn from your firmware file (docs/icons.md)
-tools/patch_splash.py         boot screen pictures; splash_hxtra.py relabels the stock one, splash_topo.py draws one, splash_emoji.py and emoji_png.swift make emoji glyphs
+tools/patch_splash.py         boot screen pictures; loxtra_art.py draws LoXtra's (splash_loxtra.png, for the Helix Floor splash_loxtra_floor.png) and the logo files, splash_topo.py draws one, splash_emoji.py and emoji_png.swift make emoji glyphs
 tools/patch_amp.py            inspect / add-model / ir-title / patch
 tools/nam2ir.py               .nam -> User IR .wav
 tools/hxf.py, l6ia.py         .hxf container and L6IA archive
