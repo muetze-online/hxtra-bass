@@ -844,3 +844,4 @@ six_skip_table:                     @ by tag 0xc0..0xdf: bytes after (the length
 .balign 4
 six_data:                           @ REQ, DIALECT, NEST, BUMPED
     .byte 0, 0, 0, 0
+    .ascii "hxedit-six 1"           @ what tools/hxedit_snaps.py knows an image with this module by, and the dialect's number

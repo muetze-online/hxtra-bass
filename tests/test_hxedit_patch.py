@@ -162,6 +162,7 @@ def fake_firmware(monkeypatch):
     monkeypatch.setattr(hp, 'pad_labels', lambda hxf: None)       # no Instrument Level (test_guitar_pad sets it)
     monkeypatch.setattr(hp, 'takes_rows', lambda hxf: False)      # no More Blocks (tests/test_hxedit_rows.py)
     monkeypatch.setattr(hp, 'keeps_names', lambda hxf: False)     # no Instrument Level (tests/test_hxedit_globals.py)
+    monkeypatch.setattr(hp, 'takes_six', lambda hxf: False)       # no HX Edit snapshots (tests/test_hxedit_snaps.py)
 
 
 def files(app):
