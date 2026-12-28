@@ -79,7 +79,7 @@ NEEDS = {
     # 2026-12-26
     'io_meter': dict(entry2=900, block3=234, m4=2_604, db=21_800),
     # EXP Display (patch_floor_exp_display): its code behind segment 0 of Entry 0; measured 2026-12-28
-    'exp_display': dict(m4=1_296),
+    'exp_display': dict(m4=1_188),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
     'screen_mirror': dict(m4=1_572, mirror=1),
     # DSP Usage (patch_floor_dsp_meter, Unbound's meter): its code behind segment 0 of Entry 0; measured 2026-12-21 on the

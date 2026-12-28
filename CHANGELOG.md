@@ -10,7 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2026-12-27
 
-- **EXP Display for the Helix Floor** (development builds only, [docs/research/features/exp-display.md](docs/research/features/exp-display.md#helix-floor-exp_display-in-toolsfloor_overlaypy-toolspatch_floor_exp_displaypy-srcm4floorfloor_exp_displays)): the positions of two of the three pedals on the Home screen, two bars at the right edge, one above the other, with the pedals' names and 0 to 100 between the outputs, in large digits while neither path is split. Global Settings > HXtra > EXP Display picks EXP 1, EXP 2, EXP 3 or Off for the upper and the lower bar; both start Off. Checked on a unit with the NAM base, the pedals moved by MIDI CC.
+- **EXP Display for the Helix Floor** (development builds only, [docs/research/features/exp-display.md](docs/research/features/exp-display.md#helix-floor-exp_display-in-toolsfloor_overlaypy-toolspatch_floor_exp_displaypy-srcm4floorfloor_exp_displays)): the positions of two of the three pedals on the Home screen, two bars at the right edge, one above the other, each with the pedal's name and 0 to 100 beside its lower end. Global Settings > HXtra > EXP Display picks EXP 1, EXP 2, EXP 3 or Off for the upper and the lower bar; both start Off. Checked on a unit with the NAM base, the pedals moved by MIDI CC.
 - **BPM Display on the Helix Floor, fixed**: after a change from a preset without a split to one with path 1 split, the top of path 1's input icon was missing. Checked on a unit.
 
 ## 2026-12-25

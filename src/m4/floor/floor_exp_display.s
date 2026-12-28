@@ -1,6 +1,6 @@
 @ floor_exp_display.s - EXP Display on the Helix Floor's Home screen (tools/patch_floor_exp_display.py; the HX Stomp's src/m4/exp_display.s):
-@ the positions of one or two of EXP 1, EXP 2 and EXP 3 as bars at the screen's right edge, one above the other, their
-@ names and 0..100 between the outputs beside them.
+@ the positions of one or two of EXP 1, EXP 2 and EXP 3 as bars at the screen's right edge, one above the other, each one's
+@ name and 0..100 beside its lower end.
 @   exp_drive     every value a controller drives its assignments with (the pedals, MIDI CC 1-3, the re-drive after a load under
 @                 EXP Position Global): EXP 1..3's is kept, and that controller is live
 @   exp_restore   a preset's controllers go to their stored values: EXP 1..3 are stale until they move, unless EXP Position is Global
@@ -9,8 +9,8 @@
 @                 else. No setting's accessor, no float
 @   exp_home      the Home view's paint: what the last paint had of ours goes black, the paint before ours, then the two bars
 @ A stale controller's bar is an outline: what it moves is at the stored value, not where the pedal stands.
-@ The texts take the first of the places that no output's image touches (geometry): EXP2 over the number in the firmware's font while
-@ neither path is split, else a line of 3 x 5 cells for each, the pedal's digit and the number in its colour.
+@ Each text, EXP2 over the number in the firmware's font, takes the first of its bar's places that no output's image and no light of the
+@ gain reduction meter touches (geometry), from the bar's lower end up; the upper one has a last place for the number alone.
 @ Position independent. The build puts VIRTUAL_GET (patch_floor_virtual.head) in front.
 .syntax unified
 .thumb
@@ -49,30 +49,26 @@
 .equ BOX_X, 755                     @ the texts' columns, 755..791
 .equ BOX_W, 37
 .equ NAME_X, BOX_X + 4
-.equ LINE_X, BOX_X + 1              @ a small line: the pedal's digit, then the number's three
-.equ LINE_100, BOX_X + 15
-.equ DIGIT_W, 8
-.equ L_FIRST, 0                     @ a place: its first row, its rows, the rows from the upper text to the lower one; a small line's
-.equ L_ROWS, 1                      @ cells' height, 0 for the large texts, and the height of their middle row
-.equ L_STEP, 2
-.equ L_CELL, 3
-.equ L_MIDDLE, 4
-.equ L_SIZE, 8
-.equ PLACES, 5
+.equ L_FIRST, 0                     @ a place: its first row, its rows, the number's row in it (0: without the name)
+.equ L_ROWS, 2
+.equ L_NUMBER, 3
+.equ L_SIZE, 4
+.equ UPPERS, 6
+.equ LOWERS, 4
+.equ METER_TOP, 312                 @ the gain reduction meter's lights end here (floor_gr.s: TOP_MIN)
 .equ CELL, 2
-.equ NUMBER_Y, 11                   @ the large number's row below its name's; its digits are rows 2..18 of the text
+.equ NUMBER_Y, 11                   @ the number's row below its name's; its digits are rows 2..18 of the text
 .equ FONT, 0                        @ 10_regularFont
 .equ TRACK, 0x14a5
 .equ MARK, 0x294a
 .equ GREY, 0x666666
-.equ GREY_555, 0x318c
 
 .equ D_VAL, 0                       @ exp_data: each controller's value (float bits | bit 31), 0 for none yet
 .equ D_STALE, 12                    @ ... and a byte: stored values rule until it moves
 .equ D_LAST, 16                     @ the clock at the last look
 .equ D_SIDE, 20                     @ upper, lower: 0 or its controller, as the last paint read it
 .equ D_DRAWN, 28                    @ ... what it drew (state), 0 for nothing
-.equ D_BOX, 36                      @ the texts' first row and their rows (u16), 0 for none drawn
+.equ D_BOX, 36                      @ upper, lower: its text's first row and its rows (u16), 0 for none drawn
 .equ S_NUMBER, 0                    @ state: 0..100, the bar's lit rows from bit 8, stale, valid
 .equ S_ROWS, 8
 .equ S_STALE, 30
@@ -214,7 +210,7 @@ state:                              @ r0 a bar's controller, 0 Off, r4 exp_data 
 .equ P_TEXT, 20
 .equ P_SIZE, 28
 .equ P_RESULT, 36
-.equ P_PLACE, 40                    @ this paint's place for the texts
+.equ P_PLACE, 40                    @ the text's place
 .equ P_ROOM, 52
 
 .thumb_func
@@ -230,16 +226,16 @@ exp_home:                           @ (frame, view) -> the result of the paint b
     VIRTUAL_GET r0, r1, EXP_DISPLAY_LOWER
     str r0, [r4, #D_SIDE + 4]
     mov.w r10, #0
-    ldrh r1, [r4, #D_BOX]
+    movs r7, #0
+2:  add.w r5, r4, r7, lsl #2
+    ldrh r1, [r5, #D_BOX]
     cbz r1, 1f
-    ldrh r3, [r4, #D_BOX + 2]
-    str.w r10, [r4, #D_BOX]
+    ldrh r3, [r5, #D_BOX + 2]
+    str.w r10, [r5, #D_BOX]
     movw r0, #BOX_X
     movs r2, #BOX_W
     bl fill
-1:  movs r7, #0
-2:  add.w r5, r4, r7, lsl #2
-    ldr r0, [r5, #D_DRAWN]
+1:  ldr r0, [r5, #D_DRAWN]
     cbz r0, 3f
     str.w r10, [r5, #D_DRAWN]
     ldr r0, [r5, #D_SIDE]
@@ -254,26 +250,22 @@ exp_home:                           @ (frame, view) -> the result of the paint b
     ldr.w r3, exp_next_home
     blx r3
     str r0, [sp, #P_RESULT]
-    ldrd r0, r1, [r4, #D_SIDE]
-    orrs r0, r1
-    beq 7f
-    bl geometry                     @ behind that paint: a place older than the images it drew would be wiped out of them next time
-7:  str r0, [sp, #P_PLACE]
     movs r7, #0
 4:  add.w r5, r4, r7, lsl #2
     ldr r0, [r5, #D_SIDE]
     cbz r0, 5f
+    bl geometry                     @ behind that paint: a place older than the images it drew would be wiped out of them next time
+    str r0, [sp, #P_PLACE]
+    ldrh r1, [r0, #L_FIRST]
+    ldrb r2, [r0, #L_ROWS]
+    strh r1, [r5, #D_BOX]
+    strh r2, [r5, #D_BOX + 2]
+    ldr r0, [r5, #D_SIDE]
     bl side
 5:  adds r7, #1
     cmp r7, #2
     bne 4b
-    ldr r0, [sp, #P_PLACE]
-    cbz r0, 6f
-    ldrb r1, [r0, #L_FIRST]
-    ldrb r0, [r0, #L_ROWS]
-    strh r1, [r4, #D_BOX]
-    strh r0, [r4, #D_BOX + 2]
-6:  ldr r0, [sp, #P_RESULT]
+    ldr r0, [sp, #P_RESULT]
     add sp, #P_ROOM
     pop {r4-r11, pc}
 
@@ -286,7 +278,7 @@ bar:                                @ r7 0 the upper one, 1 the lower one -> its
     movs r3, #BAR_H
     bx lr
 
-geometry:                           @ r8 the view -> r0 the first place in places no output's image touches, else the last
+geometry:                           @ r7 upper or lower, r8 the view, r11 the frame -> r0 its first free place, else its last one
     push {r4-r7, r9, lr}
     movw r5, #OUTPUTS
     add r5, r8
@@ -300,8 +292,12 @@ geometry:                           @ r8 the view -> r0 the first place in place
     mla r5, r0, r1, r5
     movs r6, #2                     @ the shown path's
 1:  adr.w r4, places
-    movs r7, #PLACES - 1
-2:  ldrb r1, [r4, #L_FIRST]
+    cmp r7, #0
+    itee eq
+    moveq r7, #UPPERS - 1
+    movne r7, #LOWERS - 1
+    addne r4, #L_SIZE * UPPERS
+2:  ldrh r1, [r4, #L_FIRST]
     ldrb r2, [r4, #L_ROWS]
     add r2, r1                      @ the row behind the place
     mov r9, r5
@@ -321,13 +317,26 @@ geometry:                           @ r8 the view -> r0 the first place in place
     ble 4f
     cmp r3, r2
     bge 4f
+6:  cbz r7, 5f
     adds r4, #L_SIZE
     subs r7, #1
-    bne 2b
-    b 5f
+    b 2b
 4:  add.w r9, r9, #0x4c
     subs.w r12, r12, #1
     bne 3b
+    subs.w r2, r2, #METER_TOP       @ its rows among the meter's: free while they are black
+    ble 5f
+    ldr r3, =2 * (METER_TOP * W + BOX_X)
+    add r3, r11
+7:  movs r1, #BOX_W
+8:  ldrh r0, [r3], #2
+    cmp r0, #0
+    bne 6b
+    subs r1, #1
+    bne 8b
+    addw r3, r3, #2 * (W - BOX_W)
+    subs r2, #1
+    bne 7b
 5:  mov r0, r4
     pop {r4-r7, r9, pc}
 
@@ -366,53 +375,11 @@ side:                               @ r0 its controller, r4 exp_data, r5 its wor
     adr.w r1, colours - 2
     ldrh.w r10, [r1, r9, lsl #1]
 
-3:  ldr r5, [sp, #20 + P_PLACE]
-    ldrb.w r8, [r5, #L_FIRST]
-    ldrb r0, [r5, #L_STEP]
-    mla r8, r0, r7, r8              @ its text's first row
-    adr.w r12, digits
-    ldrb r3, [r5, #L_CELL]
-    ldrb r2, [r5, #L_MIDDLE]
-    cmp r3, #0
-    beq large
-
-    movw r0, #LINE_X                @ a small line
-    ldrh.w r1, [r12, r9, lsl #1]
-    bl glyph
-    cmp r6, #0
-    blt 1f
-    movw r10, #GREY_555             @ no value: --
-    movw r0, #LINE_100 + DIGIT_W
-    ldrh.w r1, [r12, #2 * 10]
-    bl glyph
-    bl glyph
-    pop {r5, r6, r8, r9, pc}
-1:  uxtb r6, r6
-    movs r1, #10
-    udiv r9, r6, r1                 @ the tens, 0..10
-    mls r6, r9, r1, r6
-    movw r0, #LINE_100
-    cmp r9, #10
-    bne 2f
-    ldrh.w r1, [r12, #2 * 1]
-    bl glyph
-    mov.w r9, #0
-    b 3f
-2:  adds r0, #DIGIT_W
-    cmp r9, #0
-    bne 3f
-    adds r0, #DIGIT_W
-    b 4f
-3:  ldrh.w r1, [r12, r9, lsl #1]
-    bl glyph
-4:  ldrh.w r1, [r12, r6, lsl #1]
-    bl glyph
-    pop {r5, r6, r8, r9, pc}
-
-large:                              @ the name, and the number under it
+3:  ldr r5, [sp, #20 + P_PLACE]     @ the name, and the number under it
+    ldrh.w r8, [r5, #L_FIRST]
+    ldrb r0, [r5, #L_NUMBER]
+    cbz r0, 4f
     movw r0, #NAME_X
-    movs r2, #CELL
-    movs r3, #CELL
     adr.w r5, name
     ldrh r1, [r5]
     bl glyph
@@ -420,9 +387,11 @@ large:                              @ the name, and the number under it
     bl glyph
     ldrh r1, [r5, #4]
     bl glyph
-    ldrh.w r1, [r12, r9, lsl #1]
+    adr.w r5, digits
+    ldrh.w r1, [r5, r9, lsl #1]
     bl glyph
-    add r3, sp, #20 + P_TEXT        @ the number, "--" without a value
+    add.w r8, r8, #NUMBER_Y
+4: add r3, sp, #20 + P_TEXT        @ the number, "--" without a value
     mvn r9, #0xff000000             @ white
     cmp r6, #0
     blt 6f
@@ -458,13 +427,13 @@ large:                              @ the name, and the number under it
     lsrs r0, r0, #1
     movw r3, #BOX_X + BOX_W / 2
     subs r3, r3, r0
-    add.w r0, r8, #NUMBER_Y
+    mov r0, r8
     movs r1, #FONT
     sub sp, #20
     strd r0, r1, [sp]
     movs r1, #0
     strd r9, r1, [sp, #8]
-    movs r1, #1                     @ only the digits' own dots: their cells reach into the lower name
+    movs r1, #1                     @ only the digits' own dots: their cells reach into the outputs
     str r1, [sp, #16]
     mov r0, r11
     add r1, sp, #40 + P_TEXT
@@ -474,32 +443,27 @@ large:                              @ the name, and the number under it
     add sp, #20
     pop {r5, r6, r8, r9, pc}
 
-glyph:                              @ r0 its left column, then the next one's, r1 its 15 cells, r2 the height of their middle row, r3 of the
-    push {r2-r7, r9, r12, lr}       @ others, r8 the row, r10 the colour; keeps r1-r12
-    mov r9, r1
+glyph:                              @ r0 its left column, then the next one's, r1 its 15 cells, r8 the row, r10 the colour; keeps r1-r12
+    push {r1-r7, r12, lr}
     lsls r5, r1, #17                @ from bit 31 on, row by row
     mov r1, r8
     movs r6, #5
     mov r4, r0
+    movs r2, #CELL
+    movs r3, #CELL
 1:  movs r7, #3
     mov r0, r4
-    ldr r3, [sp, #4]
-    cmp r6, #3
-    it eq
-    ldreq r3, [sp]
 2:  lsls r5, r5, #1
     bcc 3f
-    movs r2, #CELL
     bl fill
 3:  adds r0, #CELL
     subs r7, #1
     bne 2b
-    add r1, r3
+    adds r1, #CELL
     subs r6, #1
     bne 1b
     adds r0, #CELL
-    mov r1, r9
-    pop {r2-r7, r9, r12, pc}
+    pop {r1-r7, r12, pc}
 
 fill:                               @ r0 x, r1 y, r2 width, r3 height, r10 the colour, r11 the frame; keeps r0-r3
     push {r3, r5, r7, lr}
@@ -526,19 +490,24 @@ snapshot_rest: .word SNAPSHOT_REST
 positions:                          @ where the store has each one's EXP Position
     .word STORE_VALUE + 40 * EXP1_POSITION, STORE_VALUE + 40 * EXP2_POSITION, STORE_VALUE + 40 * EXP3_POSITION
 places:                             @ L_..; the outputs' images: 38 rows, 66 with an arrow to path 2
-    .byte 166, 67, 36, 0, 0, 0, 0, 0    @ neither path split
-    .byte 93, 67, 36, 0, 0, 0, 0, 0     @ a single path shown, not split
-    .byte 183, 30, 16, 3, 2, 0, 0, 0    @ between path 1's lower row and path 2's upper row
-    .byte 196, 19, 10, 2, 1, 0, 0, 0    @ ... under the arrow of path 1's lower row
-    .byte 93, 30, 16, 3, 2, 0, 0, 0     @ a single path shown, split, its outputs to path 2
+    .hword 166, 30 + (NUMBER_Y << 8)    @ the upper bar's: at its end
+    .hword 183, 30 + (NUMBER_Y << 8)    @ between path 1's lower row and path 2's upper row
+    .hword 149, 30 + (NUMBER_Y << 8)    @ a single path shown, not split
+    .hword 134, 30 + (NUMBER_Y << 8)    @ ... its output to path 2
+    .hword 93, 30 + (NUMBER_Y << 8)    @ ... split, its outputs to path 2
+    .hword 195, 20 + (0 << 8)    @ under the arrow of path 1's lower row: only the number
+    .hword 282, 30 + (NUMBER_Y << 8)    @ the lower bar's: at its end
+    .hword 290, 30 + (NUMBER_Y << 8)    @ under path 2's output
+    .hword 255, 30 + (NUMBER_Y << 8)    @ between path 2's rows, split
+    .hword 221, 30 + (NUMBER_Y << 8)    @ over path 2's output: the gain reduction meter reaches up to the bar
 name:                               @ 3 x 5 cells, bit 14 the top left one: E X P
     .hword 0x79e7, 0x5aad, 0x7be4
-digits:                             @ 0..9, -
-    .hword 0x7b6f, 0x2c97, 0x73e7, 0x73cf, 0x5bc9, 0x79cf, 0x79ef, 0x7249, 0x7bef, 0x7bcf, 0x01c0
+digits:                             @ 0..3
+    .hword 0x7b6f, 0x2c97, 0x73e7, 0x73cf
 colours:                            @ EXP 1 red, EXP 2 green, as the pedal's lights; EXP 3 cyan
     .hword 0x7c00, 0x23e8, 0x035e
 .balign 4
 exp_data:
-    .space 40
+    .space 44
 .global exp_end
 exp_end:

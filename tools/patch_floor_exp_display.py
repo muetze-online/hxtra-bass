@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """patch_floor_exp_display.py - EXP Display on the Helix Floor (floor_overlay feature exp_display; the HX Stomp's
 tools/features/exp_display.py): the positions of one or two of EXP 1, EXP 2 and EXP 3 on the Home screen, two bars at the right edge,
-one above the other, and between the outputs the pedals' names with 0..100: large while neither path is split, else a small line each.
+one above the other, each with the pedal's name and 0..100 beside its lower end.
 The stock shows only the built-in pedal's, over the pedal. Global Settings > HXtra > EXP Display: Home EXP Upper and Home EXP Lower (Off, EXP 1, EXP 2, EXP 3), both Off by default.
 
 What it shows is the controller's value, not a jack's: with the toe switch on EXP 2 the built-in pedal moves EXP 2, and MIDI CC 1-3

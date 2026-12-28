@@ -39,9 +39,8 @@ SNAPSHT, PRESET, GLOBAL = range(3)
 OFF, EXP1, EXP2, EXP3 = range(4)
 BARS = (84, 196), (200, 312)                    # upper, lower; x 794..799
 BOX = 755, 792                                  # the texts' columns
-# the texts' places: the first row of the upper and the lower one, a small line's row heights (None: the name over the number in the firmware's font)
-LARGE, LARGE_HIGH = (166, 202, None), (93, 129, None)
-SMALL, TINY, SMALL_HIGH = (183, 199, (3, 3, 2, 3, 3)), (196, 206, (2, 2, 1, 2, 2)), (93, 109, (3, 3, 2, 3, 3))
+# the texts' first rows, upper and lower: the name over the number, None for the upper one: under an arrow, the number alone from ALONE on
+PLAIN_AT, SPLIT_AT, BARE, ALONE = (166, 290), (183, 255), (None, 255), 195
 COLOUR = {EXP1: 0x7c00, EXP2: 0x23e8, EXP3: 0x035e}
 TRACK, MARK = 0x14a5, 0x294a
 GLYPHS = {0x79e7: 'E', 0x5aad: 'X', 0x7be4: 'P', 0x7b6f: '0', 0x2c97: '1', 0x73e7: '2', 0x73cf: '3', 0x5bc9: '4', 0x79cf: '5', 0x79ef: '6',
@@ -79,7 +78,7 @@ class Unit:
         m.u32(HOME_VIEW, 1)
         self.setting('upper', upper), self.setting('lower', lower)
         self.positions(SNAPSHT, SNAPSHT, SNAPSHT)
-        self.layout()
+        self.layout(*PLAIN)
         m.write(FB, bytes(2 * W * H))
 
     def setting(self, key, value):
@@ -163,36 +162,35 @@ class Unit:
     def shown(self):
         return [self.m.u32(ids.STORE + ids.RECORD * 57 + ids.VALUE) >> ids.field(f'exp_display.{k}')[2] & 7 for k in ('upper', 'lower')]
 
-    def cells(self, x0, y0, n, heights, colours):
-        """n glyphs of 3 x 5 cells, 2 columns a cell, read off the frame: every pixel of a cell the same, in one of the colours or black"""
+    def cells(self, x0, y0, n, colour):
+        """n glyphs of 3 x 5 cells of 2 x 2 pixels, read off the frame: every pixel of a cell the same, in the colour or black"""
         px, out = self.px(), ''
         for x in range(x0, x0 + 8 * n, 8):
-            bits, y = '', y0
-            for h in heights:
+            bits = ''
+            for y in range(y0, y0 + 10, 2):
                 for c in range(x, x + 6, 2):
-                    cell = {px[(y + j) * W + c + i] for j in range(h) for i in (0, 1)}
-                    assert len(cell) == 1 and cell <= {0, *colours}
+                    cell = {px[(y + j) * W + c + i] for j in (0, 1) for i in (0, 1)}
+                    assert len(cell) == 1 and cell <= {0, colour}
                     bits += str(int(cell != {0}))
-                y += h
             out += GLYPHS[int(bits, 2)]
         return out
 
-    def shows(self, place=LARGE):
+    def shows(self, place=PLAIN_AT):
         """[(name, number) of the upper, of the lower one], None for one that is Off, off the frame and the last paint's texts"""
         out, texts = [], list(self.texts)
         for ctl, top in zip(self.shown, place):
             if ctl == OFF:
                 out.append(None)
-            elif place[2]:
-                name = self.cells(756, top, 1, place[2], [COLOUR[ctl]])
-                out.append((f'EXP{name}', self.cells(770, top, 3, place[2], [COLOUR[ctl], 0x318c]).strip()))
-            else:
-                text, x, y, font, colour = texts.pop(0)
-                assert (y, font, colour) == (top + 11, 0, 0x666666 if text == '--' else 0xffffff)
-                wide = tfb.width(self.fonts, 0, text)
-                assert BOX[0] <= x < x + wide <= BOX[1] and abs(2 * x + wide - 1546) <= 2
-                out.append((self.cells(759, top, 4, (2,) * 5, [COLOUR[ctl]]), text))
+                continue
+            text, x, y, font, colour = texts.pop(0)
+            assert (y, font, colour) == (top + 11 if top else ALONE, 0, 0x666666 if text == '--' else 0xffffff)
+            wide = tfb.width(self.fonts, 0, text)
+            assert BOX[0] <= x < x + wide <= BOX[1] and abs(2 * x + wide - 1546) <= 2
+            out.append((self.cells(759, top, 4, COLOUR[ctl]) if top else '', text))
         assert not texts
+        if place[0] is None:                                        # no name in the upper one's place
+            px = self.px()
+            assert not any(px[y * W + x] for x in range(*BOX) for y in range(ALONE, ALONE + 20))
         return out
 
 
@@ -249,14 +247,15 @@ def test_no_value_yet(make):
     assert u.bar(0) == (0, True) and u.shows() == [('EXP2', '--'), ('EXP3', '25')]
 
 
-@pytest.mark.parametrize('place, layout', ((SMALL, 'both split'), (TINY, 'lower row to 2B')))
-def test_small_numbers(make, place, layout):
+def test_the_number_alone(make):
+    """Under the arrow of path 1's lower row to path 2, with path 2 split too, the upper number stands without its name."""
     u = make(EXP1, EXP3)
-    u.layout(*LAYOUTS[layout][0])
-    assert u.paint() == [] and u.shows(place) == [('EXP1', '--'), ('EXP3', '--')]
-    for k in range(101):
-        u.drive(EXP1, k / 100), u.drive(EXP3, 1 - k / 100)
-        assert u.paint() == [] and u.shows(place) == [('EXP1', str(k)), ('EXP3', str(100 - k))]
+    u.layout(*LAYOUTS['lower row to 2B'][0])
+    u.paint()
+    assert u.shows(BARE) == [('', '--'), ('EXP3', '--')]
+    u.drive(EXP1, 1.0), u.drive(EXP3, 0.07)
+    u.paint()
+    assert u.shows(BARE) == [('', '100'), ('EXP3', '7')]
 
 
 def test_other_controllers_are_left(make):
@@ -284,7 +283,7 @@ def test_nothing_outside_its_places(make):
     u.drive(EXP1, 0.6), u.drive(EXP2, 1.0)
     u.paint(), u.paint()
     px = u.px()
-    allowed = {(x, y) for x in range(794, 800) for bar in BARS for y in range(*bar)} | {(x, y) for x in range(*BOX) for y in range(166, 233)}
+    allowed = {(x, y) for x in range(794, 800) for bar in BARS for y in range(*bar)} | {(x, y) for x in range(*BOX) for y in (*range(166, 196), *range(221, 251))}       # the meter's rows are not black
     assert all((x, y) in allowed for y in range(H) for x in range(W) if px[y * W + x] != 0x1234)
 
 
@@ -383,18 +382,18 @@ def split(path, first=OUT_MULTI, second=OUT_MULTI):
 
 
 LAYOUTS = {                                     # name: images, single path or None, the texts' place
-    'plain': (PLAIN, None, LARGE),
-    'path 1 split': (split(0) + PLAIN[2:], None, SMALL),
-    'path 2 split': (PLAIN[:2] + split(1), None, SMALL),
-    'both split': (split(0) + split(1), None, SMALL),
-    'both split, upper row to 2A': (split(0, first=TO_2A) + split(1), None, SMALL),
-    'path 1 to 2A': ([PLAIN[0], (OUT, 0, 0, 126, TO_2A), *PLAIN[2:]], None, LARGE),
-    'lower row to 2B': (split(0, second=TO_2B) + split(1), None, TINY),
-    'both rows to 2A': (split(0, TO_2A, TO_2A) + PLAIN[2:], None, TINY),
-    'path 1 alone': ([(IN, 0, 0, 198, MULTI), (OUT, 0, 0, 198, TO_2A)], 0, LARGE_HIGH),
-    'path 2 alone, path 1 hidden': ([(IN, 1, 0, 198, MULTI), (OUT, 1, 0, 198, OUT_MULTI), *PLAIN[:2]], 1, LARGE_HIGH),
-    'path 1 alone, split': ([(IN, 0, 0, 162, MULTI), (IN, 0, 1, 234, MULTI), (OUT, 0, 0, 162, OUT_MULTI), (OUT, 0, 1, 234, OUT_MULTI)], 0, SMALL),
-    'path 1 alone, split, to 2A and 2B': ([(IN, 0, 0, 162, MULTI), (IN, 0, 1, 234, MULTI), (OUT, 0, 0, 162, TO_2A), (OUT, 0, 1, 234, TO_2B)], 0, SMALL_HIGH),
+    'plain': (PLAIN, None, PLAIN_AT),
+    'path 1 split': (split(0) + PLAIN[2:], None, (183, 290)),
+    'path 2 split': (PLAIN[:2] + split(1), None, (166, 255)),
+    'both split': (split(0) + split(1), None, SPLIT_AT),
+    'both split, upper row to 2A': (split(0, first=TO_2A) + split(1), None, SPLIT_AT),
+    'path 1 to 2A': ([PLAIN[0], (OUT, 0, 0, 126, TO_2A), *PLAIN[2:]], None, PLAIN_AT),
+    'lower row to 2B': (split(0, second=TO_2B) + split(1), None, BARE),
+    'both rows to 2A': (split(0, TO_2A, TO_2A) + PLAIN[2:], None, (None, 290)),
+    'path 1 alone': ([(IN, 0, 0, 198, MULTI), (OUT, 0, 0, 198, TO_2A)], 0, (134, 282)),
+    'path 2 alone, path 1 hidden': ([(IN, 1, 0, 198, MULTI), (OUT, 1, 0, 198, OUT_MULTI), *PLAIN[:2]], 1, (149, 282)),
+    'path 1 alone, split': ([(IN, 0, 0, 162, MULTI), (IN, 0, 1, 234, MULTI), (OUT, 0, 0, 162, OUT_MULTI), (OUT, 0, 1, 234, OUT_MULTI)], 0, (183, 282)),
+    'path 1 alone, split, to 2A and 2B': ([(IN, 0, 0, 162, MULTI), (IN, 0, 1, 234, MULTI), (OUT, 0, 0, 162, TO_2A), (OUT, 0, 1, 234, TO_2B)], 0, (93, 282)),
 }
 
 
@@ -413,7 +412,7 @@ def test_clear_of_inputs_and_outputs(make, name):
     u.layout(*images)
     u.drive(EXP2, 1.0), u.drive(EXP3, 1.0)
     texts = u.paint()
-    assert u.shows(place) == [('EXP2', '100'), ('EXP3', '100')]
+    assert u.shows(place) == [('EXP2' if place[0] else '', '100'), ('EXP3', '100')]
     px = u.px()
     drawn = {(x, y) for y in range(H) for x in range(W) if px[y * W + x]}
     drawn |= {(x, y) for _, x0, y0, _, _ in texts for x in range(x0, x0 + 27) for y in range(y0 + 2, y0 + 19)}      # the digits
@@ -427,11 +426,11 @@ def test_the_names_move_with_the_layout(make):
     u.layout(*PLAIN)
     u.drive(EXP2, 1.0), u.drive(EXP3, 1.0)
     u.paint()
-    for name, place in (('both split', SMALL), ('lower row to 2B', TINY), ('plain', LARGE)):
+    for name, place in (('both split', SPLIT_AT), ('lower row to 2B', BARE), ('plain', PLAIN_AT)):
         u.layout(*LAYOUTS[name][0])
         u.paint()
-        assert not any(u.before[y * W + x] for x in range(*BOX) for y in range(166, 233))
-        assert u.shows(place) == [('EXP2', '100'), ('EXP3', '100')]
+        assert not any(u.before[y * W + x] for x in range(*BOX) for y in range(166, 320))
+        assert u.shows(place) == [('EXP2' if place[0] else '', '100'), ('EXP3', '100')]
 
 
 def test_a_layout_that_changes_during_a_paint(make):
@@ -454,7 +453,28 @@ def test_a_layout_that_changes_during_a_paint(make):
     for _ in range(3):
         u.paint()
         px = u.px()
-        assert all(px[y * W + x] == 0x4210 for x, y in icons) and u.shows(SMALL) == [('EXP2', '100'), ('EXP3', '100')]
+        assert all(px[y * W + x] == 0x4210 for x, y in icons) and u.shows(SPLIT_AT) == [('EXP2', '100'), ('EXP3', '100')]
+
+
+def test_the_meter_beside_the_lower_text(make):
+    """Two XL bars of the gain reduction meter at Middle reach up to row 312: the lower text goes over path 2's output, and comes back."""
+    def light(m):
+        if u.lit is not None:
+            m.write(FB + 2 * (u.lit[1] * W + u.lit[0]), b'\x10\x42')
+    for at in ((755, 312), (791, 319)):
+        u = make(draw=light)
+        u.lit = None
+        u.layout(*PLAIN)
+        u.paint()
+        assert u.shows()[1] == ('EXP3', '--')
+        u.lit = at
+        for _ in range(2):
+            u.paint()
+            assert u.shows((166, 221))[1] == ('EXP3', '--') and u.px()[at[1] * W + at[0]] == 0x4210
+        u.m.write(FB + 2 * (at[1] * W + at[0]), bytes(2))
+        u.lit = None
+        u.paint()
+        assert u.shows()[1] == ('EXP3', '--')
 
 
 def test_the_picture_ids(base):
