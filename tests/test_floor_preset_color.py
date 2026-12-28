@@ -13,7 +13,7 @@ The Home paint: a changed setting recolours the ring it lit, once; not when the 
 it). The preset file: both serializers (A's four arguments passed on) then This Preset's key last, the count raised by one with
 PRESET_FLAG(_, 2), none for None; a load sets This Preset from the key and to None without it, a preset change switches the ring;
 HX Edit's set edit buffer takes the key when it carries one and keeps This Preset when it carries none. The firmware's limits
-function gives 0..9 and 0..10, default 0, Global Settings > HXtra a page "Preset LEDs" with both, and the value texts are the
+function gives 0..9 and 0..10, default 0, Global Settings > LoXtra a page "Preset LEDs" with both, and the value texts are the
 palette's names (and None).
 Not covered: the stock serializers, file system and LED driver themselves (stubbed), which callers of 0x280b3970 run on which
 events, the time 8 file reads a bank take, and whether the boot fills the store before it loads the preset (muetze's test)."""

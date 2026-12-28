@@ -28,7 +28,7 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              distortions, the same preset ids, knobs and ranges as on the Stomp, so a block copies between the units.
              On the stock base it enlarges the SHARC's Blob 0 buffer as Unbound does (the stock one is full).
              Without auto_gain its auto gain is always on (patch_dist device block).
-  auto_gain  Global Settings > HXtra > Dist Mix Auto-Gain, Off (the default) or On, for dist_mix (tools/patch_floor_auto_gain.py; the
+  auto_gain  Global Settings > LoXtra > Dist Mix Auto-Gain, Off (the default) or On, for dist_mix (tools/patch_floor_auto_gain.py; the
              Stomp's HX_DIST_XOVER): the M4 sets it in every distortion block on both DSPs, no DSP code. A virtual setting; after virtual.
   di_blend   DI Blend (the Stomp's HX_DI_BLEND, tools/patch_floor_diblend.py): a knob on each of the four Output blocks
              that adds the unprocessed Input 1A to what the block sends on.
@@ -52,17 +52,17 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   overload_guard  past 100 % load a DSP gives audio blocks away instead of hanging screen and USB, and the Home screen says so (the
              Stomp's HX_OVERLOAD_GUARD, tools/patch_floor_overload.py). No setting; both bases.
   dsp_meter  DSP Usage (tools/patch_floor_dsp_meter.py): HX Unbound Floor's DSP meter, block costs under the icons and the
-             paths' sums in the title bar, set in Global Settings > HXtra (Blocks Off, On: HXtra's order, default On). Both bases
+             paths' sums in the title bar, set in Global Settings > LoXtra (Blocks Off, On: HXtra's order, default On). Both bases
              (the Unbound one is built without NAM_DSP_METER, its own).
   dsp_browser  each model's DSP cost in whole per cent at the end of its row in the model browser (the Stomp's dsp_browser;
              tools/patch_floor_dsp_browser.py); "DSP Meter / Blocks" Off (dsp_meter's setting) hides them.
-  tap_color  Global Settings > HXtra > Tap LED Color (tools/patch_floor_tap_color.py; the Stomp's HX_TAP_COLOR, its ring
+  tap_color  Global Settings > LoXtra > Tap LED Color (tools/patch_floor_tap_color.py; the Stomp's HX_TAP_COLOR, its ring
              half): the TAP footswitch's ring in a palette colour (default Red, the stock one), Rainbow or Random. The stock
              Tap Tempo LED keeps its Off. After dsp_meter: its value text goes before its.
-  bpm        Global Settings > HXtra > BPM Display (tools/patch_floor_bpm.py; the Stomp's HX_BPM): the tempo as a whole BPM under
+  bpm        Global Settings > LoXtra > BPM Display (tools/patch_floor_bpm.py; the Stomp's HX_BPM): the tempo as a whole BPM under
              the preset number and a dot lit with the TAP ring; Font Size, Color and Dot Position as on the Stomp, virtual
              settings. After dsp_meter (its paint runs the meter's first).
-  tuner      Global Settings > HXtra > Tuner Activation (Hold, the stock, or Press: TAP opens the tuner at once) and
+  tuner      Global Settings > LoXtra > Tuner Activation (Hold, the stock, or Press: TAP opens the tuner at once) and
              Lock Tuner Settings (On: the tuner's knobs neither turn nor reset its settings; tools/patch_floor_tuner.py; the
              Stomp's HX_TUNER, there on a tuner page; the Floor's two tuner pages are full). After dsp_meter,
              tap_color: its value texts go before theirs.
@@ -70,23 +70,23 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              between the signal flow and the block panel for each compressor whose Mtr Size is on, several at once; its knobs
              Mtr Position, Mtr Direction and Mtr Size (Off by default) after the compressors' own. The
              stock meter in a compressor's panel stays. After dsp_meter and bpm (it runs after their paints) and before breathing_line, which holds still under its Middle bars.
-  breathing_line  Global Settings > HXtra > Breathing Line (tools/patch_floor_breathing_line.py; the Stomp's HX_BREATHING_LINE):
+  breathing_line  Global Settings > LoXtra > Breathing Line (tools/patch_floor_breathing_line.py; the Stomp's HX_BREATHING_LINE):
              the Home screen's divider (the block panel's page indicator at y 350) animated: Type (Off by default), Color (the
              selected block's by default), Speed and Size. After bpm (its tick runs BPM's first) and gr.
-  preset_color  Global Settings > HXtra > Preset LED Color (tools/patch_floor_preset_color.py; the Stomp's HX_PRESET_COLOR, its
+  preset_color  Global Settings > LoXtra > Preset LED Color (tools/patch_floor_preset_color.py; the Stomp's HX_PRESET_COLOR, its
              global half): the current preset's ring in Preset footswitch mode in a palette colour (default Red, the stock one).
              Before menu (its label) and label_color.
-  long_press  Global Settings > HXtra > Long Press (tools/patch_floor_long_press.py; the Stomp's HX_LONG_PRESS): a Hold action for each
+  long_press  Global Settings > LoXtra > Long Press (tools/patch_floor_long_press.py; the Stomp's HX_LONG_PRESS): a Hold action for each
              of FS1..FS5 and FS7..FS11 (Off by default), Hold Time, and the virtual footswitches FS13..FS17 with a Function each, pressed
              by a hold or by MIDI CC 20..24; a Stomp footswitch with a Hold toggles on its release when tapped. Virtual settings.
-  looper     Global Settings > HXtra > General (tools/patch_floor_looper.py; the Stomp's HX_LOOPER): Looper Stop>Ply and DblPress for the
+  looper     Global Settings > LoXtra > General (tools/patch_floor_looper.py; the Stomp's HX_LOOPER): Looper Stop>Ply and DblPress for the
              1 Switch Looper's footswitch, both stock by default: a stopped loop plays on the release, so that a hold clears it unheard;
              the double-press window lasts until the overdub starts. Virtual settings.
-  inst_level  Global Settings > HXtra > Instrument (tools/patch_floor_inst_level.py; the Stomp's HX_INST_LEVEL): Active Instr. picks one
+  inst_level  Global Settings > LoXtra > Instrument (tools/patch_floor_inst_level.py; the Stomp's HX_INST_LEVEL): Active Instr. picks one
              of seven instruments (pressed, it opens the name editor on its name), Instr. Level is its own level (-15..+15 dB), and a preset's Guitar Pad takes -12..+12 dB too;
              the sum goes to the input gain of every path whose source is Guitar or Multi. After the features
              with value texts, before virtual, auto_gain (reset) and menu, which gives its settings their range.
-  io_meter   Global Settings > HXtra > Meters > Meters I/O and Number I/O (tools/patch_floor_iometer.py; the Stomp's I/O Meters): the peak of
+  io_meter   Global Settings > LoXtra > Meters > Meters I/O and Number I/O (tools/patch_floor_iometer.py; the Stomp's I/O Meters): the peak of
              Input 1A and of the output picked (1/4", XLR, Digital, USB; behind the Output blocks' Level) as bars on the Home screen,
              beside them their loudness in LUFS. After di_blend,
              gate_sidechain and overload_guard (it wraps what their rows run, under them in Block 3), after every feature on the Home paint and
@@ -94,9 +94,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   virtual    virtual Global Settings (tools/patch_floor_virtual.py; the Stomp's engine): settings beyond the store's spare IDs, each a
              few bits of a saved record (tools/floor_setting_ids.py). Added by itself with a feature that has some. After
              inst_level and before menu.
-  virtual_test  Global Settings > HXtra > Virtual Test: two virtual settings that do nothing, to try the engine on a unit. Not for
+  virtual_test  Global Settings > LoXtra > Virtual Test: two virtual settings that do nothing, to try the engine on a unit. Not for
              a release.
-  menu       Global Settings > HXtra (tools/patch_floor_menu.py): a category of its own, the seventh icon, with the settings of
+  menu       Global Settings > LoXtra (tools/patch_floor_menu.py): a category of its own, the seventh icon, with the settings of
              the features above on pages. Added by itself with any of them (WITH_SETTINGS).
   label_color  the labels of those settings and of the block parameters HXtra adds in Teal, the stock ones white (the Stomp's
              HX_LABEL_COLOR; tools/patch_floor_label_color.py). Needs a feature with either.

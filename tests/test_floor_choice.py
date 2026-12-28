@@ -50,6 +50,13 @@ def test_every_feature_has_its_place():
     assert len({ch.title for ch in fc.CHOICES.values()}) == len(fc.CHOICES)
 
 
+def test_no_choice_brings_the_test_page():
+    """Virtual Test is for trying the engine on a unit: no selection on either base builds it."""
+    for ids in [[k] for k in fc.CHOICES] + [list(fc.CHOICES)]:
+        for base in fo.BASES:
+            assert 'virtual_test' not in (fc.features(ids, base) or ())
+
+
 @pytest.mark.parametrize("ids", PAIRS, ids=lambda c: "choice-" + "+".join(c))      # a bare "nam" is conftest's marker
 def test_singles_and_pairs(ids):
     """NAM leads to the Unbound base, everything else to the stock one; only NAM with DSP code in Block 3 is refused."""

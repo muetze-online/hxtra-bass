@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """patch_floor_long_press.py - Long Press on the Helix Floor (floor_overlay feature long_press), the HX Stomp's
-tools/features/long_press.py on the Floor's switches. Global Settings > HXtra:
+tools/features/long_press.py on the Floor's switches. Global Settings > LoXtra:
 - Long Press FS1-FS5 and FS7-FS11: a Hold action for each footswitch, Off by default: Tuner; FS13..FS17, a press of that virtual
   footswitch; PresetUp, PresetDn, SnpshtUp, SnpshtDn, FS Mode, GlobalEQ. Hold Time 0.4..1.0 s, for every footswitch's hold, the stock
   ones too (TAP's tuner, the looper's undo, a Command Center Press/Hold).

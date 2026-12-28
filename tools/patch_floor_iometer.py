@@ -2,7 +2,7 @@
 """patch_floor_iometer.py - I/O Meters on the Helix Floor (floor_overlay feature io_meter; the HX Stomp's tools/patch_iometer.py and
 tools/features/io_meter.py): two bars on the Home screen between the title bar and the paths, the peak of Input 1A as selected (left)
 and of one output (right), in 32 segments of 2.5 dB up to 0 dBFS, and as numbers beside them their momentary loudness in LUFS (BS.1770,
-400 ms), live or the loudest of the last 10 s. Global Settings > HXtra > Meters: Meters I/O (Off, 1/4", XLR, Digital, USB: the output
+400 ms), live or the loudest of the last 10 s. Global Settings > LoXtra > Meters: Meters I/O (Off, 1/4", XLR, Digital, USB: the output
 measured), Number I/O (Off, Live, Max 10s); both Off by default. The number needs the bars, as on the HX Stomp.
 
   Entry 2  src/sharc/floor_io_meter.asm, entered from four registry rows (ROWS): DSP 0 measures the input, DSP 1 the output, each

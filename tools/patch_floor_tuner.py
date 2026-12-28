@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """patch_floor_tuner.py - Tuner Activation and Lock Tuner Settings on the Helix Floor (floor_overlay feature tuner), as the HX
-Stomp's tools/features/tuner.py: Global Settings > HXtra, "Tuner / Activation" Hold (the default, stock) or Press, and
+Stomp's tools/features/tuner.py: Global Settings > LoXtra, "Tuner / Activation" Hold (the default, stock) or Press, and
 "Lock Tuner / Settings" Off (the default) or On.
 
 Activation Press: a press of TAP opens the tuner at once instead of tapping the tempo; the hold opens it as before. The stock

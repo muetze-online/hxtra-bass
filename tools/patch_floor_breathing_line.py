@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """patch_floor_breathing_line.py - Breathing Line on the Helix Floor (floor_overlay feature breathing_line): the Home screen's
-divider animated, as the HX Stomp's tools/features/breathing_line.py animates its own. Global Settings > HXtra > Breathing Line:
+divider animated, as the HX Stomp's tools/features/breathing_line.py animates its own. Global Settings > LoXtra > Breathing Line:
 "Type" (Off, the default, Steady, Breathe, Cylon, Comet, Heart, Sparkle), "Color" (Block, the default: the selected block's; then
 the Stomp's White .. Rainbow), "Speed" (1..10, Tempo) and "Size" (Normal, S, M, L, XL: 2, 4, 6, 8 px more above the line).
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""patch_floor_tap_color.py - Tap LED Color on the Helix Floor (floor_overlay feature tap_color): Global Settings > HXtra >
+"""patch_floor_tap_color.py - Tap LED Color on the Helix Floor (floor_overlay feature tap_color): Global Settings > LoXtra >
 "Tap LED / Color" picks the TAP footswitch's ring colour from the stock footswitch palette (Red .. White), or Rainbow (a small
 step round the colour wheel at each beat) or Random (a random palette colour at each beat), as the HX Stomp's
 tools/features/tap_color.py does for its ring. Default Red, the stock colour.

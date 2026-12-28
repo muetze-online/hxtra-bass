@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """patch_floor_menu.py - HXtra's own category in the Helix Floor's Global Settings (floor_overlay feature menu, added by itself with
-any feature that has settings), as the HX Stomp has its own section: a seventh icon, "HXtra", and behind it a page for each group of
-settings (PAGES), titled "HXtra: <group>". A page shows the settings whose feature the image has; a page without any is left out.
+any feature that has settings), as the HX Stomp has its own section: a seventh icon, "LoXtra", and behind it a page for each group of
+settings (PAGES), titled "LoXtra: <group>". A page shows the settings whose feature the image has; a page without any is left out.
 
 How: the stock menu has six categories on a 3 x 2 grid and fixed switches over them. The grid code becomes 4 x 2 in place (CODE:
 row x 4 for row x 3, 0xff for "no cell"), its positions move (GRID), three arrays it reads through literals get a seventh entry
@@ -49,16 +49,16 @@ for sid, _, choices, default in vs.settings(vs.SETTINGS):     # the virtual sett
     (RANGES if isinstance(choices, int) else INTS)[sid] = choices, default
 RANGES[il.PAD] = (il.PAD_TOP, 0)                # the stock's own setting, wider with inst_level (table)
 PAGES = (                                       # title, IDs (at most six)
-    (b'HXtra: Breathing Line', tuple(s[0] for s in bl.SETTINGS)),
-    (b'HXtra: Meters', tuple(s[0] for s in gr.SETTINGS + dm.SETTINGS + vs.IO_SETTINGS)),
-    (b'HXtra: General', (vs.AUTO_GAIN[0][0], tc.ID, tu.ACTIVATE, tu.LOCK, *(s[0] for s in vs.LOOPER))),
-    (b'HXtra: BPM Display', tuple(s[0] for s in vs.BPM)),
-    (b'HXtra: Instrument', (il.ACTIVE, il.LEVEL)),
-    (b'HXtra: Preset LEDs', tuple(s[0] for s in pc.SETTINGS)),
-    (b'HXtra: Long Press FS1-FS5', tuple(s[0] for s in vs.HOLDS[:5] + vs.HOLD_TIME)),
-    (b'HXtra: Long Press FS7-FS11', tuple(s[0] for s in vs.HOLDS[5:])),
-    (b'HXtra: Virtual FS13-FS17', tuple(s[0] for s in vs.FUNCTIONS)),
-    (b'HXtra: Virtual Test', tuple(s[0] for s in vs.TEST_SETTINGS)),
+    (b'LoXtra: Breathing Line', tuple(s[0] for s in bl.SETTINGS)),
+    (b'LoXtra: Meters', tuple(s[0] for s in gr.SETTINGS + dm.SETTINGS + vs.IO_SETTINGS)),
+    (b'LoXtra: General', (vs.AUTO_GAIN[0][0], tc.ID, tu.ACTIVATE, tu.LOCK, *(s[0] for s in vs.LOOPER))),
+    (b'LoXtra: BPM Display', tuple(s[0] for s in vs.BPM)),
+    (b'LoXtra: Instrument', (il.ACTIVE, il.LEVEL)),
+    (b'LoXtra: Preset LEDs', tuple(s[0] for s in pc.SETTINGS)),
+    (b'LoXtra: Long Press FS1-FS5', tuple(s[0] for s in vs.HOLDS[:5] + vs.HOLD_TIME)),
+    (b'LoXtra: Long Press FS7-FS11', tuple(s[0] for s in vs.HOLDS[5:])),
+    (b'LoXtra: Virtual FS13-FS17', tuple(s[0] for s in vs.FUNCTIONS)),
+    (b'LoXtra: Virtual Test', tuple(s[0] for s in vs.TEST_SETTINGS)),
 )
 PER_PAGE, TITLE_MAX, CHOICE = 6, 63, 16         # knobs a page; the title's buffer less its NUL; a value text's field with its NUL
 
@@ -276,7 +276,7 @@ def patch(l6ia_bytes, log=print):
     for site, (_, name) in LITERALS.items():
         put(site, struct.pack('<I', va + sym[name]))
     e9 = draw_icon(kp.get_entry_swapped(l6ia_bytes, E_INDEX), kp.get_entry_swapped(l6ia_bytes, E_PIXELS))
-    log(f'[+] Helix Floor: Global Settings > HXtra, {len(code)} B of M4 code at {va:#x}, {size} B of texts and tables at {at:#x}; '
+    log(f'[+] Helix Floor: Global Settings > LoXtra, {len(code)} B of M4 code at {va:#x}, {size} B of texts and tables at {at:#x}; '
         + '; '.join(f'{t.decode()[7:]}: {", ".join(map(str, p))}' for t, p in show)
         + f'; value text {"before " + hex(before_text) if before_text else "jump"}')
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0), E_PIXELS: e9})[0]

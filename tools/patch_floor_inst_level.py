@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """patch_floor_inst_level.py - Instrument Level on the Helix Floor (floor_overlay feature inst_level), as the HX Stomp's
-HX_INST_LEVEL (tools/features/inst_level.py): Global Settings > HXtra > Instrument has "Active Instr." (seven instruments) and
+HX_INST_LEVEL (tools/features/inst_level.py): Global Settings > LoXtra > Instrument has "Active Instr." (seven instruments) and
 "Instr. Level" (-15..+15 dB in 0.5 dB steps, each instrument's own), and a preset's Guitar Pad (Input block) can hold a level,
 -12..+12 dB, instead of the pad. The sum, at most +20 dB, goes to inputGain.0 / .1 of the paths whose source is Guitar or Multi
 (with Multi also Aux and Variax: the DSP has one gain a path); every other source stays at 0 dB. No DSP code.

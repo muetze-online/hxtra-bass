@@ -522,7 +522,7 @@ hx_titles:
 .global mn_hx_name
 mn_hx_name:
 hx_name:
-    .asciz "HXtra"
+    .asciz "LoXtra"
     .align 3
 .global mn_w7
 mn_w7:                              @ HXtra's cell's image and label widgets

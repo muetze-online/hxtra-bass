@@ -1,6 +1,6 @@
 @ floor_bpm.s - Helix Floor: the tempo on the Home screen, under the preset number, in the font and colour its settings say, and a
 @ dot left or right of it that is lit while the TAP footswitch's ring is, red on a tap (tools/patch_floor_bpm.py; the HX Stomp's
-@ src/m4/bpm.s). Global Settings > HXtra > BPM Display: Font Size, Color, Dot Position, virtual settings (patch_floor_virtual).
+@ src/m4/bpm.s). Global Settings > LoXtra > BPM Display: Font Size, Color, Dot Position, virtual settings (patch_floor_virtual).
 @   bpm_tick   the beat task's 1 ms sleep, then what the Home screen should show, as two words; a change asks for a repaint
 @   bpm_paint  the home view's paint (the boot registers it): the box this frame has of ours wiped black, the paint before (bpm_else:
 @              the DSP meter's, else the stock), then the dot and the text, by the firmware's own text function

@@ -1,7 +1,7 @@
 @ floor_gr.s - Helix Floor: the GR Meter on the Home screen (tools/patch_floor_gr.py; the HX Stomp's src/m4/gr.s): ten lights for
 @ each compressor whose Mtr Size is on (a 3-Band Comp: for each band), 1 2 3 4 6 8 10 14 19 25 dB, green to red, on the line
 @ between the signal flow and the block panel (y 350), which it covers while it shows, or at the edge Mtr Position names. Further
-@ bars at the same Position stack up from the line or away from the edge. Global Settings > HXtra: Segment Size Small draws 24
+@ bars at the same Position stack up from the line or away from the edge. Global Settings > LoXtra: Segment Size Small draws 24
 @ segments of 1 dB instead of the lights, Show dB the reduction as -NNdb beside the bar, at the end it fills toward.
 @   gr_tick    the beat task's 1 ms sleep, then frame: the bars from the events' last values, a repaint request on a change
 @   gr_panel   the block panel's paint, then sync and the lights

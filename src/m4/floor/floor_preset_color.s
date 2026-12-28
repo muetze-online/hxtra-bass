@@ -1,5 +1,5 @@
 @ floor_preset_color.s - Helix Floor: in Preset footswitch mode each preset's ring in its colour, as the HX Stomp's
-@ src/m4/preset_color.s (tools/patch_floor_preset_color.py). Global Settings > HXtra > This Preset gives the current preset a
+@ src/m4/preset_color.s (tools/patch_floor_preset_color.py). Global Settings > LoXtra > This Preset gives the current preset a
 @ colour of its own, kept in its file as key 0x65 (src/m4/preset_keys.s writes and finds it): lit while the preset is selected,
 @ dimmed while another one of the bank is. A preset without one is lit in Preset LED Color's colour and off while not selected,
 @ as stock lights it red. The stock preset LEDs function 0x280b3970 lights the current preset's ring, then gives every preset ring
@@ -10,7 +10,7 @@
 @             ring stays on in its dim colour
 @   pc_paint  the Home view's paint (frame, view), after what was there: a changed setting recolours the ring it lit, as long
 @             as the LED still shows that colour (Snapshot and Stomp mode light the rings their own way; then nothing)
-@ The settings' ranges and value texts are Global Settings > HXtra's (tools/patch_floor_menu.py INTS).
+@ The settings' ranges and value texts are Global Settings > LoXtra's (tools/patch_floor_menu.py INTS).
 .syntax unified
 .thumb
 

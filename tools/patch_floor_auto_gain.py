@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """patch_floor_auto_gain.py - Global Setting Auto-Gain on the Helix Floor (floor_overlay feature auto_gain; needs dist_mix):
-Global Settings > HXtra (tools/patch_floor_menu.py) > "Dist Mix / Auto-Gain" Off (the default) or On, as Global Settings > Distortion
+Global Settings > LoXtra (tools/patch_floor_menu.py) > "Dist Mix / Auto-Gain" Off (the default) or On, as Global Settings > Distortion
 on the HX Stomp (tools/features/dist_xover.py).
 
 The Stomp's way (the setting inside USB Input Trim, split and posted by DSP code) reaches only the DSP with the USB input. The

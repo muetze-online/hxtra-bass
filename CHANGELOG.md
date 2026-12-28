@@ -10,6 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2026-12-28
 
+- **Helix Floor: the Global Settings category is called LoXtra** (development builds only): the seventh icon and the titles of its pages said HXtra.
 - **Helix Floor: Auto-Gain is Off by default, as on the HX Stomp** (development builds only): Dist Mix Auto-Gain in the Global Settings starts Off, so a distortion block has the stock level until you turn it on. An On or Off saved by an earlier development build is not taken over. Without the switch in the build, the level match stays always on.
 
 ## 2026-12-27

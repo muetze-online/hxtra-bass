@@ -14,7 +14,7 @@ Line's window. After the second one comes the address of the module's gr_covered
 the line), by which patch_floor_breathing_line.py finds it: the line holds still then, as on the Stomp. So the feature goes after every other one that
 takes these places (dsp_meter, bpm) and before breathing_line.
 
-Mtr Position: Middle (on the line), Top, Left, Bottom, Right. Global Settings > HXtra > Meters, as the Stomp's GR Meter section:
+Mtr Position: Middle (on the line), Top, Left, Bottom, Right. Global Settings > LoXtra > Meters, as the Stomp's GR Meter section:
 "Segment Size" Large (the default, the ten lights) or Small (24 segments of 1 dB), "Show dB" Off (the default) or On (a -NNdb readout
 beside the bar). SETTINGS gives them to patch_floor_menu.py, which makes their limits, value texts and page.
 
