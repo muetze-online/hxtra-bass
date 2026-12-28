@@ -54,6 +54,16 @@ The third fault in a row that comes within 60 s of its boot stops the unit as st
 
 On a unit, the all-in 1223b with only this restart added was RAM-run four times, each time selecting preset 002 over USB 21 s after it answered, about 35 s after the app started (that select stopped 1223b alone). The first two selects restarted it: USB went 1 to 2 s after the select and the installed build answered again 21 s later. The third did not: the select timed out, the unit stayed on USB without a restart for 90 s, and a request then timed out too, as on stock. After a 60 s power cut the fourth select restarted it again. The HX Stomp XL's restart is the same code at the same addresses and was not run on a unit.
 
+## A message inside another on the DSP link [the fault: verified on unit, 2026-12-28, HX Stomp, RAM runs; the fix: verified offline, tests/test_hang_guard.py]
+
+The M4 sends the DSP its messages through a class of 28 methods (table `0x28e390d4`, code `0x28da700c` to `0x28da7828`). 26 write one message each: a header of 8 bytes (the command in the top byte, the words that follow in the rest), then its data, in two or more calls of the stream's write, `0x28dabd9c`. That write takes the stream's own lock, but lets it go while it copies into the 1 KB ring and while it waits for room. The link has a recursive mutex, `0x281d3440`, which stock takes only around its batched sends (`0x28da7cb4`, `0x28da82c0`, `0x28da83d8`). So two tasks that send at once can mix their messages.
+
+Storing an IR sends command `0x21` with 8208 bytes of data in one write, which takes about 8 ms or more. While a preset is still loading, another task sends command `0x11` messages of 2.5 KB and more. A test build that noted the start and the end of every write kept this just before a restart: the IR's write of 8208 bytes began, 4.5 ms later the other task's header and its data went in, 17 writes, and the IR's write never ended.
+
+The DSP then takes a word of data for a header. Its dispatcher (SHARC `0x6098ff`) answers -43, no such command; the M4's receive task (`0x28da7adc`) gets it as an error message and stops at `cpsid i; bkpt`, `0x28da7b98`. Stock hangs there until a power cycle; with the restart above, the unit restarts.
+
+The fix points the 26 writers' entries in the table at `hg_link_send`, which takes the link's own mutex, runs the stock method with its stack arguments and lets the mutex go. Nothing but the table refers to the methods. The batched sends already hold the mutex when they call one, and it is recursive. A lock that is refused (in an interrupt) sends as stock does. The HX Stomp XL's link is not mapped yet and stays stock.
+
 ## On the Helix Floor
 
 `tools/patch_floor_hang_guard.py`, `src/m4/floor/floor_hang_guard.s`, `tests/test_floor_hang_guard.py`; in every Floor build since 2026-12-31, no setting [verified offline: disassembly, the tests; on unit: below].

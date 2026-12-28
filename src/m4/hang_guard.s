@@ -75,3 +75,40 @@ hg_notify_blocks:                   @ (message, bytes) -> 0x28d93b1c's result; -
 1:  mov.w r0, #-1                   @ the builder then returns 0, its listener 2, and the fan-out keeps the event for later
     bx lr
 .ltorg
+
+.thumb_func
+hg_link_send:                       @ r12 = a stock method that writes one message to the DSP: it, with the link's lock held
+    push {r4-r7, lr}
+    sub sp, #20                     @ four stack arguments and r3; the caller's own start at sp + 40
+    mov r4, r12
+    mov r5, r0
+    mov r6, r1
+    mov r7, r2
+    str r3, [sp, #16]
+    ldr r0, =LINK_LOCK              @ the stock recursive mutex, which stock takes only around its batched sends
+    ldr r12, =MUTEX_LOCK
+    blx r12
+    ldr r3, [sp, #40]
+    str r3, [sp]
+    ldr r3, [sp, #44]
+    str r3, [sp, #4]
+    ldr r3, [sp, #48]
+    str r3, [sp, #8]
+    ldr r3, [sp, #52]
+    str r3, [sp, #12]
+    ldr r3, [sp, #16]
+    mov r12, r4
+    mov r4, r0                      @ 0: the lock is held (it is refused only in an interrupt)
+    mov r0, r5
+    mov r1, r6
+    mov r2, r7
+    blx r12
+    mov r5, r0
+    cbnz r4, 1f
+    ldr r0, =LINK_LOCK
+    ldr r12, =MUTEX_UNLOCK
+    blx r12
+1:  mov r0, r5
+    add sp, #20
+    pop {r4-r7, pc}
+.ltorg

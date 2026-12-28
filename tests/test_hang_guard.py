@@ -277,3 +277,69 @@ def test_the_xl_notify_builder_has_the_guard_too():
     handler = branch_target(hg.XL.notify_call, built(hg.XL.notify_call, 4))
     ours = branch_target(hg.STOMP.notify_call, reader(built_image())(hg.STOMP.notify_call, 4))
     assert handler >= 0x28e46244 and built(handler, 8) == reader(built_image())(ours, 8)     # cbz r0; ldr.w r12: hg_notify_blocks
+
+
+METHODS, METHODS_END = 0x28da7000, 0x28da7840       # the DSP link's 28 methods
+LINK, STREAM, STREAM_CLASS, STREAM_WRITE = 0x28600100, 0x28600200, 0x28600300, 0x28600400
+SOURCE, SOURCE_CLASS, SOURCE_READ = 0x28600500, 0x28600540, 0x28600580     # what 0x28da7090's messages read the rest from
+WRITERS = [i for i in range(hg.LINK_METHODS) if i not in hg.LINK_NO_WRITE]
+
+
+def send(m4emu, e0, i, fails=False, locked=0):
+    """The link's method i of Entry 0 e0, over a stream -> (its result, the lock, the writes and the unlock in order)."""
+    read = reader(e0)
+    m = m4emu.M4(read(METHODS, METHODS_END - METHODS), METHODS)
+    method = struct.unpack('<I', read(hg.STOMP.link_table + 4 * i, 4))[0] & ~1
+    if not METHODS <= method < METHODS_END:
+        handler = branch_target(method + 8, read(method + 8, 4))
+        m.load(handler, read(handler, method + 12 - handler))
+    log = []
+    lock, unlock = hg.STOMP.mutex
+    m.stub(lock, lambda m: (log.append(('lock', m.reg('r0'))), m.reg('r0', locked)))
+    m.stub(unlock, lambda m: log.append(('unlock', m.reg('r0'))))
+
+    def write(m):
+        n = m.reg('r2')
+        log.append(('write', bytes(m.read(m.reg('r1'), n))))
+        m.reg('r0', 0xffffffff if fails else n)
+    m.stub(STREAM_WRITE, write)
+    m.stub(SOURCE_READ, lambda m: m.reg('r0', m.reg('r2')))
+    m.u32(LINK + 4, STREAM)
+    m.u32(STREAM, STREAM_CLASS)
+    m.u32(STREAM_CLASS + 4, STREAM_WRITE | 1)
+    m.u32(SOURCE, SOURCE_CLASS)
+    m.u32(SOURCE_CLASS, SOURCE_READ | 1)
+    m.write(0x28600800, bytes(range(64)))
+    data = 0x28600800
+    args = {0: (SOURCE, 16, 5, 6), 1: (SOURCE, 16, 5, 6, 7), 2: (5, SOURCE, 16, 6), 23: (data, SOURCE, 16, 5), 24: (data, 5),
+            25: (data, data + 16, 5), 26: (5, data, 6), 27: (data, 2), 19: (5, data, 16)}
+    args = args.get(i, (5, 6, data, 16) if i in (6, 7, 10, 17) else (5, 6, 7, 8))
+    for k, value in enumerate(args[3:]):
+        m.u32(m4emu.STACK_TOP + 4 * k, value)
+    return m.call(method, LINK, *args[:3]), log
+
+
+@pytest.mark.parametrize('i', WRITERS)
+def test_a_message_to_the_dsp_goes_out_whole_under_the_links_lock(m4emu, i):
+    stock_result, stock = send(m4emu, stock_e0(), i)
+    result, built = send(m4emu, built_image(), i)
+    assert stock and {kind for kind, _ in stock} == {'write'}                   # stock: no lock around the message's writes
+    assert result == stock_result
+    assert built == [('lock', hg.STOMP.link_lock), *stock, ('unlock', hg.STOMP.link_lock)]
+
+
+def test_a_message_that_fails_lets_the_lock_go(m4emu):
+    result, log = send(m4emu, built_image(), 19, fails=True)
+    assert result == 0xffffffff - (1 << 32) or result == 0xffffffff
+    assert [kind for kind, _ in log] == ['lock', 'write', 'unlock']
+
+
+def test_a_lock_that_is_refused_is_not_let_go(m4emu):
+    assert [kind for kind, _ in send(m4emu, built_image(), 19, locked=0xffffffff)[1]] == ['lock', 'write', 'write', 'write']
+
+
+def test_the_links_other_methods_are_stock():
+    stock, built = reader(stock_e0()), reader(built_image())
+    for i in range(hg.LINK_METHODS):
+        at = hg.STOMP.link_table + 4 * i
+        assert (stock(at, 4) == built(at, 4)) == (i in hg.LINK_NO_WRITE)
