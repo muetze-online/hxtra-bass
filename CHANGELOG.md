@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-28
+
+- **HXtra bass Edit shows the capture's name on NAM A2 Lite's Model** ([docs/hx-edit.md](docs/hx-edit.md#capture-names-on-nam-a2-lite)): Model was a number only; it now reads like the IR blocks' knob, number and name. Saved values and `.hlx` files stay the same. Make a new copy for it.
+
 ## 2026-12-27
 
 - **Auto-Gain at Mix 50% follows Gain and Frequency together** ([distortion-mix.md](docs/research/features/distortion-mix.md)): with Dist Mix Auto-Gain On, the loudness at Mix 50% was fitted at Gain 5 when Frequency is on, and the same correction served every Gain. All 57 blocks are now measured at Mix 50% at five Gain settings, in Full and Xover, and the correction moves with Gain. Checked on an HX Stomp at eight settings per block, most of them between the fitted ones: 0.3 dB off on average, 0.8 dB before. At Gain 1.25, between the fitted Gains 0 and 2.5, some blocks are still off by up to 3.1 dB in Full and 3.7 dB in Xover (Classic Distortion is the worst), a few of them more than before; at the other Gains checked it is 1.1 dB at most in Full. In Xover at the lowest Gain some blocks have next to no distorted signal, and Mix 50% stays 4 to 11 dB quieter on five of them. The balance at Mix 50% changes with Auto-Gain Off too; Mix 0% and 100% do not.

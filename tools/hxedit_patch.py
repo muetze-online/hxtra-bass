@@ -39,7 +39,8 @@ everything is read from the user's own files at patch time):
                         labels (keys, types and ranges stay the donor's, .hlx files unchanged); lists that point to
                         the entry (Stereo > use_subcategory) get a copy of the original
   HelixModelDefs.bin    with that relabel the donor's definition takes the display types of the image's model (NAM's
-                        Polarity Normal/Inverted, Q 0.7/1.4/2.8, Model as a number). HX Edit shows every variant of a
+                        Polarity Normal/Inverted, Q 0.7/1.4/2.8, Model as a number, or with the
+                        capture's name: hxedit_irnames.py). HX Edit shows every variant of a
                         definition (…Mono, …Stereo) through its one catalog entry, so the donor's other variant
                         (Xenomorph Fuzz Stereo) is shown as the image's model too (tested on the unit 2026-12-01).
                         --keep-xenomorph leaves the donor as it is (no relabel, no types): HX Edit shows the image's
@@ -58,7 +59,10 @@ everything is read from the user's own files at patch time):
                         is, with a note
   Contents/MacOS/HX Edit  for an image with Instrument Level the types of four global settings, so that Restore From Backup
   HX Edit.exe           brings the instruments' names back (hxedit_globals.py), on Apple silicon, Intel Macs and Windows
-  HX Edit.exe (Windows) the same for HX Edit 3.82's HX Edit.exe (51 instructions and two small functions of our own in
+  Contents/MacOS/HX Edit  for an image with NAM A2 Lite three places, so that Model shows the name of the capture in its slot,
+  HX Edit.exe           as the IR blocks do (hxedit_irnames.py), on Apple silicon, Intel Macs and Windows; a program it does
+                        not know stays as it is, and Model shows its number
+  HX Edit.exe (Windows) both block rows for HX Edit 3.82's HX Edit.exe (51 instructions and two small functions of our own in
                         padding, hxedit_rows.py), Line 6's signature taken off (the change breaks it). Any other
                         HX Edit.exe stays as it is: the copy shows the top row only, with a note
 The *.models files are left alone: HX Edit does not load them (no such file name in the program).
@@ -1456,6 +1460,8 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
             log(f'{app}: already patched for this image; nothing to do')
             if old.get('rows') in (None, 'not on Windows yet') and takes_rows(image):   # Windows: before 2026-12-21
                 log('! made before the patch showed both block rows: make a new copy for that')
+            if 'slot_names' not in old and INDEX_TYPE in old.get('types', ()):              # before 2026-12-28
+                log('! made before Model showed the capture\'s name: make a new copy for that')
             return None
         raise PatchError(f'{app} is patched for {old.get("image")} (--labels {old.get("labels")}, shared mode '
                          f'{old.get("shared", "donor")}): start from an unpatched copy')
@@ -1464,6 +1470,8 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     plan = make_plan(sm, im, cat, labels_mode, pids, (dsp_costs(stock), dsp_costs(image)), shared,
                      (browser_pids(stock), browser_pids(image)))
     plan_pad(plan, cat, image)
+    import hxedit_irnames                                 # here, as the program's other changes: a page may lack it
+    hxedit_irnames.plan_names(plan, im, program(app), INDEX_TYPE)
     files = apply_plan(plan, cat)
     for n, data in files.items():
         if isinstance(data, bytes):
@@ -1489,6 +1497,8 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     note['guitar_pad'] = plan.get('pad')
     note['rows'] = plan['rows'] = patch_rows(app, image)             # first: it knows HX Edit.exe by its SHA-256
     note['names'] = plan['names'] = patch_names(app, image)
+    hxedit_irnames.write(plan, program(app))
+    note['slot_names'] = plan['slot_names']
     note['branded'] = brand_app(app, name, log, icon)
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)
@@ -1682,6 +1692,9 @@ def report(plan, log=print):
         log('+ Restore From Backup brings the instrument names back (Instrument Level)')
     elif plan.get('names'):
         log(f'! Instrument Level: Restore From Backup loses the instrument names: {plan["names"]}')
+    if plan.get('slot_names'):
+        import hxedit_irnames
+        log(hxedit_irnames.said(plan))
 
 
 def check_rows(app, image):
@@ -1700,6 +1713,14 @@ def check_rows(app, image):
     return []
 
 
+def check_slot_names(app, cat):
+    """check's part for a float knob that shows the names of the unit's slots (hxedit_irnames): the program has to know it."""
+    import hxedit_irnames
+    floats = [f'{did} {s_(q[z("symbolicID")])}' for did in cat.defs_by_id for q in cat.def_params(did)
+              if s_(q.get(z('displayType'))) == hxedit_irnames.IR_SELECT and q.get(z('valueType')) == 1]
+    return hxedit_irnames.problems(floats, program(app))
+
+
 def rows_state(path):
     """{arch: True (both rows), False (the top row only) or why neither} for each code of the program at PATH
     (hxedit_rows.has_both); {'program': why} for one with neither."""
@@ -1708,7 +1729,9 @@ def rows_state(path):
         data = f.read()
     try:
         if hxedit_rows._pe(data):                       # known by its SHA-256: without the names' types (patch_names)
-            import hxedit_globals
+            import hxedit_globals                       # and the slots' names (hxedit_irnames)
+            import hxedit_irnames
+            data = hxedit_irnames.undo_win(data)
             if True in hxedit_globals.state(data).values():
                 data = hxedit_globals.patch(data, undo=True)[0]
         return hxedit_rows.has_both(data)
@@ -1856,7 +1879,8 @@ def check(app, image, stock):
             if did is None:
                 continue
             have = def_types(cat, did)
-            want = shared_types(m, names, cat, learned, note.get('labels', 'own'), {})
+            import hxedit_irnames
+            want = hxedit_irnames.as_planned(shared_types(m, names, cat, learned, note.get('labels', 'own'), {}), have, INDEX_TYPE)
             off = {k: (have.get(k), v) for k, v in want.items() if v and have.get(k) != v}
             if off:
                 bad.append(f'{name}: {did} display types (copy, image) {off}')
@@ -1890,6 +1914,7 @@ def check(app, image, stock):
     for did in {cat.defs_id(e[0]) for pid, e in enumerate(entries) if pid in new} - {None}:
         if any(m.get(z('hidden')) for _, m in cat.bin_occ(did)):
             bad.append(f'{did}: the image lists it, HX_ModelCatalog.bin hides it')
+    bad += check_slot_names(app, cat)
     return bad
 
 
@@ -2245,6 +2270,8 @@ def main(argv=None):
                              'keep' if args.keep_xenomorph else 'model', (browser_pids(args.stock), browser_pids(args.image)))
             plan['rows'] = patch_rows(args.app, args.image, write=False)
             plan['names'] = patch_names(args.app, args.image, write=False)
+            import hxedit_irnames
+            hxedit_irnames.plan_names(plan, im, program(args.app), INDEX_TYPE)
             report(plan)
         elif args.cmd == 'patch':
             if args.src:
