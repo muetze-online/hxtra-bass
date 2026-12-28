@@ -96,7 +96,7 @@ Apart from the two block rows, the names in a backup and the capture names (next
 
 ## Capture names on NAM A2 Lite
 
-NAM A2 Lite's Model picks one of the unit's IR slots. The copy shows the slot's name next to the number, as HX Edit does on its IR blocks (`7: My Capture`), and `<EMPTY>` for a slot with nothing in it. The names are the ones HX Edit has read from the unit for its IR list.
+NAM A2 Lite's Model picks one of the unit's IR slots. The copy shows the slot's name next to the number, as HX Edit does on its IR blocks (`7: My Capture`), and `<EMPTY>` for a slot with nothing in it. The names are the ones HX Edit has read from the unit for its IR list. Tried on an HX Stomp and a Helix Floor with HX Edit 3.82 on an Apple silicon Mac: turning the knob, the list, saving, export and import. The Windows and Intel changes ran in an emulator only.
 
 - Only the display changes: the saved value, the knob's key, type and range, and `.hlx` files stay as they are.
 - The knob ends at 128, the last slot. A preset with a higher Model keeps it until you turn the knob in HX Edit, which shows 128 for it. 0 reads as `<EMPTY>`.
