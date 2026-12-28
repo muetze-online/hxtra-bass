@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-28
+
+- **HXtra bass Edit shows the capture's name on NAM A2 Lite's Model** ([docs/hx-edit.md](docs/hx-edit.md#capture-names-on-nam-a2-lite)): Model was a number only; it now reads like the IR blocks' knob, number and name. Saved values and `.hlx` files stay the same. Make a new copy for it.
+
 ## 2026-12-27
 
 - **Fix: HXtra bass Edit keeps both blocks of a column when it reads a preset again** ([docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows)): when the Split or the Merge changed at the HX Stomp while a preset was open, HX Edit gave the two blocks of a column one number and showed the bottom one only. The unit kept every block. `check` names a copy without the fix; make a new one.
