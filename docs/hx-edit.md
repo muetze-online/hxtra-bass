@@ -137,7 +137,7 @@ python3 tools/hxedit_patch.py --stock path/to/Helix_Floor_v3.80.0_0x7d01f5efb.hx
 ```
 
 - **One copy per unit and build.** The HX Stomp and the Floor use some preset IDs for different blocks (380 is the MIDI block on the HX Stomp and NAM A2 Lite on the Floor), so a copy made for one doesn't fit the other. `check` and `patch` refuse the mix.
-- **NAM A2 Lite** is a block of its own on the Floor (preset ID 380), listed under **Amp > NAM** with its eight knobs. Model reads as a number from 1 to 128; HX Edit doesn't know the captures' names.
+- **NAM A2 Lite** is a block of its own on the Floor (preset ID 380), listed under **Amp > NAM** with its eight knobs. Model reads as a number from 1 to 128 with the capture's name next to it ([Capture names on NAM A2 Lite](#capture-names-on-nam-a2-lite)).
 - **Metronome, MIDI and Phones** are blocks of their own too (preset IDs 381, 518 and 517), listed under Looper, Modulation and Send/Return.
 - **Guitar Pad** shows a preset's level in dB when the build has Instrument Level.
 - **Both block rows** and eight snapshots are stock on the Floor and need no patch.
