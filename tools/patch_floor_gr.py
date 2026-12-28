@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""patch_floor_gr.py - the GR Meter on the Helix Floor's Home screen (floor_overlay feature gr; stock base only): ten lights on
-the line between the signal flow and the block panel, or at a screen edge, for each compressor whose Mtr Size is on, as the HX Stomp's
-tools/features/gr.py. The stock meter in a compressor's panel stays as it is.
+"""patch_floor_gr.py - the GR Meter on the Helix Floor's Home screen (floor_overlay feature gr, both bases): ten lights on
+the line between the signal flow and the block panel, or at a screen edge, for each compressor whose Mtr Size is on, the first two in
+path order, as the HX Stomp's tools/features/gr.py; a 3-Band Comp has a stack of three thin bars. The stock meter in a compressor's panel stays as it is.
 
   Entry 4, 5, 0  the knobs Mtr Position, Mtr Direction and Mtr Size (Off by default) after the own ones of the fourteen compressors
                  (patch_comp.py's records, blobs and counts; the state records' second word the Floor's, STATE_TAG)
@@ -15,17 +15,22 @@ the line), by which patch_floor_breathing_line.py finds it: the line holds still
 takes these places (dsp_meter, bpm) and before breathing_line.
 
 Mtr Position: Middle (on the line), Top, Left, Bottom, Right. Global Settings > HXtra > Meters, as the Stomp's GR Meter section:
-"Segment Size" Large (the default, the ten lights) or Small (24 segments of 1 dB), "Show dB" Off (the default) or On (a -NNdb readout
-beside the bar). SETTINGS gives them to patch_floor_menu.py, which makes their limits, value texts and page.
+"Segment Size" Large (the default, the ten lights), Small (24 segments of 1 dB) or Number (the reduction in tenths of a dB, no bar),
+"Show dB" Off (the default) or On (the bars and the reduction in whole dB). SETTINGS gives them to patch_floor_menu.py, which makes
+their limits, value texts and page. Each compressor has its own number, a 3-Band Comp its largest band's, at the end its bars fill
+toward; two at one Position move apart.
+
+Other than on the Stomp: the Home screen shows the selected block's panel too, so there is no Edit view with rules of its own; at
+Middle a stack is no lower than a single bar, whose lowest row is 354 (355 on is the stock meter's scale), its bars are 1 px apart
+there, and a number stays above that row; at Left and Right a number lies beyond both compressors' bars.
 
 The module holds the Stomp's code for the subscriptions, the knobs and the bars line for line, but for the Floor's offsets in the
 DSP model, its 32 blocks with their IDs, its own unsubscribe and a slot gone silent (CHANGES): selecting another block takes the
-subscriptions with the stock meter's, so the meter subscribes again after about half a second and holds its last value until then. shared() makes those blocks from src/m4/floor/gr_base.s, the Stomp's
-gr.s of the port (2026-12-20); patch()
-refuses a module they are not in.
+subscriptions with the stock meter's, so the meter subscribes again after about half a second and holds its last value until then.
+shared() makes those blocks from src/m4/gr.s; patch() refuses a module they are not in. A change of the Stomp's blocks goes into
+floor_gr.s too (drifted() names them).
 Floor functions (CALLED) and what the module relies on were read in the stock image (Ghidra, disassembly) and on a unit
-2026-12-20. Checked: tests/test_floor_gr.py (emulator, on the built image); on a unit 2026-12-20: Middle, two and three compressors
-(before the edges, the kept pixels and the shorter hold, which have not run on one yet)."""
+2026-12-20. Checked: tests/test_floor_gr.py (emulator, on the built images of both bases)."""
 import hashlib
 import os
 import struct
@@ -45,7 +50,7 @@ from patch_floor_mirror import add_code, assemble, jump, offset
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_gr.s')
-STOMP_MODULE = 'src/m4/floor/gr_base.s'               # the Stomp's gr.s as of the port; its later changes are not on the Floor
+STOMP_MODULE = 'src/m4/gr.s'
 STOMP_SRC = os.path.join(ROOT, STOMP_MODULE)
 
 # Device block: Helix Floor 3.80.0, Entry 0
@@ -70,7 +75,7 @@ STOCK = (            # what else the module relies on: (address, bytes, what)
 )
 SEG_SIZE, SHOW_DB = gr.SETTINGS
 SETTINGS = (         # spare main-store IDs (HX Unbound Floor FINDINGS), as patch_floor_breathing_line.SETTINGS; their records: floor_gr.s
-    (132, b'Segment\nSize', SEG_SIZE.values[:2], SEG_SIZE.default),
+    (132, b'Segment\nSize', SEG_SIZE.values, SEG_SIZE.default),
     (119, b'Show dB', SHOW_DB.values, SHOW_DB.default),
 )
 SLEEP_SITE, SLEEP_ARG, SLEEP = bpm.SLEEP_SITE, bpm.SLEEP_ARG, bpm.SLEEP
@@ -79,15 +84,16 @@ PAINT_LIT = bpm.PAINT_LIT
 ENTRIES, ENTRIES_LEN = bl.GR_PANEL - 8, 0x20   # gr_tick's jump, gr_panel's jump, gr_covered's address
 ENTRIES_MD5 = '162f8df5978330fb0bb9f6b28133e7bf'            # its stock bytes (Entry 2's, as the copy has them)
 
-# gr_base.s's blocks in floor_gr.s: name -> (first line's start, the start of the line after the last)
+# gr.s's blocks in floor_gr.s: name -> (first line's start, the start of the line after the last)
 BLOCKS = {
-    'equates': ('.equ MAXC,', '.if GR_XL'),
+    'equates': ('.equ MAXC, 2', '.if GR_XL'),
     'frame': ('frame:', 'stockdiv:'),                       # with barword
     'repaint': ('repaint:', 'layout:'),
     'lights': ('lights:', '.if !GR_XL'),                    # with colours
-    'segcolours': ('segcolours:', '.endif'),                # with glyphs
+    'segcolours': ('segcolours:', '.endif'),
     'names': ('comps:', 'data:'),
-    'abo_at': ('abo_at:', 'barbufs:'),                      # with barat
+    'abo_at': ('abo_at:', '.if !GR_XL'),
+    'barat': ('barat:', 'barbufs:'),
     'bars': ('bars:', 'live:'),                             # with fdb, fstep and knob
     'live': ('live:', 'drop:'),
     'drop': ('drop:', '.thumb_func'),
@@ -96,9 +102,15 @@ BLOCKS = {
 }
 CHANGES = {          # what differs on the Floor, in these blocks: name -> [(the Stomp's text, the Floor's, how often)]
     'equates': [
+        ('.endif\n', '', 1),           # of the Stomp's and the XL's MAXC
+        ('@ the first two in path order, as the Helix Floor meters them\n', '@ compressors metered: the first two in path order\n', 1),
         ('.equ STALE, 1024                    @ a slot silent that long reads 0 dB and has sync subscribe afresh (about 1 s: [hypothesis] ~1 kHz frames)\n',
          '.equ STALE, 384                     @ a slot silent that long has sync subscribe afresh, silent twice as long it reads 0 dB (0.5 to 0.7 s:\n'
          '                                    @ 570 to 760 frames/s; its events come every 100 ms, 306 ms apart at most [verified on unit, 2026-12-20])\n', 1),
+    ],
+    'frame': [
+        ('    orr r0, r0, #0x70\n', '    orr r0, r0, #0x70\n'
+         "    orrs r0, r4                     @ of a stack: gr_draw's lowest row\n", 1),
     ],
     'bars': [             # the meter after the stock meter's end took our subscriptions: shorter, and the last value instead of dark
         ('    ldr r1, [r6, #S_AGE]\n'
@@ -123,9 +135,6 @@ CHANGES = {          # what differs on the Floor, in these blocks: name -> [(the
          '    movs r0, #0\n'
          '    str r0, [r6, #S_VAL]\n'
          '    str r0, [r6, #S_AGE]\n', 1),
-        ("It lies beyond the bar's room, 10 px across, at Left and Right\n", "It lies beyond the bar's room, 18 px across, at Left and Right\n", 1),
-        ('    add.w r12, r2, #10              @ 40; when', '    add.w r12, r2, #18              @ 61; when', 1),      # READ_H, READ_W
-        ('    addeq.w r12, r2, #40\n', '    addeq.w r12, r2, #61\n', 2),
     ],
     'live': [
         ('    add.w r2, r0, #0x4400\n    ldr r2, [r2]\n', '    add.w r2, r0, #0x5000\n    ldr r2, [r2, #0x60]\n', 1),

@@ -1,5 +1,5 @@
-"""floor_overlay feature gr (tools/patch_floor_gr.py, src/m4/floor/floor_gr.s) on the stock Floor base (HELIX_FLOOR_HXF), alone,
-before Breathing Line and with every feature, built through floor_overlay's main.
+"""floor_overlay feature gr (tools/patch_floor_gr.py, src/m4/floor/floor_gr.s) on both Floor bases (stock HELIX_FLOOR_HXF, HX Unbound
+HXTRA_FLOOR_BASE), alone, before Breathing Line and with every feature, built through floor_overlay's main.
 
 The source: every block the Floor shares with the Stomp's src/m4/gr.s is in floor_gr.s once, as the Stomp has it now but for
 patch_floor_gr.CHANGES.
@@ -10,8 +10,9 @@ The M4, the built image's own Entry 0 in the emulator: the scan of the DSP model
 subscriptions with the firmware's own subscribe and dispatcher on a block's list in RAM, gr_unlink on every place in a list, the
 lights in the frame pixel by pixel at every Mtr Position, what was under a light coming back when it goes out, the lower blocks' costs
 showing through Middle's, what the last bar leaves, a slot gone silent, Breathing Line still under
-them at Middle only; Segment Size Small's 24 segments and Show dB's readout, as the settings' records in the store say.
-Stubbed, so not covered: the event getter, the subscribe's look at the block's own events, the knob getter, the locks, the stock paints, the redraw request. Not covered: the real
+them at Middle only; Segment Size Small's 24 segments and Number, a 3-Band Comp's stack of three, and each compressor's number (Show
+dB, Number) at its bars' end, as the settings' records in the store say.
+Stubbed, so not covered: the text's drawing (the stub draws the font's own dots; its width is the firmware's), the event getter, the subscribe's look at the block's own events, the knob getter, the locks, the stock paints, the redraw request. Not covered: the real
 events and their rate, the render task and the LCD on the unit, saving the knobs (muetze's test)."""
 import os
 import struct
@@ -26,6 +27,7 @@ for d in ('tools', 'tools/sharc'):
 import floor_budget as bud  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
+import image_store  # noqa: E402
 import m4asm  # noqa: E402
 import patch_comp as pc  # noqa: E402
 import patch_floor_bpm as bp  # noqa: E402
@@ -37,6 +39,7 @@ import patch_floor_menu as mn  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_preset_color as fpc  # noqa: E402
 from features import gr  # noqa: E402
+from test_floor_bpm import GLYPHS, fonts, width  # noqa: E402
 from test_floor_label_color import bl_target  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
@@ -51,10 +54,13 @@ FIND, EVENT_AT = 0x10010abc, 0x10010e38         # in the subscribe: a handle's e
 MODEL, NODE_TABLE, EVENT_TABLE = 0x29f10000, 0x29f18000, 0x29f19000      # the DSP model, its nodes' table and the owners' table
 NODES, OBJS, RECTS = 0x29f1a000, 0x29f20000, 0x29f28000                  # block objects (0x80 each), their handles (0x40), rect nodes
 DEVICE, VTABLE, NOTED = 0x29f2a000, 0x29f2a100, 0x29f2a200               # what a handle starts with: its device, told of a subscriber
+BANDS = next(k for k, name in enumerate(pc.COMP_MODELS) if '3' in name or 'Multi' in name)      # the 3-Band Comp
 COLOURS = (0x00ff00, 0x66ff00, 0xb3ff00, 0xffff00, 0xffd000, 0xffa500, 0xff7f00, 0xff5500, 0xff2a00, 0xff0000)
-A_NC, A_NS, A_TAB, ENT, EVS, SLOT = 0, 4, 8, 32, 104, 0x78               # gr.s's abo
+A_NC, A_NS, A_TAB, ENT, EVS, SLOT = 0, 4, 8, 32, 72, 0x78               # gr.s's abo
 S_REC, S_SUB, S_VAL, S_AGE = 0x10, 0x50, 0x70, 0x74
 BAR, NBAR = 32, 6
+TEXT, TEXT_SIZE = 0x2808c760, 0x2808c4d0
+BASES = {'stock': 'HELIX_FLOOR_HXF', 'unbound': 'HXTRA_FLOOR_BASE'}
 FRAMES = 64                                                             # a repaint is asked for at most this often, in ticks (1 ms)
 EQUATES = dict(A_NC=A_NC, A_NS=A_NS, A_TAB=A_TAB, EVS=EVS, SLOT=SLOT, S_REC=S_REC, S_SUB=S_SUB, S_VAL=S_VAL, S_AGE=S_AGE,
                NBAR=NBAR, BAR=BAR)
@@ -112,21 +118,23 @@ class Image:
         return (self.words(g.ENTRIES + 4)[0] & ~1) - sym['gr_tick'], code, sym
 
 
-@pytest.fixture(scope='module')
-def images(tmp_path_factory):
-    """{features: Image}, stock under ''"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out = {'': Image(stock)}
+@pytest.fixture(scope='module', params=BASES)
+def images(request, tmp_path_factory):
+    """{features: Image} on a base, the base itself under ''; every feature but screen_mirror on Unbound's, which has its own"""
+    base = os.environ.get(BASES[request.param])
+    if not base or not os.path.exists(base) or not os.path.exists(m4asm.CLANG):
+        pytest.skip(f'{BASES[request.param]} not set or no clang')
+    out = {'': Image(base)}
     for names in CASES:
         path, argv = str(tmp_path_factory.mktemp('floor') / 'out.hxf'), sys.argv
-        sys.argv = ['floor_overlay.py', stock, '-o', path, '--features', names]
+        built = [n for n in names.split(',') if request.param == 'stock' or n != 'screen_mirror']
+        sys.argv = ['floor_overlay.py', base, '-o', path, '--features', ','.join(built)]
         try:
             fo.main()
         finally:
             sys.argv = argv
         out[names] = Image(path)
+    out[''].base, out[''].all = request.param, built
     return out
 
 
@@ -140,16 +148,18 @@ def test_only_its_entries_change(images):
 def test_needs(images):
     """floor_budget's numbers cover the built image's, and every feature together fits as built."""
     a, b, need = images[''].entries, images['gr'].entries, bud.NEEDS['gr']
+    assert len(images['gr'].module()[1]) == need['m4']
     grown = [len(y) - len(x) for x, y in zip(a, b)]
     ids = mn.own(images['gr'].rd)              # the menu's table and texts come with the settings
     menu = len(mn.data(ids, mn.pages(set(ids)), 0)[0])
     assert menu <= bud.NEEDS['menu']['m4']
-    assert grown[0] == need['m4'] + menu and grown[5] == need['db'] and need['meta'] - 400 < grown[4] <= need['meta'], grown
-    names = list(fo.FEATURES)
-    room = bud.free(images[''].l6ia, fo.BASES['stock'])
+    # Unbound's base has gaps the module goes into and moves its tables: its entries' lengths say nothing there
+    assert images[''].base != 'stock' or grown[0] == need['m4'] + menu and grown[5] == need['db'] and need['meta'] - 400 < grown[4] <= need['meta'], grown
+    names = images[''].all
+    room = bud.free(images[''].l6ia, fo.BASES[images[''].base])
     assert not bud.check(room, names)
     meta = sum(bud.NEEDS.get(n, {}).get('meta', 0) for n in names) - bud.shared('meta', names)
-    assert meta - 2_000 < len(images[ALL].e3) - len(images[''].e3) <= meta
+    assert images[''].base != 'stock' or meta - 2_000 < len(images[ALL].e3) - len(images[''].e3) <= meta
 
 
 @pytest.mark.firmware
@@ -250,13 +260,15 @@ class Unit:
         m.stub(g.CALLED['ctx'][0], lambda m: m.reg('r0', 0x29f30000))
         m.stub(g.CALLED['event'][0], self._event)
         m.stub(g.CALLED['knob_get'][0], self._knob)
+        m.write(GLYPHS, fonts(img.entries[8]))
+        m.stub(TEXT, self._text)
 
     def setting(self, sid, value):
         self.m.write(0x284e80ac + 40 * sid + 8, struct.pack('<2I', 2, value))
 
     def fill(self, **shown):
         """A stock paint of the whole screen: BACK, black where Middle's lights go but for the line; shown: {(x, y): colour} on it."""
-        self.screen = [0 if 312 <= y < 355 and y not in (350, 351) else BACK for y in range(H) for _ in range(W)]
+        self.screen = [0 if 308 <= y < 355 and y not in (350, 351) else BACK for y in range(H) for _ in range(W)]
         for (x, y), c in shown.get('shown', {}).items():
             self.screen[W * y + x] = c
         self.m.write(FB, struct.pack(f'<{W * H}H', *self.screen))
@@ -266,6 +278,14 @@ class Unit:
         for (x, y), c in shown.items():
             self.screen[W * y + x] = c
             self.m.write(FB + 2 * (W * y + x), struct.pack('<H', c))
+
+    def _text(self, m):
+        """The firmware's text as its dots alone: (frame, text, size, x, y, font, colour, anchor, 1)."""
+        y, font, colour, anchor, dots = struct.unpack('<5I', m.read(m.reg('sp'), 20))
+        text = m.read(m.reg('r1'), m.reg('r2'))
+        assert (m.reg('r0'), font, colour, anchor, dots, text[-1]) == (FB, 0, 0xfffff0, 0, 1, 0)
+        for dx, dy in dots_of(self.img, text.split(b'\0')[0].decode()):
+            m.write(FB + 2 * (W * (y + dy) + m.reg('r3') + dx), struct.pack('<H', 0xfffe))
 
     def _event(self, m):
         assert m.reg('r0') == EVENT_TABLE
@@ -371,9 +391,25 @@ class Unit:
 LINE = {(x, y): 0 for y in (350, 351) for x in range(W)}
 
 
+def off_the_line(got, *positions):
+    """Without the line's rows when nothing is at Middle: black after Middle's last lights until the stock paint draws the line again."""
+    return got if 0 in positions else {at: c for at, c in got.items() if at not in LINE}
+
+
+def dots_of(img, text):
+    """The dots of a text in 10_regular, from the image's own font: {(x, y)} from its top left."""
+    out, x = set(), 0
+    for c in text:
+        w, h, item = struct.unpack_from('<3I', fonts(img.entries[8]), 4 + 12 * ord(c))
+        at, n = image_store.item(img.entries[9], item)
+        out |= {(x + k % w, k // w) for k, v in enumerate(struct.unpack_from(f'<{n // 2}H', img.entries[9], at)) if v}
+        x += width(fonts(img.entries[8]), 0, c) + struct.unpack_from('<I', fonts(img.entries[8]))[0]
+    return out
+
+
 def lights(n, top, height, reverse=False):
-    return {(2 + 80 * (9 - j if reverse else j) + x, top + y): rgb555(COLOURS[j])
-            for j in range(n) for x in range(76) for y in range(height)}
+    return {((730 - 72 * j if reverse else 2 + 72 * j) + x, top + y): rgb555(COLOURS[j])
+            for j in range(n) for x in range(68) for y in range(height)}
 
 
 def side(n, left, thick, reverse=False):
@@ -391,27 +427,21 @@ def edge(pos, n, offset, thick, reverse=False):
 # ---- Segment Size Small and Show dB
 SEG, SHOW = (sid for sid, *_ in g.SETTINGS)
 TYPE, SIZE = bl.SETTINGS[0][0], bl.SETTINGS[3][0]
-FONT = {'0': '111101101101111', '1': '010110010010111', '2': '111001111100111', '3': '111001111001111', '4': '101101111001001',
-        '5': '111100111001111', '6': '111100111101111', '7': '111001010010010', '8': '111101111101111', '9': '111101111001111',
-        '-': '000000111000000', ' ': '000000000000000', 'd': '001001111101111', 'b': '100100111101111'}   # rows top down
-DARK, LIT = 0x8841, 0xfffe
+LARGE, SMALL, NUMBER = range(3)
 
 
 def segments(img, pos, n, at, thick, reverse=False):
-    """n of Small's 24 segments, 1 dB first, wider gaps after 3, 6, 12 and 18 dB; at: the bar's first row (Left, Right: column)."""
+    """n of Small's 24 segments, 1 dB first, evenly spaced; at: the bar's first row (Left, Right: column)."""
     _, code, sym = img.module()
     out = {}
     for j, c in enumerate(struct.unpack_from('<24H', code, sym['segcolours'])[:n]):
-        gaps = sum(j >= k for k in (3, 6, 12, 18))
         colour = (c & 31) << 10 | (c >> 6 & 31) << 5 | c >> 11                  # the Stomp's table has blue on top
         if pos in (2, 4):
-            a = 68 + 9 * j + 6 * gaps
-            a = 68 + 238 - 7 - (a - 68) if reverse else a
-            out.update({(at + x, a + y): colour for x in range(thick) for y in range(7)})
+            a = 68 + 10 * (23 - j if reverse else j)
+            out.update({(at + x, a + y): colour for x in range(thick) for y in range(8)})
         else:
-            a = 2 + 32 * j + 8 * gaps
-            a = 800 - 28 - a if reverse else a
-            out.update({(a + x, at + y): colour for x in range(28) for y in range(thick)})
+            a = 772 - 30 * j if reverse else 2 + 30 * j
+            out.update({(a + x, at + y): colour for x in range(26) for y in range(thick)})
     return out
 
 
@@ -420,18 +450,70 @@ def first(pos, thick):
     return {0: 348 if thick == 5 else 355 - thick, 1: 0, 2: 0, 3: H - thick, 4: W - thick}[pos]
 
 
-def readout(pos, db, at, thick, reverse=False):
-    """-NNdb, 3 px a dot on a dark cell of 59 x 17, beside the bar at the end it fills toward."""
-    x, y = {1: (0, at + thick + 1), 2: (at + thick + 2, 0), 4: (at - 61, 0)}.get(pos, (0, at - 18))
-    if pos in (2, 4):
-        y = 68 if reverse else 289
-    else:
-        x = 2 if reverse else 739
-    out = {(x + dx, y + dy): DARK for dx in range(59) for dy in range(17)}
-    for k, ch in enumerate((' ' if db == 0 else '-') + f'{db:02d}db'):
-        for p, bit in enumerate(FONT[ch]):
-            if bit == '1':
-                out.update({(x + 1 + 12 * k + 3 * (p % 3) + dx, y + 1 + 3 * (p // 3) + dy): LIT for dx in range(3) for dy in range(3)})
+def tenths(db):
+    """What the module makes of a reduction, in tenths of a dB: through 1/256 octaves."""
+    return int(int(db * 256 / 6.0206) * 60.206 / 256 + 0.5)
+
+
+def whole(db):
+    """... and in whole dB."""
+    return int(int(db * 256 / 6.0206) * 6.0206 / 256 + 0.5)
+
+
+def number(img, text, x, y, left):
+    """A number's box and its dots at the box's left or right."""
+    w = 74 if '.' in text else 59
+    at = 2 if left else w - 2 - width(fonts(img.entries[8]), 0, text)
+    out = {(x + dx, y + dy): 0x20 for dx in range(w) for dy in range(19)}
+    dots = {(x + at + dx, y + dy): 0x7ffe if 342 <= y + dy < 350 else 0xfffe for dx, dy in dots_of(img, text)}
+    assert dots.keys() <= out.keys()
+    return {**out, **dots}
+
+
+def meter(img, *comps, seg=LARGE, show=0):
+    """The pixels of the compressors' meters, (Position, Reverse, Size, a reduction for each of its events) each, at most two."""
+    out, taken, spans = {}, {}, []
+    if any(pos == 0 for pos, *_ in comps):
+        out.update(LINE)
+    for pos, reverse, size, *dbs in comps:
+        thick = 5 * size if len(dbs) == 1 else (3, 5, 6, 7)[size - 1]
+        gap, rows = 2 if pos else 1, []
+        for db in dbs:
+            off = taken.get(pos, 2 if pos == 0 and size == 1 and len(dbs) == 1 else 0)
+            at = {0: 355 - off - thick, 1: off, 2: off, 3: H - off - thick, 4: W - off - thick}[pos]
+            taken[pos] = off + thick + gap
+            rows += [at, at + thick]
+            if seg == SMALL:
+                out.update(segments(img, pos, min(whole(db), 24), at, thick, reverse))
+            elif seg == LARGE:
+                n = sum(db >= x for x in (1, 2, 3, 4, 6, 8, 10, 14, 19, 25))
+                out.update(side(n, at, thick, reverse) if pos in (2, 4) else lights(n, at, thick, reverse))
+        spans.append((min(rows), max(rows)))
+    if seg != NUMBER and not show:
+        return out
+    boxes = []
+    for (pos, reverse, size, *dbs), (lo, hi) in zip(comps, spans):
+        t = tenths(max(dbs))
+        text = f'{"-" if t else ""}{t // 10}.{t % 10}dB' if seg == NUMBER else f'{"-" if whole(max(dbs)) else ""}{whole(max(dbs))}dB'
+        w = 74 if seg == NUMBER else 59
+        if pos in (2, 4):                       # beside every bar there
+            lo, hi = (f(s[k] for s, c in zip(spans, comps) if c[0] == pos) for k, f in ((0, min), (1, max)))
+            boxes.append([text, hi + 1 if pos == 2 else lo - 1 - w, 68 if reverse else 287, pos == 2])
+        else:
+            last = 336 if pos == 0 else 461
+            boxes.append([text, 1 if reverse else 799 - w, min(max((lo + hi - 1) // 2 - 9, 0), last), bool(reverse)])
+    if len(boxes) == 2 and comps[0][:2] == comps[1][:2]:
+        pos, a, b = comps[0][0], *boxes
+        if pos in (2, 4):
+            b[1] += w if pos == 2 else -w
+        else:
+            up, down = (a, b) if pos == 1 else (b, a)
+            shared = up[2] + 19 - down[2]
+            if shared > 0:
+                up[2] = min(max(up[2] - shared // 2, 0), last - 19)
+                down[2] = up[2] + 19
+    for box in boxes:
+        out.update(number(img, *box))
     return out
 
 
@@ -448,64 +530,129 @@ def test_small(m4emu, images, names, pos):
         thick = 10 + 5 * reverse
         for db, n in ((7.0, 7), (0.4, 0), (0.6, 1), (30.0, 24), (12.6, 13), (0.0, 0)):
             assert u.show(db) == {**line, **segments(u.img, pos, n, first(pos, thick), thick, reverse)}, (reverse, db)
-    assert len(segments(u.img, pos, 24, first(pos, 15), 15)) == 24 * 15 * (7 if pos in (2, 4) else 28), 'none on another'
+    assert len(segments(u.img, pos, 24, first(pos, 15), 15)) == 24 * 15 * (8 if pos in (2, 4) else 26), 'none on another'
 
 
 @pytest.mark.firmware
-@pytest.mark.parametrize('small', (0, 1))
+@pytest.mark.parametrize('seg', (LARGE, SMALL, NUMBER))
 @pytest.mark.parametrize('pos', range(5))
-def test_show_db(m4emu, images, pos, small):
-    """Show dB at every Position, Direction and Mtr Size: the reduction beside the bar; what was under the readout comes back when it
-    changes, moves and goes."""
+def test_number(m4emu, images, pos, seg):
+    """Show dB and Number at every Position, Direction and Mtr Size: the reduction at the bar's end, over no light of its own; what was
+    under it comes back when it changes, moves and goes. Number draws no light and takes the line at Middle."""
     u = Unit(m4emu, images['gr'])
-    under = {at: 0x0421 * (1 + (at[0] * 7 + at[1]) % 30) for p in range(1, 5) for rev in (0, 1) for thick in (5, 10, 15, 20)
-             for at in readout(p, 0, first(p, thick), thick, rev)}
+    under = {at: 0x0421 * (1 + (at[0] * 7 + at[1]) % 30) for p in range(1, 5) for rev in (0, 1) for size in (1, 2, 3, 4)
+             for at in meter(u.img, (p, rev, size, 12.3), seg=NUMBER)}
     u.fill(shown=under)
-    u.setting(SEG, small)
-    u.setting(SHOW, 1)
-    line = LINE if pos == 0 else {}
+    u.setting(SEG, seg)
+    u.setting(SHOW, seg != NUMBER)
     u.block(3, 0, 4)
     for reverse in (0, 1):
         for size in (1, 2, 3, 4):
             u.knobs[4] = (pos, reverse, size)
-            thick = 5 * size
-            at = first(pos, thick)
-            for db, n in ((12.0, 7), (0.0, 0), (8.0, 6)) if size == 2 else ((8.0, 6),):
-                bar = segments(u.img, pos, int(db), at, thick, reverse) if small else \
-                    lights(n, at, thick, reverse) if pos == 0 else edge(pos, n, 0, thick, reverse)
-                cell = readout(pos, int(db), at, thick, reverse)
-                assert not set(bar) & set(cell) and all(0 <= x < W and 0 <= y < H for x, y in cell)
-                assert u.show(db) == {**line, **bar, **cell}, (reverse, size, db)
-    u.setting(SHOW, 0)
-    assert u.show(8.0) == {**line, **bar}
-    u.setting(SHOW, 1)
-    u.show(8.0)
+            for db in (12.3, 0.0, 28.4, 8.0) if size == 2 else (8.0,):
+                want = meter(u.img, (pos, reverse, size, db), seg=seg, show=1)
+                bar = meter(u.img, (pos, reverse, size, db), seg=seg) if seg != NUMBER else {}
+                assert all(0 <= x < W and 0 <= y < H for x, y in want) and all(want[at] == c for at, c in bar.items() if at not in LINE)
+                assert u.show(db) == want, (reverse, size, db)
+    if seg != NUMBER:
+        u.setting(SHOW, 0)
+        assert u.show(8.0) == meter(u.img, (pos, 1, 4, 8.0), seg=seg)
+        u.setting(SHOW, 1)
+        u.show(8.0)
     u.knobs[4] = (pos, 0, 0)
-    got = u.show(8.0)
-    assert {at: c for at, c in got.items() if at not in LINE} == {}
+    assert {at: c for at, c in u.show(8.0).items() if at not in LINE} == {}
 
 
 @pytest.mark.firmware
-def test_show_db_of_a_stack(m4emu, images):
-    """Two bars at one Position: the last one's readout alone, beyond both; none where it would reach above Middle's first row."""
+def test_number_texts(m4emu, images):
+    """Tenths with Number, whole dB with Show dB, no sign at 0, one digit below 10 dB; the shared code ends at 35.3 dB, as on
+    the Stomp."""
+    for seg, want in ((NUMBER, ('0.0dB', '-0.5dB', '-18.1dB', '-35.3dB')), (LARGE, ('0dB', '-1dB', '-18dB', '-35dB'))):
+        u, got = Unit(m4emu, images['gr']), []
+        u.m.stub(TEXT, lambda m: got.append(m.read(m.reg('r1'), 8).split(b'\0')[0].decode()))
+        u.setting(SEG, seg)
+        u.setting(SHOW, 1)
+        u.block(3, 0, 4, knobs=(3, 0, 2))
+        for db, text in zip((0.0, 0.52, 18.12, 40.03), want):
+            u.show(db)
+            assert got[-1] == text
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('names', ('gr', ALL))
+@pytest.mark.parametrize('seg', (LARGE, SMALL, NUMBER))
+@pytest.mark.parametrize('pos', range(5))
+def test_three_bands(m4emu, images, names, pos, seg):
+    """A 3-Band Comp alone and beside another compressor or another 3-Band Comp, at the same Position and at others, at every Mtr
+    Size: a stack of three bars of 3, 5, 6 or 7 px, and one number, its largest band's."""
+    u = Unit(m4emu, images[names])
+    u.setting(SEG, seg)
+    bands = (1.5, 12.3, 3.5)
+    u.block(3, BANDS, 4, events=(1, 2, 3))
+
+    def check(*comps):
+        for (p, rev, size, *_), at in zip(comps, (4, 22)):
+            u.knobs[at] = (p, rev, size)
+        dbs = [db for c in comps for db in c[3:]]
+        for show in (0, 1):
+            u.setting(SHOW, show)
+            got = off_the_line(u.show(*dbs), *(c[0] for c in comps))
+            assert got == meter(u.img, *comps, seg=seg, show=show), (comps, show)
+    for size in (1, 2, 3, 4):
+        for rev in (0, 1):
+            check((pos, rev, size, *bands))
+    for comp, dbs in ((0, (7.0,)), (BANDS, (4.5, 2.5, 20.3))):
+        u.block(17, comp, 22, events=(0,) if comp == 0 else (1, 2, 3))
+        for size in (1, 2, 3, 4):
+            check((pos, 0, size, *bands), (pos, 0, size, *dbs))
+        check((pos, 1, 2, *bands), (pos, 1, 4, *dbs))
+        check((pos, 0, 4, *bands), ((pos + 2) % 5, 0, 3, *dbs))
+    u.block(3, 0, 4)                                                    # a single one first, a stack after it
+    check((pos, 0, 4, 7.0), (pos, 0, 4, *dbs))
+
+
+@pytest.mark.firmware
+def test_two_numbers(m4emu, images):
+    """Two compressors with Number: at one Position the two move apart half each, or side by side at Left and Right; they never touch
+    and stay on the screen and above the stock meter's scale."""
     u = Unit(m4emu, images['gr'])
-    u.setting(SHOW, 1)
-    u.block(3, 0, 4, knobs=(0, 0, 1))
-    u.block(17, 2, 22, knobs=(0, 1, 2))
-    assert u.show(5.0, 26.0) == {**LINE, **lights(4, 348, 5), **lights(10, 337, 10, True), **readout(0, 26, 337, 10, True)}
-    u.knobs.update({4: (0, 0, 4), 22: (0, 1, 1)})                       # rows 335..354 and 329..333: no 18 rows left above
-    assert u.show(5.0, 26.0) == {**LINE, **lights(4, 335, 20), **lights(10, 329, 5, True)}
+    u.setting(SEG, NUMBER)
+    u.block(3, 0, 4)
+    u.block(17, 2, 22)
+    for a in range(5):
+        for b in range(5):
+            for size in (1, 2, 4):
+                comps = (a, 0, size, 5.5), (b, 0, 5 - size, 26.1)
+                u.knobs.update({at: c[:3] for at, c in zip((4, 22), comps)})
+                want = meter(u.img, *comps, seg=NUMBER)
+                boxes = {at for at in want if at not in LINE or want[at]}
+                assert len(boxes) == 2 * 74 * 19 and all(y < 355 for _, y in boxes if a == b == 0)
+                assert off_the_line(u.show(5.5, 26.1), a, b) == want, comps
+
+
+@pytest.mark.firmware
+def test_opposite_directions(m4emu, images):
+    """Two at one Position growing toward each other: each one's number at its own end. Over the other one's lights the number wins,
+    and they are there again when it goes."""
+    u = Unit(m4emu, images['gr'])
+    u.block(3, 0, 4)
+    u.block(17, 2, 22)
+    for pos in range(5):
+        u.knobs.update({4: (pos, 0, 2), 22: (pos, 1, 3)})
+        for show in (1, 0):
+            u.setting(SHOW, show)
+            got = off_the_line(u.show(26.0, 26.0), pos)
+            assert got == meter(u.img, (pos, 0, 2, 26.0), (pos, 1, 3, 26.0), show=show), (pos, show)
 
 
 @pytest.mark.firmware
 def test_settings_change_takes_the_old_drawing_off(m4emu, images):
     u = Unit(m4emu, images['gr'])
     u.block(3, 0, 4, knobs=(3, 0, 4))
-    for small, show in ((1, 1), (0, 1), (1, 0), (0, 0), (7, 9)):          # past the limits: the defaults
-        u.setting(SEG, small)
+    for seg, show in ((1, 1), (2, 1), (0, 1), (2, 0), (1, 0), (0, 0), (3, 2), (7, 9)):          # past the limits: the defaults
+        u.setting(SEG, seg)
         u.setting(SHOW, show)
-        want = segments(u.img, 3, 9, 460, 20) if small == 1 else edge(3, 6, 0, 20)
-        assert u.show(9.0) == {**want, **(readout(3, 9, 460, 20) if show == 1 else {})}, (small, show)
+        assert u.show(9.0) == meter(u.img, (3, 0, 4, 9.0), seg=seg if seg < 3 else 0, show=show == 1), (seg, show)
 
 
 @pytest.mark.firmware
@@ -536,15 +683,15 @@ def test_scan_ids(m4emu, images):
 
 
 @pytest.mark.firmware
-def test_scan_takes_three_compressors_only(m4emu, images):
+def test_scan_takes_two_compressors_only(m4emu, images):
     u = Unit(m4emu, images['gr'])
     u.block(0, None, 1)                                                 # not a compressor
     u.block(1, 0, 2, kind=2)                                            # not a block object
     for record, block_id in ((3, 4), (12, 15), (17, 22), (31, 38)):
         u.block(record, 0, block_id)
     u.panel()
-    assert u.ids() == [4, 15, 22]
-    assert [len(u.subs(u.handle(r))) for r in (0, 1, 3, 12, 17, 31)] == [0, 0, 1, 1, 1, 0]
+    assert u.ids() == [4, 15]
+    assert [len(u.subs(u.handle(r))) for r in (0, 1, 3, 12, 17, 31)] == [0, 0, 1, 1, 0, 0]
     assert len(u.m.calls(g.FLOOR.dsp_lock)) == len(u.m.calls(g.FLOOR.dsp_unlock)) > 0
     assert len(u.m.calls(OBJ_LOCK)) == len(u.m.calls(OBJ_UNLOCK))
 
@@ -687,18 +834,6 @@ def test_two_compressors(m4emu, images):
 
 
 @pytest.mark.firmware
-def test_three_bands_and_the_top(m4emu, images):
-    """A 3-Band Comp's bars, one for each band's event; a bar that would reach above row 312 is left out."""
-    k = next(k for k, name in enumerate(gr.comp_names(images['gr'].e3)) if '3' in pc.COMP_MODELS[k] or 'Multi' in pc.COMP_MODELS[k])
-    u = Unit(m4emu, images['gr'])
-    u.block(3, k, 4, knobs=(0, 0, 2), events=(1, 2, 3))
-    assert u.show(1.5, 2.5, 3.5) == {**LINE, **lights(1, 345, 10), **lights(2, 334, 10), **lights(3, 323, 10)}
-    u = Unit(m4emu, images['gr'])
-    u.block(3, k, 4, knobs=(0, 0, 4), events=(1, 2, 3))
-    assert u.show(1.5, 2.5, 3.5) == {**LINE, **lights(1, 335, 20), **lights(2, 314, 20)}
-
-
-@pytest.mark.firmware
 @pytest.mark.parametrize('names', ('gr', ALL))
 @pytest.mark.parametrize('pos', (1, 2, 3, 4))
 def test_edges(m4emu, images, names, pos):
@@ -747,15 +882,15 @@ def test_what_is_under_the_lights_comes_back(m4emu, images, pos):
 def test_stock_white_comes_back(m4emu, images, pos, show):
     """The stock draws the preset's name in 0xffff, bit 15 set: under the lights and the readout it comes back too, also a name drawn
     while they show."""
-    at = first(pos, 20)
-    area = list(edge(pos, 10, 0, 20)) + list(readout(pos, 0, at, 20))
     u = Unit(m4emu, images['gr'])
+    area = list(edge(pos, 10, 0, 20)) + list(meter(u.img, (pos, 0, 4, 0.0), show=1))
     u.setting(SHOW, show)
     u.fill(shown={p: 0xffff for p in area[::3]})
     u.block(3, 0, 4, knobs=(pos, 0, 4))
 
     def want(db, n):
-        return {p: c for p, c in {**edge(pos, n, 0, 20), **(readout(pos, db, at, 20) if show else {})}.items()}
+        assert edge(pos, n, 0, 20) == meter(u.img, (pos, 0, 4, db))
+        return meter(u.img, (pos, 0, 4, db), show=show)
     for db, n in ((26, 10), (0, 0), (5, 4)):
         assert u.show(float(db)) == want(db, n), db
     u.stock({p: 0xffff if k % 2 else 0 for k, p in enumerate(area)})        # another preset's name
@@ -766,33 +901,20 @@ def test_stock_white_comes_back(m4emu, images, pos, show):
 
 
 @pytest.mark.firmware
-@pytest.mark.parametrize('pos', (1, 2, 3, 4))
-def test_edge_stacks(m4emu, images, pos):
-    """Two 3-Band Comps at one edge: six bars 2 px apart away from it; Top's and Bottom's stay within 64 rows."""
-    k = next(k for k, name in enumerate(pc.COMP_MODELS) if '3' in name or 'Multi' in name)
-    for size, thick in ((1, 5), (2, 10), (4, 20)):
-        u = Unit(m4emu, images['gr'])
-        u.block(3, k, 4, knobs=(pos, 0, size), events=(1, 2, 3))
-        u.block(17, k, 22, knobs=(pos, 1, size), events=(1, 2, 3))
-        want = {}
-        for b in range(6):
-            off = b * (thick + 2)
-            if pos in (2, 4) or off + thick <= 64:
-                want.update(edge(pos, b + 1, off, thick, b >= 3))
-        assert u.show(1.5, 2.5, 3.5, 5.0, 7.0, 9.0) == want, size
-
-
-@pytest.mark.firmware
-def test_every_position_at_once(m4emu, images):
-    """Three compressors at Middle, Left and Top, XL: no two lights on one pixel, the middle one's knobs do not move the others."""
+def test_no_two_positions_share_a_pixel(m4emu, images):
+    """Two at XL with their numbers at any two Positions: no pixel of one is the other's; one's knobs do not move the other."""
     u = Unit(m4emu, images['gr'])
-    for (record, at), pos in zip(((3, 4), (9, 12), (17, 22)), (0, 2, 1)):
-        u.block(record, 0, at, knobs=(pos, 0, 4))
-    a, b, c = {**LINE, **lights(10, 335, 20)}, edge(2, 10, 0, 20), edge(1, 10, 0, 20)
-    assert len(a.keys() | b.keys() | c.keys()) == len(a) + len(b) + len(c)
-    assert u.show(26.0, 26.0, 26.0) == {**a, **b, **c}
-    u.knobs[12] = (2, 0, 0)
-    assert u.show(26.0, 26.0, 26.0) == {**a, **c}
+    u.setting(SHOW, 1)
+    u.block(3, 0, 4)
+    u.block(17, 0, 22)
+    for a in range(5):
+        for b in set(range(5)) - {a}:
+            one, two = (meter(u.img, (p, 0, 4, 26.0), show=1) for p in (a, b))
+            assert not one.keys() & two.keys()
+            u.knobs.update({4: (a, 0, 4), 22: (b, 0, 4)})
+            assert off_the_line(u.show(26.0, 26.0), a, b) == {**one, **two}
+            u.knobs[22] = (b, 0, 0)
+            assert {at: c for at, c in u.show(26.0, 26.0).items() if at in one or at not in LINE} == one
 
 
 @pytest.mark.firmware
@@ -932,11 +1054,11 @@ def test_breathing_line_runs_beside_the_edges(m4emu, images, names):
         paint()
     got = u.pixels()
     assert u.m.u32(data) == 1 and {y for _, y in got if y < 400} == set(range(342, 352))
-    assert {at: c for at, c in got.items() if at[1] > 400} == {**edge(3, 4, 0, 20), **readout(3, 5, 460, 20)}
+    assert {at: c for at, c in got.items() if at[1] > 400} == meter(u.img, (3, 0, 4, 5.0), show=1)
     u.knobs[4] = (0, 0, 1)
     for _ in range(4):
         paint()
-    assert u.m.u32(data) == 0 and u.pixels() == {**LINE, **lights(4, 348, 5), **readout(0, 5, 348, 5)}
+    assert u.m.u32(data) == 0 and u.pixels() == meter(u.img, (0, 0, 1, 5.0), show=1)
 
 
 @pytest.mark.firmware
