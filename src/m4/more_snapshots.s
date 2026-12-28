@@ -100,6 +100,7 @@
                                     @ the bank B live, 2 and its parse went through with no select of 1..3 asked for during the load
                                     @ after it, ASKED + 0..2 CC 69's 3..5 asked for during the load, for snaps_load_end; 0 otherwise
 .equ ASKED, 0x10                    @ in OPEN, with the index in bank B
+.equ SIX, 17                        @ in snaps_data: set by src/m4/snapshots_six.s while a serializer writes all six snapshots
 .equ MARK, 9                        @ in snaps_file_head: key 0x64's first spare byte, the bank live at the save (0 A, 1 B)
 .equ QUIET, 0x28d99729              @ (1 or 0): one more or one less (not below 0) on stock's count 0x281caa8c, which while above 0
                                     @ drops the editor's event posts 0x28d99820 and 0x28d99888, the ones that wait for a free block
@@ -973,6 +974,8 @@ snaps_saving:                       @ before a preset serializer: D until snaps_
     adr.w r3, snaps_file_head       @ the bank this serializer's file opens in, for key 0x64's writer after it
     strb r2, [r3, #MARK]
     cbz r2, snaps_saving_a
+    ldrb r3, [r1, #SIX]             @ a read of all six (src/m4/snapshots_six.s) takes bank B from the manager: no flip
+    cbnz r3, snaps_saving_a
     movs r2, #1
     strb r2, [r1, #SAVING]
     ldr r0, =MANAGER
@@ -1019,7 +1022,7 @@ snaps_saved_done:
 .balign 4
 snaps_data:                         @ 0 bank B live, 1 snaps_shadow holds bank B, 2 SAVING, 3 cameras to redraw, 4 VIEW,
     .byte 0, 0, 0, 0, 0, 0, 0, 0    @ 5 WRAP, 6 bank B read from a file, 7 RELAYOUT, 8 PREV6, 9 DSP_HELD, 10 HELD, 11 REPOST,
-    .byte NONE, 0, 0, 0, 0, 0, 0, 0 @ 12 LEDS, 13 OPEN, 14..15 MARKED, 16 CROSSING, 17..19 spare
+    .byte NONE, 0, 0, 0, 0, 0, 0, 0 @ 12 LEDS, 13 OPEN, 14..15 MARKED, 16 CROSSING, 17 SIX, 18..19 spare
     .byte 0, 0, 0, 0
 
 snaps_lights:                       @ after a serializer's flip: each block's footswitch ring as its state now. The footswitch lists

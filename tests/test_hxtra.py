@@ -33,11 +33,13 @@ def test_ids_claimed_once():
 
 def test_usb_commands_claimed_once_and_free_in_stock():
     cmds = [cmd for cmd, _, _ in usb_commands.COMMANDS]
-    names = [name for _, name, _ in usb_commands.COMMANDS if name]
+    names = [name for _, name, _ in usb_commands.COMMANDS if name and name not in usb_commands.SEVERAL]
     assert len(cmds) == len(set(cmds)), 'a command is listed twice in tools/usb_commands.py'
     assert len(names) == len(set(names)), 'a feature has two commands in tools/usb_commands.py'
     assert set(cmds) <= set(usb_commands.FREE), 'a command stock 3.80 registers'
-    assert set(names) <= {features.name(m) for m in MODS}, 'a command claimed by no feature: set it to None, keeping the note'
+    assert set(names) | set(usb_commands.SEVERAL) <= {features.name(m) for m in MODS}, \
+        'a command claimed by no feature: set it to None, keeping the note'
+    assert all(len(usb_commands.of(name)) > 1 for name in usb_commands.SEVERAL), 'a feature in SEVERAL with one command or none'
 
 
 @pytest.mark.firmware
