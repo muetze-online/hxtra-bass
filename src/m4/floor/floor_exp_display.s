@@ -249,16 +249,16 @@ exp_home:                           @ (frame, view) -> the result of the paint b
 3:  adds r7, #1
     cmp r7, #2
     bne 2b
-    ldrd r0, r1, [r4, #D_SIDE]
-    orrs r0, r1
-    beq 4f
-    bl geometry
-4:  str r0, [sp, #P_PLACE]
     mov r0, r11
     mov r1, r8
     ldr.w r3, exp_next_home
     blx r3
     str r0, [sp, #P_RESULT]
+    ldrd r0, r1, [r4, #D_SIDE]
+    orrs r0, r1
+    beq 7f
+    bl geometry                     @ behind that paint: a place older than the images it drew would be wiped out of them next time
+7:  str r0, [sp, #P_PLACE]
     movs r7, #0
 4:  add.w r5, r4, r7, lsl #2
     ldr r0, [r5, #D_SIDE]

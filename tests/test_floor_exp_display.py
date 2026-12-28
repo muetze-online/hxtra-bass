@@ -434,6 +434,29 @@ def test_the_names_move_with_the_layout(make):
         assert u.shows(place) == [('EXP2', '100'), ('EXP3', '100')]
 
 
+def test_a_layout_that_changes_during_a_paint(make):
+    """The split arrives behind the start of a paint, which draws its images, once: the next paints wipe nothing out of them (seen on a unit,
+    2026-12-28)."""
+    images = LAYOUTS['both split'][0]
+    icons = sorted(p for p in covers(images) if p[0] >= 757)
+
+    def split_now(m):
+        if not u.drawn:
+            u.layout(*images)
+            for x, y in icons:
+                m.write(FB + 2 * (y * W + x), b'\x10\x42')
+            u.drawn = True
+    u = make()
+    u.layout(*PLAIN)
+    u.drive(EXP2, 1.0), u.drive(EXP3, 1.0)
+    u.paint()
+    u.drawn, u.draw = False, split_now
+    for _ in range(3):
+        u.paint()
+        px = u.px()
+        assert all(px[y * W + x] == 0x4210 for x, y in icons) and u.shows(SMALL) == [('EXP2', '100'), ('EXP3', '100')]
+
+
 def test_the_picture_ids(base):
     """The pictures of an output to path 2 are the tall ones, and the only ones."""
     import image_store
