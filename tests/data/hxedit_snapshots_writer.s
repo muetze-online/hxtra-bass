@@ -1,5 +1,5 @@
-@ snapshots_six_writer.s - a stand-in for the stock snapshot writer (manager, stream {context, write}, flag), for
-@ tests/test_snapshots_six.py: the same shape as stock's bytes, a head whose length follows its three values, three entries of
+@ hxedit_snapshots_writer.s - a stand-in for the stock snapshot writer (manager, stream {context, write}, flag), for
+@ tests/test_hxedit_snapshots.py: the same shape as stock's bytes, a head whose length follows its three values, three entries of
 @ varying length and a tail of 24 bytes, written in calls that straddle the head's end and the tail's start.
 @ Head: 86 06 cur 07 switches 08 controllers 09 14 0a 93. Entry: 85 00 valid 03 [record byte 0] 04 name 0e renamed 0c colour.
 @ Tail: 0d dc 00 14 and the manager's 20 flags as bools.

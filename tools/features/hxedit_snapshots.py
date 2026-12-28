@@ -1,5 +1,5 @@
 """HX Edit snapshots 4-6: an HX Edit copy patched for six snapshots (tools/hxedit_snaps.py) reads, selects, renames, colours and
-writes back all six of More Snapshots' snapshots (src/m4/snapshots_six.s). The copy reads the edit buffer with a command of its
+writes back all six of More Snapshots' snapshots (src/m4/hxedit_snapshots.s). The copy reads the edit buffer with a command of its
 own, which lists the six without the flip to snapshots 1-3 a stock read makes, and writes it with another; from such a read until
 the next stock read, HX Edit's recall, rename and colour commands take snapshots 0..5 and the notifies name them so. A snapshot
 list longer than three, from any source, has its entries 4-6 read into bank B and is cut to the three the stock parser has room
@@ -12,7 +12,7 @@ FLAG = 'HX_EDIT_SNAPSHOTS'
 ORDER = 110                         # after More Snapshots: its module's addresses, and its handlers first on the hooks they share
 MENU = False
 WEB = False
-MODULE = 'src/m4/snapshots_six.s'
+MODULE = 'src/m4/hxedit_snapshots.s'
 CMD_GET, CMD_SET = usb_commands.of('hxedit_snapshots')
 # Get edit buffer (0x16, 0x28e1c55c) calls the serializer 0x28deacf4 under D, and that calls the snapshot writer with r2 0, the
 # list written in full, which the module's count of the writer's last bytes relies on

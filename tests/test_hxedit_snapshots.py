@@ -1,6 +1,6 @@
-"""tools/features/hxedit_snapshots.py and src/m4/snapshots_six.s: the module run in unicorn with More Snapshots' (the Manager of
+"""tools/features/hxedit_snapshots.py and src/m4/hxedit_snapshots.s: the module run in unicorn with More Snapshots' (the Manager of
 tests/test_more_snapshots.py), a stand-in for the stock snapshot writer that writes through the stream it is given
-(tests/data/snapshots_six_writer.s) and one for the stock parser that fills the records as stock does, without a limit: the read of
+(tests/data/hxedit_snapshots_writer.s) and one for the stock parser that fills the records as stock does, without a limit: the read of
 six snapshots from either bank, the write back of six into both banks and what a longer or a broken list does, the dialect of the
 editor's commands and notifies, and the firmware it builds."""
 import struct
@@ -72,7 +72,7 @@ class Six:
         self.m = m = mgr.m
         code, self.sym = m4emu.assemble(hs.MODULE, MODS, IDS, inc={'six.inc': hs.six_inc(lambda s: mgr.at + mgr.sym[s])})
         m.load(SIX_AT, code)
-        writer, wsym = m4emu.assemble('tests/data/snapshots_six_writer.s', MODS, IDS)
+        writer, wsym = m4emu.assemble('tests/data/hxedit_snapshots_writer.s', MODS, IDS)
         assert wsym['writer'] == 0
         m.load(hs.WRITER, writer)
         a = pm.Asm(GET_STOCK)               # get edit buffer: D, its call of the serializer (the module's, 0x28e1c5b2), D let go

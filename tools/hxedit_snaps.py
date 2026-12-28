@@ -6,16 +6,26 @@ XL and the HX Effects, 3 for the HX Stomp (device id 0x210006), 8 for the others
 program's arm64 code (Apple silicon), found by the function's symbol and the instructions around them, not by
 address. All are found, as often as expected, or the code is not changed:
 
-  count    the Stomp's 3 in 20 functions (22 places), each a mov #3 after a compare with the Stomp's id or picked by a
-           csel after one: 6. The preset's model, the snapshot menus, copy and paste, and what goes to the unit
+  count    the Stomp's 3 in 19 functions (21 places), each a mov #3 after a compare with the Stomp's id or picked by a
+           csel after one: 6. The preset's model, the snapshot menus, copy and paste
   get      HelixEditorService::getPreset asks for the edit buffer with command 0x16: for the Stomp 0x13, which the
-           firmware's HX Edit snapshots answers with six snapshots (src/m4/snapshots_six.s)
+           firmware's HX Edit snapshots answers with six snapshots (src/m4/hxedit_snapshots.s)
   set      HelixEditorService::setPreset sends it with 0x15: for the Stomp 0x1d
+  write    L6HelixPreset::WriteDeviceSnapshotsData, which writes a preset's snapshots in the unit's form, has the
+           Stomp's 3 too: 6 where the preset goes into the unit's edit buffer (HelixEditBufferContext::
+           sendPresetToDevice, which every added, moved or removed block runs), and 3 as before everywhere else
 
-get and set go through a few instructions of our own (the number by the device id), in the unused bytes between the
-program's load commands and its code. Stock firmware, and HXtra without HX Edit snapshots, refuse 0x13 and 0x1d: such a
-copy reads no preset from a Stomp without the feature, so a list of six never reaches a firmware whose parser has
-room for three. Other units get 0x16 and 0x15 as before.
+get, set and write go through a few instructions of our own, in the unused bytes between the program's load commands
+and its code. Stock firmware, and HXtra without HX Edit snapshots, refuse 0x13 and 0x1d: such a copy reads no preset
+from a Stomp without the feature and sends it none. Other units get 0x16 and 0x15 as before.
+
+A list of six never reaches a preset file: stock firmware's parser has room for three and no limit, and a file
+outlasts the firmware that took it. What HX Edit stores through the librarian (an import, a setlist, a preset copied
+to another place) goes to the unit's storage as HX Edit wrote it, so there the writer keeps the Stomp's 3: an
+imported preset has snapshots 1 to 3. The writer tells the two by who called: sendPresetToDevice -> WriteToDevice ->
+WriteDevicePreset -> WriteDeviceSnapshotsData, each with a frame record, so the address WriteToDevice returns to is
+two records up, and only the one call in sendPresetToDevice gives 6. A save in HX Edit is the unit's own (command
+0x47), which writes three and its bank B beside them.
 
 The x86_64 code (Intel Macs, Rosetta) and HX Edit for Windows stay as they are: three snapshots, as with a stock HX
 Edit.
@@ -29,7 +39,6 @@ STOMP, THREE, SIX = 0x210006, 3, 6
 GET, SET = (0x16, 0x13), (0x15, 0x1d)                       # (stock, for the Stomp), as in tools/usb_commands.py
 SERVICE = '18HelixEditorService'
 COUNT = [
-    (_m(PRESET, 'WriteDeviceSnapshotsData', const=True), 1),
     (_m(PRESET, 'ReadBypassAndControllerAssignsFromDevice'), 1),
     (_m(PRESET, 'AddDefaultSnapshots'), 1),
     (_m(PRESET, 'AddSnapshotController'), 1),
@@ -51,6 +60,9 @@ COUNT = [
     (_m('31HXCommandCenterDialogController', 'buildSnapshotMenu'), 1),
 ]
 COMMANDS = [(_m(SERVICE, 'getPreset'), GET), (_m(SERVICE, 'setPreset'), SET)]
+SENDER = _m('22HelixEditBufferContext', 'sendPresetToDevice')        # the preset into the unit's edit buffer: it calls
+WRITERS = [_m(PRESET, 'WriteToDevice', const=True), _m(PRESET, 'WriteDevicePreset', const=True),       # these, each the
+           _m(PRESET, 'WriteDeviceSnapshotsData', const=True)]                                         # next
 RET, BL, DISPATCHER = 0xd65f03c0, 0x94000000, 0xf9402e60    # the last: ldr x0, [x19, #0x58], the service's dispatcher
 
 
@@ -70,6 +82,26 @@ def _cave(stock, ours):
 
 
 CAVE = [w for stock, ours in (GET, SET) for w in _cave(stock, ours)]
+
+
+def _writes(r, back, at):
+    """The instructions at the address AT: w<r> = 6 where WriteToDevice returns to BACK, else the Stomp's 3. For a bl in
+    the place of mov w<r>, #3 in WriteDeviceSnapshotsData, whose x29 is its frame record (the caller's x29, then the
+    return address). x16, x17 and the flags are free there: a compare with w<r> follows."""
+    page = (back >> 12) - (at + 12 >> 12)
+    return [0xf94003b0,                 # ldr x16, [x29]: WriteDevicePreset's record
+            0xf9400210,                 # ldr x16, [x16]: WriteToDevice's
+            0xf9400610,                 # ldr x16, [x16, #8]: where WriteToDevice returns to
+            0x90000011 | (page & 3) << 29 | (page >> 2 & 0x7ffff) << 5,         # adrp x17, BACK
+            0x91000231 | (back & 0xfff) << 10,                                  # add x17, x17, #BACK & 0xfff
+            0xeb11021f,                 # cmp x16, x17
+            _mov(r, THREE), _mov(16, SIX),
+            0x1a800200 | r << 16 | r,   # csel w<r>, w16, w<r>, eq
+            RET]
+
+
+WRITES = len(_writes(0, 0, 0))
+ROOM = WRITES + len(CAVE)               # the writer's instructions, then the commands'
 
 
 def _imm(w):
@@ -121,6 +153,36 @@ def _counts(W, a, b, value):
     return found
 
 
+def _framed(W, a, b):
+    """Does the function at A keep a frame record: stp x29, x30 on the stack and x29 on it, in its first instructions?"""
+    for k in range(a, min(a + 12, b - 1)):
+        w = W[k]
+        if w & 0xff407fff == 0xa9007bfd:                    # stp x29, x30, [sp, #n] or [sp, #-n]!
+            n = 0 if w >> 23 & 1 else (w >> 15 & 0x7f) * 8
+            return not (w >> 21 & 1 and not w >> 23 & 1) and W[k + 1] == 0x910003fd | n << 10      # add x29, sp, #n
+    return False
+
+
+def _chain(code):
+    """(the address WriteToDevice returns to when sendPresetToDevice called it, WriteDeviceSnapshotsData's (first, end));
+    RowsError unless each calls the next once, with a bl, and the three keep frame records."""
+    W = code.words
+    names = [SENDER, *WRITERS]
+    spans = [code.function(p) for p in names]
+    back = None
+    for k in range(3):
+        (a, b), to = spans[k], spans[k + 1][0]
+        calls = [i for i in range(a, b) if W[i] >> 26 in (0x25, 0x05)               # bl or b
+                 and i + ((W[i] & 0x3ffffff ^ 0x2000000) - 0x2000000) == to]
+        if len(calls) != 1 or W[calls[0]] >> 26 != 0x25:
+            raise RowsError(f'{names[k]}: {len(calls)} calls of {names[k + 1]}, not one bl')
+        if not _framed(W, *spans[k + 1]):
+            raise RowsError(f'{names[k + 1]}: no frame record')
+        if k == 0:
+            back = code.va + 4 * (calls[0] + 1)
+    return back, spans[3]
+
+
 def _padding(code, words):
     """(file offset, address) of WORDS words right before the code, in the unused bytes after the load commands: mapped
     and executable with the code, since __TEXT starts with the file's first byte."""
@@ -151,12 +213,22 @@ def _plan(code):
             raise RowsError(f'{prefix}: {len(stock)} places with the Stomp\'s 3 and {len(ours)} with 6, not {n}')
         state.add(bool(ours))
         plan += [(code.off + 4 * i, W[i] & 31 | _mov(0, THREE), W[i] & 31 | _mov(0, SIX)) for i in sorted(stock | ours)]
-    at, va = _padding(code, len(CAVE))
-    held = list(struct.unpack_from(f'<{len(CAVE)}I', code.data, at))
-    if held not in ([0] * len(CAVE), CAVE):
+    at, va = _padding(code, ROOM)
+    held = list(struct.unpack_from(f'<{ROOM}I', code.data, at))
+    back, (a, b) = _chain(code)
+    call = {i: BL | (va - (code.va + 4 * i)) >> 2 & 0x3ffffff for i in range(a, b)}
+    stock, done = sorted(_counts(W, a, b, THREE)), [i for i in range(a, b) if W[i] == call[i]]
+    if (len(stock), len(done)) not in ((1, 0), (0, 1)) or _counts(W, a, b, SIX):
+        raise RowsError(f'{WRITERS[2]}: {len(stock)} places with the Stomp\'s 3 and {len(done)} changed, not one')
+    r = (held[6] if done else W[stock[0]]) & 31
+    ours = _writes(r, back, va) + CAVE
+    if held not in ([0] * ROOM, ours):
         raise RowsError('the bytes before the code are in use')
-    state.add(held == CAVE)
-    plan += [(at + 4 * k, 0, w) for k, w in enumerate(CAVE)]
+    state |= {held == ours, bool(done)}
+    plan += [(at + 4 * k, 0, w) for k, w in enumerate(ours)]
+    i = (stock + done)[0]
+    plan.append((code.off + 4 * i, _mov(r, THREE), call[i]))
+    va += 4 * WRITES
     for k, (prefix, (number, _)) in enumerate(COMMANDS):
         a, b = code.function(prefix)
         to = va + 4 * k * len(CAVE) // len(COMMANDS)

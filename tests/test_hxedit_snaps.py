@@ -15,6 +15,8 @@ NOP, RET, BNE, B = 0xd503201f, 0xd65f03c0, 0x54000041, 0x14000002
 VM, TEXT = 0x100000000, 0x400              # __TEXT from the file's first byte, the code after the load commands' padding
 STOMP, XL, FLOOR = 0x210006, 0x21000b, 0x210001
 DISPATCH = 0xf9402e60                       # ldr x0, [x19, #0x58]
+FRAME, LEAVE = [0xa9bf7bfd, 0x910003fd], [0xa8c17bfd]      # stp x29, x30, [sp, #-16]!; mov x29, sp and ldp x29, x30, [sp], #16
+IMPORT = '__Zimport'                        # another caller of WriteToDevice: what the librarian stores
 
 
 def mov(r, v):
@@ -54,6 +56,11 @@ def send(number, bl=0x94000010):
     return [DISPATCH, NOP, NOP, mov(1, 6), mov(2, number), bl, NOP]
 
 
+def call(prefix):
+    """A bl of the function PREFIX, for thin to place."""
+    return 'bl', prefix
+
+
 def functions(count=3):
     f = {}
     for k, (p, n) in enumerate(hs.COUNT):
@@ -61,6 +68,12 @@ def functions(count=3):
     f[hs.COMMANDS[0][0]] = send(0x17) + send(0x16) + send(0x4f)
     f[hs.COMMANDS[1][0]] = [mov(9, 0x15), NOP] + send(0x15)
     f['__Zother'] = OTHER + branch() + send(0x16)
+    # the preset into the edit buffer, and into the unit's storage: both through WriteToDevice to the snapshots' writer
+    f[hs.SENDER] = [0xd10143ff, 0xa9047bfd, 0x910103fd, NOP, call(hs.WRITERS[0]), NOP, 0xa9447bfd, 0x910143ff]
+    f[IMPORT] = FRAME + [call(hs.WRITERS[0])] + LEAVE
+    f[hs.WRITERS[0]] = [NOP] + FRAME + [NOP, call(hs.WRITERS[1])] + LEAVE
+    f[hs.WRITERS[1]] = [0xa9be7bfd, 0x910003fd, call(hs.WRITERS[2]), NOP, 0xa8c27bfd]
+    f[hs.WRITERS[2]] = FRAME + BLOCKS + branch(8, count) + LEAVE
     return f
 
 
@@ -70,6 +83,9 @@ def thin(funcs, pad=TEXT, cpu=hr.ARM64, fill=b''):
     for p, w in funcs.items():
         syms.append((p + 'v', VM + pad + 4 * len(words)))
         words += w + [RET]
+    at = {n[:-1]: (a - VM - pad) // 4 for n, a in syms}
+    words = [{'bl': 0x94000000, 'b': 0x14000000}[w[0]] | (at[w[1]] - i) & 0x3ffffff if isinstance(w, tuple) else w
+             for i, w in enumerate(words)]
     code = struct.pack(f'<{len(words)}I', *words)
     names, table = b'\0', b''
     for n, a in syms:
@@ -105,9 +121,16 @@ def test_stock_and_patched():
     new, why = hs.patch(data)
     assert why == {'arm64': None} and hs.state(new) == {'arm64': True} and len(new) == len(data)
     assert hs.patch(new) == (new, why) and hs.patch(new, undo=True)[0] == data and hs.patch(data, undo=True)[0] == data
-    cave = TEXT - 4 * len(hs.CAVE)
-    assert new[:cave] == data[:cave] and list(struct.unpack_from('<16I', new, cave)) == hs.CAVE
+    cave, room = TEXT - 4 * len(hs.CAVE), TEXT - 4 * hs.ROOM
+    assert new[:room] == data[:room] and list(struct.unpack_from('<16I', new, cave)) == hs.CAVE
     code, w = words(new)
+    a, b = code.function(hs.SENDER)
+    back = VM + TEXT + 4 * (a + 5)
+    assert list(struct.unpack_from(f'<{hs.WRITES}I', new, room)) == hs._writes(8, back, VM + room)
+    a, b = code.function(hs.WRITERS[2])
+    i = a + len(FRAME + BLOCKS) + 6
+    assert code.words[i] == 0x94000000 | (VM + room - (VM + TEXT + 4 * i)) >> 2 & 0x3ffffff, "the writer's count: bl"
+    assert w[a:i] + w[i + 1:b] == hr.Code(data).words[a:i] + hr.Code(data).words[i + 1:b], 'nothing else in the writer'
     want = functions(6)
     for p, n in hs.COUNT:
         a, b = code.function(p)
@@ -130,6 +153,15 @@ def test_stock_and_patched():
     (lambda f: f.__setitem__(hs.COMMANDS[1][0], send(0x15) * 2), '2 places that send command 0x15'),
     (lambda f: f.__setitem__(hs.COMMANDS[1][0], [NOP] * 3 + send(0x15)[3:]), '0 places that send command 0x15'),
     (lambda f: f.pop(hs.COUNT[7][0]), '0 functions'),
+    (lambda f: f.__setitem__(hs.WRITERS[2], FRAME + branch() * 2 + LEAVE), "2 places with the Stomp's 3 and 0 changed"),
+    (lambda f: f.__setitem__(hs.WRITERS[2], FRAME + branch(8, 6) + LEAVE), "0 places with the Stomp's 3 and 0 changed"),
+    (lambda f: f.__setitem__(hs.WRITERS[2], branch()), 'no frame record'),
+    (lambda f: f.__setitem__(hs.WRITERS[1], [NOP, NOP, call(hs.WRITERS[2])]), 'no frame record'),
+    (lambda f: f.__setitem__(hs.WRITERS[0], [0xa9017bfd, 0x910003fd, call(hs.WRITERS[1])]), 'no frame record'),
+    (lambda f: f.__setitem__(hs.SENDER, FRAME + [call(hs.WRITERS[0])] * 2), '2 calls of'),
+    (lambda f: f.__setitem__(hs.SENDER, FRAME + [NOP]), '0 calls of'),
+    (lambda f: f.__setitem__(hs.WRITERS[0], FRAME + [call(hs.WRITERS[1]), call(hs.WRITERS[1])]), '2 calls of'),
+    (lambda f: f.__setitem__(hs.WRITERS[1], FRAME + [('b', hs.WRITERS[2])]), 'not one bl'),
 ])
 def test_all_or_none(change, why):
     f = functions()
@@ -151,8 +183,8 @@ def test_changed_in_part_is_left_alone():
 
 def test_the_bytes_before_the_code_must_be_free():
     assert 'in use' in hs.state(thin(functions(), fill=bytes(TEXT - 208 - 8) + b'\1' * 8))['arm64']
-    assert 'no room' in hs.state(thin(functions(), pad=208 + 64 + 60))['arm64']
-    assert hs.state(thin(functions(), pad=208 + 64 + 64)) == {'arm64': False}
+    assert 'no room' in hs.state(thin(functions(), pad=208 + 64 + 4 * hs.ROOM - 4))['arm64']
+    assert hs.state(thin(functions(), pad=208 + 64 + 4 * hs.ROOM)) == {'arm64': False}
 
 
 def test_the_intel_code_and_windows_stay():
@@ -179,8 +211,8 @@ def run(data, prefix, number, device):
     i = next(k for k in range(a + 1, b) if code.words[k - 1] == mov(1, 6) and (
         code.words[k] == mov(2, number) or code.words[k] >> 26 == 0x25 and code.words[k + 1] >> 26 == 0x25))
     m = uc.Uc(uc.UC_ARCH_ARM64, uc.UC_MODE_ARM)
-    cave = hs._padding(code, len(hs.CAVE))[0] - code.base
-    for page in sorted({cave & ~0xfff, (cave + 4 * len(hs.CAVE) - 1) & ~0xfff, (code.off - code.base + 4 * i) & ~0xfff}):
+    cave = hs._padding(code, hs.ROOM)[0] - code.base
+    for page in sorted({cave & ~0xfff, (cave + 4 * hs.ROOM - 1) & ~0xfff, (code.off - code.base + 4 * i) & ~0xfff}):
         m.mem_map(VM + page, 0x1000, uc.UC_PROT_READ | uc.UC_PROT_EXEC)
         m.mem_write(VM + page, bytes(data[code.base + page:code.base + page + 0x1000].ljust(0x1000, b'\0')))
     m.mem_map(0x7000000, 0x1000)
@@ -202,10 +234,42 @@ def test_the_command_goes_by_the_unit(device):
         assert run(new, prefix, number, device) == (ours if device == STOMP else number)
 
 
+def written(data, caller, device=STOMP):
+    """The count the snapshots' writer takes for the unit DEVICE when the function CALLER writes a preset: the program
+    DATA run from CALLER's first instruction to the compare after the writer's count."""
+    uc = pytest.importorskip('unicorn')
+    from unicorn import arm64_const as r
+    code = hr.Code(data)
+    a, b = code.function(hs.WRITERS[2])
+    stop = code.va + 4 * (a + len(FRAME + BLOCKS) + 7)
+    m = uc.Uc(uc.UC_ARCH_ARM64, uc.UC_MODE_ARM)
+    m.mem_map(VM, 0x10000, uc.UC_PROT_READ | uc.UC_PROT_EXEC)
+    m.mem_write(VM, bytes(data[code.base:code.base + 0x10000]))
+    m.mem_map(0x7000000, 0x2000)
+    m.reg_write(r.UC_ARM64_REG_SP, 0x7001000)
+    m.reg_write(r.UC_ARM64_REG_X29, 0x7001800)
+    m.reg_write(r.UC_ARM64_REG_X8, device)
+    m.emu_start(code.va + 4 * code.function(caller)[0], stop, count=200)
+    assert m.reg_read(r.UC_ARM64_REG_PC) == stop
+    return m.reg_read(r.UC_ARM64_REG_X8)
+
+
+def test_six_go_to_the_edit_buffer_and_three_to_the_units_storage():
+    stock = thin(functions())
+    new = hs.patch(stock)[0]
+    assert [written(stock, c) for c in (hs.SENDER, IMPORT)] == [3, 3]
+    assert [written(new, c) for c in (hs.SENDER, IMPORT)] == [6, 3]
+    assert written(new, hs.SENDER, XL) == XL, "another unit's branch does not come by the count"
+    # any other caller of WriteToDevice: only the return into sendPresetToDevice gives six
+    f = functions()
+    f['__Zlate'] = FRAME + [NOP, NOP, call(hs.WRITERS[0])] + LEAVE
+    assert written(hs.patch(thin(f))[0], '__Zlate') == 3
+
+
 def test_the_numbers_and_the_mark_are_the_firmwares():
     import usb_commands
     assert (hs.GET[1], hs.SET[1]) == usb_commands.of('hxedit_snapshots')
-    with open(os.path.join(os.path.dirname(hp.__file__), '..', 'src', 'm4', 'snapshots_six.s'), 'rb') as f:
+    with open(os.path.join(os.path.dirname(hp.__file__), '..', 'src', 'm4', 'hxedit_snapshots.s'), 'rb') as f:
         assert f.read().count(b'.ascii "' + hp.SIX_SNAPSHOTS + b'"') == 1
 
 
@@ -244,12 +308,6 @@ def test_a_thin_program_is_six_everywhere(tmp_path):
     assert hs.patch_file(str(p)) == 'six' and hs.check(str(p), True) == ([], 'snapshots: six for the HX Stomp on arm64 (Apple silicon)')
 
 
-def test_without_the_module_the_copy_keeps_three(app, monkeypatch):
-    """The setup page has no hxedit_snaps.py: HX Edit snapshots is built from a checkout only."""
-    monkeypatch.setattr(hp, '_snaps', lambda: None)
-    assert hp.patch_snaps(str(app), 'six') is None and hp.check_snaps(str(app), 'six') == ([], None)
-
-
 def test_an_image_is_known_by_the_modules_mark(monkeypatch):
     class Kit:
         load_l6ia_from_any = staticmethod(lambda image: (image, None))
@@ -268,18 +326,36 @@ def real():
 
 
 def test_hx_edit(real):
-    """HX Edit 3.82: 22 counts, the two commands, and the instructions of our own, in the arm64 code only."""
+    """HX Edit 3.82: 21 counts, the writer's, the two commands, and the instructions of our own, in the arm64 code only."""
     assert hs.state(real) == {'x86_64': 'not on Intel Macs', 'arm64': False}
     new, why = hs.patch(real)
     assert why == {'x86_64': 'not on Intel Macs', 'arm64': None} and hs.state(new)['arm64'] is True
     assert hs.patch(new, undo=True)[0] == real
     code = hr.Code(real)
     done, plan = hs._plan(code)
-    assert not done and len(plan) == 22 + len(hs.CAVE) + 2
+    assert not done and len(plan) == 21 + hs.ROOM + 1 + 2
     assert all(struct.unpack_from('<I', real, at)[0] == stock != ours == struct.unpack_from('<I', new, at)[0] for at, stock, ours in plan)
     for prefix, (number, ours) in hs.COMMANDS:
         for device, want in ((STOMP, ours), (XL, number), (FLOOR, number)):
             assert run(real, prefix, number, device) == number and run(new, prefix, number, device) == want
+    # the writer's count, with the frame records its instructions read: only WriteToDevice's return into sendPresetToDevice
+    uc = pytest.importorskip('unicorn')
+    from unicorn import arm64_const as r
+    back, (a, b) = hs._chain(code)
+    at, va = hs._padding(code, hs.ROOM)
+    site = next(code.va + 4 * i for i in range(a, b) if hr.Code(new).words[i] != code.words[i])
+    for returns, want in ((back, 6), (back + 4, 3), (0, 3)):
+        m = uc.Uc(uc.UC_ARCH_ARM64, uc.UC_MODE_ARM)
+        for page in sorted({va & ~0xfff, (va + 4 * hs.ROOM) & ~0xfff, site & ~0xfff}):
+            m.mem_map(page, 0x1000, uc.UC_PROT_READ | uc.UC_PROT_EXEC)
+            m.mem_write(page, bytes(new[code.base + page - VM:code.base + page - VM + 0x1000]))
+        m.mem_map(0x7000000, 0x1000)
+        m.mem_write(0x7000100, struct.pack('<4Q', 0x7000200, 0, 0, 0))          # the writer's record: WriteDevicePreset's
+        m.mem_write(0x7000200, struct.pack('<2Q', 0x7000300, 0))                # its: WriteToDevice's
+        m.mem_write(0x7000300, struct.pack('<2Q', 0, returns))                  # and where that returns to
+        m.reg_write(r.UC_ARM64_REG_X29, 0x7000100)
+        m.emu_start(site, site + 4, count=20)
+        assert m.reg_read(r.UC_ARM64_REG_PC) == site + 4 and m.reg_read(r.UC_ARM64_REG_X8) == want
 
 
 def test_hx_edit_with_both_rows(real):

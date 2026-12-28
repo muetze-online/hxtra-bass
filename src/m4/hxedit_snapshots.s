@@ -1,4 +1,4 @@
-@ snapshots_six.s - all six snapshots for a patched HX Edit (tools/features/hxedit_snapshots.py, tools/hxedit_snaps.py), on top of
+@ hxedit_snapshots.s - all six snapshots for a patched HX Edit (tools/features/hxedit_snapshots.py, tools/hxedit_snaps.py), on top of
 @ More Snapshots (src/m4/more_snapshots.s), whose data and routines six.inc names by address.
 @
 @ The patched HX Edit reads the edit buffer with CMD_GET and writes it with CMD_SET where stock uses 0x16 and 0x15. CMD_GET's

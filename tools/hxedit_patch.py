@@ -110,7 +110,7 @@ PAD_STOCK, PAD_TEXT_LEN = (b'Global', b'Off', b'On'), 20    # a preset's Guitar 
 PAD_TYPE = 'guitar_pad'                                    # its display type, used by nothing else
 # in_names' literals and texts in Entry 0: its check's start, the default names, the editor's title (the Floor has none of the first)
 INST_NAMES_CODE = re.compile(rb'\x31\x4c\x49\x00.{0,200}Inst 1\0\0 {8}Rename Instrument\0', re.S)
-SIX_SNAPSHOTS = b'hxedit-six 1'                      # src/m4/snapshots_six.s's mark in Entry 0, with the dialect's number
+SIX_SNAPSHOTS = b'hxedit-six 1'                      # src/m4/hxedit_snapshots.s's mark in Entry 0, with the dialect's number
 KEEPS_SERIAL = bytes.fromhex('112804d0012804d1112004f8010c012030bd002030bd')
 HIDE_EXTRA = ()                                     # extras never to add (none so far)
 SUFFIXES = ('Mono', 'Stereo')
@@ -1410,31 +1410,24 @@ def patch_names(app, image, write=True):
 
 
 def takes_six(image):
-    """Does the unit with IMAGE answer a copy that asks the HX Stomp for six snapshots (src/m4/snapshots_six.s's mark)?"""
+    """Does the unit with IMAGE answer a copy that asks the HX Stomp for six snapshots (src/m4/hxedit_snapshots.s's mark)?"""
     kp = _fw()
     return SIX_SNAPSHOTS in bytes(kp.get_entry_swapped(kp.load_l6ia_from_any(image)[0], 0))
-
-
-def _snaps():
-    """hxedit_snaps, or None where it is not: the setup page (HX Edit snapshots is built from a checkout only)."""
-    try:
-        import hxedit_snaps
-    except ImportError:
-        return None
-    return hxedit_snaps
 
 
 def patch_snaps(app, image, write=True):
     """Six snapshots for the HX Stomp in the copy's program (hxedit_snaps), for an image that answers them: 'six', or
     where it is six and why three elsewhere; None for an image without them. WRITE False: only say it."""
-    hs = _snaps()
-    return hs.patch_file(program(app), write) if hs and takes_six(image) else None
+    if not takes_six(image):
+        return None
+    import hxedit_snaps
+    return hxedit_snaps.patch_file(program(app), write)
 
 
 def check_snaps(app, image):
     """check's part for the snapshots: (problems, its line or None)."""
-    hs = _snaps()
-    return hs.check(program(app), takes_six(image)) if hs else ([], None)
+    import hxedit_snaps
+    return hxedit_snaps.check(program(app), takes_six(image))
 
 
 def names_state(app):

@@ -961,6 +961,7 @@ H.e3_models = lambda p: models[os.path.basename(p)]
 H.model_pids = lambda hxf, ms: {{m['name']: {pids!r}[m['name']] for m in ms}}
 H.dsp_costs, H.browser_pids, H.pad_labels = lambda hxf: {{}}, lambda hxf: set(), lambda hxf: None
 H.takes_rows = H.keeps_names = lambda hxf: True
+H.takes_six = lambda hxf: False
 print(hxedit({str(win_copy(app))!r}, {str(d / 'image.hxf')!r}, {str(d / 'stock.hxf')!r}, 'model'))
 """
     r = subprocess.run([sys.executable, '-I', '-c', code], cwd=d, capture_output=True, text=True)

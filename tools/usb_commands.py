@@ -15,7 +15,7 @@ FREE = (0x13, 0x1d, 0x1f, 0x20, 0x26, 0x2c, 0x36, 0x37, 0x4f, 0x50, 0x51, 0x52, 
 COMMANDS = (   # (command, the feature using it or None, what it does)
     (0x51, 'usb_input', 'UI events from the host into the key queue, as the controls give them (src/m4/usb_input.s)'),
     (0x52, 'screen_mirror', 'the frame on the LCD, run-length coded (src/m4/screen_mirror.s)'),
-    (0x13, 'hxedit_snapshots', 'get edit buffer with six snapshots, for a patched HX Edit (src/m4/snapshots_six.s; HX Stomp only)'),
+    (0x13, 'hxedit_snapshots', 'get edit buffer with six snapshots, for a patched HX Edit (src/m4/hxedit_snapshots.s; HX Stomp only)'),
     (0x1d, 'hxedit_snapshots', 'set edit buffer from that HX Edit: 0x15 under a number stock firmware refuses'),
     (0x65, 'more_snapshots', 'the snapshot banks: read, select 0..5, rename (src/m4/more_snapshots.s; HX Stomp only)'),
 )
