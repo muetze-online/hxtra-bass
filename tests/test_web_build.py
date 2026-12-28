@@ -182,8 +182,9 @@ def test_sources_cover_the_build():
             for name in re.findall(r"""['"](\w+\.(?:json|asm))['"]""", (ROOT / f).read_text()):
                 if (ROOT / d / name).is_file() and d == str(Path(f).parent):
                     need.add(f"{d}/{name}")
-    # hx_ctl: only hxedit_patch.py's probe on the unit imports it (inside the function); the page's HX Edit patch never probes
-    assert need - {"tools/sharc/nam_a2.asm", "tools/hx_ctl.py"} <= listed
+    # hx_ctl: only hxedit_patch.py's probe on the unit imports it (inside the function); the page's HX Edit patch never probes.
+    # hxedit_settings: the window Global Settings, which only a Mac can compile (patch_settings stops before the import)
+    assert need - {"tools/sharc/nam_a2.asm", "tools/hx_ctl.py", "tools/hxedit_settings.py"} <= listed
 
 
 def listed_sources():
