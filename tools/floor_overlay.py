@@ -91,8 +91,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              beside them their loudness in LUFS. After di_blend,
              gate_sidechain and overload_guard (it wraps what their rows run, under them in Block 3), after every feature on the Home paint and
              after inst_level, whose level it adds to the input. Both bases.
-  exp_display  Global Settings > HXtra > EXP Display > Home EXP Left and Right (tools/patch_floor_exp_display.py; the Stomp's EXP
-             Display): the position of EXP 1, 2 or 3 as a bar at each edge of the Home screen, with its name and 0..100. After
+  exp_display  Global Settings > HXtra > EXP Display > Home EXP Upper and Lower (tools/patch_floor_exp_display.py; the Stomp's EXP
+             Display): the positions of two of EXP 1, 2 and 3 as bars at the Home screen's right edge, with names and 0..100. After
              long_press and every feature on the Home paint.
   virtual    virtual Global Settings (tools/patch_floor_virtual.py; the Stomp's engine): settings beyond the store's spare IDs, each a
              few bits of a saved record (tools/floor_setting_ids.py). Added by itself with a feature that has some. After

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """patch_floor_exp_display.py - EXP Display on the Helix Floor (floor_overlay feature exp_display; the HX Stomp's
-tools/features/exp_display.py): the positions of EXP 1, EXP 2 or EXP 3 on the Home screen, a bar at the left and one at the right edge,
-each with the pedal's name and 0..100 beside it. The stock shows only the built-in pedal's, over the pedal. Global Settings > HXtra >
-EXP Display: Home EXP Left and Home EXP Right (Off, EXP 1, EXP 2, EXP 3), both Off by default.
+tools/features/exp_display.py): the positions of one or two of EXP 1, EXP 2 and EXP 3 on the Home screen, two bars at the right edge,
+one above the other, and between the outputs the pedals' names with 0..100: large while neither path is split, else a small line each. The stock shows only the built-in pedal's, over the pedal. Global Settings > HXtra >
+EXP Display: Home EXP Upper and Home EXP Lower (Off, EXP 1, EXP 2, EXP 3), both Off by default.
 
 What it shows is the controller's value, not a jack's: with the toe switch on EXP 2 the built-in pedal moves EXP 2, and MIDI CC 1-3
 move EXP 1-3. After a preset, and with EXP Position Snapsht after a snapshot too, the assigned parameters stand at stored values until
@@ -56,7 +56,7 @@ STOCK = (                                           # what the module calls or g
 
 def module():
     """(code, symbols)"""
-    return assemble(SRC, patch_floor_virtual.head(f'{NAME}.left', f'{NAME}.right'))
+    return assemble(SRC, patch_floor_virtual.head(f'{NAME}.upper', f'{NAME}.lower'))
 
 
 def patch(l6ia_bytes, log=print):
