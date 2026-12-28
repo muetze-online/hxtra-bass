@@ -33,7 +33,7 @@ pytestmark = pytest.mark.firmware
 ALL = 'click,dist_mix,auto_gain,di_blend,dsp_meter,tap_color,bpm,tuner,gr,breathing_line,label_color,screen_mirror'
 BPM = [s[0] for s in vs.BPM]
 CASES = {'breathing_line': [[131, 58, 59, 60]], 'gr': [[132, 119]], 'tap_color,bpm': [[121], BPM],
-         ALL: [[131, 58, 59, 60], [132, 119, 74, 122], [118, 121, 125, 129], BPM]}
+         ALL: [[131, 58, 59, 60], [132, 119, 74, 122], [vs.AUTO_GAIN[0][0], 121, 125, 129], BPM]}
 PAGE_ID, LONG_LABEL, CHANGED = 0x280c2cd8, 0x28094020, 0x280c31f8
 MOVE, RETURN = 0x280c3ed4, 0x28ff0000
 OBJ, VALUE, OUT, DATA = 0x29f00000, 0x29f01000, 0x29f02000, 0x2818884c
@@ -227,7 +227,7 @@ def test_redraw(m4emu, images, names):
     m, stock = machines
     for page, ids in enumerate(CASES[names]):
         for sid in (*ids, 200, 25, 131 if names == 'gr' else 132 if names == 'breathing_line' else 99):
-            same = {sid} | set(BPM)         # the virtual settings with every change: it may be their container's
+            same = {sid, vs.AUTO_GAIN[0][0]} | set(BPM)         # the virtual settings with every change: it may be their container's
             assert repainted(m, 6, page, sid) == [k for k, i in enumerate(ids) if i in same], (page, sid)
     for cat in range(6):
         for sid in (*(i for i in page_ids(stock, cat, 0) if i != mn.EMPTY), 121, 131, 200):

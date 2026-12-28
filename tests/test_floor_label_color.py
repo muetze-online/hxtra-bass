@@ -28,10 +28,10 @@ pytestmark = pytest.mark.firmware
 VIRTUAL = tuple(s[0] for s in vs.BPM)      # the module knows these by their range
 LABEL_COLOUR, WHITE, TEAL = 0x280cd88c, 0xffffff, 0x3cceb5
 PARAMS = 'click,dist_mix,di_blend,fx_gate,gate_sidechain,gr,label_color'
-CASES = {'dsp_meter,label_color': (74, 122), 'dist_mix,auto_gain,dsp_meter,label_color': (74, 118, 122),
+CASES = {'dsp_meter,label_color': (74, 122), 'dist_mix,auto_gain,dsp_meter,label_color': (74, 122),
          'tap_color,label_color': (121,), 'bpm,label_color': (), 'tuner,label_color': (125, 129),
          'breathing_line,label_color': (58, 59, 60, 131), PARAMS: (119, 132),
-         'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,breathing_line,label_color': (58, 59, 60, 74, 118, 121, 122, 125, 129, 131)}
+         'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,breathing_line,label_color': (58, 59, 60, 74, 121, 122, 125, 129, 131)}
 
 
 def build(stock, path, names):

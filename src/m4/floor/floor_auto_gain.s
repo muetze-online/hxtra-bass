@@ -1,27 +1,25 @@
 @ floor_auto_gain.s - Global Setting Auto-Gain on the Helix Floor, for tools/patch_floor_auto_gain.py: the distortions' Mix knob with
-@ its auto gain (On, the default) or without (Off, the wet signal as loud as the stock block's), as src/m4/auto_gain.s on the HX
+@ its auto gain (On) or without (Off, the default: the wet signal as loud as the stock block's), as src/m4/dist_xover.s on the HX
 @ Stomp. There the DSP gets the setting once; the Floor has two DSPs, so the M4 sets it in every block: each auto-gain
-@ distortion has a hidden parameter, the last of its model (tools/patch_dist.py AG_PARAM; 0.0 On, its default, 1.0 Off),
+@ distortion has a hidden parameter, the last of its model (tools/patch_dist.py AG_PARAM; 0.0 Off, its default, 1.0 On),
 @ which its mixer reads.
 @   ag_model  a block got its model (insert, model change, preset load, copy, undo, a rebuild: all go through MODEL, which
-@             loads the model with its defaults): 1.0 while the setting is Off
+@             loads the model with its defaults): 1.0 while the setting is On
 @   ag_set    the setting turned (the unit, HX Edit, the boot reading the saved settings): to every block
 @   ag_reset  all Global Settings to their defaults (writes the store past the setter): to every block
-@   ag_text   the setting's value text
-@ Each enters through an 8-byte jump over the firmware function's start, which is replayed here.
+@ Each enters through an 8-byte jump over the firmware function's start, which is replayed here, but for two: ag_set goes on to
+@ floor_virtual.s, which has the setting (ag_set_else: the build writes it), and with floor_inst_level.s ag_reset comes after that
+@ one's il_reset, which knows its caller by lr.
+@ The setting is a virtual one, tools/floor_setting_ids.py: the build puts VIRTUAL_GET and AUTO_GAIN_SWITCH_* before this file.
 .syntax unified
 .thumb
 .fpu fpv4-sp-d16
 
-.equ ID, 118                        @ the setting: a spare ID of the main store, stock limits int 0..1, default 1 (On)
-.equ ID_VALUE, 0x284e80ac + 40 * ID @ its record: the value's type at +8 (0 until the boot fills the store), the value at +12
 .equ MODEL_REST, 0x2811f2d5         @ (ctx, node, {u8 kind, u32 model, u32 model 2}): a model into a block's node, < 0 on error
-.equ SET_REST, 0x2814f451           @ (ctx, ID, {u8 type, u32 value}, source): the Global Settings' setter, < 0 on error
 .equ RESET_LOCK, 0x281567e1         @ the reset's first call, (mutex)
 .equ RESET_MUTEX, 0x284e8098
 .equ RESET_STORE, 0x284e80ac
 .equ RESET_REST, 0x28150f07         @ (): every main store setting to its default
-.equ TEXT_REST, 0x280941c9          @ (ID, {type, value}, out, size): a setting's value text
 .equ CTX, 0x28125f99                @ () -> the DSP model's context: [+4] its tables, [+0xc] + 4 the parameter context
 .equ LOCK, 0x2811d67d               @ (ctx, 8 bytes): the DSP model's lock, as the stock's locked parameter setter takes it
 .equ UNLOCK, 0x2811d751             @ (ctx, the 8 bytes, result)
@@ -39,8 +37,8 @@ ag_model:
     mov r4, r0
     cmp r0, #0
     blt ag_model_out
-    bl ag_off
-    cbz r0, ag_model_out            @ On: the model's default
+    bl ag_on
+    cbz r0, ag_model_out            @ Off: the model's default
     mov r2, r0
     ldr r0, [sp]
     ldr r1, [sp, #4]
@@ -60,22 +58,20 @@ ag_model_stock:
 .thumb_func
 ag_set:
     push {r1, r3, r4, lr}
-    bl ag_set_stock
+    bl ag_set_before
     mov r4, r0
     ldr r1, [sp]
-    cmp r1, #ID
+    cmp r1, #AUTO_GAIN_SWITCH_ID
+    it ne
+    cmpne r1, #AUTO_GAIN_SWITCH_CONTAINER   @ its whole record: the boot, a restore over USB
     it eq
     bleq ag_all
     mov r0, r4
     add sp, #8
     pop {r4, pc}
 
-ag_set_stock:
-    push.w {r4-r11, lr}
-    mov r5, r1
-    sub sp, #0x34
-    ldr r12, =SET_REST
-    bx r12
+ag_set_before:                      @ (ctx, ID, {u8 type, u32 value}, source): the Global Settings' setter, < 0 on error
+    ldr.w pc, ag_set_else
 
 .thumb_func
 ag_reset:
@@ -95,20 +91,14 @@ ag_reset_stock:
     ldr r3, =RESET_REST
     bx r3
 
-ag_off:                             @ -> r0 1 while the setting is Off, 0 On (also before the boot has filled the store)
-    ldr r3, =ID_VALUE
-    ldrb r0, [r3, #8]
-    cbz r0, ag_off_out
-    ldr r0, [r3, #12]
-    clz r0, r0
-    lsrs r0, r0, #5                 @ 1 when the value is 0
-ag_off_out:
+ag_on:                              @ -> r0 1 while the setting is On, 0 Off (also before the boot has filled the store)
+    VIRTUAL_GET r0, r3, AUTO_GAIN_SWITCH
     bx lr
 
 ag_all:                             @ the setting to every block, when it is not what they have
     push.w {r4-r8, lr}
     sub sp, #8
-    bl ag_off
+    bl ag_on
     mov r6, r0
     adr r8, ag_sent
     ldrb r0, [r8]
@@ -157,7 +147,7 @@ ag_all_out:
     add sp, #8
     pop.w {r4-r8, pc}
 
-ag_send:                            @ (ctx, node or 0, off 0 / 1): to the node's hidden parameter, if its model has one
+ag_send:                            @ (ctx, node or 0, on 0 / 1): to the node's hidden parameter, if its model has one
     push {r4-r6, lr}
     sub sp, #48                     @ the value {type, value} at sp, the parameter at sp + 8
     cbz r1, ag_send_out
@@ -204,44 +194,11 @@ ag_send_out:
     add sp, #48
     pop {r4-r6, pc}
 
-.thumb_func
-ag_text:
-    cmp r0, #ID
-    beq ag_text_ours
-    ldr r12, ag_else                @ another feature's value texts (dsp_meter: dm_text), which goes on to the stock one
-    cmp r12, #0
-    it ne
-    bxne r12
-    push.w {r4-r9, lr}
-    vpush {d8}
-    ldr r12, =TEXT_REST
-    bx r12
-ag_text_ours:
-    adr r0, ag_texts
-    ldr r1, [r1, #4]
-    cbz r1, ag_text_next
-    adds r0, #4
-ag_text_next:                       @ r0 the text: at most size - 1 characters and a NUL
-    subs r3, #1
-    blt ag_text_out
-    ite eq
-    moveq r1, #0
-    ldrbne r1, [r0], #1
-    strb r1, [r2], #1
-    cmp r1, #0
-    bne ag_text_next
-ag_text_out:
-    movs r0, #0
-    bx lr
-
 .ltorg
 .balign 4
-ag_texts:
-    .asciz "Off"
-    .ascii "On\0\0"
 ag_name:                            @ AG_PARAM's Entry 3 string (the build writes it)
     .word 0
-ag_sent:                            @ what ag_all last gave every block: 0 On, 1 Off
+ag_sent:                            @ what ag_all last gave every block: 0 Off, 1 On
     .word 0
-ag_else:                            @ 0, or the build writes the next value-text function (Thumb) for every other ID
+ag_set_else:                        @ the build: where the setter's jump went before (| 1)
     .word 0

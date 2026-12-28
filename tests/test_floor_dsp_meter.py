@@ -1,7 +1,7 @@
 """floor_overlay feature dsp_meter (tools/patch_floor_dsp_meter.py, src/m4/floor/floor_dsp_meter.s: HX Unbound Floor's DSP
 meter) on the stock Floor base (HELIX_FLOOR_HXF), alone and behind auto_gain, built through floor_overlay's main.
 The image: Unbound's module bytes behind segment 0, the home view's paint literal on dm_paint, the two settings' labels and
-the value-text chain (the menu's jump, then dm_text, or Auto-Gain's ag_else before it). The M4: the built Entry 0's value-text
+the value-text chain (the menu's jump, then dm_text). The M4: the built Entry 0's value-text
 function in the emulator, the stock rest stubbed.
 The paint: a block that moves, with the render task's copy of the painted buffer into the other one.
 Not covered: how it looks (checked live on the unit 2026-12-17, Image D with the module poked into RAM: block costs,
@@ -21,9 +21,9 @@ for d in ('tools', 'tools/sharc'):
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
-import patch_floor_auto_gain as fa  # noqa: E402
 import patch_floor_dsp_meter as dm  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
+import patch_floor_virtual as vs  # noqa: E402
 from test_floor_menu import text_next  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
@@ -82,7 +82,7 @@ def test_value_text_chain(images):
     _, sym = m4asm.assemble_module(dm.SRC)
     alone, both = images['dsp_meter'], images['dist_mix,auto_gain,dsp_meter']
     assert text_next(alone) == (module_at(alone) + sym['dm_text']) | 1
-    assert text_next(both) == text_next(images['dist_mix,auto_gain'])                    # Auto-Gain's jump stays
+    assert text_next(both) == (module_at(both) + sym['dm_text']) | 1 and text_next(images['dist_mix,auto_gain']) == 0
 
 
 @pytest.mark.parametrize('names', ['dsp_meter', 'dist_mix,auto_gain,dsp_meter', 'dist_mix,auto_gain'])
@@ -103,8 +103,9 @@ def test_value_texts(m4emu, images, names):
     else:
         assert text(74, 0)[0] == 0x77
     if 'auto_gain' in names:
-        assert (text(fa.ID, 1)[1], text(fa.ID, 0)[1]) == (b'On', b'Off')
-    for sid in (27, 65, 118 if 'auto_gain' not in names else 103):
+        ag = vs.AUTO_GAIN[0][0]
+        assert (text(ag, 1)[1], text(ag, 0)[1]) == (b'On', b'Off')
+    for sid in (27, 65, 103):
         assert text(sid, 1)[0] == 0x77, sid                       # every other ID reaches the stock text
 
 

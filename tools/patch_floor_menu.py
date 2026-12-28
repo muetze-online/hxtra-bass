@@ -30,7 +30,6 @@ import struct
 import kit_patch_amp as kp
 import l6ia
 import m4asm
-import patch_floor_auto_gain as ag
 import patch_floor_breathing_line as bl
 import patch_floor_dsp_meter as dm
 import patch_floor_gr as gr
@@ -52,7 +51,7 @@ RANGES[il.PAD] = (il.PAD_TOP, 0)                # the stock's own setting, wider
 PAGES = (                                       # title, IDs (at most six)
     (b'HXtra: Breathing Line', tuple(s[0] for s in bl.SETTINGS)),
     (b'HXtra: Meters', tuple(s[0] for s in gr.SETTINGS + dm.SETTINGS + vs.IO_SETTINGS)),
-    (b'HXtra: General', (ag.ID, tc.ID, tu.ACTIVATE, tu.LOCK, *(s[0] for s in vs.LOOPER))),
+    (b'HXtra: General', (vs.AUTO_GAIN[0][0], tc.ID, tu.ACTIVATE, tu.LOCK, *(s[0] for s in vs.LOOPER))),
     (b'HXtra: BPM Display', tuple(s[0] for s in vs.BPM)),
     (b'HXtra: Instrument', (il.ACTIVE, il.LEVEL)),
     (b'HXtra: Preset LEDs', tuple(s[0] for s in pc.SETTINGS)),
@@ -247,7 +246,7 @@ def patch(l6ia_bytes, log=print):
     text = rd(TEXT_FN, 8)
     if text == TEXT_STOCK:
         before_text = 0
-    elif text[:4] == jump(0)[:4]:               # the features' value texts (tu_text, tc_text, ag_text, dm_text)
+    elif text[:4] == jump(0)[:4]:               # the features' value texts (tu_text, tc_text, dm_text)
         before_text = struct.unpack('<I', text[4:])[0]
     else:
         raise SystemExit(f'patch_floor_menu.py: the value-text function is neither stock nor a jump: {text.hex()}')

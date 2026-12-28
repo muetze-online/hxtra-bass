@@ -17,8 +17,8 @@ under Label Color's window (patch_floor_label_color: CODE_TOP - ROOM; segment 0 
 The setting is the spare main-store ID 121 (HX Unbound Floor FINDINGS: no stock reader, empty labels; stock limits int 0..14,
 default 0). Its own case in the limits function's switch (LIMIT_CASE, no other ID goes there) loads the maximum with a movs:
 14 becomes 11, one byte. Its value text goes before the others: the
-value-text function's start (TEXT_FN) jumps to tc_text, which goes on to whatever was there (Auto-Gain's or the DSP meter's
-texts, else the stock function) through its word tc_else. So the feature goes after auto_gain and dsp_meter, and before
+value-text function's start (TEXT_FN) jumps to tc_text, which goes on to whatever was there (the DSP meter's
+texts, else the stock function) through its word tc_else. So the feature goes after dsp_meter, and before
 label_color, which colours its label Teal.
 Checked 2026-12-17: tests/test_floor_tap_color.py (emulator, on the built image). Not yet run on a unit."""
 import hashlib
@@ -91,7 +91,7 @@ def patch(l6ia_bytes, log=print):
     text = rd(TEXT_FN, 8)
     if text == TEXT_STOCK:
         before = 0
-    elif text[:4] == jump(0)[:4]:               # another feature's value texts (Auto-Gain's ag_text, the meter's dm_text)
+    elif text[:4] == jump(0)[:4]:               # another feature's value texts (the meter's dm_text)
         before = struct.unpack('<I', text[4:])[0]
     else:
         raise SystemExit(f'patch_floor_tap_color.py: the value-text function is neither stock nor a jump: {text.hex()}')

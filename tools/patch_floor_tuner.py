@@ -16,7 +16,7 @@ What the Floor has of its own: the TAP switch (hold for the tuner, "HOLD FOR TUN
 (Mute, Multi, the outputs) and Input, Reference, Type, Trails, Offsets on two pages of six knobs. Those pages are full (layout
 0x280dee8c: twelve items, no empty knob), so the two settings go to Global Settings, unlike the Stomp's fifth tuner page: the spare main-store IDs 125 and 129 (no stock reader, empty
 labels; stock limits bool 0..1, default 0, a case shared with eleven other IDs, so no limits patch). Their value texts go before
-the others: TEXT_FN's jump goes to tu_text, which goes on to what was there (BPM's, Tap LED Color's, Auto-Gain's, the meter's,
+the others: TEXT_FN's jump goes to tu_text, which goes on to what was there (BPM's, Tap LED Color's, the meter's,
 else the stock function) through its word tu_else. So the feature goes after those and before label_color, which colours its
 labels Teal. The module sits in the unused Entry 2 copy right under Home Screen BPM's window.
 Sites found 2026-12-17 (fdis, Ghidra on the stock image). Checked 2026-12-17: tests/test_floor_tuner.py (emulator, on the built
@@ -95,7 +95,7 @@ def patch(l6ia_bytes, log=print):
     text = rd(TEXT_FN, 8)
     if text == TEXT_STOCK:
         before = 0
-    elif text[:4] == jump(0)[:4]:               # another feature's value texts (tc_text, ag_text, dm_text)
+    elif text[:4] == jump(0)[:4]:               # another feature's value texts (tc_text, dm_text)
         before = struct.unpack('<I', text[4:])[0]
     else:
         raise SystemExit(f'patch_floor_tuner.py: the value-text function is neither stock nor a jump: {text.hex()}')

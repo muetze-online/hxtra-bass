@@ -237,7 +237,7 @@ def test_settings_page(m4emu, images, names):
         assert m.call(LIMITS, OBJ) == 0
         rec = struct.unpack('<10I', m.read(OBJ, 40))[2:]
         assert [x & 0xff for x in rec[0::2]] == [1, 1, 1, 1] and rec[1::2] == (0, 0, 1, 0)   # bool, value, min, max, default
-    assert hx_pages(m)[-2 if names == ALL else -1:] == ([] if names == '' else [[118, tc.ID, tu.ACTIVATE, tu.LOCK], [s[0] for s in vs.BPM]] if names == ALL
+    assert hx_pages(m)[-2 if names == ALL else -1:] == ([] if names == '' else [[vs.AUTO_GAIN[0][0], tc.ID, tu.ACTIVATE, tu.LOCK], [s[0] for s in vs.BPM]] if names == ALL
                                 else [[tu.ACTIVATE, tu.LOCK]])
     for sid, label, _ in tu.SETTINGS:
         m.call(LONG_LABEL, sid, OUT, 27)
@@ -252,7 +252,7 @@ def test_settings_page(m4emu, images, names):
         assert tuple(text(m, sid, v) for v in (0, 1)) == names_
     assert text(m, tu.ACTIVATE, 1, 3) == b'Pr' and text(m, tu.LOCK, 7) == b'Off'
     if names == ALL:                                                    # and BPM Display's, Tap LED Color's, Auto-Gain's, the meter's
-        assert (text(m, vs.BPM[0][0], 1), text(m, tc.ID, 6), text(m, 118, 1), text(m, 122, 2)) == (
+        assert (text(m, vs.BPM[0][0], 1), text(m, tc.ID, 6), text(m, vs.AUTO_GAIN[0][0], 1), text(m, 122, 2)) == (
             b'L', b'Blue', b'On', b'Numbers')
 
 

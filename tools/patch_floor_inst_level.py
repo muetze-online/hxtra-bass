@@ -13,7 +13,7 @@ A press on "Active Instr." opens the stock's name editor on the picked instrumen
 for names (the Stomp keeps them in IDs that are the Variax's here), so they are in files of their own beside the settings', numbers
 6 and 7 of the partition's eight, which no stock code opens: the same in both, written with the settings and read once at the boot. A backup by HX Edit does not hold
 them, its restore leaves them, a reset to factory settings clears them.
-After auto_gain (setter, reset) and every feature with value texts, before menu, which gives the IDs their ranges and page.
+After every feature with value texts, before virtual (setter, knob), auto_gain (reset) and menu, which gives the IDs their ranges and page.
 Checked 2026-12-23: tests/test_floor_inst_level.py (emulator, on the built image). On a Helix Floor from RAM 2026-12-22: the
 levels and the Guitar Pad's on both paths within 0.02 dB, USB as the source unchanged.
 2026-12-23: the name editor (save, cancel, Home), the name on the page and both files written and read back; flashed, two names, the

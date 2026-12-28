@@ -2,7 +2,7 @@
 the stock Floor base (HELIX_FLOOR_HXF), built through floor_overlay's main beside the same build without it.
 
 The data: each auto-gain distortion has the hidden parameter last, all its other parameters, saved counts and costs are the
-build's without the feature, and its mixer's expressions give with 0.0 what they gave with the setting On, with 1.0 Off.
+build's without the feature, and its mixer's expressions give with 1.0 (On) what they gave without the setting (always on), with 0.0 Off, the default.
 The M4: the built image's own Entry 0 runs in the emulator. Real code: the model loader (with the Model Info Table's reader),
 the Global Settings' setter, reset, limits, page table, labels and value text. Stubbed: the parameter functions under the model
 loader (they answer from the image's Entry 4), locks, log, the setter's notices.
@@ -22,20 +22,24 @@ for d in ('tools', 'tools/sharc'):
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
+import floor_setting_ids as ids  # noqa: E402
 import patch_dist as pd  # noqa: E402
 import patch_floor_auto_gain as fa  # noqa: E402
+import patch_floor_inst_level as il  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import pmap  # noqa: E402
-from test_floor_menu import hx_pages  # noqa: E402
+from test_floor_menu import hx_pages, limits, value_text  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 NO_AUTO = 'HD2_DistObsidian7000Mono'
-MODEL, SETTER, RESET, TEXT = (va for va, *_ in fa.JUMPS)
+MODEL, SETTER, RESET = (va for va, *_ in fa.JUMPS)
 STORE, CTX_PTR = 0x284e80ac, 0x282c69b0
 CTX, TABLES, PCTX, DESC, VALUE, OUT, INST, NODES = (0x29f00000 + 0x1000 * i for i in range(8))
 LOCK, UNLOCK, SEND, NOTICE = 0x2811d67c, 0x2811d750, 0x281167bc, 0x2813b360
 ON, OFF = 1, 0
+_, CONTAINER, BIT, _ = ids.field('auto_gain.switch')
+GET = 0x28150828
 
 
 class Image:
@@ -105,7 +109,7 @@ def test_models(images):
 
 
 def test_mixers(images, monkeypatch):
-    """0.0 is the setting On and 1.0 Off, at every gain, Mix and Freq tried; only the wet gain reads it."""
+    """1.0 is the setting On and 0.0 Off, at every gain, Mix and Freq tried; only the wet gain reads it."""
     _, plain, new = images
     for n in auto_models(new):
         ra, rb = (pmap.model_report(i.fw, i.models[n]) for i in (plain, new))
@@ -123,11 +127,11 @@ def test_mixers(images, monkeypatch):
                 for f in (pd.FREQ_OFF, 200.0):
                     kn = {**knobs, gain: g, mix: m, freq: f}
                     got = {}
-                    for off in (0.0, 1.0):
-                        monkeypatch.setitem(pmap.POSTED, pd.AG_KEY, off)
+                    for on in (0.0, 1.0):
+                        monkeypatch.setitem(pmap.POSTED, pd.AG_KEY, 1.0 - on)     # plain: 0.0 is On
                         want = {k: pmap.evaluate(e, kn) for k, e in pa.items()}
-                        got[off] = {k: pmap.evaluate(e, {**kn, pd.AG_SLOT: off}) for k, e in pb.items()}
-                        assert repr(got[off]) == repr({k: want[k] for k in got[off]}), (n, g, m, f, off)
+                        got[on] = {k: pmap.evaluate(e, {**kn, pd.AG_SLOT: on}) for k, e in pb.items()}
+                        assert repr(got[on]) == repr({k: want[k] for k in got[on]}), (n, g, m, f, on)
                     assert {k for k in pb if repr(got[0.0][k]) != repr(got[1.0][k])} <= set(mixer), (n, g, m, f)
                     changed += got[0.0][mixer[0]] != got[1.0][mixer[0]]
         assert changed, n                                           # the switch does something in every model
@@ -200,6 +204,10 @@ class Unit:
         self.m.write(VALUE, struct.pack('<2I', 2, value))
         return self.m.call(SETTER, CTX, sid, VALUE, 1)
 
+    def value(self):
+        self.m.call(GET, fa.ID, VALUE)
+        return self.m.u32(VALUE + 4)
+
     def insert(self, handle, name, listed=True):
         """The firmware's loader puts model name into block handle's node -> what went to its distortion's parameters."""
         node, inst = NODES + 0x1000 * handle, INST + 0x200 * handle
@@ -231,44 +239,52 @@ def inst(handle):
 
 
 def test_new_block_starts_at_its_gain():
-    """The mixer's init value, heard until a knob moves: the Floor's Auto-Gain is On by default, so -D; the Stomp's is
-    Off, so 0 dB."""
+    """The mixer's init value, heard until a knob moves: 0 dB with the setting (Off by default, as on the HX Stomp), -D
+    without it (always on)."""
     plan = dict(delta=[8.0] * 9, gain_default=0.5)
-    wet = {off_1: struct.unpack('<f', struct.pack('<I', pd.mix_init(dict(plan, ag_off_1=off_1))[0][1]))[0]
-           for off_1 in (True, False)}
+    wet = {always: struct.unpack('<f', struct.pack('<I', pd.mix_init(dict(plan, ag_off_1=always))[0][1]))[0]
+           for always in (True, False)}
     assert wet == {True: -8.0, False: 0.0}
 
 
 def test_settings_page(m4emu, images):
     """The setting as the unit shows it: its place, limits, default, label and text, by the firmware's own functions."""
     stock, _, new = images
-    for image, want in ((stock, []), (new, [[fa.ID]])):
-        u = Unit(m4emu, image)
-        assert hx_pages(u.m) == want
+    a, m = machine(m4emu, stock.e0), machine(m4emu, new.e0)
+    assert hx_pages(a) == [] and hx_pages(m) == [[fa.ID]]
+    assert limits(m, fa.ID) == (0, [2, 2, 2, 2], (0, 0, 1, 0))      # 0 of 0..1, default 0: Off
+    assert (value_text(m, fa.ID, ON), value_text(m, fa.ID, OFF), value_text(m, fa.ID, OFF, 3)) == (b'On', b'Off', b'Of')
+    m.call(0x28094020, fa.ID, OUT, 28)
+    assert m.read(OUT, 28).split(b'\0')[0] == fa.LABEL
+    assert value_text(a, 27, 0) != value_text(a, 27, 1)             # Preset Numbering: the stock texts still come
+    for sid in (27, 65, 73, 103, 104):
+        assert [value_text(m, sid, v) for v in (0, 1)] == [value_text(a, sid, v) for v in (0, 1)]
 
-        def text(sid, value, size=0x20):
-            u.m.write(VALUE, struct.pack('<2I', u.m.u32(STORE + 40 * sid + 8), value))
-            u.m.write(OUT, b'\xee' * 64)
-            assert u.m.call(TEXT, sid, VALUE, OUT, size) == 0
-            return u.m.read(OUT, 64).split(b'\0')[0]
-        assert text(27, 0) and text(27, 0) != text(27, 1)               # Preset Numbering: the stock texts still come
-        if image is new:
-            assert (text(fa.ID, ON), text(fa.ID, OFF), text(fa.ID, OFF, 3)) == (b'On', b'Off', b'Of')
-            kept = {sid: text(sid, 1) for sid in (27, 65, 73, 103, 104)}
-            assert kept == before
-            rec = u.m.read(STORE + 40 * fa.ID, 40)
-            assert struct.unpack('<10I', rec)[1:] == (fa.ID, 2, 1, 2, 0, 2, 1, 2, 1)     # int, 1 of 0..1, default 1
-            u.m.call(0x28094020, fa.ID, OUT, 27)
-            assert u.m.read(OUT, 27).rstrip(b'\0') == fa.LABEL
-        else:
-            before = {sid: text(sid, 1) for sid in (27, 65, 73, 103, 104)}
+
+def test_what_a_unit_has_saved(m4emu, images):
+    """A record no build with the setting wrote reads as Off: the stock's own defaults, another feature's bits in the container, and
+    ID 118, the setting until 2026-12-28, whatever it holds."""
+    u = Unit(m4emu, images[2])
+    assert u.value() == OFF and u.m.u32(STORE + 40 * 118 + 12) == 1 and u.m.u32(STORE + 40 * 130 + 12) == 8
+    u.setting(1, sid=118)
+    u.setting(~(1 << BIT) & 0xffffffff, sid=CONTAINER)
+    assert u.value() == OFF and u.insert(3, TEEMAH) == []
+
+
+def test_the_whole_record(m4emu, images):
+    """The boot and a restore over USB write the container: On and Off reach the blocks as from the page."""
+    u = Unit(m4emu, images[2])
+    u.insert(4, TEEMAH)
+    for raw, f in ((1 << BIT, F1), (0, 0)):
+        assert u.setting(raw, sid=CONTAINER) == 0 and u.value() == raw >> BIT
+        assert u.hidden() == [(inst(4), pd.AG_SLOT, 3, f)]
 
 
 def test_insert_follows_the_setting(m4emu, images):
     u = Unit(m4emu, images[2])
     for name in (TEEMAH, KILLER, AMP, COMP, NO_AUTO):
-        assert u.insert(3, name) == []                                  # On: the model's default
-    u.setting(OFF)
+        assert u.insert(3, name) == []                                  # Off: the model's default
+    u.setting(ON)
     for name in auto_models(images[2]):
         assert u.insert(5, name) == [(inst(5), pd.AG_SLOT, 3, F1)], name
     for name in (AMP, COMP, NO_AUTO):
@@ -279,16 +295,16 @@ def test_insert_follows_the_setting(m4emu, images):
 
 
 def test_setting_reaches_every_block(m4emu, images):
-    """Off and On go to every distortion of both DSPs' handles, under the model's lock, after the stock setter's own notice; the
-    reset of all settings brings On back; another setting, or the same value again, sends nothing."""
+    """On and Off go to every distortion of both DSPs' handles, under the model's lock, after the stock setter's own notice; the
+    reset of all settings brings Off back; another setting, or the same value again, sends nothing."""
     u = Unit(m4emu, images[2])
     for h, name in ((0, TEEMAH), (1, AMP), (7, KILLER), (0x2b, COMP), (0x4b, TEEMAH)):
         u.insert(h, name)
-    for value, f in ((OFF, F1), (ON, 0), (OFF, F1)):
+    for value, f in ((ON, F1), (OFF, 0), (ON, F1)):
         assert u.setting(value) == 0
         sent = [('send', inst(h), pd.AG_SLOT, 3, f) for h in (0, 7, 0x4b)]
         assert u.events == [('notice',), ('lock',)] + sent + [('unlock',)]
-        assert u.m.u32(STORE + 40 * fa.ID + 12) == value
+        assert u.value() == value
         u.events.clear()
         u.setting(value)
         assert u.hidden() == []
@@ -296,19 +312,42 @@ def test_setting_reaches_every_block(m4emu, images):
     assert u.hidden() == []
     assert u.m.call(RESET) == 0
     assert u.hidden() == [(inst(h), pd.AG_SLOT, 3, 0) for h in (0, 7, 0x4b)]
-    assert u.m.u32(STORE + 40 * fa.ID + 12) == ON
+    assert u.value() == OFF
+
+
+def test_reset_behind_instrument_level(m4emu, tmp_path):
+    """With inst_level its il_reset stays the first at the reset (it knows its caller by lr) and goes on to ag_reset: every block
+    gets Off."""
+    stock, out, argv = os.environ.get('HELIX_FLOOR_HXF'), str(tmp_path / 'out.hxf'), sys.argv
+    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
+        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
+    sys.argv = ['floor_overlay.py', stock, '-o', out, '--features', 'dist_mix,auto_gain,inst_level']
+    try:
+        fo.main()
+    finally:
+        sys.argv = argv
+    image = Image(kp.load_l6ia_from_any(out)[0])
+    code, sym = m4asm.assemble_module(il.SRC)
+    first = fm.offset(image.e0, RESET, 8)
+    at = fm.offset(image.e0, struct.unpack_from('<I', image.e0, first + 4)[0] & ~1, 16)
+    assert image.e0[at:at + 16] == code[sym['il_reset']:sym['il_reset'] + 16]
+    u = Unit(m4emu, image)
+    u.insert(4, TEEMAH)
+    assert u.setting(ON) == 0 and u.hidden() == [(inst(4), pd.AG_SLOT, 3, F1)]
+    assert u.m.call(RESET) == 0 and u.value() == OFF
+    assert u.hidden() == [(inst(4), pd.AG_SLOT, 3, 0)]
 
 
 @pytest.mark.parametrize('model', (False, True))
 def test_boot(m4emu, images, model):
-    """The boot reads a saved Off before any block is there, with or without the DSP model's context: no lock, no send; the
+    """The boot reads a saved On before any block is there, with or without the DSP model's context: no lock, no send; the
     blocks loaded after it follow. Before the store is filled a block keeps the default."""
     u = Unit(m4emu, images[2], model)
     u.m.write(STORE, bytes(40 * 0x89))
     u.m.u32(CTX_PTR, CTX if model else 0)
     if model:
         assert u.insert(1, TEEMAH, listed=False) == []
-    assert u.m.call(RESET) == 0 and u.setting(OFF) == 0
+    assert u.m.call(RESET) == 0 and u.setting(ON) == 0
     assert ('lock',) not in u.events and u.hidden() == []
     if model:
         assert u.insert(2, TEEMAH) == [(inst(2), pd.AG_SLOT, 3, F1)]
@@ -317,5 +356,5 @@ def test_boot(m4emu, images, model):
 def test_stock_sends_nothing(m4emu, images):
     for image in images[:2]:
         u = Unit(m4emu, image)
-        u.setting(OFF)
-        assert u.insert(0, TEEMAH) == [] and u.setting(ON) == 0 and u.hidden() == []
+        assert u.setting(ON) != 0 and u.setting(1 << BIT, sid=CONTAINER) == 0       # no such setting; the record alone
+        assert u.insert(0, TEEMAH) == [] and u.setting(0, sid=CONTAINER) == 0 and u.hidden() == []

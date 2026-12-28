@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-28
+
+- **Helix Floor: Auto-Gain is Off by default, as on the HX Stomp** (development builds only): Dist Mix Auto-Gain in the Global Settings starts Off, so a distortion block has the stock level until you turn it on. An On or Off saved by an earlier development build is not taken over. Without the switch in the build, the level match stays always on.
+
 ## 2026-12-27
 
 - **LoXtra has version numbers of its own: the next release is LoXtra 2.0** (tag and boot text `v2.0.0`), planned until now as v1.2.1-bass.7. It follows v1.2.1-bass.6 and is not HXtra v2.0.0; the README names the HXtra state it is built on. The first number goes up for a new unit or when an update needs care (such as saving presets first), the second for new features, the third for fixes only. Releases up to v1.2.1-bass.6 keep their names.

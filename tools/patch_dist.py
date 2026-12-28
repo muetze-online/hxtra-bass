@@ -84,8 +84,8 @@ import pmap  # noqa: E402
 # The Auto-Gain setting: the Stomp's DSP code would reach only the Floor's DSP0. There, with floor_overlay's auto_gain
 # (patch_dist's hidden_ag), every auto-gain distortion gets a hidden parameter AG_PARAM the M4 sets
 # (tools/patch_floor_auto_gain.py), and its mixer reads that instead of AG_KEY. Without it the Floor's mixers read AG_KEY,
-# which nothing posts there. So on the Floor 0.0 is On and 1.0 Off (ag_off_1), the other way round than the HX Stomp's
-# AG_KEY: auto gain is always on without the setting, and On by default with it (muetze 2026-12-10).
+# which nothing posts there, and take its 0.0 for On (ag_off_1), the other way round than the HX Stomp's: always on
+# (muetze 2026-12-10). AG_PARAM is as the Stomp's key: 0.0 Off, the default, 1.0 On (muetze 2026-12-28).
 STOMP_DEV = dict(name='HX Stomp', META=3, DB=4, COMP_SHIFT=0, E0=None, E4_MAX=kp.E4_MAX, RECLAIM=True)
 FLOOR_DEV = dict(name='Helix Floor', META=4, DB=5, COMP_SHIFT=1, E4_MAX=None, RECLAIM=False,
                  E0=dict(TAB1_BASE_PTR=0x28134d70, TAB1_END_PTR=0x28134db8, TAB1_CNT_INSN=0x28134dc0,
@@ -1653,7 +1653,7 @@ def _sum(terms):
 # Mix 100 %, whatever its Gain, Freq and BitDepth.
 # Stock keys are (1, odd 13..111, 0 or 1) (docs/research/sharc/model-blobs.md, Messages)
 AG_KEY = (1, 201, 1)
-# The Floor's way (hidden_ag): a hidden float parameter, 0.0 On (its default), 1.0 Off, last in the model's list behind a
+# The Floor's way (hidden_ag): a hidden float parameter, 0.0 Off (its default), 1.0 On, last in the model's list behind a
 # stock Smart (slot 10000). Not saved, not shown, not counted in a block's parameters, so blocks and presets stay the
 # Stomp's. Its name is an Entry 3 string no stock model has a parameter by.
 AG_PARAM, AG_SLOT = 'AutoState', pt.HIDDEN_SLOT + 1
@@ -1729,10 +1729,10 @@ def mix_exprs(plan):
             b = ('mul', kb, ('curve', [1.0 / MIX_BITS_TOP] * 9, m))
             eb = _sum([('mul', ('curve', z(a), g), ('curve', z(r), b)) for a, r in zip(E_HATS, fc['bits']['e']) if any(r)])
             ag = ('add', ag, ('sel', ('gt', kb, MIX_BITS_TOP), eb, ('const', 0.0)))
-        if plan.get('ag_off_1'):                           # the Floor: 1 is Off, and nothing posts AG_KEY there
-            sw = ('sel', ('knob', AG_SLOT) if plan.get('hidden_ag') else ('recv', AG_KEY), ag, ('const', 0.0))
+        if plan.get('ag_off_1'):                           # the Floor without the setting: nothing posts AG_KEY, always on
+            sw = ('sel', ('recv', AG_KEY), ag, ('const', 0.0))
         else:
-            sw = ('sel', ('recv', AG_KEY), ('const', 0.0), ag)
+            sw = ('sel', ('knob', AG_SLOT) if plan.get('hidden_ag') else ('recv', AG_KEY), ('const', 0.0), ag)
         wet = ('add', wdb, sw)                             # Global Setting Auto-Gain Off: none
         dry = ddb
     else:
@@ -1754,7 +1754,7 @@ def mix_init(plan):
     starts from these values (2026-11-28), and with Auto-Gain On src/sharc/dist_xover.asm posts On to its new reader.
     A preset load evaluates them at once."""
     assert MIX_DEFAULT > 1.0 - MIX_END, 'mix_init assumes Mix at its wet end'
-    # the Floor starts with Auto-Gain On (ag_off_1): there the wet gain begins at -D, or a new block is D too loud
+    # without the setting the Floor's auto gain is always on (ag_off_1): the wet gain begins at -D, or a new block is D too loud
     wet = 0.0 - pt.curve_at(plan['delta'], plan['gain_default']) if plan.get('ag_off_1') else 0.0
     return [(1, f2u(wet)), (2, f2u(MIX_FLOOR))]
 
@@ -1869,7 +1869,7 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print, hidden_ag=False)
     plans = {m['name']: plan_model(fw, m) for m in ms}
     for p in plans.values():
         p['hidden_ag'] = bool(hidden_ag and p.get('auto'))
-        p['ag_off_1'] = dev['name'] == FLOOR_DEV['name']
+        p['ag_off_1'] = dev['name'] == FLOOR_DEV['name'] and not hidden_ag
     roots = {}
     for name, p in plans.items():
         key = (p['group'] == 'xover', p['at'])

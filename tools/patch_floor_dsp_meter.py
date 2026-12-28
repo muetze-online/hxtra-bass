@@ -14,7 +14,6 @@ literal PAINT_LIT, which points at dm_paint: that runs the stock paint, then dra
 post hook) is left out.
 
 The value-text function (TEXT_FN) gets a jump to dm_text, which gives the two settings' texts and goes on to the stock one.
-With auto_gain the jump there is already Auto-Gain's: its ag_text then goes on to dm_text through its word ag_else.
 Checked live on a unit 2026-12-17 (Image D, the module poked into RAM, the home view's paint node redirected): bars, block
 costs and numbers as Unbound's (tests/test_floor_dsp_meter.py: the built image in the emulator)."""
 import os
@@ -27,7 +26,6 @@ from patch_floor_mirror import add_code, jump, offset
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_dsp_meter.s')
-AG_SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_auto_gain.s')
 CODE_MD5 = '6b4c241c749abc5114ae852d43d2335b'   # Unbound's m4/floor_dsp_meter.bin at 9a20bfccab9d, 1 988 B
 
 # Device block: Helix Floor 3.80.0, Entry 0 (Unbound's dsp_meter.py)
@@ -59,7 +57,7 @@ STOCK = (                                       # what the module calls or reads
 
 
 # HXtra's change to Unbound's module (muetze 2026-12-17): "DSP Meter / Blocks" counts Off, On (0 = Off left, 1 = On right),
-# as Auto-Gain (ID 118) does; Unbound has On, Off (0 = On). The setting's stock default 1 is then On: block costs show after an
+# as Auto-Gain does; Unbound has On, Off (0 = On). The setting's stock default 1 is then On: block costs show after an
 # install. Same size, so no symbol moves: dm_paint's "clz r0, r0; lsrs r0, r0, #5" (1 for 0) becomes "cmp r0, #0; it ne;
 # movne r0, #1" (1 for not 0), and dt_onoff's two strings swap.
 BLOCKS_UNBOUND = bytes.fromhex('b0fa80f04009')  # clz r0, r0; lsrs r0, r0, #5
@@ -104,16 +102,8 @@ def patch(l6ia_bytes, log=print):
     for sid, label in SETTINGS:
         for table in LABELS:
             assert rd(table + LABEL_LEN * sid, LABEL_LEN) == bytes(LABEL_LEN) and len(label) < LABEL_LEN, f'setting {sid}'
-    text = rd(TEXT_FN, 8)
-    ag = None
-    if text.hex() != TEXT_STOCK:                # Auto-Gain's jump to its ag_text: chain through its ag_else
-        ag_code, ag_sym = m4asm.assemble_module(AG_SRC)
-        target = struct.unpack('<I', text[4:])[0] & ~1
-        if text != jump(target) or rd(target - ag_sym['ag_text'], 12) != bytes(ag_code[:12]):
-            raise SystemExit(f'patch_floor_dsp_meter.py: the value-text function is neither stock nor Auto-Gain\'s: {text.hex()}')
-        ag = target - ag_sym['ag_text'] + ag_sym['ag_else']
-        if rd(ag, 4) != bytes(4):
-            raise SystemExit(f'patch_floor_dsp_meter.py: Auto-Gain already goes on to {rd(ag, 4).hex()}')
+    if rd(TEXT_FN, 8).hex() != TEXT_STOCK:
+        raise SystemExit(f'patch_floor_dsp_meter.py: the value-text function is not stock: {rd(TEXT_FN, 8).hex()}')
     code, sym = m4asm.assemble_module(SRC)
     code = hxtras(code, sym)
     e0, va = add_code(e0, code)
@@ -123,13 +113,10 @@ def patch(l6ia_bytes, log=print):
         o = offset(e0, at, len(new))
         e0[o:o + len(new)] = new
     put(PAINT_LIT, struct.pack('<I', (va + sym['dm_paint']) | 1))
-    if ag is None:
-        put(TEXT_FN, jump(va + sym['dm_text']))
-    else:
-        put(ag, struct.pack('<I', (va + sym['dm_text']) | 1))
+    put(TEXT_FN, jump(va + sym['dm_text']))
     for sid, label in SETTINGS:
         for table in LABELS:
             put(table + LABEL_LEN * sid, label.ljust(LABEL_LEN, b'\0'))
     log(f'[+] Helix Floor: DSP meter (Unbound\'s), {len(code)} B at {va:#x}; settings '
-        f'{", ".join(str(s) for s, _ in SETTINGS)}; value text {"after Auto-Gain" if ag else "jump"} to dm_text')
+        f'{", ".join(str(s) for s, _ in SETTINGS)}; value text jump to dm_text')
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0)})[0]

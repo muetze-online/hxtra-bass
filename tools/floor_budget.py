@@ -55,7 +55,7 @@ NEEDS = {
     # +320 B when a feature after it copies the string section (SHARED), counted here (2026-12-23)
     'dist_mix': dict(blob0=15_435, meta=25_600, db=867_608),
     # the Auto-Gain setting (patch_floor_auto_gain): its M4 code, and dist_mix's hidden parameter in 57 models;
-    # M4 472 B measured 2026-12-21 on both bases (segment 0's growth, alignment included)
+    # M4 at most 472 B (segment 0's growth, alignment included; 2026-12-28 less, its setting is virtual's)
     'auto_gain': dict(m4=472, meta=19_720, db=47_036),
     # DI Blend (patch_floor_diblend): DSP code in Block 3 and its LDR blocks, M4 code, the knob's records; Entry 4's string
     # section is copied to its end once (105 KB, patch_comp.e3_add_strings): a later feature's strings only add to it.

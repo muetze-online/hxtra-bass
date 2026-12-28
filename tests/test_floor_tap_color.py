@@ -22,6 +22,7 @@ import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_auto_gain as fa  # noqa: E402
+import patch_floor_dsp_meter as dm  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_tap_color as tc  # noqa: E402
 from features import tap_color as stomp  # noqa: E402
@@ -93,9 +94,10 @@ def test_image(images):
         before = struct.unpack('<I', rd(e0, va + sym['tc_else'], 4))[0]
         if names == 'tap_color':
             assert before == 0
-        else:                                   # Auto-Gain's ag_text, which goes on to the meter's and the stock one
-            ag_code, ag_sym = m4asm.assemble_module(fa.SRC)
-            assert rd(e0, (before & ~1) - ag_sym['ag_text'], 12) == bytes(ag_code[:12]) and before & 1
+        else:                                   # the meter's dm_text, which goes on to the stock one
+            dm_code, dm_sym = m4asm.assemble_module(dm.SRC)
+            at = dm_sym['dm_text']
+            assert rd(e0, before & ~1, 12) == bytes(dm_code[at:at + 12]) and before & 1
 
 
 def unit(m4emu, e0, value=None, mode=0):

@@ -27,9 +27,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   dist_mix   Distortion Mix (the Stomp's HX_DIST_XOVER, tools/patch_dist.py): Freq, Mode and Mix on the mono
              distortions, the same preset ids, knobs and ranges as on the Stomp, so a block copies between the units.
              On the stock base it enlarges the SHARC's Blob 0 buffer as Unbound does (the stock one is full).
-             Without auto_gain its auto gain is always on, the Stomp's default (patch_dist device block).
-  auto_gain  Global Settings > HXtra > Dist Mix Auto-Gain, On or Off, for dist_mix (tools/patch_floor_auto_gain.py; the
-             Stomp's HX_AUTO_GAIN): the M4 sets it in every distortion block on both DSPs, no DSP code.
+             Without auto_gain its auto gain is always on (patch_dist device block).
+  auto_gain  Global Settings > HXtra > Dist Mix Auto-Gain, Off (the default) or On, for dist_mix (tools/patch_floor_auto_gain.py; the
+             Stomp's HX_DIST_XOVER): the M4 sets it in every distortion block on both DSPs, no DSP code. A virtual setting; after virtual.
   di_blend   DI Blend (the Stomp's HX_DI_BLEND, tools/patch_floor_diblend.py): a knob on each of the four Output blocks
              that adds the unprocessed Input 1A to what the block sends on.
   fx_gate    the FX Loop gate (the Stomp's HX_FX_GATE, tools/patch_floor_gate.py): Gate (Off by default), Threshold and Decay
@@ -58,13 +58,13 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              tools/patch_floor_dsp_browser.py); "DSP Meter / Blocks" Off (dsp_meter's setting) hides them.
   tap_color  Global Settings > HXtra > Tap LED Color (tools/patch_floor_tap_color.py; the Stomp's HX_TAP_COLOR, its ring
              half): the TAP footswitch's ring in a palette colour (default Red, the stock one), Rainbow or Random. The stock
-             Tap Tempo LED keeps its Off. After auto_gain and dsp_meter: its value text goes before theirs.
+             Tap Tempo LED keeps its Off. After dsp_meter: its value text goes before its.
   bpm        Global Settings > HXtra > BPM Display (tools/patch_floor_bpm.py; the Stomp's HX_BPM): the tempo as a whole BPM under
              the preset number and a dot lit with the TAP ring; Font Size, Color and Dot Position as on the Stomp, virtual
              settings. After dsp_meter (its paint runs the meter's first).
   tuner      Global Settings > HXtra > Tuner Activation (Hold, the stock, or Press: TAP opens the tuner at once) and
              Lock Tuner Settings (On: the tuner's knobs neither turn nor reset its settings; tools/patch_floor_tuner.py; the
-             Stomp's HX_TUNER, there on a tuner page; the Floor's two tuner pages are full). After auto_gain, dsp_meter,
+             Stomp's HX_TUNER, there on a tuner page; the Floor's two tuner pages are full). After dsp_meter,
              tap_color: its value texts go before theirs.
   gr         the GR Meter on the Home screen (tools/patch_floor_gr.py; the Stomp's tools/features/gr.py): ten lights on the line
              between the signal flow and the block panel for each compressor whose Mtr Size is on, several at once; its knobs
@@ -84,8 +84,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              the double-press window lasts until the overdub starts. Virtual settings.
   inst_level  Global Settings > HXtra > Instrument (tools/patch_floor_inst_level.py; the Stomp's HX_INST_LEVEL): Active Instr. picks one
              of seven instruments (pressed, it opens the name editor on its name), Instr. Level is its own level (-15..+15 dB), and a preset's Guitar Pad takes -12..+12 dB too;
-             the sum goes to the input gain of every path whose source is Guitar or Multi. After auto_gain (setter, reset) and the
-             features with value texts, before menu, which gives its settings their range.
+             the sum goes to the input gain of every path whose source is Guitar or Multi. After the features
+             with value texts, before virtual, auto_gain (reset) and menu, which gives its settings their range.
   io_meter   Global Settings > HXtra > Meters > Meters I/O and Number I/O (tools/patch_floor_iometer.py; the Stomp's I/O Meters): the peak of
              Input 1A and of the output picked (1/4", XLR, Digital, USB; behind the Output blocks' Level) as bars on the Home screen,
              beside them their loudness in LUFS. After di_blend,
@@ -211,25 +211,25 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'midi_block': patch_floor_midi.patch,             # adds a model, as click
     'volume_off': patch_floor_volume_off.patch,       # a stock setting's range and text, no other feature's bytes
     'dist_mix': patch_dist.patch_dist,
-    'auto_gain': patch_floor_auto_gain.patch,         # dist_mix gives its models the parameter this one sets
     'di_blend': patch_floor_diblend.patch,
     'fx_gate': patch_floor_gate.patch,                # after click, dist_mix (they add models) and di_blend (its reader wrapper)
     'gate_sidechain': patch_floor_sidechain.patch,    # after di_blend (its bus writer and meter wrappers); under fx_gate in Block 3
     'overload_guard': patch_floor_overload.patch,     # the audio task's wait and two pointers, no other feature's; under gate_sidechain in Block 3
-    'dsp_meter': patch_floor_dsp_meter.patch,         # after auto_gain: its value texts go on to the meter's
+    'dsp_meter': patch_floor_dsp_meter.patch,         # before the other features with value texts: theirs go on to the meter's
     'dsp_browser': patch_floor_dsp_browser.patch,     # the browser's paint literal, no other feature's
-    'tap_color': patch_floor_tap_color.patch,         # after auto_gain and dsp_meter: its value text goes before theirs
+    'tap_color': patch_floor_tap_color.patch,         # after dsp_meter: its value text goes before its
     'bpm': patch_floor_bpm.patch,                     # after dsp_meter (paint)
-    'tuner': patch_floor_tuner.patch,                 # after auto_gain, dsp_meter, tap_color: its value texts go before theirs
+    'tuner': patch_floor_tuner.patch,                 # after dsp_meter, tap_color: its value texts go before theirs
     'gr': patch_floor_gr.patch,                       # after every feature on the tick and the paints but breathing_line
     'breathing_line': patch_floor_breathing_line.patch,   # after bpm (tick) and gr, whose shown word it reads
     'preset_color': patch_floor_preset_color.patch,   # its setting's label before menu reads it; Home paint after any
     'long_press': patch_floor_long_press.patch,
     'looper': patch_floor_looper.patch,               # the 1 Switch Looper's state machine, no other feature's
-    'inst_level': patch_floor_inst_level.patch,       # after auto_gain (setter, reset) and every feature with value texts: its value texts go before theirs
+    'inst_level': patch_floor_inst_level.patch,       # after every feature with value texts: its value texts go before theirs
     'io_meter': patch_floor_iometer.patch,            # after di_blend, gate_sidechain, overload_guard (DSP), every Home paint and inst_level
     'virtual_test': lambda d: d,                      # two virtual settings on a page of their own, nothing else
     'virtual': patch_floor_virtual.patch,             # (with the features' names) after inst_level: the setter, the knob
+    'auto_gain': patch_floor_auto_gain.patch,         # after dist_mix (its models' parameter), inst_level (its reset goes on to this one's) and virtual (the setting, the setter)
     'menu': patch_floor_menu.patch,                   # after every feature with settings: their category; its value texts go before theirs
     'label_color': patch_floor_label_color.patch,     # after every feature with settings or parameters
     # after every feature that adds a model (click, dist_mix): it moves the two Dynamics lists into the tables' home
@@ -244,7 +244,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
 }
 
 
-WITH_SETTINGS = ('auto_gain', 'dsp_meter', 'tap_color', 'tuner', 'gr', 'breathing_line', 'preset_color', 'inst_level')      # these bring menu with them
+WITH_SETTINGS = ('dsp_meter', 'tap_color', 'tuner', 'gr', 'breathing_line', 'preset_color', 'inst_level')      # these bring menu with them
 
 
 def with_menu(names):
