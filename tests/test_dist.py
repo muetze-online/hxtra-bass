@@ -456,6 +456,7 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     gains = set() if p['gain'] is None else {p['gain']}             # the delta's gain knob, if any
     fm = {q['slot'] for q in rn['params'] if q['disp'] in ('Frequency', _mode_disp(ro))} - {r['slot'] for r in ro['params']}
     extra = fm | ({p['bits']} if p.get('bits') else set())        # E, the exponent (Freq, Mode); Bitcrusher's BitDepth
+    extra |= set(p['switch']['slots']) if p.get('switch') else set()   # MIX_SWITCH: the switches Auto-Gain reads
     assert _slots(wet, set()) - {mixn['slot']} == (gains | extra if auto else set())
     slots = _slots(dry, set()) - {mixn['slot']} - ({p['level'][0]} if p['level'] else set())
     assert slots == (gains | fm if auto else gains)   # auto: the exponent on gain, Freq and Mode
@@ -465,6 +466,9 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
     lv = next(q for q in rn['params'] if q['slot'] == p['level'][0])
     top_db = lv['max'] if p['level'][1] is None else p['level'][1][-1]
     assert at(0.0, {lv['slot']: lv['max']})[1] == pytest.approx(top_db, abs=1e-3) and top_db > 0
+    if p.get('level_lin'):                               # a linear gain (legacy): half the amplitude half way up to 1/8
+        lo, hi = (at(0.0, {lv['slot']: x})[1] for x in (1 / 16, 1 / 8))
+        assert lo - hi == pytest.approx(-6.02, abs=0.01)
 
 
 @pytest.mark.firmware
@@ -985,7 +989,10 @@ def test_freq_constants_are_capped_and_on_the_grids():
     assert len(w) == 9 and w[0] == 0.0 and w[-1] == 1.0 and all(a < b for a, b in zip(w, w[1:]))
     for name, fc in pdist.MIX_FREQ.items():
         curves = [fc['p_full']] + ([fc['p_xover']] if 'p_xover' in fc else [])
-        assert all(len(c) == 9 and all(0.1 - 1e-9 <= x <= 2.0 for x in c) for c in curves), name
+        for c, d in ((fc['p_full'], fc.get('g_full')), (fc.get('p_xover', pdist.MIX_P_XOVER), fc.get('g_xover'))):
+            assert all(len(a) == len(b) == 9 and a[4] == 0.0 for a, b in d or ()), name
+            curves += [[round(c[j] + sum(a[i] * b[j] for a, b in d or ()), 2) for j in range(9)] for i in range(9)]
+        assert all(len(c) == 9 and all(0.07 <= x <= 2.03 for x in c) for c in curves), name      # 0.1..2, 0.02 for rounding
         if 'e' in fc:
             assert len(fc['e']) == 3 and all(len(r) == 9 and max(r) <= pdist.MIX_FREQ_CAP for r in fc['e']), name
         for g in (k / 8 for k in range(9)):
@@ -994,6 +1001,27 @@ def test_freq_constants_are_capped_and_on_the_grids():
     bits = pdist.MIX_FREQ['HD2_DistBitcrusherMono']['bits']
     assert bits['knob'] == 'BitDepth' and all(len(r) == 9 and r[-1] == 0.0 for r in bits['e'])
     assert [n for n, fc in pdist.MIX_FREQ.items() if 'bits' in fc] == ['HD2_DistBitcrusherMono']
+
+
+def _p_want(fc, md, g, f):
+    """The exponent with Freq on from the constants, computed apart from mix_exprs: p at gain 1/2 plus MIX_GAIN_P's terms."""
+    if md:
+        c, d, x = fc.get('p_xover', pdist.MIX_P_XOVER), fc.get('g_xover'), f / 1000
+    else:
+        c, d, x = fc['p_full'], fc.get('g_full'), pt.curve_at(pdist.MIX_WARP, f / 1000) if 'e' in fc else f / 1000
+    return pt.curve_at(c, x) + sum(pt.curve_at(a, g) * pt.curve_at(b, x) for a, b in d or ())
+
+
+@pytest.mark.parametrize('name', sorted(pdist.MIX_GAIN_P))
+def test_the_exponent_with_freq_on_starts_from_the_off_curve(name):
+    """Toward 0 Hz the high-pass takes nothing away: the Full exponent goes to the one at Freq Off, at every measured gain, so
+    turning Freq from Off to 20 Hz makes no step of more than 0.6 dB (two gain terms cannot follow five gains exactly: 0.53 dB on
+    Bronze Master, 0.41 or less on the others); in Xover the dry signal is gone there and p is at its low end."""
+    fc = pdist.MIX_FREQ[name]
+    for g in (0.0, 0.25, 0.5, 0.75, 1.0):
+        off = pt.curve_at(pdist.MIX_LAWS[name], g)
+        assert _p_want(fc, 0, g, 0.0) == pytest.approx(off, abs=0.2), g          # 0.6 dB
+        assert _p_want(fc, 1, g, 0.0) == pytest.approx(0.1, abs=0.1), g
 
 
 def _mixer(p, ro, rn):
@@ -1009,7 +1037,7 @@ def _mixer(p, ro, rn):
 @pytest.mark.parametrize('name', sorted(pdist.MIX_FREQ))
 def test_freq_on_raises_the_wet_signal_by_e_and_takes_the_exponent_of_freq_and_mode(full, name, monkeypatch):
     """With Auto-Gain On and Freq on the wet signal is E(g, f) louder than at Off, in both Modes; at Freq Off as before (-D);
-    the exponent at Mix 50 % follows p_full (Full) and the Xover curve (Mode 1) instead of the gain curve. With Auto-Gain Off
+    the exponent at Mix 50 % follows p_full (Full) and the Xover curve (Mode 1), each with its gain terms, instead of the Off curve. With Auto-Gain Off
     neither: Mix 100 % is the stock level at every Freq and Gain."""
     import pmap
     monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 1.0)
@@ -1032,9 +1060,7 @@ def test_freq_on_raises_the_wet_signal_by_e_and_takes_the_exponent_of_freq_and_m
             e = _e_want(fc, g, f)
             for md in (0, 1):
                 assert ev(wet, f, 1.0, md) + d == pytest.approx(e, abs=0.01), (k, f, md)
-            u = pt.curve_at(pdist.MIX_WARP, f / 1000) if 'e' in fc else f / 1000
-            pf = pt.curve_at(fc['p_full'], u)
-            px = pt.curve_at(fc.get('p_xover', pdist.MIX_P_XOVER), f / 1000)
+            pf, px = _p_want(fc, 0, g, f), _p_want(fc, 1, g, f)
             assert ev(dry, f, 0.5, 0) == pytest.approx(pf * c45, abs=1e-3), (k, f)
             assert ev(dry, f, 0.5, 1) == pytest.approx(px * c45, abs=1e-3), (k, f)
             assert ev(wet, f, 0.5, 0) - ev(wet, f, 1.0, 0) == pytest.approx(pf * c45, abs=1e-3), (k, f)
@@ -1111,14 +1137,43 @@ def test_bitcrusher_wet_follows_bitdepth_below_8_bits(full, monkeypatch):
             assert pmap.evaluate(wet, kn) == pytest.approx(0.0, abs=1e-3), ('Off', k, bd)
 
 
+@pytest.mark.firmware
+@pytest.mark.parametrize('name', sorted(pdist.MIX_SWITCH))
+def test_auto_gain_reads_the_blocks_switches(full, monkeypatch, name):
+    """MIX_SWITCH, Auto-Gain On: with all the switches on the wet signal is lowered by D as in the tables; every other setting
+    adds its own D, and with Freq on its own E. Every setting has its row. Auto-Gain Off: no switch changes anything."""
+    import pmap
+    _, _, plans, reports = full
+    p, (ro, rn) = plans[name], reports[name]
+    wet, dry, knobs, sl = _mixer(p, ro, rn)
+    sw, n = pdist.MIX_SWITCH[name], len(p['switch']['slots'])
+    assert set(sw['off']) == {format(i, f'0{n}b') for i in range(2 ** n - 1)}
+    fc = pdist.MIX_FREQ[name]
+    for st in [format(i, f'0{n}b') for i in range(2 ** n)]:
+        v = sw['off'].get(st, {'d': [0.0] * 9})
+        assert len(v['d']) == 9 and all(len(r) == 9 for r in v.get('e', ()))
+        for g in (0.0, 0.1875, 0.5, 1.0):
+            for f in (pdist.FREQ_OFF, 100.0, 300.0, 1000.0):
+                kn = {**knobs, p['gain']: g, sl['freq']: f, sl['mix']: 1.0, **dict(zip(p['switch']['slots'], map(int, st)))}
+                want = -pt.curve_at(p['delta'], g) - pt.curve_at(v['d'], g)
+                if f > pdist.FREQ_ON:
+                    u = pt.curve_at(pdist.MIX_WARP, f / 1000)
+                    want += _e_want(fc, g, f) + sum(pt.curve_at(h, g) * pt.curve_at(r, u) for h, r in zip(pdist.E_HATS, v.get('e', ())))
+                monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 1.0)
+                assert pmap.evaluate(wet, kn) == pytest.approx(want, abs=0.01), (st, g, f)
+                monkeypatch.setitem(pmap.POSTED, pdist.AG_KEY, 0.0)
+                assert pmap.evaluate(wet, kn) == pytest.approx(0.0, abs=1e-3), ('Off', st, g, f)
+    assert not _slots(dry, set()) & set(p['switch']['slots'])
+
+
 # ---- whole builds through build.py, pinned as the other features' builds are
 
 DIST_BUILT_MD5 = {
-    'HX_DIST_XOVER': '31b69740a0c67e96129ce9079b9d3c8f',
-    'HX_DIST_XOVER HX_NAM_SLOTS=0': '37c214c852a48b6c76097a3d91402502',               # Xenomorph Fuzz keeps its row and gets the knobs
+    'HX_DIST_XOVER': 'c8fd6314d916af458e224429ed226896',
+    'HX_DIST_XOVER HX_NAM_SLOTS=0': '6d1567cc7cd0f5b71c3e897ef76b0396',               # Xenomorph Fuzz keeps its row and gets the knobs
     # the page's worst selection, every DSP box and Real block names with no NAM: the most Entry 3 and RAM-run overlay
     'HX_NAM_SLOTS=0 HX_DIST_XOVER HX_DI_BLEND HX_HOLD_SUSTAIN HX_GR HX_CLICK HX_FX_GATE HX_GATE_SC HX_USB_MONITOR HX_MIDI_BLOCK '
-    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': 'f1c7e4f1748bc87e8fec8469035c421e',
+    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '902686b6075e48002e4251505a12d073',
 }
 
 
