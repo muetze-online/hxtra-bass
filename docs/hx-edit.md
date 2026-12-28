@@ -121,12 +121,27 @@ Stock HX Edit's **File > Create Backup** saves the names of Instrument Level's i
 - `patch` and the setup page both make the change; a Mac copy the setup page made before 2026-12-27 doesn't have it. Intel Macs and Windows' `HX Edit.exe` get the same change (tested offline only).
 - `tools/hxedit_globals.py` finds the table by its rows, in each code exactly one, or that code stays as it is.
 
+## Snapshots 4–6
+
+Stock HX Edit knows three snapshots on an HX Stomp, so it never shows bank B. A build with More Snapshots and `HX_EDIT_SNAPSHOTS=1` (a build option, see [building](building.md); not in the releases yet) answers a patched copy with all six, and `patch` then changes the copy's program for the HX Stomp: its snapshot field lists six, and you can select, edit, rename and colour snapshots 4–6 and save the preset with them. `plan`, `patch` and `check` say so (`snapshots: six for the HX Stomp`). Stock HX Edit and stock firmware are answered as before.
+
+Tested on an HX Stomp from RAM with HX Edit 3.82 on Apple silicon (2026-12-28): six snapshots shown with names, switching, a block bypassed in snapshot 4 only, a rename, Save Preset; the unit held the same six afterwards, also after loading the preset again.
+
+- **Export and import (`.hlx`) carry snapshots 1–3 only.** HX Edit moves preset files through its librarian, which the copy leaves at three, so that no file ever holds a list of six that stock firmware or stock HX Edit could not read. An import gives the preset on the unit three snapshots and no bank B.
+- **The menu bar's Snapshots menu** still lists three, and so only ⌘1 to ⌘3 work from the keyboard; pick 4–6 in the window's snapshot field. **Paste Snapshot** is greyed out on snapshots 4–6; Copy Snapshot works on all six.
+- **A preset without bank B** stays as it is while you only look at it or change single values. Undo, Redo and anything else that sends the whole preset give it a bank B of three unused snapshots, as selecting snapshot 4 on the unit would.
+- While the copy is connected, the unit no longer switches to snapshots 1–3 for each read, which is what chopped the sound on snapshots 4–6 (in the emulator; not measured on a unit). With stock HX Edit that stays.
+- Apple silicon only so far. On Intel Macs (also under Rosetta) and on Windows the copy stays at three snapshots.
+- Use the copy only with a build that has the option: `check` compares the two, and firmware without it does not know the copy's two commands.
+
+`tools/hxedit_snaps.py` finds the places by function names and the instructions around them and changes all of them or none; its own instructions go into unused bytes of the program. No code of Line 6 is in this repository.
+
 ## Limits
 
 - Tap command footswitches need no patch: HX Edit exports and imports them as they are (tested with the Command Center on FS1 and FS2).
 - NAM A2 Lite in exports: `.hlx` files name it `HD2_DistXenomorphFuzz` with Xenomorph's knob keys, as stock HX Edit does. Stock HX Edit shows NAM blocks as Xenomorph Fuzz.
 - HX Edit shows Xenomorph Fuzz Mono and Stereo through one entry, so the copy shows a Xenomorph Fuzz Stereo block as NAM A2 Lite, with NAM's knob names and value names (tested on the unit). Its values and `.hlx` files stay right; only the labels are NAM's. If you use Xenomorph Fuzz Stereo, patch with `--keep-xenomorph`: the copy then leaves Xenomorph Fuzz as it is, and NAM A2 Lite shows as Xenomorph Fuzz under Distortion > Mono, as in stock HX Edit. Builds without NAM aren't affected.
-- Bank B (snapshots 4–6) and the preset colour travel only in the unit's own preset files. HX Edit never sees them: exports lose them, and HX Edit's Save or Import writes the preset without them. From HXtra 1.3 on ([wisemandenny/hxtra#325](https://github.com/wisemandenny/hxtra/pull/325), not yet in v1.2.1-bass.6), the unit keeps bank B when HX Edit writes a preset back, so a Save keeps snapshots 4–6; exports and the preset colour are unchanged.
+- Bank B (snapshots 4–6) and the preset colour travel only in the unit's own preset files. Stock HX Edit never sees them (a copy for a build with `HX_EDIT_SNAPSHOTS` shows and edits snapshots 4–6, see above): exports lose them, and HX Edit's Save or Import writes the preset without them. From HXtra 1.3 on ([wisemandenny/hxtra#325](https://github.com/wisemandenny/hxtra/pull/325), not yet in v1.2.1-bass.6), the unit keeps bank B when HX Edit writes a preset back, so a Save keeps snapshots 4–6; exports and the preset colour are unchanged.
 - A stereo block shows the mono block's new knobs at their defaults, because HX Edit has one list for both. That's harmless: the unit gets the stereo block's own knobs only.
 - On stock firmware, HX Edit's Save Preset can store a preset one byte short (seen with two NAM blocks), and neither HX Edit nor the unit can load it again. The unit's own save runs the same code. HXtra bass builds include the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix), which prevents it; a preset already saved short stays broken.
 - HX Edit rounds percent knobs to whole percent (Blend 30 % can come back as 29 %) and writes that value when it saves.

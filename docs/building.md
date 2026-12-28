@@ -103,6 +103,10 @@ Select HX Stomp XL on the setup page to build its NAM and XL-ported features. Th
 
 The page is published only for a release, never from `main`, so it always matches one; see [Releases](../CONTRIBUTING.md#releases).
 
+## Snapshots 4–6 in HX Edit
+
+`HX_EDIT_SNAPSHOTS=1` (HX Stomp, with `HX_MORE_SNAPSHOTS=1`) adds two editor commands that read and write the edit buffer with all six snapshots, for a [patched copy of HX Edit](hx-edit.md#snapshots-46). Stock HX Edit is answered as before. It is not in the browser builder or the release builds yet.
+
 ## Developer USB tools
 
 Optional developer builds can receive control events from a computer and stream the HX Stomp's LCD over USB. These tools use HX Edit's editor service, so **close HX Edit before running them**. They are not included in the browser builder or public release builds.
