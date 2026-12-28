@@ -36,6 +36,11 @@ def test_preset_names_by_position():
     assert hx_ctl.preset_names(lst) == [(0, "A"), (1, "B"), (2, "C")]
 
 
+def test_preset_names_of_a_floor():
+    """A Helix Floor lists {key: name} without the map around the name."""
+    assert hx_ctl.preset_names([{261: b"A\0"}, {257: "B\0"}]) == [(0, "A"), (1, "B")]
+
+
 def test_preset_blob_round_trip():
     """A preset with one block encodes, decodes and keeps its block."""
     empty = [{19: 8, 20: None} for _ in range(20)]
