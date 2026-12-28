@@ -146,6 +146,7 @@ var SOURCES = [
   "tools/hxedit_patch.py",
   "tools/hxedit_rows.py",
   "tools/hxedit_globals.py",
+  "tools/hxedit_irnames.py",
   "tools/kit_patch_amp.py",
   "tools/sharc/entry4_blob.py",
   "tools/sharc/pmap.py",
