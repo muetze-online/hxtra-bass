@@ -11,7 +11,7 @@ import features
 import patch_amp as pa
 import patch_menu as pm
 from features import hang_guard as hg
-from firmware import built_e0, menu_entry0, reader, stock_e0
+from firmware import branch_target, built_e0, menu_entry0, reader, stock_e0
 
 pytestmark = pytest.mark.firmware
 
@@ -224,3 +224,56 @@ def test_a_hardfault_vector_that_is_not_stock_fails_the_build():
     e0[at:at + 4] = struct.pack('<I', 0x10000635)
     with pytest.raises(SystemExit, match='the HardFault vector is not'):
         menu_entry0(bytes(e0), [hg], {})
+
+
+BUILDER, BUILDER_END = 0x28e13914, 0x28e13950       # the notify builder, with its literals
+MESSAGE_ALLOC, MESSAGE = 0x28d93884, 0x28600000     # the message allocator: 0 when every message waits for the host to read it
+
+
+def build_notify(m4emu, e0, message):
+    """The notify builder of Entry 0 e0 for 0x64 bytes, the message allocator giving message -> (its result, the block allocator's
+    calls)."""
+    read = reader(e0)
+    m = m4emu.M4(read(BUILDER, BUILDER_END - BUILDER), BUILDER)
+    call = hg.STOMP.notify_call
+    handler = branch_target(call, read(call, 4))
+    if handler != hg.STOMP.notify_blocks:
+        m.load(handler, read(handler, 0x18))            # hg_notify_blocks and its literal
+    m.stub(MESSAGE_ALLOC, lambda m: m.reg('r0', message))
+    m.stub(hg.STOMP.notify_blocks, lambda m: m.reg('r0', -1 if m.reg('r0') == 0 else 0))     # none for a null message: the real one faults there
+    return m.call(BUILDER, 0x2844e87c, 0x64, 0x28e139d9, 0), [c[:2] for c in m.calls(hg.STOMP.notify_blocks)]
+
+
+def test_stock_asks_for_a_block_with_a_null_message(m4emu):
+    assert build_notify(m4emu, stock_e0(), 0) == (0, [(0, 0x64)])        # the allocator then reads the pool at address 0x40
+
+
+def test_built_answers_a_null_message_as_no_block(m4emu):
+    assert build_notify(m4emu, built_image(), 0) == (0, [])
+
+
+@pytest.mark.parametrize('e0', ['stock', 'built'])
+def test_with_a_message_both_take_its_block(m4emu, e0):
+    assert build_notify(m4emu, stock_e0() if e0 == 'stock' else built_image(), MESSAGE) == (MESSAGE, [(MESSAGE, 0x64)])
+
+
+def test_built_sends_only_the_notify_builders_call_through_the_guard():
+    stock, built = reader(stock_e0()), reader(built_image())
+    call = hg.STOMP.notify_call
+    assert stock(call, 4) == pm.bl(call, hg.STOMP.notify_blocks) and built(call, 4) != stock(call, 4)
+    assert stock(BUILDER, BUILDER_END - BUILDER)[:call - BUILDER] == built(BUILDER, BUILDER_END - BUILDER)[:call - BUILDER]
+    assert stock(call + 4, BUILDER_END - call - 4) == built(call + 4, BUILDER_END - call - 4)
+
+
+def test_the_xl_notify_builder_has_the_guard_too():
+    path = os.environ.get('HX_STOMP_XL_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_XL_HXF is not set')
+    archive = pa.load_l6ia_from_any(path)[0]
+    entries, _ = pm.menu_entries(lambda index: pa.get_entry_swapped(archive, index), features.load(), {}, None, layout=pm.XL_MENU)
+    stock, built = reader(pa.get_entry_swapped(archive, 0)), reader(entries[0])
+    assert stock(hg.XL.notify_blocks, len(hg.NOTIFY_BLOCKS)) == hg.NOTIFY_BLOCKS
+    assert stock(hg.XL.notify_call, 4) == pm.bl(hg.XL.notify_call, hg.XL.notify_blocks)
+    handler = branch_target(hg.XL.notify_call, built(hg.XL.notify_call, 4))
+    ours = branch_target(hg.STOMP.notify_call, reader(built_image())(hg.STOMP.notify_call, 4))
+    assert handler >= 0x28e46244 and built(handler, 8) == reader(built_image())(ours, 8)     # cbz r0; ldr.w r12: hg_notify_blocks

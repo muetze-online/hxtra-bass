@@ -2,9 +2,13 @@
 @ or a stock assert (cpsid i; bkpt, which with no debugger becomes a HardFault even with interrupts off), then restarts the unit
 @ as the stock restart does, instead of leaving it stopped until a power cycle. No stack (the fault may come from one), no calls.
 @ The third fault in a row that comes within 60 s of its boot stops the unit as stock does, so a build or preset that faults at
-@ every boot does not restart it for ever. Position independent, assembled by tools/m4asm.py.
+@ every boot does not restart it for ever.
+@ hg_notify_blocks: the notify builder's call of the block allocator, which would read the pool through a null message.
+@ Position independent, assembled by tools/m4asm.py.
 .syntax unified
 .thumb
+
+.include "guard.inc"                @ NOTIFY_BLOCKS, the unit's block allocator (HX Stomp 0x28d93b1c), from tools/features/hang_guard.py
 
 .equ DFU_STR, 0x1001ff00            @ the bootloader's "BootIntoDfu!" (16 bytes): cleared, so the restart boots the app
 .equ RESTART, 0x100000f1            @ the stock restart: two pins back to stock, a wait, the reset generator's core reset
@@ -61,4 +65,13 @@ hg_restart:
     bx r0
 stop:
     b stop                          @ as stock: interrupts off, here until a power cycle
+.ltorg
+
+.thumb_func
+hg_notify_blocks:                   @ (message, bytes) -> 0x28d93b1c's result; -1 for no message, as for no block
+    cbz r0, 1f                      @ the builder does not check 0x28d93884's 0 (no message free): the allocator would read address 0x40
+    ldr r12, =NOTIFY_BLOCKS
+    bx r12
+1:  mov.w r0, #-1                   @ the builder then returns 0, its listener 2, and the fan-out keeps the event for later
+    bx lr
 .ltorg
