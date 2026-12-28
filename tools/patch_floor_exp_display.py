@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """patch_floor_exp_display.py - EXP Display on the Helix Floor (floor_overlay feature exp_display; the HX Stomp's
 tools/features/exp_display.py): the positions of one or two of EXP 1, EXP 2 and EXP 3 on the Home screen, two bars at the right edge,
-one above the other, and between the outputs the pedals' names with 0..100: large while neither path is split, else a small line each. The stock shows only the built-in pedal's, over the pedal. Global Settings > HXtra >
-EXP Display: Home EXP Upper and Home EXP Lower (Off, EXP 1, EXP 2, EXP 3), both Off by default.
+one above the other, and between the outputs the pedals' names with 0..100: large while neither path is split, else a small line each.
+The stock shows only the built-in pedal's, over the pedal. Global Settings > HXtra > EXP Display: Home EXP Upper and Home EXP Lower (Off, EXP 1, EXP 2, EXP 3), both Off by default.
 
 What it shows is the controller's value, not a jack's: with the toe switch on EXP 2 the built-in pedal moves EXP 2, and MIDI CC 1-3
 move EXP 1-3. After a preset, and with EXP Position Snapsht after a snapshot too, the assigned parameters stand at stored values until
@@ -19,7 +19,8 @@ preset's load restores the controllers' stored values (RESTORE) and under EXP Po
 is SNAPSHOT. EXP Position is the settings 66, 71, 72 (0 Snapsht, 1 Preset, 2 Global).
 
 After long_press, which checks DRIVE's first bytes, and every feature on the Home paint; before virtual and menu. Both bases, no DSP code.
-Checked in the emulator: tests/test_floor_exp_display.py. Run on a unit 2026-12-27 (stock base, started from RAM)."""
+Checked in the emulator: tests/test_floor_exp_display.py. Run on a unit 2026-12-28 (NAM base, started from RAM);
+the stock base ran 2026-12-27 with the first arrangement, a bar at each edge."""
 import os
 import struct
 

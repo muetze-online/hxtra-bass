@@ -26,7 +26,8 @@ screen's through the pairs of tools/features/tap_color.py (LEDS and TEXTS, rainb
 
 Before 2026-12-24 the feature had one setting, the spare ID 130 (Off, Small, Large), which is free again. After dsp_meter (paint). The
 module sits in the unused Entry 2 copy right under Tap LED Color's window (a bl's reach from the beat task), the colour pairs behind segment 0 or in the Unbound base's hole (add_code).
-Checked 2026-12-24: tests/test_floor_bpm.py (emulator, on the built images of both bases). Not yet run on a unit."""
+Checked 2026-12-24: tests/test_floor_bpm.py (emulator, on the built images of both bases). On a unit 2026-12-28 (NAM base, started
+from RAM): path 1's input icon stays whole on a change from no split to a split path 1, in XL, L and M."""
 import hashlib
 import os
 import struct
