@@ -1,0 +1,706 @@
+// settings_window.m - the window "Global Settings" of a patched HX Edit (tools/hxedit_settings.py builds it into the copy).
+//
+// HX Edit loads this library with its program. It adds the item "Global Settings..." to HX Edit's menu and talks to the unit through
+// HX Edit's own connection, with commands of the unit's editor service HX Edit has functions for but no window:
+//   0x55                       all settings: MessagePack {store: [{ID: value}, ...]}
+//   0x19 {0x76: ID, 0x77: v}   sets one setting at once; an error changes nothing
+//   0x56 {0x6e: all}           sets all; a value of a wrong type resets every setting
+// A setting of the unit's own goes with 0x19, in the type the unit gave it. HXtra's virtual settings on the HX Stomp are bits of a
+// record 0x19 refuses, so these go with 0x56: the unit's own answer from the moment before, with that one record changed. Each
+// write is read back and every other record compared with before.
+//
+// HX Edit's functions are found by name in its program's symbol table, in either code. Without one of them there is no menu item.
+// The settings' names and values are in hxtra_settings.json, from the image the copy was made for.
+#import <Cocoa/Cocoa.h>
+#import <mach-o/dyld.h>
+#import <mach-o/loader.h>
+#import <mach-o/nlist.h>
+#import <objc/runtime.h>
+
+// ---------------------------------------------------------------- HX Edit's side
+
+typedef struct { int type; int pad; void *p; } Variant;             // L6Variant: 9 empty, 10..14 objects behind p
+typedef struct { void **vtable; void *flag, *capacity; uint8_t *data; void *allocated; size_t length; } Buffer;    // L6Buffer
+enum { EMPTY = 9, STRING = 10, ARRAY = 12, DICT = 13, BUFFER = 14 };
+typedef struct AppNode { void *vtable; uint32_t handle; void *app; struct AppNode *left, *right; } AppNode;    // L6Dictionary's tree
+typedef struct { void *vtable; AppNode *root; } SuperApp;           // HX Edit has a window for each connected unit: handle -> its app
+enum { APPS_MUTEX = 0x10, LIBRARIAN_SERVICE = 0x260, SERVICE_MUTEX = 0x10, SERVICE_DEVICE = 0x30, SERVICE_DISPATCHER = 0x58, EDITOR = 6 };
+enum { ERR_SYMBOLS = -20001, ERR_OFFLINE, ERR_DEVICE, ERR_ANSWER, ERR_START = -116 };
+
+static struct {
+    void *(*librarian)(SuperApp *apps, uint32_t handle);            // NULL until the unit's window is ready
+    void (*lock)(void *mutex);
+    bool (*connected)(void *librarian);
+    bool (*native)(void *service);
+    bool (*online)(void *service, bool lock);                       // true: the service's mutex is held
+    void (*unlock)(void *mutex);
+    int (*dispatch)(void *dispatcher, uint16_t service, uint8_t command, const Variant *params, Variant *result);
+    size_t (*deserialize)(const void *data, size_t length, Variant *out, bool);
+} hx;
+
+static const struct { const char *name; void **slot; } NAMES[] = {
+    {"__ZN10HXSuperApp8getEdLibEj", (void **)&hx.librarian},
+    {"__ZN7L6Mutex4lockEv", (void **)&hx.lock},
+    {"__ZNK20HelixEditorLibrarian11isConnectedEv", (void **)&hx.connected},
+    {"__ZNK16HelixServiceBase8isNativeEv", (void **)&hx.native},
+    {"__ZN16HelixServiceBase15isServiceOnlineEb", (void **)&hx.online},
+    {"__ZN7L6Mutex6unlockEv", (void **)&hx.unlock},
+    {"__ZN18HelixCmdDispatcher15DispatchCommandEthRK9L6VariantRS0_", (void **)&hx.dispatch},
+    {"__ZN16MsgPackL6Variant11DeserializeEPKvmR9L6Variantb", (void **)&hx.deserialize},
+};
+enum { NAME_COUNT = sizeof NAMES / sizeof *NAMES };
+
+// The address of a symbol of HX Edit's program, a local one too, or NULL
+static void *symbol(const char *name) {
+    const struct mach_header_64 *mh = (const void *)_dyld_get_image_header(0);
+    intptr_t slide = _dyld_get_image_vmaddr_slide(0);
+    const struct load_command *lc = (const void *)(mh + 1);
+    const struct symtab_command *st = NULL;
+    const uint8_t *linkedit = NULL;
+    for (uint32_t i = 0; i < mh->ncmds; i++, lc = (const void *)((const uint8_t *)lc + lc->cmdsize)) {
+        if (lc->cmd == LC_SYMTAB) st = (const void *)lc;
+        if (lc->cmd == LC_SEGMENT_64) {
+            const struct segment_command_64 *sg = (const void *)lc;
+            if (!strcmp(sg->segname, SEG_LINKEDIT)) linkedit = (const uint8_t *)(sg->vmaddr + slide - sg->fileoff);
+        }
+    }
+    if (!st || !linkedit) return NULL;
+    const struct nlist_64 *sym = (const void *)(linkedit + st->symoff);
+    const char *strings = (const char *)(linkedit + st->stroff);
+    for (uint32_t i = 0; i < st->nsyms; i++)
+        if ((sym[i].n_type & N_TYPE) == N_SECT && !(sym[i].n_type & N_STAB) && !strcmp(strings + sym[i].n_un.n_strx, name))
+            return (void *)(sym[i].n_value + slide);
+    return NULL;
+}
+
+static bool find_functions(void) {
+    static int found = -1;
+    if (found < 0) {
+        found = 1;
+        for (int i = 0; i < NAME_COUNT; i++)
+            if (!(*NAMES[i].slot = symbol(NAMES[i].name))) { NSLog(@"hxtra settings: no %s", NAMES[i].name); found = 0; }
+    }
+    return found;
+}
+
+static void drop(Variant *v) {                                      // ~L6Variant: an object's deleting destructor
+    if (v->p && (v->type == STRING || (v->type >= ARRAY && v->type <= BUFFER))) (*(void (***)(void *))v->p)[1](v->p);
+    v->type = EMPTY;
+    v->p = NULL;
+}
+
+static int handles(AppNode *n, uint32_t *out, int most) {           // the connected units' handles
+    if (!n || most < 1) return 0;
+    out[0] = n->handle;
+    int count = 1 + handles(n->left, out + 1, most - 1);
+    return count + handles(n->right, out + count, most - count);
+}
+
+// HX Edit's editor service of the connected unit with the ID DEVICE, or NULL; OTHERS: how many other units are connected
+static void *service(uint32_t device, int *others) {
+    id delegate = NSApp.delegate;
+    Ivar iv = delegate ? class_getInstanceVariable([delegate class], "_superApp") : NULL;
+    *others = 0;
+    if (!iv) return NULL;
+    SuperApp *apps = (SuperApp *)((uint8_t *)(__bridge void *)delegate + ivar_getOffset(iv));
+    uint32_t all[8];
+    hx.lock((uint8_t *)apps + APPS_MUTEX);
+    int count = handles(apps->root, all, 8);
+    hx.unlock((uint8_t *)apps + APPS_MUTEX);
+    for (int i = 0; i < count; i++) {
+        void *lib = hx.librarian(apps, all[i]);
+        uint8_t *sv = lib && hx.connected(lib) ? *(void **)((uint8_t *)lib + LIBRARIAN_SERVICE) : NULL;
+        if (sv && *(uint32_t *)(sv + SERVICE_DEVICE) == device) return sv;
+        *others += sv != NULL;
+    }
+    return NULL;
+}
+
+#ifdef SELFTEST                                                     // tests/hxedit_settings_unit.m has a unit of its own
+static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply);
+#else
+// Send a command of the editor service with MessagePack PARAMS; a Buffer in the answer goes to REPLY. Below 0: an error
+static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply) {
+    if (!find_functions()) return ERR_SYMBOLS;
+    int others;
+    uint8_t *sv = service(device, &others);
+    if (!sv) return others ? ERR_DEVICE : ERR_OFFLINE;
+    if (hx.native(sv)) return ERR_OFFLINE;
+    Variant in = {EMPTY, 0, NULL}, out = {EMPTY, 0, NULL};
+    if (hx.deserialize(params.bytes, params.length, &in, false) != params.length || in.type != DICT) { drop(&in); return ERR_ANSWER; }
+    int rc = ERR_OFFLINE;
+    if (hx.online(sv, true)) {
+        rc = hx.dispatch(*(void **)(sv + SERVICE_DISPATCHER), EDITOR, cmd, &in, &out);
+        hx.unlock(sv + SERVICE_MUTEX);
+        if (rc >= 0 && reply) {
+            Buffer *b = out.type == BUFFER ? out.p : NULL;
+            if (b && b->data && b->length) *reply = [NSData dataWithBytes:b->data length:b->length];
+            else rc = ERR_ANSWER;
+        }
+    }
+    drop(&in);
+    drop(&out);
+    return rc;
+}
+#endif
+
+// ---------------------------------------------------------------- MessagePack: only what the settings use
+
+typedef struct { const uint8_t *p, *end; } Cursor;
+
+static uint64_t big(const uint8_t *p, int n) { uint64_t v = 0; while (n--) v = v << 8 | *p++; return v; }
+
+static bool skip(Cursor *c);
+
+static bool skip_items(Cursor *c, uint64_t n) { while (n--) if (!skip(c)) return false; return true; }
+
+static bool skip(Cursor *c) {                                       // past one object
+    if (c->p >= c->end) return false;
+    uint8_t t = *c->p++;
+    size_t left = c->end - c->p, n = 0;
+    if (t < 0x80 || t >= 0xe0 || t == 0xc0 || t == 0xc2 || t == 0xc3) return true;
+    if (t < 0x90) return skip_items(c, 2 * (t & 15));
+    if (t < 0xa0) return skip_items(c, t & 15);
+    if (t < 0xc0) n = t & 31;
+    else if (t >= 0xc4 && t <= 0xc6) { int w = 1 << (t - 0xc4); if (left < w) return false; n = big(c->p, w) + w; }
+    else if (t == 0xca || t == 0xce || t == 0xd2) n = 4;
+    else if (t == 0xcb || t == 0xcf || t == 0xd3) n = 8;
+    else if (t == 0xcc || t == 0xd0) n = 1;
+    else if (t == 0xcd || t == 0xd1) n = 2;
+    else if (t >= 0xd9 && t <= 0xdb) { int w = 1 << (t - 0xd9); if (left < w) return false; n = big(c->p, w) + w; }
+    else if (t >= 0xdc && t <= 0xdf) {
+        int w = t & 1 ? 4 : 2;
+        if (left < w) return false;
+        uint64_t count = big(c->p, w);
+        c->p += w;
+        return count <= left && skip_items(c, t < 0xde ? count : 2 * count);
+    } else return false;
+    if (left < n) return false;
+    c->p += n;
+    return true;
+}
+
+static bool head(Cursor *c, bool map, uint64_t *n) {                // an array's or a map's count
+    if (c->p >= c->end) return false;
+    uint8_t t = *c->p++, fix = map ? 0x80 : 0x90, wide = map ? 0xde : 0xdc;
+    if ((t & 0xf0) == fix) { *n = t & 15; return true; }
+    int w = t == wide ? 2 : t == wide + 1 ? 4 : 0;
+    if (!w || c->end - c->p < w) return false;
+    *n = big(c->p, w);
+    c->p += w;
+    return true;
+}
+
+static bool integer(Cursor *c, int64_t *v) {
+    if (c->p >= c->end) return false;
+    uint8_t t = *c->p;
+    int w = 0;
+    if (t < 0x80) *v = t;
+    else if (t >= 0xe0) *v = (int8_t)t;
+    else if (t >= 0xcc && t <= 0xcf) w = 1 << (t - 0xcc);
+    else if (t >= 0xd0 && t <= 0xd3) w = 1 << (t - 0xd0);
+    else return false;
+    if (c->end - c->p < 1 + w) return false;
+    if (w) {
+        uint64_t u = big(c->p + 1, w);
+        *v = t < 0xd0 ? (int64_t)u : w == 1 ? (int8_t)u : w == 2 ? (int16_t)u : w == 4 ? (int32_t)u : (int64_t)u;
+    }
+    c->p += 1 + w;
+    return true;
+}
+
+static NSData *pack_int(int64_t v) {
+    uint8_t b[5];
+    int n = 0;
+    if (v >= 0 && v < 0x80) b[n++] = v;
+    else if (v < 0 && v >= -32) b[n++] = (uint8_t)v;
+    else { b[n++] = v < 0 ? 0xd2 : 0xce; for (int s = 24; s >= 0; s -= 8) b[n++] = (uint64_t)v >> s; }
+    return [NSData dataWithBytes:b length:n];
+}
+
+static NSData *pack_float(float f) {
+    uint32_t u;
+    memcpy(&u, &f, 4);
+    uint8_t b[5] = {0xca, u >> 24, u >> 16, u >> 8, u};
+    return [NSData dataWithBytes:b length:5];
+}
+
+// One setting in the unit's answer
+@interface HXRecord : NSObject
+@property int store, sid;
+@property NSRange range;                                            // its value's bytes
+@property char type;                                                // 'b' on/off, 'i' integer, 'f' float, 'n' nothing, '?' else
+@property double value;
+@end
+@implementation HXRecord
+@end
+
+// Every setting of an answer to 0x55, in its order; nil if it does not read as one
+static NSArray<HXRecord *> *records(NSData *all) {
+    Cursor c = {all.bytes, (const uint8_t *)all.bytes + all.length};
+    const uint8_t *start = c.p;
+    uint64_t stores, count, one;
+    NSMutableArray *out = [NSMutableArray array];
+    if (!head(&c, true, &stores)) return nil;
+    while (stores--) {
+        int64_t store, sid;
+        if (!integer(&c, &store)) return nil;
+        Cursor list = c;
+        if (!skip(&c)) return nil;
+        if (!head(&list, false, &count)) continue;                  // a store of another shape: kept and compared as bytes only
+        while (count--) {
+            if (!head(&list, true, &one) || one != 1 || !integer(&list, &sid)) break;
+            HXRecord *r = [HXRecord new];
+            const uint8_t *at = list.p;
+            if (!skip(&list)) return nil;
+            r.store = (int)store;
+            r.sid = (int)sid;
+            r.range = NSMakeRange(at - start, list.p - at);
+            Cursor v = {at, list.p};
+            int64_t i;
+            if (*at == 0xc2 || *at == 0xc3) { r.type = 'b'; r.value = *at & 1; }
+            else if (*at == 0xca) { uint32_t u = (uint32_t)big(at + 1, 4); float f; memcpy(&f, &u, 4); r.type = 'f'; r.value = f; }
+            else if (*at == 0xcb) { uint64_t u = big(at + 1, 8); double d; memcpy(&d, &u, 8); r.type = 'f'; r.value = d; }
+            else if (integer(&v, &i)) { r.type = 'i'; r.value = i; }
+            else r.type = *at == 0xc0 ? 'n' : '?';
+            [out addObject:r];
+        }
+    }
+    return c.p == c.end && out.count ? out : nil;
+}
+
+enum { MAIN = 2 };                                                  // stores 0 (I/O), 1 and 2 have IDs of one numbering; 3 and 4 their own
+
+static HXRecord *record_of(NSArray<HXRecord *> *all, int sid) {
+    for (HXRecord *r in all) if (r.store <= MAIN && r.sid == sid) return r;
+    return nil;
+}
+
+// What may change by itself between two answers: the tempo and the volume knob
+static bool moves(HXRecord *r) { return (r.store == MAIN && (r.sid == 15 || r.sid == 16)) || (r.store == 0 && r.sid == 0x9d); }
+
+// The settings that differ between two answers, but for ONLY; nil if they have not the same settings
+static NSArray<NSNumber *> *differences(NSData *a, NSData *b, int only) {
+    NSArray<HXRecord *> *x = records(a), *y = records(b);
+    if (!x || x.count != y.count) return nil;
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSUInteger i = 0; i < x.count; i++) {
+        if (x[i].store != y[i].store || x[i].sid != y[i].sid) return nil;
+        if (moves(x[i]) || (x[i].store <= MAIN && x[i].sid == only)) continue;
+        if (![[a subdataWithRange:x[i].range] isEqual:[b subdataWithRange:y[i].range]] && !(x[i].type == y[i].type && x[i].value == y[i].value))
+            [out addObject:@(x[i].sid)];
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------- one setting's value
+
+static const int64_t ONE = 0x1000000;                               // the HX Stomp's record of a virtual setting that would hold 1
+
+// The bits in a virtual setting's record; the record's defaults where HXtra has stored none yet (float 1.0 on the HX Stomp)
+static uint32_t field_bits(HXRecord *r, NSDictionary *catalog) {
+    NSNumber *unset = catalog[@"containers"][@(r.sid).stringValue];
+    if (![catalog[@"upload"] boolValue]) return (uint32_t)(int64_t)r.value;
+    if (r.type == 'i') return (uint32_t)(int64_t)r.value & (ONE - 1);
+    if (r.type == 'f' && r.value > 1 && r.value <= ONE && r.value == (int64_t)r.value) return r.value == ONE ? 1 : (uint32_t)r.value;
+    return unset.unsignedIntValue;
+}
+
+static NSNumber *value_of(NSDictionary *item, NSArray<HXRecord *> *all, NSDictionary *catalog) {
+    NSArray *field = item[@"field"];
+    HXRecord *r = record_of(all, field ? [field[0] intValue] : [item[@"id"] intValue]);
+    if (!r || r.type == 'n' || r.type == '?') return nil;
+    if (!field) return @(r.value);
+    return item[@"reads"][field_bits(r, catalog) >> [field[1] intValue] & ((1u << [field[2] intValue]) - 1)];
+}
+
+// The MessagePack value the item's record needs for VALUE, in the type the record has
+static NSData *packed(NSDictionary *item, HXRecord *r, double value, NSDictionary *catalog) {
+    NSArray *field = item[@"field"];
+    if (!field) {
+        uint8_t onoff = value != 0 ? 0xc3 : 0xc2;
+        return r.type == 'b' ? [NSData dataWithBytes:&onoff length:1] : r.type == 'f' ? pack_float(value) : r.type == 'i' ? pack_int(value) : nil;
+    }
+    NSNumber *stored = nil;
+    for (NSUInteger i = 0; i < [item[@"choices"] count]; i++)
+        if ([item[@"choices"][i][0] doubleValue] == value) stored = item[@"stores"][i];
+    if (!stored) return nil;
+    uint32_t mask = ((1u << [field[2] intValue]) - 1) << [field[1] intValue];
+    uint32_t bits = (field_bits(r, catalog) & ~mask) | (stored.unsignedIntValue << [field[1] intValue] & mask);
+    if ([catalog[@"upload"] boolValue]) return pack_int(bits == 1 ? (1 | ONE) : bits);
+    return pack_int((int32_t)bits);
+}
+
+static NSData *replaced(NSData *all, HXRecord *r, NSData *value) {
+    NSMutableData *out = [all mutableCopy];
+    [out replaceBytesInRange:r.range withBytes:value.bytes length:value.length];
+    return out;
+}
+
+static int read_all(uint32_t device, NSData **all) {
+    const uint8_t none = 0x80;
+    int rc = command(0x55, [NSData dataWithBytes:&none length:1], device, all);
+    return rc < 0 ? rc : records(*all) ? 0 : ERR_ANSWER;
+}
+
+static int write_all(uint32_t device, NSData *all) {
+    if (all.length < 0x100 || all.length > 0xffff) return ERR_ANSWER;
+    uint8_t start[] = {0x81, 0x6e, 0xda, all.length >> 8, all.length};
+    NSMutableData *params = [NSMutableData dataWithBytes:start length:sizeof start];
+    [params appendData:all];
+    return command(0x56, params, device, NULL);
+}
+
+static int write_one(uint32_t device, int sid, NSData *value) {
+    uint8_t start[] = {0x82, 0x76, 0xcd, sid >> 8, sid, 0x77};
+    NSMutableData *params = [NSMutableData dataWithBytes:start length:sizeof start];
+    [params appendData:value];
+    return command(0x19, params, device, NULL);
+}
+
+static NSString *error_text(int rc, NSString *device) {
+    switch (rc) {
+        case ERR_SYMBOLS: return @"This HX Edit is not the version the window was made for.";
+        case ERR_OFFLINE: return @"No unit connected.";
+        case ERR_DEVICE: return [NSString stringWithFormat:@"The connected unit is not the %@ this copy was made for.", device];
+        case ERR_ANSWER: return @"The unit's answer does not read as its Global Settings.";
+        case ERR_START: return @"The unit is still starting up and refuses this for the first minutes. Try again in a while.";
+        default: return [NSString stringWithFormat:@"The unit refused it (error %d).", rc];
+    }
+}
+
+// ---------------------------------------------------------------- the window
+
+@interface HXPage : NSStackView                                     // starts at the top
+@end
+@implementation HXPage
+- (BOOL)isFlipped { return YES; }
+@end
+
+@interface HXSettings : NSObject <NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate>
+@property NSDictionary *catalog;
+@property NSData *all;                                              // the unit's last answer
+@property NSWindow *window;
+@property NSTableView *pages;
+@property NSScrollView *scroll;
+@property NSTextField *status;
+@property NSButton *backUp, *restore;
+@property NSInteger shown;                                          // the page drawn
+@property BOOL saved;                                               // a safety copy was made since the window opened
+@end
+
+@implementation HXSettings
+
+- (NSString *)device { return self.catalog[@"device"]; }
+- (uint32_t)deviceID { return [self.catalog[@"device_id"] unsignedIntValue]; }
+- (NSArray *)items {
+    NSInteger page = self.pages.selectedRow;
+    return page < 0 ? @[] : self.catalog[@"pages"][page][@"items"];
+}
+
+- (void)say:(NSString *)text error:(BOOL)error {
+    self.status.stringValue = text;
+    self.status.textColor = error ? NSColor.systemRedColor : NSColor.secondaryLabelColor;
+}
+
+- (void)alert:(NSString *)title text:(NSString *)text {
+    NSAlert *a = [NSAlert new];
+    a.messageText = title;
+    a.informativeText = text;
+    [a beginSheetModalForWindow:self.window completionHandler:nil];
+}
+
+- (void)build {
+    NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 720, 560)
+        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
+        backing:NSBackingStoreBuffered defer:YES];
+    w.title = [@"Global Settings: " stringByAppendingString:self.device];
+    w.releasedWhenClosed = NO;
+    w.delegate = self;
+    w.contentMinSize = NSMakeSize(560, 320);
+    NSView *root = w.contentView;
+
+    NSTableView *t = [NSTableView new];
+    [t addTableColumn:[[NSTableColumn alloc] initWithIdentifier:@"page"]];
+    t.headerView = nil;
+    t.dataSource = self;
+    t.delegate = self;
+    t.rowHeight = 24;
+    self.pages = t;
+    NSScrollView *left = [NSScrollView new], *right = [NSScrollView new];
+    left.documentView = t;
+    left.hasVerticalScroller = right.hasVerticalScroller = YES;
+    right.drawsBackground = NO;
+    self.scroll = right;
+
+    self.status = [NSTextField wrappingLabelWithString:@""];
+    NSButton *reload = [NSButton buttonWithTitle:@"Refresh" target:self action:@selector(refresh:)];
+    self.backUp = [NSButton buttonWithTitle:@"Back Up…" target:self action:@selector(backUp:)];
+    self.restore = [NSButton buttonWithTitle:@"Restore…" target:self action:@selector(restore:)];
+    NSStackView *buttons = [NSStackView stackViewWithViews:@[reload, self.backUp, self.restore]];
+    NSDictionary *v = @{@"left": left, @"right": right, @"status": self.status, @"buttons": buttons};
+    for (NSView *view in v.allValues) { view.translatesAutoresizingMaskIntoConstraints = NO; [root addSubview:view]; }
+    for (NSString *f in @[@"H:|[left(200)][right]|", @"H:|-12-[status]-12-[buttons]-12-|", @"V:|[left]-10-[status(>=32)]-10-|",
+                          @"V:|[right]-10-[buttons]-10-|"])
+        [root addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:f options:0 metrics:nil views:v]];
+    [self.status setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+    [self.status setContentCompressionResistancePriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
+    self.window = w;
+    [w center];
+    w.frameAutosaveName = @"HXtraGlobalSettings";
+    [t reloadData];
+    [t selectRowIndexes:[NSIndexSet indexSetWithIndex:0] byExtendingSelection:NO];
+}
+
+- (void)show:(id)sender {
+    if (!self.window) [self build];
+    self.saved = NO;
+    [self.window makeKeyAndOrderFront:nil];
+    [self refresh:nil];
+}
+
+- (void)windowDidBecomeKey:(NSNotification *)n { if (!self.window.attachedSheet) [self refresh:nil]; }
+
+- (void)refresh:(id)sender {
+    NSData *all = nil;
+    int rc = read_all(self.deviceID, &all);
+    self.all = rc < 0 ? nil : all;
+    if (rc < 0) [self say:error_text(rc, self.device) error:YES];
+    else [self say:@"A change is on the unit at once." error:NO];
+    self.backUp.enabled = self.restore.enabled = self.all != nil;
+    [self showPage];
+}
+
+- (NSInteger)numberOfRowsInTableView:(NSTableView *)t { return [self.catalog[@"pages"] count]; }
+
+- (NSView *)tableView:(NSTableView *)t viewForTableColumn:(NSTableColumn *)c row:(NSInteger)row {
+    NSTextField *f = [NSTextField labelWithString:self.catalog[@"pages"][row][@"title"]];
+    f.lineBreakMode = NSLineBreakByTruncatingTail;
+    return f;
+}
+
+- (void)tableViewSelectionDidChange:(NSNotification *)n { [self showPage]; }
+
+- (void)showPage {
+    NSArray<HXRecord *> *all = self.all ? records(self.all) : nil;
+    NSMutableArray *rows = [NSMutableArray array];
+    NSUInteger tag = 0;
+    for (NSDictionary *item in self.items) {
+        NSNumber *value = all ? value_of(item, all, self.catalog) : nil;
+        NSTextField *name = [NSTextField labelWithString:item[@"name"]];
+        NSView *control;
+        if (item[@"choices"]) {
+            NSPopUpButton *b = [NSPopUpButton new];
+            NSInteger at = -1;
+            for (NSArray *choice in item[@"choices"]) {
+                [b.menu addItem:[[NSMenuItem alloc] initWithTitle:choice[1] action:nil keyEquivalent:@""]];
+                b.lastItem.representedObject = choice[0];
+                if (value && [choice[0] doubleValue] == value.doubleValue) at = b.numberOfItems - 1;
+            }
+            if (value && at < 0) {
+                [b.menu addItem:[[NSMenuItem alloc] initWithTitle:[NSString stringWithFormat:@"(%@)", value] action:nil keyEquivalent:@""]];
+                at = b.numberOfItems - 1;
+            }
+            [b selectItemAtIndex:at];
+            b.target = self;
+            b.action = @selector(picked:);
+            b.enabled = value != nil;
+            b.tag = tag;
+            control = b;
+        } else {
+            NSTextField *f = [NSTextField textFieldWithString:value ? [NSString stringWithFormat:@"%.1f", value.doubleValue] : @""];
+            [f.widthAnchor constraintEqualToConstant:80].active = YES;
+            f.target = self;
+            f.action = @selector(typed:);
+            f.enabled = value != nil;
+            f.tag = tag;
+            [f.cell setSendsActionOnEndEditing:YES];
+            NSString *range = [NSString stringWithFormat:@"%@ (%.0f to %.0f)", item[@"unit"], [item[@"min"] doubleValue], [item[@"max"] doubleValue]];
+            control = [NSStackView stackViewWithViews:@[f, [NSTextField labelWithString:range]]];
+        }
+        [rows addObject:@[name, control]];
+        tag++;
+    }
+    NSGridView *g = [NSGridView gridViewWithViews:rows];
+    g.rowSpacing = 10;
+    g.columnSpacing = 12;
+    g.rowAlignment = NSGridRowAlignmentFirstBaseline;
+    if (rows.count) [g columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
+    NSPoint at = self.scroll.documentView && self.shown == self.pages.selectedRow ? self.scroll.contentView.bounds.origin : NSZeroPoint;
+    self.shown = self.pages.selectedRow;
+    HXPage *page = [HXPage stackViewWithViews:@[g]];
+    page.edgeInsets = NSEdgeInsetsMake(20, 20, 20, 20);
+    page.translatesAutoresizingMaskIntoConstraints = NO;
+    self.scroll.documentView = page;
+    [page.topAnchor constraintEqualToAnchor:self.scroll.contentView.topAnchor].active = YES;
+    [page.leadingAnchor constraintEqualToAnchor:self.scroll.contentView.leadingAnchor].active = YES;
+    [self.scroll layoutSubtreeIfNeeded];
+    [page scrollPoint:at];
+}
+
+- (void)picked:(NSPopUpButton *)b {
+    if (b.selectedItem.representedObject) [self set:self.items[b.tag] to:[b.selectedItem.representedObject doubleValue]];
+}
+
+- (void)typed:(NSTextField *)f {
+    NSDictionary *item = self.items[f.tag];
+    NSNumber *was = self.all ? value_of(item, records(self.all), self.catalog) : nil;
+    NSScanner *s = [NSScanner scannerWithString:[f.stringValue stringByReplacingOccurrencesOfString:@"," withString:@"."]];
+    double v;
+    if (![s scanDouble:&v] || !s.atEnd || v < [item[@"min"] doubleValue] || v > [item[@"max"] doubleValue]) {
+        NSBeep();
+        f.stringValue = [NSString stringWithFormat:@"%.1f", was.doubleValue];
+    } else if (was && fabs(v - was.doubleValue) >= 0.05) [self set:item to:v];
+}
+
+- (void)set:(NSDictionary *)item to:(double)value {
+    NSData *before = nil, *after = nil;
+    int rc = read_all(self.deviceID, &before);                      // the unit's knobs may have moved since the page was drawn
+    NSArray *field = item[@"field"];
+    HXRecord *r = rc < 0 ? nil : record_of(records(before), field ? [field[0] intValue] : [item[@"id"] intValue]);
+    NSData *bytes = r ? packed(item, r, value, self.catalog) : nil;
+    if (rc >= 0 && !bytes) rc = ERR_ANSWER;
+    if (rc >= 0 && ![self safetyCopy:before]) return;
+    if (rc >= 0) rc = field && [self.catalog[@"upload"] boolValue] ? write_all(self.deviceID, replaced(before, r, bytes))
+                                                                  : write_one(self.deviceID, r.sid, bytes);
+    int back = read_all(self.deviceID, &after);
+    self.all = back < 0 ? nil : after;
+    [self showPage];
+    if (rc < 0 || back < 0) { [self say:error_text(rc < 0 ? rc : back, self.device) error:YES]; return; }
+    NSNumber *now = value_of(item, records(after), self.catalog);
+    NSArray *others = differences(before, after, r.sid);
+    if (!others || others.count)
+        [self alert:@"Other settings changed too" text:[NSString stringWithFormat:@"Settings %@ are not as before. The settings from before "
+            "the first change are in %@: Restore… brings them back.", [others componentsJoinedByString:@", "] ?: @"?", self.safetyFolder.path]];
+    if (!now || fabs(now.doubleValue - value) > 0.01) [self say:[item[@"name"] stringByAppendingString:@": the unit kept another value."] error:YES];
+    else [self say:[item[@"name"] stringByAppendingString:@" is set."] error:NO];
+}
+
+// ---- back up and restore: the unit's whole answer, byte for byte, so nothing is left out
+
+- (NSURL *)safetyFolder {
+    NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
+    return [base URLByAppendingPathComponent:@"HXtra bass Edit/Global Settings" isDirectory:YES];
+}
+
+- (NSString *)fileName {
+    NSDateFormatter *f = [NSDateFormatter new];
+    f.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
+    f.dateFormat = @"yyyy-MM-dd HH.mm.ss";
+    return [NSString stringWithFormat:@"%@ %@.hxglobals", self.device, [f stringFromDate:NSDate.date]];
+}
+
+- (NSError *)save:(NSData *)all to:(NSURL *)url {
+    NSError *e = nil;
+    NSDictionary *d = @{@"format": @"hxtra global settings 1", @"device": self.device, @"image": self.catalog[@"image"] ?: @"",
+                        @"settings": [all base64EncodedStringWithOptions:0]};
+    NSData *json = [NSJSONSerialization dataWithJSONObject:d options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:&e];
+    [json writeToURL:url options:NSDataWritingAtomic error:&e];
+    return e;
+}
+
+- (BOOL)safetyCopy:(NSData *)all {                                  // before the first change since the window was opened
+    if (self.saved) return YES;
+    NSError *e = nil;
+    [NSFileManager.defaultManager createDirectoryAtURL:self.safetyFolder withIntermediateDirectories:YES attributes:nil error:&e];
+    if (!e) e = [self save:all to:[self.safetyFolder URLByAppendingPathComponent:self.fileName]];
+    if (e) [self alert:@"Nothing changed" text:[@"The copy of the settings before the change could not be saved: " stringByAppendingString:e.localizedDescription]];
+    self.saved = e == nil;
+    [self showPage];
+    return self.saved;
+}
+
+- (void)backUp:(id)sender {
+    [self refresh:nil];
+    if (!self.all) return;
+    NSSavePanel *p = [NSSavePanel savePanel];
+    p.nameFieldStringValue = self.fileName;
+    NSData *all = self.all;
+    [p beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse r) {
+        if (r != NSModalResponseOK) return;
+        NSError *e = [self save:all to:p.URL];
+        [self say:e ? e.localizedDescription : [@"Saved: " stringByAppendingString:p.URL.lastPathComponent] error:e != nil];
+    }];
+}
+
+- (void)restore:(id)sender {
+    NSOpenPanel *p = [NSOpenPanel openPanel];
+    p.directoryURL = nil;
+    [p beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse r) {
+        if (r != NSModalResponseOK) return;
+        dispatch_async(dispatch_get_main_queue(), ^{ [self restoreFrom:p.URL]; });
+    }];
+}
+
+// Why a file's settings can't go to the unit that gave NOW, or nil: every setting has to be there in the unit's type
+static NSString *unfit(NSData *file, NSData *now) {
+    NSArray<HXRecord *> *x = file ? records(file) : nil, *y = records(now);
+    if (!x) return @"It holds no Global Settings.";
+    if (x.count != y.count) return @"It has another number of settings than the unit.";
+    for (NSUInteger i = 0; i < x.count; i++) {
+        BOOL container = x[i].store == MAIN && x[i].sid >= 105 && x[i].sid <= 116 && strchr("if", x[i].type) && strchr("if", y[i].type);
+        if (x[i].store != y[i].store || x[i].sid != y[i].sid || (x[i].type != y[i].type && !container))
+            return [NSString stringWithFormat:@"Setting %d does not fit the unit's.", y[i].sid];
+    }
+    return nil;
+}
+
+- (void)restoreFrom:(NSURL *)url {
+    NSData *raw = [NSData dataWithContentsOfURL:url], *before = nil, *after = nil;
+    NSDictionary *d = raw ? [NSJSONSerialization JSONObjectWithData:raw options:0 error:nil] : nil;
+    BOOL ours = [d isKindOfClass:NSDictionary.class] && [d[@"format"] isEqual:@"hxtra global settings 1"] && [d[@"settings"] isKindOfClass:NSString.class];
+    if (!ours) { [self alert:@"Nothing restored" text:@"That is no file of this window."]; return; }
+    if (![d[@"device"] isEqual:self.device]) {
+        [self alert:@"Nothing restored" text:[NSString stringWithFormat:@"It is from another unit (%@).", d[@"device"]]];
+        return;
+    }
+    NSData *file = [[NSData alloc] initWithBase64EncodedString:d[@"settings"] options:0];
+    int rc = read_all(self.deviceID, &before);
+    NSString *why = rc < 0 ? error_text(rc, self.device) : unfit(file, before);
+    if (why) { [self alert:@"Nothing restored" text:why]; return; }
+    self.saved = NO;                                                // always a copy of what a restore replaces
+    if (![self safetyCopy:before]) return;
+    rc = write_all(self.deviceID, file);
+    [self refresh:nil];
+    after = self.all;
+    if (rc < 0) { [self alert:@"Not restored" text:error_text(rc, self.device)]; return; }
+    NSArray *others = after ? differences(file, after, -1) : nil;
+    if (!others) [self say:@"Restored, but the unit's settings could not be read back." error:YES];
+    else if (others.count) [self alert:@"Restored, but not all" text:[@"These settings are not as in the file: "
+        stringByAppendingString:[others componentsJoinedByString:@", "]]];
+    else [self say:@"Restored: every setting is as in the file. Settings of HXtra may show on the unit after a restart." error:NO];
+}
+
+// ---- the menu item
+
+- (void)addItem {                                                   // HX Edit changes its menu bar with the unit
+    for (NSMenuItem *top in NSApp.mainMenu.itemArray)
+        for (NSMenuItem *i in top.submenu.itemArray) if (i.action == @selector(show:) && i.target == self) return;
+    NSMenu *menu = nil;
+    for (NSMenuItem *top in NSApp.mainMenu.itemArray)
+        for (NSMenuItem *i in top.submenu.itemArray)
+            if ([i.title localizedCaseInsensitiveContainsString:@"Global EQ"]) menu = top.submenu;
+    if (!menu) menu = NSApp.windowsMenu ?: NSApp.mainMenu.itemArray.firstObject.submenu;
+    if (!menu) return;
+    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"Global Settings…" action:@selector(show:) keyEquivalent:@""];
+    item.target = self;
+    [menu addItem:item];
+}
+@end
+
+static HXSettings *settings;
+
+#ifndef SELFTEST
+__attribute__((constructor)) static void start(void) {
+    NSURL *url = [NSBundle.mainBundle URLForResource:@"hxtra_settings" withExtension:@"json"];
+    NSData *raw = url ? [NSData dataWithContentsOfURL:url] : nil;
+    NSDictionary *catalog = raw ? [NSJSONSerialization JSONObjectWithData:raw options:0 error:nil] : nil;
+    if (![catalog isKindOfClass:NSDictionary.class] || !find_functions()) return;
+    settings = [HXSettings new];
+    settings.catalog = catalog;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSTimer *t = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) { [settings addItem]; }];
+        t.tolerance = 0.5;
+    });
+}
+#endif
