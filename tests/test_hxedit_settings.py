@@ -34,8 +34,8 @@ def packed(name, cid, first, bits, xor=0, choices=None):
     return hs._packed(name, cid, first, bits, xor, [[v, str(v)] for v in (choices or range(1 << bits))])
 
 
-def a_catalog(upload):
-    return dict(device='Test', device_id=1, upload=upload, containers={'105': 0, '114': 5}, pages=[
+def a_catalog(floats):
+    return dict(device='Test', device_id=1, floats=floats, containers={'105': 0, '114': 5}, pages=[
         dict(title='Stock', items=[item(150, 'Pad', 'bool', 0, 1, 0), item(190, 'Trim', 'float', -60.0, 18.0, 0.0),
                                    item(20, 'Channel', 'int', 0, 300, 0), item(33, 'Tuning', 'int', -300, 300, 0)]),
         dict(title='HXtra', items=[packed('A', 105, 0, 4), packed('B', 105, 4, 6, 0, range(-30, 31)), packed('C', 114, 0, 3, 5)])])
@@ -78,14 +78,15 @@ def program(tmp_path_factory):
 
 @pytest.fixture
 def window(program, tmp_path):
-    def run(stores, *commands, upload=True):
-        (tmp_path / 'catalog.json').write_text(json.dumps(a_catalog(upload)))
+    def run(stores, *commands, floats=True):
+        (tmp_path / 'catalog.json').write_text(json.dumps(a_catalog(floats)))
         (tmp_path / 'unit.bin').write_bytes(stores if isinstance(stores, bytes) else pack(stores))
         r = subprocess.run([program, *(str(tmp_path / n) for n in ('catalog.json', 'unit.bin', 'copies'))], input='\n'.join(commands) + '\n',
                            capture_output=True, text=True, check=True, timeout=60)
         out = [json.loads(line) for line in r.stdout.splitlines()]
         for o in out:
             o['unit'] = base64.b64decode(o['unit'])
+            assert o['early'] == 0, 'the unit was asked while it took over a change'
         return out
     run.copies = tmp_path / 'copies'
     return run
@@ -138,7 +139,7 @@ def unpack(data):
 def test_virtual_setting_changes_its_bits_only(window):
     stores = a_unit(c105=0x3f5, c114=5)
     got = window(stores, 'set 1 0 9', 'set 1 1 -30', 'set 1 2 0', 'set 1 2 4')
-    assert all([w[:2] for w in g['writes']] == ['56'] and not g['alert'] for g in got)
+    assert all([w[:2] for w in g['writes']] == ['19'] and not g['alert'] for g in got)
     assert unpack(got[0]['unit']) == unpack(with_value(stores, 2, 105, 0x3f9))
     assert dict((s, v) for st, s, _, v in unpack(got[1]['unit']) if st == 2)[105] == (-30 & 63) << 4 | 9
     assert unpack(got[2]['unit']) == unpack(got[1]['unit'])                                 # 114 holds 5: C is 0 already
@@ -156,7 +157,7 @@ def test_record_without_hxtra_values_starts_at_the_defaults(window):
 @mac
 def test_floor_sends_the_record_itself(window):
     stores = a_unit(c105=0x3f5, c114=5)
-    got, = window(stores, 'set 1 0 9', upload=False)
+    got, = window(stores, 'set 1 0 9', floats=False)
     assert [w[:10] for w in got['writes']] == ['19:8276cd0'] and got['unit'] and (2, 105, int, 0x3f9) in unpack(got['unit'])
 
 
@@ -192,7 +193,37 @@ def test_restore_brings_back_every_setting(window, tmp_path):
     stores, f = a_unit(c105=0x3f5), tmp_path / 'all.hxglobals'
     got = window(stores, f'save {f}', 'set 0 1 9', 'set 1 0 2', 'set 0 3 5', f'restore {f}')
     assert got[-1]['unit'] == pack(stores) != got[-2]['unit']
-    assert [w[:2] for w in got[-1]['writes']] == ['56'] and got[-1]['status'].startswith('Restored: every setting')
+    assert [w[:2] for w in got[-1]['writes']] == ['19'] * 3 and got[-1]['status'].startswith('Restored: every setting')
+
+
+@mac
+def test_restore_of_a_record_without_hxtra_values_writes_the_defaults(window, tmp_path):
+    f = tmp_path / 'all.hxglobals'
+    got = window(a_unit(), f'save {f}', 'set 1 2 3', f'restore {f}')
+    assert (2, 114, int, 5) in unpack(got[-1]['unit']) and not got[-1]['alert'] and got[-1]['values'] == [0, 0, 0]
+
+
+@mac
+def test_restore_names_what_the_unit_refuses_and_sends_the_rest(window, tmp_path):
+    stores, f = a_unit(c105=0x3f5), tmp_path / 'all.hxglobals'
+    f.write_text(json.dumps({'format': 'hxtra global settings 1', 'device': 'Test',
+                             'settings': base64.b64encode(with_value({**stores, 0: {**stores[0], 150: True}}, 2, 105, 3)).decode()}))
+    got, = window(stores, 'old', f'restore {f}')
+    assert got['alert'].startswith('Restored, but not all') and got['alert'].endswith(': 105') and got['values'][0] == 1
+
+
+@mac
+def test_restore_stops_when_the_unit_goes(window, tmp_path):
+    f = tmp_path / 'all.hxglobals'
+    got = window(a_unit(), f'save {f}', 'set 0 0 1', 'set 0 2 7', 'refuse -28', f'restore {f}')
+    assert got[-1]['alert'].startswith('Not everything restored') and len(got[-1]['writes']) == 1
+
+
+@mac
+def test_older_hxtra_refuses_its_own_settings(window):
+    stores = a_unit(c105=0x3f5)
+    got, = window(stores, 'old', 'set 1 0 9')
+    assert 'A newer HXtra' in got['status'] and got['unit'] == pack(stores) and got['values'][0] == 5
 
 
 @mac
@@ -302,7 +333,7 @@ def test_catalog_of_the_built_menu():
     for path in IMAGES:
         cat = hs.catalog(path)
         items = check_catalog(cat)
-        if cat['upload']:
+        if cat['floats']:
             for i in items:
                 if 'field' in i and i['id']:
                     assert tuple(i['field']) == tuple(want[i['id']]), i['name']

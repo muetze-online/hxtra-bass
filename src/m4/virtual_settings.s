@@ -13,6 +13,7 @@
 @ virt_globals wraps HX Edit's globals upload (0x56). HX Edit sends the containers as floats, exact up to 2^24, so a field keeps to
 @ bits 0..23 and a whole number becomes the int again; 1.0, what a stock backup holds, and all else gets its record from before
 @ back. A container worth 1 holds 1 | ONE instead, which HX Edit sends as 2^24.
+@ virt_one wraps the change of one setting from the computer (0x19): the stock setter refuses 105..116, virt_one stores an int there.
 .syntax unified
 .thumb
 .include "virtual.inc"
@@ -323,6 +324,41 @@ virt_globals:                       @ HX Edit's globals upload (r0 data, r1 leng
     blx r3
     mov r0, r6
     pop {r4, r5, r6, pc}
+
+.thumb_func
+virt_one:                           @ a setting from the computer (r0 context, r1 ID, r2 {type, value}, r3 how) -> the stock setter's r0
+    sub.w r12, r1, #CONTAINER_FIRST
+    cmp r12, #CONTAINER_COUNT
+    bhs 1f
+    ldrb.w r12, [r2]
+    cmp r12, #INT
+    bne 1f                          @ no int: the stock setter refuses it
+    push {r4, r5, r6, lr}
+    ldr r4, [r2, #4]
+    bic r4, r4, #0xff000000
+    cmp r4, #1
+    it eq
+    orreq r4, r4, #ONE
+    ldr r5, =GLOBALS_FIRST
+    subs r1, #CONTAINER_FIRST
+    movs r2, #RECORD
+    mla r5, r1, r2, r5
+    ldr r6, =STORE_LOCK
+    mov r0, r6
+    ldr r3, =MUTEX_LOCK
+    blx r3
+    movs r3, #INT
+    strd r3, r4, [r5]
+    ldr r0, =DIRTY
+    movs r1, #1
+    strb r1, [r0]
+    mov r0, r6
+    ldr r3, =MUTEX_UNLOCK
+    blx r3
+    movs r0, #0
+    pop {r4, r5, r6, pc}
+1:  ldr.w r12, =ONE_STOCK
+    bx r12
 
 .ltorg
 .p2align 2

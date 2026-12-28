@@ -63,6 +63,7 @@ PRESET_FILE_KEY = (0x28dea6ba, bytes.fromhex('bbf1880f'))                       
 PRESET_BUFFER_KEY = (0x28deb3b4, bytes.fromhex('b368079a'), 0x28deb3c2)         # set edit buffer's key and value loads; its next entry
 # HX Edit's globals upload (editor command 0x56) copies every record unfiltered, and a failed re-apply resets all 137 to 1.0f
 GLOBALS_RECEIVED = (0x28e1bf22, 0x28dea09c)     # the upload's receive function: its call of the Global Settings received handler
+ONE_RECEIVED = (0x28e1b32e, SETTER)             # one setting from the computer (0x19): its handler's call of the setter (not the tempos')
 VIRTUAL_LABEL_LEN = 36           # the menu asks for 0x21 bytes
 VIRTUAL_ENTRY = 8                # a virtual setting's bytes in the engine's table: ID (2), container, first bit, width, max, default, label
 FROM_DEFAULT = 0x80              # in a virtual setting's width byte (a width is at most 32): its field holds value - default
@@ -224,6 +225,7 @@ class MenuLayout:
     preset_file_key: tuple
     preset_buffer_key: tuple
     globals_call: tuple
+    one_call: tuple
     preset_calls: tuple
     preset_buffer: tuple
     preset_get: int
@@ -246,7 +248,7 @@ STOMP_MENU = MenuLayout(
     limits_high=LIMITS_TAB_HIGH, enum01=ENUM01_TARGET, limits_tail=LIMITS_TAIL, text_fn=TEXT_FN,
     text_cont=TEXT_FN_CONT, strcpy=STRCPY, get=GET_VALUE, setter=SETTER, context=SETTER_CONTEXT,
     virtual_hooks=VIRTUAL_HOOKS, virtual_addresses=VIRTUAL_ADDRESSES, preset_file_key=PRESET_FILE_KEY,
-    preset_buffer_key=PRESET_BUFFER_KEY, globals_call=GLOBALS_RECEIVED, preset_calls=PRESET_FILE_CALLS,
+    preset_buffer_key=PRESET_BUFFER_KEY, globals_call=GLOBALS_RECEIVED, one_call=ONE_RECEIVED, preset_calls=PRESET_FILE_CALLS,
     preset_buffer=PRESET_BUFFER_CALL,
     preset_get=0x28d92a98, preset_flag=0x28e026f0, nav_cmp=NAV_CMP, nav_wrap=NAV_WRAP,
     arrays=ARRAYS, strip_dim=STRIP_DIM, strip_lit=STRIP_LIT, strip_x=STRIP_X, strip_image=0x28e24c19,
@@ -267,7 +269,7 @@ XL_MENU = replace(
     virtual_addresses=VIRTUAL_ADDRESSES_XL,
     preset_file_key=(PRESET_FILE_KEY[0] + 0x6040, PRESET_FILE_KEY[1]),
     preset_buffer_key=(PRESET_BUFFER_KEY[0] + 0x6040, PRESET_BUFFER_KEY[1], PRESET_BUFFER_KEY[2] + 0x6040),
-    globals_call=(0x28e2238a, 0x28df00dc),
+    globals_call=(0x28e2238a, 0x28df00dc), one_call=(0x28e21756, 0x28e25d20),
     preset_calls=((0x28df820a, 0x28df0d34, 'pk_serialize'), (0x28df8222, 0x28df0c1c, 'pk_toc'),
                   (0x28df157c, 0x28df59e0, 'pk_section')), preset_buffer=None,
     preset_get=0x28d95248, preset_flag=0x28e08810, nav_cmp=NAV_CMP + XL_MENU_SHIFT, nav_wrap=NAV_WRAP + XL_MENU_SHIFT,
@@ -1132,7 +1134,7 @@ def add_virtual(p, virt, packing):
     owner, p.owner = p.owner, 'HXtra'
     layout = getattr(p, 'layout', STOMP_MENU)
     hooks = {name: p.own_entry(fn, stock, f'the virtual settings ({name})') for name, (fn, stock) in layout.virtual_hooks.items()}
-    stocks = {name: hooks[name].stock for name in ('get', 'limits', 'label')} | {'globals': layout.globals_call[1]}
+    stocks = {name: hooks[name].stock for name in ('get', 'limits', 'label')} | {'globals': layout.globals_call[1], 'one': layout.one_call[1]}
     m = p.module('src/m4/virtual_settings.s', inc={'virtual.inc': virtual_inc(virt, packing, stocks, layout.virtual_addresses,
                                                                                layout.preset_buffer_key)})
     for name in layout.virtual_hooks:
@@ -1143,6 +1145,8 @@ def add_virtual(p, virt, packing):
         p.put(site, bl(site, m[handler]), what + ' (virtual containers)')
     site, handler = layout.globals_call
     p.own_call(site, handler, 'the Global Settings received from the computer (virtual containers)', m['virt_globals'])
+    site, handler = layout.one_call
+    p.own_call(site, handler, 'one of the Global Settings received from the computer (virtual containers)', m['virt_one'])
     p.virt_set = m['virt_set']
     p.virt_entries = {vid: m['table'] + VIRTUAL_ENTRY * i for i, (vid, _) in enumerate(virt)}
     p.owner = owner

@@ -69,7 +69,7 @@ class Layout:
     stubs: tuple            # locks
     title_at: int = 0       # where that code has the title in r0
     label_up: bool = True
-    upload: bool = True     # virtual settings go with 0x56 (0x19 refuses their containers)
+    floats: bool = True     # a record of virtual settings is a float until HXtra stores in it (an int below 2^25 from then on)
     skip: tuple = ()        # settings that belong to the preset, not to the unit
     extra: tuple = ()       # (container, first bit, name, the virtual ID it is like): fields without an ID
 
@@ -95,7 +95,7 @@ def layouts():
 FLOOR = Layout('Helix Floor', 0x210001, 0x10088a30, lookup=0x280c2cd8, slots=6, label=0x28094020, limits=0x2814ea2c, limits_of=0x28150be8, get=0x28150828,
                text=0x280941c0, text_len=33, io_keys=0x28151790, params=4, store=0x284e80ac, containers=(57, 61, 62), counts=0x280c301c,
                titles=0x280c2f54, last=5, stubs=(0x2808ee38, 0x2808ee44, 0x10089148, 0x10089168, 0x2809305c), title_at=0x280cd274,
-               label_up=False, upload=False, skip=(124,))
+               label_up=False, floats=False, skip=(124,))
 
 
 class Unit:
@@ -177,7 +177,7 @@ class Unit:
         return (kind, *(self.number(kind, self.word(at + off)) for off in (0x14, 0x1c, 0x24)))
 
     def virtual(self, sid):
-        return 0xcc <= sid < (0x100 if self.layout.upload else 0xfa)
+        return 0xcc <= sid < (0x100 if self.layout.floats else 0xfa)
 
     @staticmethod
     def number(kind, word):
@@ -296,7 +296,7 @@ def _titles(unit, category, page):
 
 
 def catalog_of(entry0, params, layout):
-    """The settings of an image as {'device', 'device_id', 'upload', 'pages': [{'title', 'items': [...]}], 'containers'}. An item has
+    """The settings of an image as {'device', 'device_id', 'floats', 'pages': [{'title', 'items': [...]}], 'containers'}. An item has
     'id', 'name', 'type', 'min', 'max', 'default' and, but for a float, 'choices' [[value, text], ...], else 'unit'. One in bits of a
     record also has 'field' [record, first bit, bits], 'reads' (the value of each stored number) and 'stores' (of each choice)."""
     unit = Unit(entry0, layout)
@@ -316,7 +316,7 @@ def catalog_of(entry0, params, layout):
                 if sid not in seen:
                     seen.add(sid)
                     pages[-1]['items'].append(_item(unit, sid, io))
-    if not layout.upload:
+    if not layout.floats:
         for page in pages:
             page['items'] = _floor_instruments(page['items'])
     virtual = [i for p in pages for i in p['items'] if unit.virtual(i['id'])]
@@ -331,7 +331,7 @@ def catalog_of(entry0, params, layout):
             like['name'] = 'Inst 1 Level'
             page['items'] += [{**like, 'id': 0, 'name': name, 'field': [cid, first, like['field'][2]]}
                               for cid, first, name, sid in layout.extra if sid == like['id']]
-    return {'device': layout.device, 'device_id': layout.device_id, 'upload': layout.upload,
+    return {'device': layout.device, 'device_id': layout.device_id, 'floats': layout.floats,
             'pages': [p for p in pages if p['items']], 'containers': _containers(pages)}
 
 

@@ -4,10 +4,10 @@
 // HX Edit's own connection, with commands of the unit's editor service HX Edit has functions for but no window:
 //   0x55                       all settings: MessagePack {store: [{ID: value}, ...]}
 //   0x19 {0x76: ID, 0x77: v}   sets one setting at once; an error changes nothing
-//   0x56 {0x6e: all}           sets all; a value of a wrong type resets every setting
-// A setting of the unit's own goes with 0x19, in the type the unit gave it. HXtra's virtual settings on the HX Stomp are bits of a
-// record 0x19 refuses, so these go with 0x56: the unit's own answer from the moment before, with that one record changed. Each
-// write is read back and every other record compared with before.
+// Every setting goes with 0x19, in the type the unit gave it; a restore sends those that differ, one after the other. There is a command
+// for all of them at once (0x56), but the unit then applies about 140 settings in one go, and an HX Stomp hung in that until it was
+// switched off. HXtra's virtual settings on the HX Stomp are bits of a record the stock 0x19 refuses: HXtra's engine takes it
+// (virt_one in src/m4/virtual_settings.s). Each write is read back and every other record compared with before.
 //
 // HX Edit's functions are found by name in its program's symbol table, in either code. Without one of them there is no menu item.
 // The settings' names and values are in hxtra_settings.json, from the image the copy was made for.
@@ -25,7 +25,7 @@ enum { EMPTY = 9, STRING = 10, ARRAY = 12, DICT = 13, BUFFER = 14 };
 typedef struct AppNode { void *vtable; uint32_t handle; void *app; struct AppNode *left, *right; } AppNode;    // L6Dictionary's tree
 typedef struct { void *vtable; AppNode *root; } SuperApp;           // HX Edit has a window for each connected unit: handle -> its app
 enum { APPS_MUTEX = 0x10, LIBRARIAN_SERVICE = 0x260, SERVICE_MUTEX = 0x10, SERVICE_DEVICE = 0x30, SERVICE_DISPATCHER = 0x58, EDITOR = 6 };
-enum { ERR_SYMBOLS = -20001, ERR_OFFLINE, ERR_DEVICE, ERR_ANSWER, ERR_START = -116 };
+enum { ERR_SYMBOLS = -20001, ERR_OFFLINE, ERR_DEVICE, ERR_ANSWER, ERR_OLD, ERR_START = -116, ERR_REFUSED = -21 };
 
 static struct {
     void *(*librarian)(SuperApp *apps, uint32_t handle);            // NULL until the unit's window is ready
@@ -269,25 +269,41 @@ static NSArray<HXRecord *> *records(NSData *all) {
     return c.p == c.end && out.count ? out : nil;
 }
 
-enum { MAIN = 2 };                                                  // stores 0 (I/O), 1 and 2 have IDs of one numbering; 3 and 4 their own
+enum { MAIN = 2, TEMPO = 15 };                                                  // stores 0 (I/O), 1 and 2 have IDs of one numbering; 3 and 4 their own
 
 static HXRecord *record_of(NSArray<HXRecord *> *all, int sid) {
     for (HXRecord *r in all) if (r.store <= MAIN && r.sid == sid) return r;
     return nil;
 }
 
-// What may change by itself between two answers: the tempo and the volume knob
-static bool moves(HXRecord *r) { return (r.store == MAIN && (r.sid == 15 || r.sid == 16)) || (r.store == 0 && r.sid == 0x9d); }
+// What may change by itself between two answers: the tempo, the footswitches' view, the preset and setlist, the volume knob; 30 and 134
+// come with the preset
+static bool moves(HXRecord *r) {
+    if (r.store == 0) return r.sid == 0x9d;
+    return r.store == MAIN && (r.sid == 15 || r.sid == 16 || r.sid == 21 || r.sid == 28 || r.sid == 29 || r.sid == 30 || r.sid == 134);
+}
+
+// A record of virtual settings: HXtra's, by the image the copy was made for
+static bool holds_fields(HXRecord *r, NSDictionary *catalog) {
+    return r.store == MAIN && catalog[@"containers"][@(r.sid).stringValue] != nil;
+}
+
+static uint32_t field_bits(HXRecord *r, NSDictionary *catalog);
+
+static bool same(NSData *a, HXRecord *x, NSData *b, HXRecord *y, NSDictionary *catalog) {
+    if (holds_fields(x, catalog)) return field_bits(x, catalog) == field_bits(y, catalog);
+    return [[a subdataWithRange:x.range] isEqual:[b subdataWithRange:y.range]] || (x.type == y.type && x.value == y.value);
+}
 
 // The settings that differ between two answers, but for ONLY; nil if they have not the same settings
-static NSArray<NSNumber *> *differences(NSData *a, NSData *b, int only) {
+static NSArray<NSNumber *> *differences(NSData *a, NSData *b, int only, NSDictionary *catalog) {
     NSArray<HXRecord *> *x = records(a), *y = records(b);
     if (!x || x.count != y.count) return nil;
     NSMutableArray *out = [NSMutableArray array];
     for (NSUInteger i = 0; i < x.count; i++) {
         if (x[i].store != y[i].store || x[i].sid != y[i].sid) return nil;
         if (moves(x[i]) || (x[i].store <= MAIN && x[i].sid == only)) continue;
-        if (![[a subdataWithRange:x[i].range] isEqual:[b subdataWithRange:y[i].range]] && !(x[i].type == y[i].type && x[i].value == y[i].value))
+        if (!same(a, x[i], b, y[i], catalog))
             [out addObject:@(x[i].sid)];
     }
     return out;
@@ -300,7 +316,7 @@ static const int64_t ONE = 0x1000000;                               // the HX St
 // The bits in a virtual setting's record; the record's defaults where HXtra has stored none yet (float 1.0 on the HX Stomp)
 static uint32_t field_bits(HXRecord *r, NSDictionary *catalog) {
     NSNumber *unset = catalog[@"containers"][@(r.sid).stringValue];
-    if (![catalog[@"upload"] boolValue]) return (uint32_t)(int64_t)r.value;
+    if (![catalog[@"floats"] boolValue]) return (uint32_t)(int64_t)r.value;
     if (r.type == 'i') return (uint32_t)(int64_t)r.value & (ONE - 1);
     if (r.type == 'f' && r.value > 1 && r.value <= ONE && r.value == (int64_t)r.value) return r.value == ONE ? 1 : (uint32_t)r.value;
     return unset.unsignedIntValue;
@@ -312,6 +328,11 @@ static NSNumber *value_of(NSDictionary *item, NSArray<HXRecord *> *all, NSDictio
     if (!r || r.type == 'n' || r.type == '?') return nil;
     if (!field) return @(r.value);
     return item[@"reads"][field_bits(r, catalog) >> [field[1] intValue] & ((1u << [field[2] intValue]) - 1)];
+}
+
+static NSData *pack_bits(uint32_t bits, NSDictionary *catalog) {
+    if ([catalog[@"floats"] boolValue]) return pack_int(bits == 1 ? (1 | ONE) : bits);
+    return pack_int((int32_t)bits);
 }
 
 // The MessagePack value the item's record needs for VALUE, in the type the record has
@@ -327,14 +348,7 @@ static NSData *packed(NSDictionary *item, HXRecord *r, double value, NSDictionar
     if (!stored) return nil;
     uint32_t mask = ((1u << [field[2] intValue]) - 1) << [field[1] intValue];
     uint32_t bits = (field_bits(r, catalog) & ~mask) | (stored.unsignedIntValue << [field[1] intValue] & mask);
-    if ([catalog[@"upload"] boolValue]) return pack_int(bits == 1 ? (1 | ONE) : bits);
-    return pack_int((int32_t)bits);
-}
-
-static NSData *replaced(NSData *all, HXRecord *r, NSData *value) {
-    NSMutableData *out = [all mutableCopy];
-    [out replaceBytesInRange:r.range withBytes:value.bytes length:value.length];
-    return out;
+    return pack_bits(bits, catalog);
 }
 
 static int read_all(uint32_t device, NSData **all) {
@@ -343,13 +357,10 @@ static int read_all(uint32_t device, NSData **all) {
     return rc < 0 ? rc : records(*all) ? 0 : ERR_ANSWER;
 }
 
-static int write_all(uint32_t device, NSData *all) {
-    if (all.length < 0x100 || all.length > 0xffff) return ERR_ANSWER;
-    uint8_t start[] = {0x81, 0x6e, 0xda, all.length >> 8, all.length};
-    NSMutableData *params = [NSMutableData dataWithBytes:start length:sizeof start];
-    [params appendData:all];
-    return command(0x56, params, device, NULL);
-}
+// An HX Stomp that is asked for its settings (0x55) right after a change has hung until it was switched off, also after it had said that
+// it was done. So nothing is sent to it for this long after a change
+static double rest_one = 1;
+enum { ERR_LATE = -28 };                                            // HX Edit has waited 5 s for the unit's word
 
 static int write_one(uint32_t device, int sid, NSData *value) {
     uint8_t start[] = {0x82, 0x76, 0xcd, sid >> 8, sid, 0x77};
@@ -364,7 +375,9 @@ static NSString *error_text(int rc, NSString *device) {
         case ERR_OFFLINE: return @"No unit connected.";
         case ERR_DEVICE: return [NSString stringWithFormat:@"The connected unit is not the %@ this copy was made for.", device];
         case ERR_ANSWER: return @"The unit's answer does not read as its Global Settings.";
+        case ERR_OLD: return @"The HXtra on the unit takes its own settings only from the unit's menu. A newer HXtra takes them from here.";
         case ERR_START: return @"The unit is still starting up and refuses this for the first minutes. Try again in a while.";
+        case ERR_LATE: return @"The unit has not said that it is done. Refresh shows what it has.";
         default: return [NSString stringWithFormat:@"The unit refused it (error %d).", rc];
     }
 }
@@ -386,6 +399,7 @@ static NSString *error_text(int rc, NSString *device) {
 @property NSTextField *status;
 @property NSButton *backUp, *restore;
 @property NSInteger shown;                                          // the page drawn
+@property BOOL resting;                                             // the unit takes over a change: ask it nothing
 @property BOOL saved;                                               // a safety copy was made since the window opened
 @end
 
@@ -411,13 +425,13 @@ static NSString *error_text(int rc, NSString *device) {
 }
 
 - (void)build {
-    NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 720, 560)
+    NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 750, 560)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
         backing:NSBackingStoreBuffered defer:YES];
     w.title = [@"Global Settings: " stringByAppendingString:self.device];
     w.releasedWhenClosed = NO;
     w.delegate = self;
-    w.contentMinSize = NSMakeSize(560, 320);
+    w.contentMinSize = NSMakeSize(590, 320);
     NSView *root = w.contentView;
 
     NSTableView *t = [NSTableView new];
@@ -440,7 +454,7 @@ static NSString *error_text(int rc, NSString *device) {
     NSStackView *buttons = [NSStackView stackViewWithViews:@[reload, self.backUp, self.restore]];
     NSDictionary *v = @{@"left": left, @"right": right, @"status": self.status, @"buttons": buttons};
     for (NSView *view in v.allValues) { view.translatesAutoresizingMaskIntoConstraints = NO; [root addSubview:view]; }
-    for (NSString *f in @[@"H:|[left(200)][right]|", @"H:|-12-[status]-12-[buttons]-12-|", @"V:|[left]-10-[status(>=32)]-10-|",
+    for (NSString *f in @[@"H:|[left(230)][right]|", @"H:|-12-[status]-12-[buttons]-12-|", @"V:|[left]-10-[status(>=32)]-10-|",
                           @"V:|[right]-10-[buttons]-10-|"])
         [root addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:f options:0 metrics:nil views:v]];
     [self.status setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
@@ -461,7 +475,22 @@ static NSString *error_text(int rc, NSString *device) {
 
 - (void)windowDidBecomeKey:(NSNotification *)n { if (!self.window.attachedSheet) [self refresh:nil]; }
 
+// Write and leave the unit alone for a while. The run loop goes on: HX Edit takes the unit's messages about the new values
+- (int)rest:(double)seconds after:(int (^)(void))write {
+    self.resting = YES;
+    self.backUp.enabled = self.restore.enabled = NO;
+    [self say:@"The unit takes it over…" error:NO];                 // about a second for each setting
+    [self.window displayIfNeeded];
+    int rc = write();
+    if (rc < ERR_SYMBOLS || rc > ERR_DEVICE)                        // else nothing was sent
+        for (NSDate *end = [NSDate dateWithTimeIntervalSinceNow:seconds]; end.timeIntervalSinceNow > 0;)
+            if (![NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:end]) [NSThread sleepUntilDate:end];
+    self.resting = NO;
+    return rc;
+}
+
 - (void)refresh:(id)sender {
+    if (self.resting) return;
     NSData *all = nil;
     int rc = read_all(self.deviceID, &all);
     self.all = rc < 0 ? nil : all;
@@ -554,6 +583,7 @@ static NSString *error_text(int rc, NSString *device) {
 }
 
 - (void)set:(NSDictionary *)item to:(double)value {
+    if (self.resting) return;                                       // the page is drawn anew after it
     NSData *before = nil, *after = nil;
     int rc = read_all(self.deviceID, &before);                      // the unit's knobs may have moved since the page was drawn
     NSArray *field = item[@"field"];
@@ -561,14 +591,15 @@ static NSString *error_text(int rc, NSString *device) {
     NSData *bytes = r ? packed(item, r, value, self.catalog) : nil;
     if (rc >= 0 && !bytes) rc = ERR_ANSWER;
     if (rc >= 0 && ![self safetyCopy:before]) return;
-    if (rc >= 0) rc = field && [self.catalog[@"upload"] boolValue] ? write_all(self.deviceID, replaced(before, r, bytes))
-                                                                  : write_one(self.deviceID, r.sid, bytes);
+    if (rc >= 0) rc = [self rest:rest_one after:^{ return write_one(self.deviceID, r.sid, bytes); }];
+    if (rc == ERR_REFUSED && field) rc = ERR_OLD;
     int back = read_all(self.deviceID, &after);
     self.all = back < 0 ? nil : after;
+    self.backUp.enabled = self.restore.enabled = self.all != nil;
     [self showPage];
     if (rc < 0 || back < 0) { [self say:error_text(rc < 0 ? rc : back, self.device) error:YES]; return; }
     NSNumber *now = value_of(item, records(after), self.catalog);
-    NSArray *others = differences(before, after, r.sid);
+    NSArray *others = differences(before, after, r.sid, self.catalog);
     if (!others || others.count)
         [self alert:@"Other settings changed too" text:[NSString stringWithFormat:@"Settings %@ are not as before. The settings from before "
             "the first change are in %@: Restore… brings them back.", [others componentsJoinedByString:@", "] ?: @"?", self.safetyFolder.path]];
@@ -612,7 +643,7 @@ static NSString *error_text(int rc, NSString *device) {
 
 - (void)backUp:(id)sender {
     [self refresh:nil];
-    if (!self.all) return;
+    if (!self.all || self.resting) return;
     NSSavePanel *p = [NSSavePanel savePanel];
     p.nameFieldStringValue = self.fileName;
     NSData *all = self.all;
@@ -628,7 +659,7 @@ static NSString *error_text(int rc, NSString *device) {
     p.directoryURL = nil;
     [p beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse r) {
         if (r != NSModalResponseOK) return;
-        dispatch_async(dispatch_get_main_queue(), ^{ [self restoreFrom:p.URL]; });
+        [self performSelector:@selector(restoreFrom:) withObject:p.URL afterDelay:0];
     }];
 }
 
@@ -645,7 +676,24 @@ static NSString *unfit(NSData *file, NSData *now) {
     return nil;
 }
 
+// Every setting of FILE that differs from BEFORE, one after the other. A setting the unit refuses is left out: the comparison names it
+- (int)write:(NSData *)file over:(NSData *)before {
+    NSArray<HXRecord *> *x = records(file), *y = records(before);
+    NSMutableArray *todo = [NSMutableArray array];
+    for (NSUInteger i = 0; i < x.count; i++) {
+        if (x[i].store > MAIN || (moves(x[i]) && x[i].sid != TEMPO) || same(file, x[i], before, y[i], self.catalog)) continue;
+        [todo addObject:@[@(x[i].sid), holds_fields(x[i], self.catalog) && x[i].type != 'i' ? pack_bits(field_bits(x[i], self.catalog), self.catalog)
+                                                                        : [file subdataWithRange:x[i].range]]];
+    }
+    for (NSArray *one in todo) {
+        int rc = [self rest:rest_one after:^{ return write_one(self.deviceID, [one[0] intValue], one[1]); }];
+        if (rc < 0 && rc != ERR_REFUSED) return rc;
+    }
+    return 0;
+}
+
 - (void)restoreFrom:(NSURL *)url {
+    if (self.resting) return;
     NSData *raw = [NSData dataWithContentsOfURL:url], *before = nil, *after = nil;
     NSDictionary *d = raw ? [NSJSONSerialization JSONObjectWithData:raw options:0 error:nil] : nil;
     BOOL ours = [d isKindOfClass:NSDictionary.class] && [d[@"format"] isEqual:@"hxtra global settings 1"] && [d[@"settings"] isKindOfClass:NSString.class];
@@ -660,11 +708,14 @@ static NSString *unfit(NSData *file, NSData *now) {
     if (why) { [self alert:@"Nothing restored" text:why]; return; }
     self.saved = NO;                                                // always a copy of what a restore replaces
     if (![self safetyCopy:before]) return;
-    rc = write_all(self.deviceID, file);
+    rc = [self write:file over:before];
     [self refresh:nil];
     after = self.all;
-    if (rc < 0) { [self alert:@"Not restored" text:error_text(rc, self.device)]; return; }
-    NSArray *others = after ? differences(file, after, -1) : nil;
+    if (rc < 0) {
+        [self alert:@"Not everything restored" text:[error_text(rc, self.device) stringByAppendingString:@" Restore… again sends what is missing."]];
+        return;
+    }
+    NSArray *others = after ? differences(file, after, -1, self.catalog) : nil;
     if (!others) [self say:@"Restored, but the unit's settings could not be read back." error:YES];
     else if (others.count) [self alert:@"Restored, but not all" text:[@"These settings are not as in the file: "
         stringByAppendingString:[others componentsJoinedByString:@", "]]];

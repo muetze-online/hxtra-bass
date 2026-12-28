@@ -1,31 +1,33 @@
 // The window of src/hxedit/settings_window.m on a unit made of a file (tests/test_hxedit_settings.py runs it):
 //   hxedit_settings_unit CATALOG.json SETTINGS FOLDER < commands
 // SETTINGS is the unit's answer to 0x55; FOLDER takes the safety copies. One command a line: set PAGE ITEM VALUE; save FILE; restore FILE;
-// spoil ID (the next write also changes that setting); refuse CODE (the next write answers CODE); off (no unit); show PAGE FILE.png.
-// After each a line of JSON: the status line, an alert, the writes, the unit's settings, the page's values.
+// spoil ID (the next write also changes that setting); refuse CODE (the next write answers CODE); old (an HXtra that refuses the records of its settings); off (no unit); show PAGE FILE.png.
+// After each a line of JSON: the status line, an alert, the writes, the unit's settings, the page's values, how often the unit was
+// asked something while it still took over a change (that hangs an HX Stomp).
 #define SELFTEST
 #include "../src/hxedit/settings_window.m"
 
 static NSMutableData *unit;
 static NSMutableArray *writes;
 static int spoil = -1, refuse, offline;
-static BOOL upload;
+static BOOL floats, old;                                          // old: an HXtra whose 0x19 refuses the records of virtual settings
+static NSDate *busy;                                                // until then the unit takes over a change
+static int early;
 
 static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply) {
     if (offline) return ERR_OFFLINE;
+    if (busy.timeIntervalSinceNow > 0) early++;
     if (cmd == 0x55) { *reply = [unit copy]; return 0; }
     NSMutableString *hex = [NSMutableString stringWithFormat:@"%02x:", cmd];
     for (NSUInteger i = 0; i < MIN(params.length, 12); i++) [hex appendFormat:@"%02x", ((const uint8_t *)params.bytes)[i]];
     [writes addObject:hex];
     if (refuse) { int rc = refuse; refuse = 0; return rc; }
-    if (cmd == 0x56) unit = [[params subdataWithRange:NSMakeRange(5, params.length - 5)] mutableCopy];
-    else {
-        const uint8_t *p = params.bytes;
-        int sid = p[3] << 8 | p[4];
-        HXRecord *r = record_of(records(unit), sid);
-        if (!r || (upload && sid >= 105 && sid <= 116)) return -21;
-        [unit replaceBytesInRange:r.range withBytes:p + 6 length:params.length - 6];
-    }
+    busy = [NSDate dateWithTimeIntervalSinceNow:rest_one - 0.02];
+    const uint8_t *p = params.bytes;
+    int sid = p[3] << 8 | p[4];
+    HXRecord *r = record_of(records(unit), sid);
+    if (cmd != 0x19 || !r || (floats && sid >= 105 && sid <= 116 && (old || p[6] == 0xca))) return ERR_REFUSED;
+    [unit replaceBytesInRange:r.range withBytes:p + 6 length:params.length - 6];
     if (spoil >= 0) { HXRecord *r = record_of(records(unit), spoil); ((uint8_t *)unit.mutableBytes)[r.range.location] ^= 1; spoil = -1; }
     return 0;
 }
@@ -46,8 +48,11 @@ int main(int argc, char **argv) {
         w.catalog = [NSJSONSerialization JSONObjectWithData:[NSData dataWithContentsOfFile:@(argv[1])] options:0 error:nil];
         w.folder = [NSURL fileURLWithPath:@(argv[3])];
         unit = [NSMutableData dataWithContentsOfFile:@(argv[2])];
-        upload = [w.catalog[@"upload"] boolValue];
+        floats = [w.catalog[@"floats"] boolValue];
+        rest_one = 0.1;
         [w build];
+        // What a user does meanwhile: another window in front and back, a click
+        [NSTimer scheduledTimerWithTimeInterval:0.03 repeats:YES block:^(NSTimer *t) { if (w.resting) { [w windowDidBecomeKey:nil]; [w set:w.items[0] to:0]; } }];
         [w refresh:nil];
         char line[2000], file[1500];
         while (fgets(line, sizeof line, stdin)) {
@@ -68,10 +73,11 @@ int main(int argc, char **argv) {
                 [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
                 [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@(file) atomically:YES];
             } else if (sscanf(line, "spoil %d", &spoil) == 1 || sscanf(line, "refuse %d", &refuse) == 1) continue;
+            else if (!strncmp(line, "old", 3)) { old = YES; continue; }
             else if (!strncmp(line, "off", 3)) { offline = 1; [w refresh:nil]; }
             NSMutableArray *values = [NSMutableArray array];
             for (NSDictionary *i in w.items) [values addObject:(w.all ? value_of(i, records(w.all), w.catalog) : nil) ?: NSNull.null];
-            NSDictionary *out = @{@"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values,
+            NSDictionary *out = @{@"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"early": @(early),
                                   @"unit": [unit base64EncodedStringWithOptions:0]};
             printf("%s\n", [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] encoding:NSUTF8StringEncoding].UTF8String);
         }
