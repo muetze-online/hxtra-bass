@@ -8,6 +8,12 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-27
+
+- **Fix: HXtra bass Edit keeps both blocks of a column when it reads a preset again** ([docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows)): when the Split or the Merge changed at the HX Stomp while a preset was open, HX Edit gave the two blocks of a column one number and showed the bottom one only. The unit kept every block. `check` names a copy without the fix; make a new one.
+- **The setup page's Mac copy of HXtra bass Edit shows both block rows too** ([docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows)): the page patched HX Edit's catalog only, so its Mac copy showed the top row and lost the instruments' names in Restore From Backup; both needed `tools/hxedit_patch.py patch`. Now the page reads the program as well (43 MB, it stays in your browser) and puts the changed one into the zip. It is the same as the command line's, byte for byte (compared offline).
+- **HXtra bass Edit writes the added knobs' names as the unit does** ([docs/hx-edit.md](docs/hx-edit.md)): the Edit view showed the internal name where the two differ: DIBlend and DIDelay on the Output, NoiseGate, GateThreshold and GateDecay on the FX Loop and Return blocks, GRPosition, GRDirection and GRThickness on the compressors. Now it reads DI Blend, DI Delay, Gate, Threshold, Decay, Mtr Position, Mtr Direction and Mtr Size, and the Phones block's knob Dry Thru as on HX Edit's own Send. Presets and `.hlx` files keep the same names inside, so old and new copies read each other's files. `check` names a copy without them; make a new one. Compared offline with the unit's own list of knobs.
+
 ## 2026-12-25
 
 - **HXtra bass Edit for the Helix Floor knows the newer blocks and knobs** (development builds only, [docs/hx-edit.md](docs/hx-edit.md#helix-floor)): the Metronome, MIDI and Phones blocks, the FX Loop gate, Input Sidechain, DI Blend and DI Delay. Ran on a Helix Floor: set from HX Edit on both paths and read back, shown, saved, exported, imported, copied, pasted and moved with every value kept.

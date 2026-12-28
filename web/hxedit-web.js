@@ -4,7 +4,8 @@
 //
 //   Install HXtra bass Edit/
 //     Install HXtra bass Edit.command   double-clicked once (macOS asks first: Privacy & Security > Open Anyway)
-//     files/Contents/…                  the patched files
+//     files/Contents/…                  the patched files, with HX Edit's program (Contents/MacOS/HX Edit) for a build whose
+//                                       More Blocks takes both block rows or whose instruments have names
 //     icon.js                           draws the copy's icon on the Mac (tools/hxedit_icon.js)
 //
 // The script asks for a folder (suggested /Applications), copies HX Edit to HXtra bass Edit.app there, lays the files into the copy, gives it its icon,
@@ -25,7 +26,8 @@ var HXEditWeb = (function () {
   var DIR = "Install " + NAME;
   // What hxedit_patch.py reads and may write, relative to the app (Catalog, brand_app); on Windows relative to the
   // HX Edit folder, with HX Edit.exe for its version and so the installer finds the very same HX Edit.
-  var NEED = ["Contents/Info.plist", "Contents/Resources/Helix.sym", "Contents/Resources/HelixModelDefs.bin",
+  var PROGRAM = "Contents/MacOS/HX Edit";
+  var NEED = ["Contents/Info.plist", PROGRAM, "Contents/Resources/Helix.sym", "Contents/Resources/HelixModelDefs.bin",
               "Contents/Resources/HX_ModelCatalog.bin", "Contents/Resources/HX_ModelCatalog.json",
               "Contents/Resources/HelixControls.json", "Contents/Resources/Base.lproj/MainMenu.nib"];
   var EXE = "HX Edit.exe";
@@ -194,6 +196,7 @@ var HXEditWeb = (function () {
       "mkdir -p \"${dst:h}\" || fail \"Could not make ${dst:h}.\"",
       "ditto \"$src\" \"$dst\" || fail \"Could not copy HX Edit.\"",
       "ditto \"$here/files\" \"$dst\" || fail \"Could not lay the patched files into the copy.\"",
+      "chmod 755 \"$dst/" + PROGRAM + "\" || fail \"Could not make the copy's program executable.\"",   // an unzipper may drop the mode
       "tmp=$(mktemp -d) || fail \"No temporary folder.\"",
       "if osascript -l JavaScript \"$here/icon.js\" \"$src\" \"$tmp/icon.iconset\" bass >/dev/null 2>&1 &&",
       "   iconutil -c icns \"$tmp/icon.iconset\" -o \"$dst/Contents/Resources/HXtraBassEdit.icns\" 2>/dev/null; then",
@@ -467,7 +470,7 @@ var HXEditWeb = (function () {
     done.files.forEach(function (f) {
       var name = DIR + "/files/" + f.path;
       dir(name.slice(0, name.lastIndexOf("/")));
-      entries.push({ name: name, data: new Uint8Array(f.bytes), mode: 0o644 });
+      entries.push({ name: name, data: new Uint8Array(f.bytes), mode: f.path === PROGRAM ? 0o755 : 0o644 });
     });
     return zip(entries);
   }

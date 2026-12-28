@@ -14,6 +14,10 @@ found, as often as expected, or that code is not changed:
            same shape as eight): 16, so a block pasted into an empty place, or a model the unit sets in an empty place
            while HX Edit is open, finds a free number while 8 or more blocks are in the preset
   ordinal  the block ordinal table counts to 16 for the Stomp
+  again    that table keeps each block's number when a preset HX Edit has open is read again (the unit's topology notice:
+           the Split or the Merge changed there, or Rows turned). For units with one block a column it enters a number in
+           both rows; two blocks in a column then got one number, and the top row's was gone from the view. Without the
+           Stomp (0x43 to 0x41), as in flow
   routing  a serial preset (routing 0x11, which HX Edit takes for one row) is read as one with a Split and a Merge. The
            unit's More Blocks puts the flag back when HX Edit writes the preset
 
@@ -78,6 +82,7 @@ ONE_A_COLUMN = [
 # model the unit sets in an empty place (without it HX Edit leaves that place empty while the unit has the block)
 FREE_ID = [_m(EDIT, 'pasteAmpFXBlockInto'), _m(EDIT, 'handleDeviceModelLoad')]
 ORDINALS = '__ZL30initBlockOrdinalTableForPresetR'
+AGAIN = [(ORDINALS, (0,), 1)]                               # as ONE_A_COLUMN; copies made before 2026-12-27 lack it
 ROUTING = _m(PRESET, 'ReadHelixCoreSignalFlow_P33')
 
 
@@ -236,9 +241,10 @@ def _routing(W, a, b, done):
     return [i for i in range(a, b - 9) if all(W[i + k] & m == v for k, (_, m, v) in enumerate(n))]
 
 
-def _sites_arm64(code, done=False, free=True):
+def _sites_arm64(code, done=False, free=True, again=True):
     """[(index, new word)] of every arm64 instruction to change. DONE: the places in a program that has the change
-    already. FREE False: without the free block numbers (copies made before 2026-12-21 have the rest only)."""
+    already. AGAIN False: without the table for a preset read again (copies made before 2026-12-27 lack it). FREE False:
+    without the free block numbers (copies made before 2026-12-21 lack both)."""
     W, out = code.words, []
 
     def only(prefix, found, want):
@@ -248,7 +254,7 @@ def _sites_arm64(code, done=False, free=True):
     for prefix in EIGHT:
         for i in only(prefix, _eight(W, *code.function(prefix), 16 if done else 8), 1):
             out.append((i, 0x52800200 | W[i] & 31))
-    for prefix, which, count in ONE_A_COLUMN:
+    for prefix, which, count in ONE_A_COLUMN + AGAIN * again:
         a, b = code.function(prefix)
         found = [i for i in range(a, b) if _mov(W[i], 0x43) or done and _mov(W[i], 0x41)]
         for k, i in enumerate(only(prefix, found, count)):
@@ -329,9 +335,9 @@ def _ordinal86(C, a, b, disp):
     return [at for m in _SETA_LEA.finditer(C, a, b) if (at := _seta_lea(C, m, disp)) and _LEA_8_16.search(C, at, at + 16)]
 
 
-def _sites_x86_64(code, done=False, free=True):
-    """[(offset into text, new bytes)] of every x86_64 instruction to change; DONE as in _sites_arm64 (FREE: all of
-    them, the x86_64 code was never patched without the free block numbers)."""
+def _sites_x86_64(code, done=False, again=True):
+    """[(offset into text, new bytes)] of every x86_64 instruction to change; DONE and AGAIN as in _sites_arm64 (the
+    x86_64 code was never patched without the free block numbers)."""
     C, out = code.text, []
     disp, new = (14, b'\x0e') if done else (6, b'\x0e')
 
@@ -342,7 +348,7 @@ def _sites_x86_64(code, done=False, free=True):
     for prefix in dict.fromkeys(EIGHT + FREE_ID):
         want = (prefix in EIGHT) + (prefix in FREE_ID)
         out += [(at, new) for at in only(prefix, _blocks86(C, *code.function(prefix), disp), want)]
-    for prefix, which, count in ONE_A_COLUMN:
+    for prefix, which, count in ONE_A_COLUMN + AGAIN * again:
         a, b = code.function(prefix)
         found = [m for m in _MOV_43.finditer(C, a, b) if m[1] == b'\x43' or done]
         for k, m in enumerate(only(prefix, found, count)):
@@ -358,13 +364,12 @@ def _sites_x86_64(code, done=False, free=True):
     return out + [(at, _ROUTE_NEW[0]), (at + 3, _ROUTE_NEW[1]), (at + 5, _ROUTE_NEW[2])]
 
 
-def sites(code, done=False, free=True):
+def sites(code, done=False, free=True, again=True):
     """[(offset into the code, new bytes)] of every instruction to change in CODE (arm64 or x86_64). DONE: the places
-    in a program that has the change already. FREE False: arm64 without the free block numbers (copies made before
-    2026-12-21 have the rest only)."""
+    in a program that has the change already. AGAIN, FREE False: what older copies lack, as in _sites_arm64."""
     if code.cpu == ARM64:
-        return [(4 * i, struct.pack('<I', w)) for i, w in _sites_arm64(code, done, free)]
-    return _sites_x86_64(code, done, free)
+        return [(4 * i, struct.pack('<I', w)) for i, w in _sites_arm64(code, done, free, again)]
+    return _sites_x86_64(code, done, again)
 
 
 # ---- Windows: HX Edit 3.82's HX Edit.exe (PE32, i386, MSVC, no symbols). The same places as on the Mac, found once by
@@ -373,7 +378,8 @@ def sites(code, done=False, free=True):
 
 WIN = 'win32'
 WIN_STOCK = 'f7faac4996164f9039c9ae3ca8d85cd135c5bceae8a511c8921a1244046cab66'   # HX Edit.exe 3.82 as Line 6 ships it
-WIN_DONE = '349b1b7bf757b3ea0a9b61ecff2cb25532c58a8ce84403124dfa54a570503972'    # the same after patch()
+WIN_DONE = 'c99a685d0c077e89726ff0b6bf6c4537d127a7ccc6946f87e3ab08e624fdab40'    # the same after patch()
+WIN_BEFORE_AGAIN = '349b1b7bf757b3ea0a9b61ecff2cb25532c58a8ce84403124dfa54a570503972'    # patched without again
 # eight and free id: cmp fw, 0x2990000; sbb r, r; and r, -2; add r, 8 is the Stomp's 6 or 8 (the other units' branch:
 # 0x21000b ? 8 : 16); the add's 8 becomes 16 (14 before firmware 2.9, as the Mac's lea 14). Address of the add.
 _WIN_EIGHT = [
@@ -404,7 +410,8 @@ _WIN_EIGHT = [
 # the patched calls go to a function of our own in padding (_WIN_CAVE, the same without 0x210006).
 _WIN_CHAIN = [(0x665e79, 'the helper of 11 places'), (0x66456f, 'diffWith (isEmptySlotForMove)'),
               (0x665e00, 'insertRemoteObjAt'), (0x8c455a, 'moveBlock'), (0x893524, 'findEmptyLocationOnPath'),
-              (0x889691, 'blockAtMoveTargetLocation')]
+              (0x889691, 'blockAtMoveTargetLocation'),
+              (0x8b6fca, 'initBlockOrdinalTableForPreset (again)')]   # cmp ebx at 0x8b6fc9, a byte longer than cmp eax
 _WIN_HELPER = 0x87b7d0
 _WIN_CALL = [(0x8c75b1, 'moveBlock'), (0x8c7658, 'moveBlock'), (0x88168f, 'addBlock')]   # stay: moveBlock's Split and
 #                                                                     Merge after the move (0x8c4dc6, 0x8c6687) and the rest
@@ -461,6 +468,20 @@ def _pe_checksum(data, at):
     return s + len(data)
 
 
+def unsigned(data):
+    """The PE32 program DATA without its signature, if it has one, and with its checksum set."""
+    out, pe = bytearray(data), _pe(data)[2]
+    sec = pe + 24 + 96 + 8 * 4                                       # the certificate table (offset, size)
+    cert, size = struct.unpack_from('<II', out, sec)
+    if cert:
+        if cert + size != len(out):
+            raise RowsError('the signature is not at the end of the file')
+        del out[cert:]
+        struct.pack_into('<II', out, sec, 0, 0)
+    struct.pack_into('<I', out, pe + 24 + 64, _pe_checksum(out, pe + 24 + 64))
+    return out
+
+
 def _win_patch(data):
     """HX Edit.exe 3.82 DATA with both rows: the places changed, Line 6's signature (broken by the change) taken off, the
     checksum set. RowsError for any other file."""
@@ -468,21 +489,14 @@ def _win_patch(data):
     if h != WIN_STOCK:
         raise RowsError('has the change already' if h == WIN_DONE else
                         'not HX Edit.exe 3.82 as Line 6 ships it (its SHA-256 differs)')
-    base, secs, pe = _pe(data)
+    base, secs, _ = _pe(data)
     out = bytearray(data)
     for va, old, new, what in _win_sites():
         at = next(off + va - s for s, size, off in secs if s <= va < s + size)
         if out[at:at + len(old)] != old:
             raise RowsError(f'{what}: not the bytes expected at 0x{va:x}')
         out[at:at + len(new)] = new
-    sec = pe + 24 + 96 + 8 * 4                                       # the certificate table (offset, size)
-    cert, size = struct.unpack_from('<II', out, sec)
-    if cert + size != len(out):
-        raise RowsError('the signature is not at the end of the file')
-    del out[cert:]
-    struct.pack_into('<II', out, sec, 0, 0)
-    struct.pack_into('<I', out, pe + 24 + 64, _pe_checksum(out, pe + 24 + 64))
-    return bytes(out)
+    return bytes(unsigned(out))
 
 
 def _win_state(data):
@@ -492,6 +506,8 @@ def _win_state(data):
         return False
     if h == WIN_DONE:
         return True
+    if h == WIN_BEFORE_AGAIN:
+        return AGAIN_WHY
     return 'not HX Edit.exe 3.82, as Line 6 ships it or with this change (its SHA-256 differs)'
 
 
@@ -535,6 +551,10 @@ def patch(data):
     return bytes(out), n, why
 
 
+AGAIN_WHY = ('patched before 2026-12-27: after a turn of Rows, or when the Split or the Merge changes at the unit, only '
+             'the bottom row\'s block of a column shows: make a new copy')
+
+
 def _state(code):
     try:
         sites(code)
@@ -545,10 +565,15 @@ def _state(code):
             return True
         except RowsError:
             pass
+        try:
+            sites(code, done=True, again=False)
+            return AGAIN_WHY
+        except RowsError:
+            pass
         if code.cpu != ARM64:
             return str(e)
         try:
-            sites(code, done=True, free=False)
+            sites(code, done=True, free=False, again=False)
         except RowsError:
             return str(e)
         return ('patched before every new block in an empty place found a free number (paste and a model set at the '
