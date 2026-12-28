@@ -67,8 +67,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              Stomp's HX_TUNER, there on a tuner page; the Floor's two tuner pages are full). After dsp_meter,
              tap_color: its value texts go before theirs.
   gr         the GR Meter on the Home screen (tools/patch_floor_gr.py; the Stomp's tools/features/gr.py): ten lights on the line
-             between the signal flow and the block panel for each compressor whose Mtr Size is on, several at once; its knobs
-             Mtr Position, Mtr Direction and Mtr Size (Off by default) after the compressors' own. The
+             between the signal flow and the block panel for each compressor whose Mtr Size is on, two at once, a 3-Band Comp's as
+             a stack of three; its knobs Mtr Position, Mtr Direction and Mtr Size (Off by default) after the compressors' own;
+             Segment Size (Large, Small, Number) and Show dB in the Global Settings. The
              stock meter in a compressor's panel stays. After dsp_meter and bpm (it runs after their paints) and before breathing_line, which holds still under its Middle bars.
   breathing_line  Global Settings > LoXtra > Breathing Line (tools/patch_floor_breathing_line.py; the Stomp's HX_BREATHING_LINE):
              the Home screen's divider (the block panel's page indicator at y 350) animated: Type (Off by default), Color (the

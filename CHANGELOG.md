@@ -11,6 +11,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 ## 2026-12-28
 
 - **Helix Floor: the Global Settings category is called LoXtra** (development builds only): the seventh icon and the titles of its pages said HXtra.
+- **Helix Floor: the GR meter has Number, and a 3-Band Comp is a stack of three thin bars, as on the HX Stomp** (development builds only): Segment Size has a third choice, Number, which shows the reduction alone in tenths of a dB (`-18.1dB`). A 3-Band Comp's three bars are 3, 5, 6 or 7 px thick (Mtr Size S to XL) instead of three full ones. Each compressor has its own number, with Number and with Show dB, a 3-Band Comp the largest of its bands; it stands at the end of its bars, in the firmware's own font instead of the dots before, and two at one Position move apart. For its place beside the bar the ten lights are 68 px wide instead of 76, and Small's 24 segments are evenly spaced. The first two compressors in path order are metered; it was three before, whose bars did not all fit.
 - **Helix Floor: Auto-Gain is Off by default, as on the HX Stomp** (development builds only): Dist Mix Auto-Gain in the Global Settings starts Off, so a distortion block has the stock level until you turn it on. An On or Off saved by an earlier development build is not taken over. Without the switch in the build, the level match stays always on.
 
 ## 2026-12-27
