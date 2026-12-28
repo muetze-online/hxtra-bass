@@ -7,7 +7,7 @@ Global Settings > HXtra > BPM Display, virtual settings (patch_floor_virtual) wi
                 external clock's blue, Rainbow's steps); default White
   Dot Position  Left, Right, Off; default Left. 30 px, dark grey between the beats
 With an external clock " X" follows the number, except in XL, whose font has digits only. While path 1 is split or has a second input, its
-top row reaches up to the text's place: the text is then M at most (S with a second input, or if M is too wide) and the dot 14 px.
+upper row's input icon reaches up to the text's place (y 72): the text is then S and the dot 14 px.
 
 What the Floor has of its own: the TAP scribble strip shows the BPM (Displays > Tempo BPM Display, 126: Temporary or Persistent;
 0x280b3e58 draws it), and the tempo panel; the Home screen shows no tempo (its paint 0x280d6be8 and the view's code read no tempo

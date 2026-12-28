@@ -298,7 +298,7 @@ def test_paint(m4emu, images, names, font, dot, text, x, split):
     u = Unit(m4emu, images[names], glyphs, font=font, dot=dot, color=3)
     if split:
         u.m.u8(LAYOUT + (0x25 if split == 'split' else 0x27), 1)
-        font = max(font, M if split == 'split' else S)
+        font = max(font, S)
     d = 0 if dot == NO_DOT else 14 if split else 30
     gap = 4 if split else 6
     for on, tap in ((0, 0), (1, 0), (1, 1)):
@@ -315,10 +315,9 @@ def test_paint(m4emu, images, names, font, dot, text, x, split):
         colour = rgb555(0xff0000 if tap else 0xff7f00 if on else 0x404040)
         want = disc(d, left, max(52, ink - d // 2)) if d else set()
         assert {p: v for p, v in px.items() if v} == {p: colour for p in want}    # black: the round before's box, wiped
-        if split == 'split':
-            assert X0 + wide + d <= 75
-        if split == 'input':                                            # the input's icon starts at y 72: the digits end above it
-            assert all(y < 72 for _, y in want) and (font == OFF or TOP[font] + 17 < 72)
+        if split:                                                       # the input's icon starts at y 72: the text's cells end above it
+            assert X0 + wide + gap + d <= 75
+            assert all(y < 72 for _, y in want) and (font == OFF or TOP[font] + 23 <= 72)
 
 
 def test_paint_wipe(m4emu, images):
@@ -371,7 +370,7 @@ def test_text(m4emu, images, select, bpm, external, font, text):
 
 
 def test_text_fits(m4emu, images):
-    """Split: the largest font from M down that fits, for every tempo, in what the split leaves."""
+    """Split: S whatever Font Size says, and every tempo fits in what the split leaves."""
     glyphs = images['fonts']
     for external in (0, 1):
         for bpm in (20, 99, 100, 111, 120, 200, 240, 288, 300, 888):
@@ -381,7 +380,7 @@ def test_text_fits(m4emu, images):
             u.tick()
             (text, x, y, font, _), = u.paint()[0]
             assert text == str(bpm) + ' X' * external and x == X0 + 18
-            assert (font == FONT[M]) == (14 + 4 + width(glyphs, FONT[M], text) <= 71)
+            assert font == FONT[S]
             assert 14 + 4 + width(glyphs, font, text) <= 71 + (2 if external else 0), (text, font)
 
 
