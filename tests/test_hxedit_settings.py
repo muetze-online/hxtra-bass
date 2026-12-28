@@ -204,6 +204,19 @@ def test_restore_of_a_record_without_hxtra_values_writes_the_defaults(window, tm
 
 
 @mac
+def test_restore_takes_a_rounded_float_for_the_same(window, tmp_path):
+    stores, f = a_unit(), tmp_path / 'all.hxglobals'
+    stores[1][190] = 0.029996931552886963                                                   # as an HX Stomp gave them, before and after
+    got = window(stores, f'save {f}')
+    stores[1][190] = 0.029996871948242188
+    got, = window(stores, f'restore {f}')
+    assert got['status'].startswith('Restored: every setting') and not got['alert'] and not got['writes']
+    stores[1][190] = 0.0301
+    got, = window(stores, f'restore {f}')
+    assert [w[:8] for w in got['writes']] == ['19:8276c'] and got['status'].startswith('Restored: every setting')
+
+
+@mac
 def test_restore_names_what_the_unit_refuses_and_sends_the_rest(window, tmp_path):
     stores, f = a_unit(c105=0x3f5), tmp_path / 'all.hxglobals'
     f.write_text(json.dumps({'format': 'hxtra global settings 1', 'device': 'Test',

@@ -290,9 +290,10 @@ static bool holds_fields(HXRecord *r, NSDictionary *catalog) {
 
 static uint32_t field_bits(HXRecord *r, NSDictionary *catalog);
 
+// Equal in value; a unit may give a float back with another last digit (USB In 1/2 Trim)
 static bool same(NSData *a, HXRecord *x, NSData *b, HXRecord *y, NSDictionary *catalog) {
     if (holds_fields(x, catalog)) return field_bits(x, catalog) == field_bits(y, catalog);
-    return [[a subdataWithRange:x.range] isEqual:[b subdataWithRange:y.range]] || (x.type == y.type && x.value == y.value);
+    return [[a subdataWithRange:x.range] isEqual:[b subdataWithRange:y.range]] || (x.type == y.type && (x.value == y.value || (x.type == 'f' && fabs(x.value - y.value) <= 1e-5 * fmax(1, fabs(x.value)))));
 }
 
 // The settings that differ between two answers, but for ONLY; nil if they have not the same settings
