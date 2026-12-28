@@ -18,7 +18,8 @@ sleeps and then packs what the settings, the tempo, the clock and the beat ask f
 is the active screen asks the render task for a repaint of the view list the home view is in (0x2808a060(1, 0), as the view's own
 refresh 0x280d5ef4 does; the Stomp's (0, 1) is the other list on the Floor). The beat is the ring's light, or a beat of our own
 while Tap Tempo LED (26) is Off and the stock does not blink it. The boot registers the home view's paint from PAINT_LIT: it points at
-bpm_paint, which wipes what this framebuffer has of ours, runs the paint that was there (the DSP meter's dm_paint, else the stock one;
+bpm_paint, which wipes what the last paint drew of ours (one box for both
+framebuffers: the render task copies each painted one into the other), runs the paint that was there (the DSP meter's dm_paint, else the stock one;
 bpm_else), then draws the dot, and the text by the firmware's own text function. The tempo is read as the stock code picks it: Global BPM (15) when
 Tempo Select (14) is Global, else Preset BPM (16); GET_VALUE gives an external clock's tempo for both. Ring colours map to the
 screen's through the pairs of tools/features/tap_color.py (LEDS and TEXTS, rainbow()), the build writes them.

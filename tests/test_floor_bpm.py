@@ -322,28 +322,31 @@ def test_paint(m4emu, images, names, font, dot, text, x, split):
 
 
 def test_paint_wipe(m4emu, images):
-    """Each framebuffer: what it had of ours goes black before the stock paint, and nothing else does."""
+    """What the last paint drew of ours goes black before the stock paint, once, and nothing else does. The firmware copies each painted
+    framebuffer into the other, so a second wipe of an old box there would cut what the stock has drawn in its place since."""
     glyphs = images['fonts']
     u = Unit(m4emu, images['bpm',], glyphs, font=L, dot=LEFT)
+
+    def paint(frame):
+        u.paint(frame)
+        u.m.write({FB: FB2, FB2: FB}[frame], bytes(u.m.read(frame, 2 * W * 110)))
+        return u.at_stock
+
+    def area(wide, top, bottom):
+        return dict.fromkeys(((x, y) for x in range(X0, X0 + wide) for y in range(top, bottom)), 0)
     u.tick()
-    wide = 36 + width(glyphs, 4, '120')
-    u.paint(FB)
-    assert u.at_stock == {}
-    u.paint(FB2)
-    assert u.at_stock == {}                                             # the second buffer had nothing
-    box = {(x, y) for x in range(X0, X0 + wide) for y in range(52, 102)}
+    large, small = area(36 + width(glyphs, 4, '120'), 52, 102), area(width(glyphs, 0, '120'), 49, 72)
+    assert paint(FB) == {}
+    assert paint(FB2) == large
     u.set(font=S, dot=NO_DOT)
     u.tick()
-    for frame in (FB, FB2):
-        u.paint(frame)
-        assert u.at_stock == dict.fromkeys(box, 0)
-    small = {(x, y) for x in range(X0, X0 + width(glyphs, 0, '120')) for y in range(49, 72)}
+    assert paint(FB) == large
+    assert paint(FB2) == small                                          # not the large box again
+    assert paint(FB) == small
     u.set(font=OFF, dot=NO_DOT)
     u.tick()
-    u.paint(FB)
-    assert u.at_stock == dict.fromkeys(small, 0) and u.texts == []
-    u.paint(FB)
-    assert u.at_stock == {}
+    assert paint(FB2) == small and u.texts == []
+    assert paint(FB) == {}
 
 
 @pytest.mark.parametrize('select, bpm, external, font, text', (
