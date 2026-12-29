@@ -52,8 +52,10 @@ NEEDS = {
     # on the stock base (the Unbound base's has dead copies, written compactly it shrinks by 1.17 MB); the stock
     # base's Entry 2 changes words only (patch_dist.floor_expand_blob0). With Dry Align (2026-12-20, a delay member and its
     # list entry per Mix composite): Blob 0 +15 435 W (stock +15 428 W), Entry 5 +867 608 B; Entry 4 as before,
-    # +320 B when a feature after it copies the string section (SHARED), counted here (2026-12-23)
-    'dist_mix': dict(blob0=15_435, meta=25_600, db=867_608),
+    # +320 B when a feature after it copies the string section (SHARED), counted here (2026-12-23). With the Mix 50%
+    # exponents that follow Gain and Auto-Gain's switch terms (2026-12-29): Entry 5 +963 616 B on the stock base, Blob 0
+    # and Entry 4 as before
+    'dist_mix': dict(blob0=15_435, meta=25_600, db=963_616),
     # the Auto-Gain setting (patch_floor_auto_gain): its M4 code, and dist_mix's hidden parameter in 57 models;
     # M4 at most 472 B (segment 0's growth, alignment included; 2026-12-28 less, its setting is virtual's)
     'auto_gain': dict(m4=472, meta=19_720, db=47_036),
