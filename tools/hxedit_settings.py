@@ -77,7 +77,7 @@ class Layout:
 def _stomp(menu, name, device_id, io_keys):
     """patch_menu's layout of an HX Stomp or an HX Stomp XL as a Layout."""
     hooks, va = menu.virtual_hooks, menu.virtual_addresses
-    levels = tuple((cid, first, f'Inst {name[-1]} Level', INST_LEVEL) for cid, first, _, name, _ in setting_ids.FIELDS
+    levels = tuple((cid, first, f'Inst {name[-1]} Level', INST_LEVEL) for cid, first, _, name, _ in getattr(setting_ids, 'FIELDS', ())
                    if name.startswith('inst_level.level '))
     return Layout(name, device_id, menu.base, menu.sites['lookup'][0] - 2, 3, hooks['label'][0], menu.limits_low - 0xe8, hooks['limits'][0], menu.get,
                   menu.text_fn, 8, io_keys, 3, va['RECORDS'], tuple(range(105, 117)), menu.arrays['pages'][1][0],

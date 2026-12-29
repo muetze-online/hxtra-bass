@@ -342,18 +342,19 @@ def test_catalog_of_the_built_menu():
     pytest.importorskip('unicorn')
     if not IMAGES:
         pytest.skip('HXTRA_TEST_IMAGES is not set')
-    want, seen = setting_ids.packing(), 0
+    want, seen, stomps = setting_ids.packing(), 0, 0
     for path in IMAGES:
         cat = hs.catalog(path)
         items = check_catalog(cat)
         if cat['floats']:
+            stomps += 1
             for i in items:
                 if 'field' in i and i['id']:
                     assert tuple(i['field']) == tuple(want[i['id']]), i['name']
                     seen += 1
             if 'Inst 1 Level' in _names(cat):
                 assert {f'Inst {n} Level' for n in range(1, 8)} <= _names(cat)
-    assert seen or not any('field' in i for i in items)
+    assert seen or not stomps
 
 
 @pytest.mark.firmware
