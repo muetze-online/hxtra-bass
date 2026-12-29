@@ -11,6 +11,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 ## 2026-12-29
 
 - **Fix: a MIDI block no longer sends its message twice on a preset change** ([midi-block.md](docs/research/features/midi-block.md)): a look at the preset while it was still loading sent the new preset's message, and the look after the load sent it again. HX Stomp and Helix Floor; tested offline, not on a unit yet.
+- **Fix (Helix Floor): NAM A2 Lite's title follows a Model changed in HX Edit** (`tools/patch_floor_nam_title.py`): with the block's second page open on the unit, the title kept the old capture's name until the page changed. Checked in the emulator and on a Helix Floor (RAM start, both pages).
 
 ## 2026-12-28
 
