@@ -405,7 +405,10 @@ def _containers(pages):
 def catalog(image):
     """catalog_of for the .hxf IMAGE."""
     import patch_amp
-    l6ia = patch_amp.load_l6ia_from_any(image)[0]
+    try:
+        l6ia = patch_amp.load_l6ia_from_any(image)[0]
+    except AssertionError as e:
+        raise SettingsError(str(e)) from e
     entry0 = bytes(patch_amp.get_entry_swapped(l6ia, 0))
     count, = struct.unpack_from('<I', entry0, 16)
     at, bases = 0x34, set()
