@@ -23,7 +23,7 @@
 .equ KIND_PC, 5
 .equ UNKNOWN, 0xff                  @ a slot's state after a load: the block found there sends
 .equ PLACED, 0xfe                   @ no MIDI block at the last look: one found there was just placed, and sends nothing
-.equ WRITING, 5 + 2 * SLOTS          @ md_data + WRITING: 1 while HX Edit's edit-buffer write rebuilds the preset
+.equ WRITING, 5 + 2 * SLOTS          @ md_data + WRITING: 1 while a load or HX Edit's edit-buffer write rebuilds the preset
 
 .macro CALL fn
     ldr r12, =(\fn) | 1
@@ -42,18 +42,23 @@ midi_block_post:
     bl midi_tick
     pop {r0, pc}
 
-@ midi_block_loaded(event): before the post of 0x28df02fc's last event, in the task that loaded: {1,6} a load, {1,7} a failed one
+@ midi_block_loaded(event): before the posts of 0x28df02fc, in the task that loads: {1,5} before the presets are swapped, {1,6} after
+@ a load, {1,7} after a failed one. The looks wait from {1,5} on: one in between would send the new preset's message, and the look
+@ after {1,6} would send it once more
 .thumb_func
 midi_block_loaded:
-    ldrh r1, [r0]
-    movw r2, #0x0601
-    cmp r1, r2
-    it ne
-    bxne lr
+    ldrb r1, [r0, #1]
     adr.w r0, md_data
-    ldrb r1, [r0, #3]
-    adds r1, #1
-    strb r1, [r0, #3]
+    cmp r1, #6
+    bne 1f
+    ldrb r2, [r0, #3]
+    adds r2, #1
+    strb r2, [r0, #3]
+1:  subs r1, #5
+    it ne
+    movne r1, #1
+    eor r1, r1, #1                  @ 1 for {1,5}
+    strb.w r1, [r0, #WRITING]
     bx lr
 
 @ midi_block_write(event): before the posts of 0x28df03a8 (HX Edit's edit-buffer write): {3,0x10} before it rebuilds the preset
@@ -89,7 +94,7 @@ midi_tick:
     ldrb r1, [r0, #WRITING]
     cmp r1, #0
     it ne
-    bxne lr                         @ no look while HX Edit's write rebuilds the preset
+    bxne lr                         @ no look while the preset is rebuilt
     ldrb r1, [r0]
     adds r1, #1
     cmp r1, #TICKS

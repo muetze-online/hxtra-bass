@@ -67,7 +67,7 @@ class Unit:
         self.m.u32(NAME_TEXT, TEXTS + 0x40)
 
     def post(self, group, code, preset=0):
-        """The post at 0x28df0390 (chain_bl before-handler): r0 = the event on 0x28df02fc's stack."""
+        """The posts at 0x28df0356 and 0x28df0390 (chain_bl before-handler): r0 = the event on 0x28df02fc's stack."""
         self.m.write(GROUP_EVENT, struct.pack('<BBHII8x', group, code, 0, 0, preset))
         self.m.call(CODE + self.sym['midi_block_loaded'], GROUP_EVENT)
 
@@ -199,9 +199,27 @@ def test_a_failed_load_and_other_events_send_nothing(m4emu):
     u = Unit(m4emu)
     u.blocks[3] = [mb.MIDI_PID, True, knobs()]
     u.ticks()
-    for group, code in ((1, 5), (1, 7), (1, 8), (3, 0x11), (2, 0x0d), (6, 1)):   # only {1,6} counts; of these only {1,7}, a failed
-        u.post(group, code)                                                     # load, reaches the hook (test_firmware pins it)
+    for group, code in ((1, 5), (1, 7), (1, 8), (3, 0x11), (2, 0x0d), (6, 1)):   # only {1,6} counts; of these only {1,5}, a load's
+        u.post(group, code)                                 # begin, and {1,7}, a failed one, reach the hook (test_firmware pins it)
     assert u.ticks(5 * RESCAN) == [], 'not even at the next full look'
+    u.post(1, 5)
+    u.blocks[3][1] = False
+    assert u.ticks() == [], 'no look before the load is through'
+    u.post(1, 7)
+    assert u.ticks() == [(CC, 1, 20, 0)], 'after a failed one the looks go on'
+
+
+def test_a_look_in_the_middle_of_a_load_sends_nothing(m4emu):
+    """0x28df02fc posts {1,5}, swaps the presets, then posts {1,6}: a look in between already finds the new preset's block."""
+    u = Unit(m4emu)
+    u.blocks[3] = [mb.MIDI_PID, False, knobs()]
+    u.ticks()
+    u.post(1, 5)
+    u.blocks[3] = [mb.MIDI_PID, True, knobs(number=64)]
+    u.m.log.clear()
+    assert u.ticks(5 * RESCAN) == [] and not u.m.calls(BLOCK)
+    u.load(1)
+    assert u.ticks() == [(CC, 1, 64, 127)] and u.ticks(5 * RESCAN) == [], 'once'
 
 
 def test_an_edit_buffer_write_sends_nothing_it_left_alone(m4emu):
@@ -409,7 +427,8 @@ def test_firmware(m4emu):
     code, _ = assemble(m4emu)
     assert read(m.va, len(code)) == code
     assert chain_at(read, mb.POST, 'entry', mb.POST_STOCK) == ([m['midi_block_post']], [])
-    assert chain_at(read, mb.LOADED_POST, 'bl', mb.GROUP_POST) == ([m['midi_block_loaded']], [])
+    for site in (mb.LOAD_POST, mb.LOADED_POST):
+        assert chain_at(read, site, 'bl', mb.GROUP_POST) == ([m['midi_block_loaded']], []), hex(site)
     assert chain_at(read, mb.BOOTED, 'bl', mb.SET_CALLBACKS) == ([], [m['midi_block_booted']])
     for site in mb.WRITE_POSTS:
         assert chain_at(read, site, 'bl', mb.GROUP_POST) == ([m['midi_block_write']], []), hex(site)
@@ -486,8 +505,8 @@ def test_hx_edits_load_through_more_blocks_raises_the_flag_too(m4emu, callbacks)
 
 
 MIDI_BUILT_MD5 = {
-    'HX_MIDI_BLOCK': 'df856f5d5715ce6809e564e6b9f67299',
-    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': '5a1bfdc02e56fc55858a968f134b5b79',  # beside every DSP option
+    'HX_MIDI_BLOCK': '8bcab650eb9dc570efb0bfd9bf322ad6',
+    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': '5027313099879f648197d00f7629ef4d',  # beside every DSP option
 }
 
 

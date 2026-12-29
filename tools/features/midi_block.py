@@ -8,7 +8,8 @@ USB, as the stock's own MIDI does. Several MIDI blocks in a preset each send the
 
 Twenty times a second, from the key task's 100 Hz tick (class-3 events, seen before the key events' post), the module looks at the
 current preset's blocks; the sound passes the block unchanged. A load is the stock's {1,6}, posted by the preset change at the end
-of each load that worked, a reload of the same preset too, as the Command Center hears it (a handler before that post counts it).
+of each load that worked, a reload of the same preset too, as the Command Center hears it (a handler before that post counts it);
+from the load's {1,5}, before the presets are swapped, to that post the looks wait, or one in between would send a message twice.
 The boot's load posts none, and a boot after an update loads other presets before it to rebuild them: the looks send nothing until
 the boot has set the stock's event callbacks, and the first look after sends the boot's preset. Every block position is looked up
 after a load and once a second; the looks between take only the positions a MIDI block held. HX Edit's edit-buffer write (command
@@ -21,6 +22,7 @@ WEB = 'dsp'
 
 POST, POST_STOCK = 0x28db8830, bytes.fromhex('f8b5 0446')   # (event): every UI event to its listeners; push {r3-r7,lr}; mov r4,r0
 LOADED_POST, GROUP_POST = 0x28df0390, 0x28df1bf4  # 0x28df02fc's last call: the post of {1,6} after a load, {1,7} after a failed one
+LOAD_POST = 0x28df0356              # ... and its post of {1,5} before it swaps the presets
 BOOTED, SET_CALLBACKS = 0x28d96fb8, 0x28df064c   # the boot's call that sets the event callbacks, after its preset load (0x28d96f74)
 WRITE_POSTS = (0x28df03e6, 0x28df0428, 0x28df040c)  # 0x28df03a8 (HX Edit's edit-buffer write): {3,0x10}, then {3,0x11} or {3,0x12}
 MIDI_PID = 380                      # tools/patch_midi.py PRESET_ID
@@ -29,7 +31,8 @@ MIDI_PID = 380                      # tools/patch_midi.py PRESET_ID
 def apply(p):
     m = p.module('src/m4/midi_block.s', {'midi_block.inc': f'.equ MIDI_PID, {MIDI_PID}\n'})
     p.chain_entry(POST, POST_STOCK, before=m['midi_block_post'])
-    p.chain_bl(LOADED_POST, GROUP_POST, before=m['midi_block_loaded'])
+    for site in (LOAD_POST, LOADED_POST):
+        p.chain_bl(site, GROUP_POST, before=m['midi_block_loaded'])
     p.chain_bl(BOOTED, SET_CALLBACKS, after=m['midi_block_booted'])
     for site in WRITE_POSTS:
         p.chain_bl(site, GROUP_POST, before=m['midi_block_write'])
