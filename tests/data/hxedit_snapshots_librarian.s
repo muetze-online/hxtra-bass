@@ -3,7 +3,7 @@
 @ stock's block: 1 for a read or 2 for a write at its start, the file's handle at +0xc, its length at +0x60, the bytes passed at
 @ +0x64 and the sender's 0x200 bytes at +0x68.
 @ get (stream, request): the file's length, then its bytes 0x200 at most at a time, each read handed to SEND (bytes, n); all in one
-@ call, as stock's. put (bytes, n, total): one request's bytes of a file of total, which the first request gives; CLOSE after the
+@ call, as stock's. put (stream with total at +0x20, bytes, n): one request's bytes of a file of total, which the first request gives; CLOSE after the
 @ last, ABORT (result) after a write that fails.
 .syntax unified
 .thumb
@@ -18,6 +18,8 @@
 .global get
 get:
     push {r4, r5, r6, lr}
+    ldr r5, [r0, #0x18]             @ the command the handler runs for, kept for the test
+    str r5, [r0, #0x1c]
     ldr r4, =LIB
     movs r0, #1
     strb r0, [r4]
@@ -59,13 +61,16 @@ get_done:
 put:
     push {r4, r5, r6, lr}
     ldr r4, =LIB
-    mov r5, r0
-    mov r6, r1
+    ldr r5, [r0, #0x18]
+    str r5, [r0, #0x1c]
+    ldr r3, [r0, #0x20]             @ the file's length, which stock has from the request
+    mov r5, r1
+    mov r6, r2
     ldrb r0, [r4]
     cbnz r0, put_write
     movs r0, #2
     strb r0, [r4]
-    str r2, [r4, #TOTAL]
+    str r3, [r4, #TOTAL]
     movs r0, #0
     str r0, [r4, #DONE]
 put_write:

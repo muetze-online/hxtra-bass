@@ -150,7 +150,8 @@ class Files(Six):
         for i in range(0, len(file), chunk):
             part = file[i:i + chunk]
             self.m.write(DATA, part)
-            result = self.m.call(fn, DATA, len(part), len(file))
+            self.m.u32(STREAM + 0x20, len(file))
+            result = self.m.call(fn, STREAM, DATA, len(part))
             assert self.var(S_MODE) == 0
             if result:
                 break
@@ -345,7 +346,8 @@ def test_a_write_begun_anew_starts_its_file_anew(files):
     """A transfer the host gave up leaves its bytes in the buffer; the next file's first request does not add to them."""
     file = preset_file(section(4, E))
     files.m.write(DATA, file[:0x80])
-    assert files.call('sf_put', DATA, 0x80, len(file)) == 0 and files.stored == []
+    files.m.u32(STREAM + 0x20, len(file))
+    assert files.call('sf_put', STREAM, DATA, 0x80) == 0 and files.stored == []
     stored, result = files.put(file)
     assert result == 0 and stored == preset_file(section(1, E[:3]), our_key(E[3:], 1))
 
@@ -454,6 +456,19 @@ def test_a_file_read_and_written_back_as_it_is_does_not_grow(files, tail):
     assert result == 0 and files.get(stored) == files.get(files.put(files.get(stored))[0])
     assert len(files.put(files.get(stored))[0]) == len(stored) and files.load(stored) == 0
     assert [fields(r) for r in files.shadow()] == [fields(r) for r in (B if tail[:1] == b'\x64' else A[:0] + B)]
+
+
+@pytest.mark.parametrize('command, ours, stock', [('sf_get', 0x1f, 4), ('sf_put', 0x20, 5), ('sf_put_named', 0x26, 8)])
+def test_stocks_handler_runs_with_its_own_number_in_the_stream(files, command, ours, stock):
+    """Stock sends the word that a write is done as the librarian's note (1) for a command below 0x14 only, else as the
+    editor's (0x14), and HX Edit's librarian waits for the first: seen on a unit, an import ended with a timeout."""
+    files.m.u32(STREAM + 0x18, ours)
+    file = preset_file(section(0, E[:3]))
+    if command == 'sf_get':
+        files.get(file)
+    else:
+        files.put(file, command)
+    assert (files.m.u32(STREAM + 0x1c), files.m.u32(STREAM + 0x18)) == (stock, ours)
 
 
 # ---- the build ----

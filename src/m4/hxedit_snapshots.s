@@ -957,6 +957,11 @@ six_data:                           @ REQ, DIALECT, NEST, BUMPED
 .equ S_STAGE, S_OUT_AT + OUT_SIZE   @ FILE_KEY's data from the file's read to the parser's call
 .equ STAGE_SIZE, 0xc00
 
+.equ STREAM_CMD, 0x18               @ in a handler's stream: the command it runs for
+.equ LIB_CMD_GET, 4                 @ stock's numbers of read preset, write preset and write preset with a name
+.equ LIB_CMD_PUT, 5
+.equ LIB_CMD_PUT_NAMED, 8
+
 six_register3:                      @ (command, first, then, deferred) into the command table
     push {r1, r2, r3, lr}
     mov r1, sp
@@ -987,25 +992,32 @@ sf_register:                        @ the librarian's read and its two writes un
     pop {r4, pc}
 
 sf_get:                             @ (stream, request): stock's read preset, its hooks (sf_length, sf_read) told to give six
-    push {r4, lr}
+    push {r4, r5, r6, lr}
     ldr r12, =LIB_GET
+    movs r3, #LIB_CMD_GET
     b sf_run
 sf_put:                             @ (stream, request): stock's write preset, its hook (sf_write) told to store three
-    push {r4, lr}
+    push {r4, r5, r6, lr}
     ldr r12, =LIB_PUT
+    movs r3, #LIB_CMD_PUT
     b sf_run
 sf_put_named:
-    push {r4, lr}
+    push {r4, r5, r6, lr}
     ldr r12, =LIB_PUT_NAMED
-sf_run:
-    adr.w r4, sf_data
+    movs r3, #LIB_CMD_PUT_NAMED
+sf_run:                             @ r3 stock's number of the command: the handler runs with it in the stream, as the word that
+    adr.w r4, sf_data               @ a write is done goes out as the librarian's note only for a command below 0x14 (0x28e15e6c),
+    mov r5, r0                      @ and HX Edit's librarian waits for that one
+    ldr r6, [r5, #STREAM_CMD]
+    str r3, [r5, #STREAM_CMD]
     mov.w lr, #1
     strb.w lr, [r4, #S_MODE]
     blx r12
+    str r6, [r5, #STREAM_CMD]
     movs r3, #0
     strb r3, [r4, #S_MODE]
     strb r3, [r4, #S_SERVE]
-    pop {r4, pc}
+    pop {r4, r5, r6, pc}
 
 .thumb_func
 .global sf_length
