@@ -10,6 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2026-12-29
 
+- **HXtra bass Edit shows and edits snapshots 4–6 on the HX Stomp** ([docs/hx-edit.md](docs/hx-edit.md#snapshots-46)): stock HX Edit knows three snapshots there and never shows More Snapshots' bank B. A build with the new option `HX_EDIT_SNAPSHOTS=1` (with `HX_MORE_SNAPSHOTS=1`; a build option, not in the releases or the web builder yet) answers a patched copy with all six: select, edit, rename, colour, copy and paste them, save the preset, export and import presets and setlists, and make a backup. Preset files on the unit stay readable for stock firmware and stock HX Edit. Patch the copy against that build; Windows' `HX Edit.exe` stays at three.
 - **Fix: NAM A2 Lite's title follows a Model changed in HX Edit** ([nam-title.md](docs/research/features/nam-title.md)): with the block's first or second page open on the unit, the title kept the old capture's name until the page changed. The sound was right.
 
 ## 2026-12-28
