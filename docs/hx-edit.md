@@ -121,7 +121,7 @@ HX Edit has no page for the unit's Global Settings. A copy made with this script
 - **Before the first change** of a session the window saves a copy to `~/Library/Application Support/HXtra bass Edit/Global Settings`.
 - **A restore takes about a second for each setting that differs**; the window is locked meanwhile. It writes them one by one, not with the command that sends all at once (`0x56`): that makes the unit apply some 140 settings in one go, and an HX Stomp hung in it until it was switched off and on. Leave the unit a second after each change with tools of your own too, before you ask it anything.
 - **On an HX Stomp the settings HXtra adds need an HXtra with this change** (or newer) on the unit: before, it took them from its own menu only, and the window says so. Line 6's settings work with any version, stock included.
-- **Not restored**: what comes with the preset (the preset shown, the tempo of a preset, the volume knob's position), and the tuner's own settings, which the unit takes from its menu only. The window names a setting that is not as in the file.
+- **Not restored**: what comes with the preset (the preset shown, the tempo of a preset, the volume knob's position), and the tuner's own settings, which the unit takes from its menu only. The window names a setting that is not as in the file; a decimal the unit gives back with another last digit counts as the same.
 - With two units connected the window takes the one the copy was made for.
 - Left out: settings that belong to the preset (This Preset) and pages that aren't settings (Global EQ, MIDI, Wi-Fi). Instrument names show at the unit only, but Back Up… and Restore… carry them.
 
