@@ -541,9 +541,9 @@ box:                                @ after each paint the render task copies th
 colours:                            @ Color: White, Gray, Red, Orange, Yellow, Green, Cyan, Blue, Purple
     .word 0xffffff, 0xb1b1b1, 0xff0000, 0xff7f00, 0xffff00, 0x00ff00, 0x00ffff, 0x0080ff, 0xb000ff
 .global bpm_fonts
-bpm_fonts:                          @ XL, L, M, S: the firmware's 23 bold and light (50 px), 13 bold (30 px), 10 regular (23 px)
-fonts:
-    .byte 3, 4, 1, 0
+bpm_fonts:                          @ XL, L, M, S: the firmware's 23 bold and light (50 px), 13 bold (30 px), 10 regular (23 px). Numbers as the boot
+fonts:                              @ loads them (0x2808afc0), not as the image store has them: 10 regular, 13 bold, 23 bold, 13 light, 23 light
+    .byte 2, 4, 1, 0
 .global bpm_tops
 bpm_tops:                           @ by Font Size, Off last: the text's top and its digits' middle below Y0
 tops:

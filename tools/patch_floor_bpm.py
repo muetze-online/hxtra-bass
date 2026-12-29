@@ -2,7 +2,8 @@
 """patch_floor_bpm.py - BPM Display on the Helix Floor's Home screen (floor_overlay feature bpm), the HX Stomp's tools/features/bpm.py:
 the tempo as a whole BPM under the preset number, and a dot left or right of it, lit while the TAP footswitch's ring is, red on a tap.
 Global Settings > LoXtra > BPM Display, virtual settings (patch_floor_virtual) with the Stomp's choices and defaults:
-  Font Size     XL, L, M, S, Off; default L. The firmware's own fonts: 23 bold and light (50 px high), 13 bold (30), 10 regular (23)
+  Font Size     XL, L, M, S, Off; default L. The firmware's own fonts: 23 bold and light (50 px high), 13 bold (30), 10 regular (23).
+                Their numbers are the boot's order (FONT_NAMES), which is not the image store's: 2 is 23 bold, 3 is 13 light
   Color         White, Gray, Red, Orange, Yellow, Green, Cyan, Blue, Purple, Tempo (the TAP ring's: Tap LED Color's, the stock red, the
                 external clock's blue, Rainbow's steps); default White
   Dot Position  Left, Right, Off; default Left. 30 px, dark grey between the beats
@@ -48,6 +49,7 @@ SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_bpm.s')
 PAINT_LIT, PAINT = dm.PAINT_LIT, dm.PAINT       # the home view's paint, as the boot registers it
 SLEEP_SITE, SLEEP = 0x280dd5b2, 0x28156af0      # the beat task's bl to its 1 ms sleep, after mov.w r0, #1000
 SLEEP_ARG = bytes.fromhex('4ff47a70')           # mov.w r0, #1000
+FONT_NAMES = (0x2808b100, 0x2808b108, 0x2808b10c, 0x2808b110, 0x2808b114)      # the boot's (0x2808afc0) literals: font number -> its name
 STOCK = (                                       # what the module reads or calls, by the literals and first bytes that show it
     (0x2808a1c8, struct.pack('<I', 0x281751c0), "LED_COLOUR's LED records (12 B each; colour at +8)"),
     (0x2808a254, struct.pack('<I', 0x281751c0), "LED_ONOFF's LED records (the mode at +1: 1 off, 2 on)"),
@@ -59,6 +61,10 @@ STOCK = (                                       # what the module reads or calls
     (0x2809305c, bytes.fromhex('014b18787047'), 'EXTERNAL (ldr r3; ldrb r0, [r3]; bx lr)'),
     (0x2808c760, bytes.fromhex('82b02de9f04f2ded028b'), 'TEXT'),
     (0x2808c4d0, bytes.fromhex('2de9f04f05460026'), 'TEXT_SIZE'),
+    (FONT_NAMES[0], struct.pack('<I', 0x2808af78), "the boot's name of font 0, 10_regularFont"),
+    (FONT_NAMES[1], struct.pack('<I', 0x2808af88), 'font 1, 13_boldFont'),
+    (FONT_NAMES[2], struct.pack('<I', 0x2808af94), 'font 2, 23_boldFont'),
+    (FONT_NAMES[4], struct.pack('<I', 0x2808afb0), 'font 4, 23_lightFont'),
     (0x280928a4, bytes.fromhex('00487047'), 'LAYOUT (ldr r0; bx lr)'),
     (0x280d1ab4, bytes.fromhex('01299abf401890f82500'), "the layout's split paths, +0x25"),
     (0x280d1ac4, bytes.fromhex('01299abf401890f82700'), "the layout's second inputs, +0x27"),
