@@ -132,13 +132,13 @@ def test_virtual_inc_uses_the_device_addresses():
 
 CODE, TABLE, VIEW, DST, OUT, LIMITS = 0x28e60000, 0x28e70000, 0x28e71000, 0x28e72000, 0x28e73000, 0x28e74000
 GET_STOCK, LIMITS_STOCK, LABEL_STOCK, TRAMPOLINE, DELTA = 0x28d90000, 0x28d90100, 0x28d90200, 0x28e78000, 0x28e79000
-GLOBALS_STOCK = 0x28d90300
+GLOBALS_STOCK, ONE_STOCK = 0x28d90300, 0x28d90400
 
 
 def assemble(virt=VIRT, packing=PACKING, stocks=None, addresses=pm.VIRTUAL_ADDRESSES):
     if not os.path.exists(m4asm.CLANG):
         pytest.skip('no clang')
-    stocks = stocks or {'get': GET_STOCK, 'limits': LIMITS_STOCK, 'label': LABEL_STOCK, 'globals': GLOBALS_STOCK}
+    stocks = stocks or {'get': GET_STOCK, 'limits': LIMITS_STOCK, 'label': LABEL_STOCK, 'globals': GLOBALS_STOCK, 'one': ONE_STOCK}
     with tempfile.TemporaryDirectory() as d:
         for name, text in (('hxtra.inc', pm.hxtra_inc(MODS, setting_ids.by_name())),
                            ('virtual.inc', pm.virtual_inc(virt, packing, stocks, addresses))):
@@ -1056,6 +1056,32 @@ def test_built_globals_upload_runs_the_handler_through_the_guard(m4emu, unit):
     assert m.call(target, *UPLOAD) == 0xfffffffd and m.calls(handler)
     for cid in setting_ids.CONTAINERS:
         assert m.read(at(cid), 8) == struct.pack('<BxxxI', 2, (0x200 if cid % 2 else 0x100) + cid), cid
+
+
+
+
+
+@STOMP_AND_XL
+@pytest.mark.parametrize('sid, kind, word, stored', [
+    (105, 2, 0x3f9, 0x3f9), (116, 2, 1, 1 << 24 | 1), (110, 2, 0xff000002, 2), (105, 3, FLOAT_ONE, None), (105, 1, 1, None),
+    (104, 2, 1, None), (117, 2, 1, None), (0xcc, 2, 1, None), (0x99, 3, FLOAT_ONE, None)])
+def test_one_setting_from_the_computer(m4emu, addresses, sid, kind, word, stored):
+    """0x19 on a container stores an int there, as the engine does; everything else goes to the stock setter as it came."""
+    e = Engine(m4emu, addresses)
+    for cid in setting_ids.CONTAINERS:
+        e.set(cid, *BEFORE.get(cid, (3, FLOAT_ONE)))
+    e.m.stub(ONE_STOCK, lambda m: m.reg('r0', 0xffffffeb))
+    e.m.write(addresses['DIRTY'], b'\0')
+    e.m.write(UPLOAD[0], struct.pack('<BxxxI', kind, word))
+    e.m.log.clear()
+    r0 = e.m.call(e.va('virt_one'), 0x1234, sid, UPLOAD[0], 5)
+    for cid in setting_ids.CONTAINERS:
+        assert e.container(cid) == ((2, stored) if stored is not None and cid == sid else BEFORE.get(cid, (3, FLOAT_ONE))), cid
+    assert e.m.read(addresses['DIRTY'], 1) == (b'\0' if stored is None else b'\1')
+    if stored is None:
+        assert r0 == 0xffffffeb and e.m.calls(ONE_STOCK)[0][:4] == (0x1234, sid, UPLOAD[0], 5)
+    else:
+        assert r0 == 0 and [at for at, _ in e.m.log] == [addresses['MUTEX_LOCK'] & ~1, addresses['MUTEX_UNLOCK'] & ~1]
 
 
 @pytest.mark.firmware

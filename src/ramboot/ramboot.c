@@ -209,6 +209,7 @@ static void boot(void) {
     for (uint32_t t = 0; USB_CMD & 2u; ++t) if (t > 1000000u) break;
     SYST_CSR = 0;
     for (unsigned i = 0; i < 8; ++i) { NVIC_ICER(i) = 0xFFFFFFFFu; NVIC_ICPR(i) = 0xFFFFFFFFu; }
+    emmc_leave();
     CGU_BASE_SDIO_CLK = CGU_SEL_PLL1;           /* as the bootloader leaves it; the application starts the card itself */
 
     uint8_t *to = (uint8_t *)RB_STUB_ADDR;

@@ -143,6 +143,68 @@ def test_the_stock_lookup_gives_the_category_its_style(m4emu, name, style):
     assert m.read(BLOCK + 32, 1)[0] == style
 
 
+HANDLER, DRAW_KNOB, REFRESH = 0x28dc06b0, 0x28dbf5c4, 0x28db8508     # (view, &event); (knob on the page, index, block, 0); (0, 1)
+VIEW, EVENT, GUI = 0x28a20000, 0x28a21000, 0x28a22000
+
+
+def new_value(m4emu, e0, page, index, preset=NAM, params=10):
+    """The edit view gets a parameter's new value (event 6/0x14) with the block's page in view; -> (knobs drawn, titles drawn as (preset ID,
+    style loaded), refreshes)."""
+    _, _, slen, dst, _ = pa._parse_e0_segments(e0)[6]
+    u = nt.UNITS[pm.STOMP_MENU.base]
+    m = m4emu.M4(reader(e0)(dst, slen), dst)
+    knobs, titles, loaded = [], [], []
+    block = b'\0' + preset.to_bytes(4, 'little') + bytes(7) + bytes([4, 0]) + bytes(6) + params.to_bytes(4, 'little') + bytes(24)
+    m.stub(0x28df0280, lambda m: (m.u8(m.reg('r0'), 0), m.reg('r0', 1)))        # the selected block: 1, its first model
+    m.stub(0x28df09dc, lambda m: m.reg('r0', 0))
+    m.stub(0x28d960a4, lambda m: m.reg('r0', GUI))
+    m.stub(0x28e24c78, lambda m: m.write(m.reg('r0'), m.read(m.reg('r1'), m.reg('r2'))))
+    m.stub(0x28e0268c, lambda m: m.reg('r0', 0))
+    m.stub(0x28e0fe94, lambda m: (m.write(m.reg('r2'), block), m.reg('r0', 0)))
+    m.stub(u['CTX'], lambda m: m.reg('r0', 0x1234))
+    m.stub(u['STYLE_OF'], lambda m: (m.write(m.reg('r2'), bytes([AMP])), m.reg('r0', 0)))
+
+    def style(m):
+        loaded.append(m.reg('r0'))
+        m.write(m.reg('r1'), b'\x5a' * 44)          # all of a style: it may not reach the handler's own frame
+    m.stub(STYLE, style)
+    m.stub(TITLE, lambda m: titles.append((m.u32(m.reg('r0') + 1), loaded[-1])))
+    m.stub(DRAW_KNOB, lambda m: knobs.append((m.reg('r0'), m.reg('r1'))))
+    m.stub(REFRESH)
+    m.write(VIEW, bytes(0x100))
+    m.u8(VIEW + 0x6e, page)
+    m.u8(VIEW + 0x83, 1)
+    m.write(GUI, bytes(0xa00))
+    m.write(EVENT, bytes(4) + bytes([6, 0x14, 0, 0]) + (1).to_bytes(4, 'little') + b'\xfe\xff\xff\xff' + index.to_bytes(4, 'little') + bytes(8))
+    assert m.call(HANDLER, VIEW, EVENT) == 0
+    return knobs, titles, [r[:2] for r in m.calls(REFRESH)]
+
+
+@pytest.mark.parametrize('page', [0, 1])
+def test_a_new_model_out_of_view_draws_the_title(m4emu, page):
+    assert new_value(m4emu, with_nam(), page, KNOB) == ([], [], [])              # ir-title alone: the old name stays
+    assert new_value(m4emu, built(), page, KNOB) == ([], [(NAM, AMP)], [(0, 1)])
+
+
+@pytest.mark.parametrize('page, index, preset, knobs', [
+    (2, KNOB, NAM, [(0, KNOB)]),                    # Model in view: its knob's drawing draws the title
+    (0, 1, NAM, [(1, 1)]), (0, 5, NAM, []), (0, 7, NAM, []), (3, 0, NAM, []),
+    (0, KNOB, 12, [])])
+def test_other_new_values_go_as_without_the_fix(m4emu, page, index, preset, knobs):
+    want = knobs, [], [(0, 1)] * len(knobs)
+    assert new_value(m4emu, with_nam(), page, index, preset) == new_value(m4emu, built(), page, index, preset) == want
+
+
+def test_an_index_past_the_blocks_parameters_goes_on_to_the_stock_code(m4emu):
+    """The stock code draws the page's knobs that follow a second model; 0x28dbe830 is the first call there."""
+    seen = []
+    for e0 in with_nam(), built():
+        with pytest.raises(AssertionError) as stopped:
+            new_value(m4emu, e0, 0, KNOB, params=5)
+        seen.append(str(stopped.value).splitlines()[0])
+    assert seen[0] == seen[1]
+
+
 def test_the_ir_blocks_own_redraw_is_untouched(m4emu):
     u = nt.UNITS[pm.STOMP_MENU.base]
     assert reader(built())(u['B_REDRAW'], 22) == reader(stock_e0())(u['B_REDRAW'], 22)
@@ -166,8 +228,8 @@ def test_the_xl_style_lookup_is_the_stomps():
         pytest.skip('HX_STOMP_XL_HXF is not set')
     xl = pa.get_entry_swapped(pa.load_l6ia_from_any(path)[0], 0)
 
-    def code(e0, at):
-        hws, out = [int.from_bytes(reader(e0)(at + i, 2), 'little') for i in range(0, 90, 2)], []
+    def code(e0, at, n=90):
+        hws, out = [int.from_bytes(reader(e0)(at + i, 2), 'little') for i in range(0, n, 2)], []
         i = 0
         while i < len(hws):
             if hws[i] & 0xf800 == 0xf000 and i + 1 < len(hws) and hws[i + 1] & 0xd000 == 0xd000:
@@ -180,3 +242,8 @@ def test_the_xl_style_lookup_is_the_stomps():
     stomp, x = nt.UNITS[pm.STOMP_MENU.base], nt.UNITS[pm.XL_MENU.base]
     assert code(xl, x['STYLE_OF']) == code(stock_e0(), stomp['STYLE_OF'])
     assert reader(xl)(x['B_REDRAW'], 4) == nt.REDRAW_STOCK
+    assert code(xl, x['KNOB_HIDDEN']) == code(stock_e0(), stomp['KNOB_HIDDEN'])
+    assert code(xl, x['SHOWN'], 12) == code(stock_e0(), stomp['SHOWN'], 12)      # up to its jump to the handler's return
+    for u, e0 in (stomp, stock_e0()), (x, xl):
+        assert reader(e0)(u['KNOB_HIDDEN'], 6) == nt.HIDDEN_STOCK
+        assert reader(e0)(u['KNOB_HIDDEN'] + nt.HIDDEN_RETURN, 4) == bytes.fromhex('002023b0')      # movs r0,#0; add sp,#140

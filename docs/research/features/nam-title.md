@@ -8,6 +8,8 @@ In every build with NAM A2 Lite, no setting. `tools/features/nam_title.py`, `tes
 
 The feature sends that one jump to a stub that asks 0x28e0f174 for the style of the preset ID at block + 1 and goes on after the constant (0x28dbf7ea). The IR block's own redraw is not touched. An image without NAM A2 Lite is left alone.
 
+**Model changed from outside.** When HX Edit changes a value, the edit view's handler (0x28dc06b0, event 6/0x14) draws a knob only if it is on the page in view, and the title's redraw hangs on the drawing of the Model knob. With page 1 or 2 of the block in view (Model is on page 3) the title kept the old capture's name until the page changed; the sound and the value were right. At 0x28dc0aec the handler gives up on a knob out of view. The feature branches from there to a second stub, which draws the title alone, with the style of the block's preset ID, when the parameter is Model and the block is NAM A2 Lite, and ends as after a knob's drawing (0x28dc09aa). Every other parameter and block goes back to the stock code. The IR blocks have the same gap by the code (not looked at on a unit) and stay as they are.
+
 HX Stomp XL: the same Entry 3 change; the same code at other addresses, read from its Entry 0 and compared with the HX Stomp's; not run on a unit.
 
 On an HX Stomp (RAM start, 2026-12-25): without the feature the symbol changes to the IR's on the page with the Model knob. With it the title has the red amp symbol, and the knobs' bars are red, on all three pages looked at, through a turn to an empty slot and back. The IR block keeps its symbol while IR Select turns (seen before the category changed, which touches the NAM model alone). The footswitch LED's color was not looked at.

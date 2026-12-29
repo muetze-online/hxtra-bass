@@ -9,6 +9,14 @@
  * block per command, data through the FIFO (no DMA), no interrupts, and a
  * timeout on every wait.
  *
+ * 12 MHz is the IRC without the controller's divider, and without it the
+ * controller changes CMD and data with the rising clock edge: the card gets
+ * no hold time. On the unit CMD13 then stays unanswered (status 0x10b, with
+ * this driver 0x10b0100), while 400 kHz and 6 MHz work. So emmc_start() sets
+ * the largest drive delay (SCU SDDELAY) for the time the loader owns the
+ * card, and emmc_leave() puts the register back before the application
+ * starts, which runs the controller from PLL1 with a divider.
+ *
  *   emmc_start()            0, or the step that failed (0x1xx) with the
  *                           controller's raw status in the low bits
  *   emmc_read(s, buf)       one sector; 0 or an error
@@ -25,6 +33,7 @@
 #define EMMC_WRITE_LIMIT 0x8000u                /* the application partition ends here */
 #endif
 
+#define SCU_SDDELAY     REG32(0x40086D80u)      /* 3:0 sample delay, 11:8 drive delay, steps of about 0.5 ns */
 #define SDMMC(o)        REG32(0x40004000u + (o))
 #define SD_CTRL         SDMMC(0x000)
 #define SD_PWREN        SDMMC(0x004)
@@ -79,7 +88,7 @@
 
 #define EMMC_RCA 1u
 
-static uint32_t emmc_cid[4], emmc_ocr, emmc_sectors;
+static uint32_t emmc_cid[4], emmc_ocr, emmc_sectors, emmc_sddelay;
 static int emmc_sector_addressing;
 
 static void emmc_spin(uint32_t n) { while (n--) __asm volatile ("nop"); }
@@ -151,7 +160,10 @@ static uint32_t emmc_block_in(uint32_t word, uint32_t arg, uint32_t *buf) {
     return emmc_data_wait();
 }
 
+static void emmc_leave(void) { SCU_SDDELAY = emmc_sddelay; }
+
 static uint32_t emmc_start(void) {
+    emmc_sddelay = SCU_SDDELAY;
     static const uint8_t pins[] = { 4, 5, 6, 7, 10, 11, 12, 13, 14 };     /* DAT0..3, CMD, DAT4..7 */
     SCU_SFS(0xC, 0) = 0x77;                     /* SD_CLK */
     for (unsigned i = 0; i < sizeof pins; ++i) SCU_SFS(0xC, pins[i]) = 0xF7;
@@ -194,11 +206,15 @@ static uint32_t emmc_start(void) {
     if (emmc_cmd(W_CMD3, EMMC_RCA << 16)) return 0x107;
     if (emmc_cmd(W_CMD9, EMMC_RCA << 16)) return 0x108;
     if (emmc_cmd(W_CMD7, EMMC_RCA << 16)) return 0x109;
+    emmc_ms(2);                                 /* W_CMD7 does not wait for the card's answer (R1b, up to 280 us at 400 kHz):
+                                                 * let it finish before the clock changes */
+    SCU_SDDELAY = 0x0F00u;                      /* drive delay 15, about 7.5 ns of hold time: see the head of this file */
     if (emmc_clock(0)) return 0x10A;            /* 12 MHz */
-    if (emmc_ready()) return 0x10B;
+    uint32_t e = emmc_ready();
+    if (e) return 0x10B0000u | e;               /* with CMD13's error bits (0x100: no response), or 2: never ready */
 
     static uint32_t ext_csd[128];
-    uint32_t e = emmc_block_in(W_CMD8, 0, ext_csd);
+    e = emmc_block_in(W_CMD8, 0, ext_csd);
     if (e) return 0x100C0000u | e;
     emmc_sectors = ext_csd[212 / 4];            /* SEC_COUNT, bytes 212..215 */
     if (!emmc_sector_addressing && emmc_sectors > 4194304u) emmc_sector_addressing = 1;
