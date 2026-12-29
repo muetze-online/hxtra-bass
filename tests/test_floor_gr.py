@@ -171,6 +171,10 @@ def test_image(images, names):
     va, code, sym = img.module()
     assert va % 4 == 0 and 0x10011870 <= va and va + len(code) <= 0x10020000
     at = sym['gr_else']
+    if 'exp_display' in names:          # EXP Display's word: where its settings are
+        side, (_, ep_sym) = sym['gr_exp'], ep.module()
+        assert img.words(va + side) == (img.words(g.PAINT_LIT)[0] - 1 - ep_sym['exp_home'] + ep_sym['exp_data'] + ep.D_SIDE,)
+        code = code[:side] + img.rd(va + side, 4) + code[side + 4:]
     assert img.rd(va, at) == code[:at] and img.rd(va + at + 12, len(code) - at - 12) == code[at + 12:]
     assert img.rd(g.ENTRIES, 20) == fm.jump(va + sym['gr_tick']) + fm.jump(va + sym['gr_panel']) + struct.pack('<I', va + sym['gr_covered'])
     first = img.words(g.PAINT_LIT)[0]
@@ -286,6 +290,8 @@ class Unit:
     def _text(self, m):
         """The firmware's text as its dots alone: (frame, text, size, x, y, font, colour, anchor, 1)."""
         y, font, colour, anchor, dots = struct.unpack('<5I', m.read(m.reg('sp'), 20))
+        if self.others and colour != 0xfffff0:
+            return
         text = m.read(m.reg('r1'), m.reg('r2'))
         assert (m.reg('r0'), font, colour, anchor, dots, text[-1]) == (FB, 0, 0xfffff0, 0, 1, 0)
         for dx, dy in dots_of(self.img, text.split(b'\0')[0].decode()):
@@ -311,6 +317,7 @@ class Unit:
         m.reg('r0', 0)
 
     first = {}
+    others = False                                      # whether another module draws texts too, left out here
 
     def block(self, record, comp, block_id, knobs=(0, 0, 4), events=(0,), kind=1):
         """The compressor pc.COMP_MODELS[comp] (None: some other block) in block record `record`."""
@@ -474,8 +481,9 @@ def number(img, text, x, y, left):
     return {**out, **dots}
 
 
-def meter(img, *comps, seg=LARGE, show=0):
-    """The pixels of the compressors' meters, (Position, Reverse, Size, a reduction for each of its events) each, at most two."""
+def meter(img, *comps, seg=LARGE, show=0, right=W, row=187):
+    """The pixels of the compressors' meters, (Position, Reverse, Size, a reduction for each of its events) each, at most two. right: the
+    column behind Right's bars; row: the first one of Left's and Right's numbers."""
     out, taken, spans = {}, {}, []
     if any(pos == 0 for pos, *_ in comps):
         out.update(LINE)
@@ -484,7 +492,7 @@ def meter(img, *comps, seg=LARGE, show=0):
         gap, rows = 2 if pos else 1, []
         for db in dbs:
             off = taken.get(pos, 2 if pos == 0 and size == 1 and len(dbs) == 1 else 0)
-            at = {0: 355 - off - thick, 1: off, 2: off, 3: H - off - thick, 4: W - off - thick}[pos]
+            at = {0: 355 - off - thick, 1: off, 2: off, 3: H - off - thick, 4: right - off - thick}[pos]
             taken[pos] = off + thick + gap
             rows += [at, at + thick]
             if seg == SMALL:
@@ -500,17 +508,19 @@ def meter(img, *comps, seg=LARGE, show=0):
         t = tenths(max(dbs))
         text = f'{"-" if t else ""}{t // 10}.{t % 10}dB' if seg == NUMBER else f'{"-" if whole(max(dbs)) else ""}{whole(max(dbs))}dB'
         w = 74 if seg == NUMBER else 59
-        if pos in (2, 4):                       # beside every bar there
+        if pos in (2, 4):                       # beside every bar there, Number at the edge
             lo, hi = (f(s[k] for s, c in zip(spans, comps) if c[0] == pos) for k, f in ((0, min), (1, max)))
-            boxes.append([text, hi + 1 if pos == 2 else lo - 1 - w, 68 if reverse else 287, pos == 2])
+            if seg == NUMBER:
+                lo, hi = right, 0
+            boxes.append([text, hi + 1 if pos == 2 else lo - 1 - w, row + 9, pos == 2])
         else:
             last = 336 if pos == 0 else 461
             boxes.append([text, 1 if reverse else 799 - w, min(max((lo + hi - 1) // 2 - 9, 0), last), bool(reverse)])
-    if len(boxes) == 2 and comps[0][:2] == comps[1][:2]:
+    if len(boxes) == 2 and comps[0][0] == comps[1][0]:
         pos, a, b = comps[0][0], *boxes
         if pos in (2, 4):
-            b[1] += w if pos == 2 else -w
-        else:
+            a[2], b[2] = row, row + 19
+        elif comps[0][1] == comps[1][1]:
             up, down = (a, b) if pos == 1 else (b, a)
             shared = up[2] + 19 - down[2]
             if shared > 0:
@@ -617,7 +627,7 @@ def test_three_bands(m4emu, images, names, pos, seg):
 
 @pytest.mark.firmware
 def test_two_numbers(m4emu, images):
-    """Two compressors with Number: at one Position the two move apart half each, or side by side at Left and Right; they never touch
+    """Two compressors with Number: at one Position the two move apart half each, at Left and Right the first is above the second; they never touch
     and stay on the screen and above the stock meter's scale."""
     u = Unit(m4emu, images['gr'])
     u.setting(SEG, NUMBER)
@@ -636,7 +646,7 @@ def test_two_numbers(m4emu, images):
 
 @pytest.mark.firmware
 def test_opposite_directions(m4emu, images):
-    """Two at one Position growing toward each other: each one's number at its own end. Over the other one's lights the number wins,
+    """Two at one Position growing toward each other: each one's number at its own end, but at Left and Right as ever. Over the other one's lights the number wins,
     and they are there again when it goes."""
     u = Unit(m4emu, images['gr'])
     u.block(3, 0, 4)
@@ -647,6 +657,75 @@ def test_opposite_directions(m4emu, images):
             u.setting(SHOW, show)
             got = off_the_line(u.show(26.0, 26.0), pos)
             assert got == meter(u.img, (pos, 0, 2, 26.0), (pos, 1, 3, 26.0), show=show), (pos, show)
+
+
+INPUTS, ONE_PATH, THE_PATH = HOME_VIEW + 0x9e4, 0x28091eac, 0x28091e88
+LAYOUTS = {                                     # the rows' middles: path 1's, path 2's; the single path shown or None; the numbers' first row
+    'plain': ((126,), (270,), None, 187),
+    'path 1 split': ((90, 162), (270,), None, 205),
+    'path 2 split': ((126,), (234, 306), None, 169),
+    'both split': ((90, 162), (234, 306), None, 179),
+    'path 1 alone': ((198,), (), 0, 134),
+    'path 2 alone, split': ((), (162, 234), 1, 98),
+}
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('pos', (2, 4))
+@pytest.mark.parametrize('name', LAYOUTS)
+def test_side_numbers_between_the_paths(m4emu, images, pos, name):
+    """Left's and Right's numbers, two or one, lie clear of every block's icon and cost, but for both paths split; with Number clear of
+    all of the blocks' columns then too. They move with the layout and leave nothing."""
+    *paths, single, row = LAYOUTS[name]
+    u = Unit(m4emu, images['gr'])
+    u.block(3, BANDS, 4, events=(1, 2, 3), knobs=(pos, 0, 2))
+    u.block(17, 0, 22, knobs=(pos, 1, 4))
+    dbs = 1.5, 12.3, 3.5, 7.0
+    u.setting(SHOW, 1)
+    shown = [0, 0]                              # both paths first, then the layout
+    u.m.stub(ONE_PATH, lambda m: m.reg('r0', shown[0]))         # before they first run: the emulator keeps code it has run
+    u.m.stub(THE_PATH, lambda m: m.reg('r0', shown[1]))
+    u.show(*dbs)
+    shown[:] = int(single is not None), single or 0
+    for p, rows in enumerate(paths):
+        u.m.u32(INPUTS + 0x98 * p + 0x10, rows[0] if rows else 126)
+    blocks = {(x, y) for rows in paths for mid in rows for k in range(8) for x in range(79 + 85 * k, 127 + 85 * k) for y in range(mid - 24, mid + 40)}
+    for seg in (LARGE, NUMBER):
+        u.setting(SEG, seg)
+        for size in (4, 0):
+            u.knobs[22] = (pos, 1, size)
+            comps = [(pos, 0, 2, *dbs[:3])] + [(pos, 1, 4, dbs[3])] * bool(size)
+            got = u.show(*dbs)
+            assert got == meter(u.img, *comps, seg=seg, show=1, row=row), (seg, size)
+            boxes = got.keys() - meter(u.img, *comps, seg=seg).keys() if seg != NUMBER else got.keys()
+            assert len(boxes) == len(comps) * 19 * (74 if seg == NUMBER else 59)
+            assert name == 'both split' and seg != NUMBER or not boxes & blocks
+
+
+@pytest.mark.firmware
+def test_right_beside_the_exp_display(m4emu, images):
+    """While EXP Display shows a pedal, Right's bars and numbers end at column 751, left of its texts and bars, and the outputs show; both
+    settings Off, or no EXP Display in the firmware, and they are at the edge. Moving leaves nothing behind."""
+    assert images['gr'].words(images['gr'].module()[0] + images['gr'].module()[2]['gr_exp']) == (0,)
+    u = Unit(m4emu, images[ALL])
+    u.others = True                                             # EXP Display's texts, which test_floor_exp_display.py looks at
+    u.block(3, BANDS, 4, events=(1, 2, 3), knobs=(4, 0, 4))
+    u.block(17, 0, 22, knobs=(4, 0, 4))
+    comps, dbs = ((4, 0, 4, 20.0, 12.3, 3.5), (4, 0, 4, 26.0)), (20.0, 12.3, 3.5, 26.0)
+    u.setting(SHOW, 1)
+    side = u.at('gr_exp')
+    assert side
+    for seg in (LARGE, SMALL, NUMBER):
+        u.setting(SEG, seg)
+        for upper, lower in ((0, 0), (1, 0), (0, 3), (1, 2), (0, 0)):
+            u.m.u32(side, upper), u.m.u32(side + 4, lower)      # as exp_home leaves them before the paints behind it
+            got = u.show(*dbs)
+            right = 752 if upper or lower else W
+            assert got == meter(u.img, *comps, seg=seg, show=1, right=right), (seg, upper, lower)
+            assert max(x for x, _ in got) < right
+    u.setting(57, 1 << 22 | 2 << 25)                            # Home EXP Upper and Lower: EXP 1, EXP 2
+    u.home()
+    assert [u.m.u32(side + k) for k in (0, 4)] == [1, 2]
 
 
 @pytest.mark.firmware
