@@ -228,8 +228,8 @@ def test_the_xl_style_lookup_is_the_stomps():
         pytest.skip('HX_STOMP_XL_HXF is not set')
     xl = pa.get_entry_swapped(pa.load_l6ia_from_any(path)[0], 0)
 
-    def code(e0, at):
-        hws, out = [int.from_bytes(reader(e0)(at + i, 2), 'little') for i in range(0, 90, 2)], []
+    def code(e0, at, n=90):
+        hws, out = [int.from_bytes(reader(e0)(at + i, 2), 'little') for i in range(0, n, 2)], []
         i = 0
         while i < len(hws):
             if hws[i] & 0xf800 == 0xf000 and i + 1 < len(hws) and hws[i + 1] & 0xd000 == 0xd000:
@@ -243,7 +243,7 @@ def test_the_xl_style_lookup_is_the_stomps():
     assert code(xl, x['STYLE_OF']) == code(stock_e0(), stomp['STYLE_OF'])
     assert reader(xl)(x['B_REDRAW'], 4) == nt.REDRAW_STOCK
     assert code(xl, x['KNOB_HIDDEN']) == code(stock_e0(), stomp['KNOB_HIDDEN'])
-    assert code(xl, x['SHOWN']) == code(stock_e0(), stomp['SHOWN'])
+    assert code(xl, x['SHOWN'], 12) == code(stock_e0(), stomp['SHOWN'], 12)      # up to its jump to the handler's return
     for u, e0 in (stomp, stock_e0()), (x, xl):
         assert reader(e0)(u['KNOB_HIDDEN'], 6) == nt.HIDDEN_STOCK
         assert reader(e0)(u['KNOB_HIDDEN'] + nt.HIDDEN_RETURN, 4) == bytes.fromhex('002023b0')      # movs r0,#0; add sp,#140
