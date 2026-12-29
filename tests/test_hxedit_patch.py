@@ -854,6 +854,21 @@ def test_unknown_model_named(app, capsys):
     assert 'HD2_NewOne: the image has it at preset id 6, HX Edit has no entry for it' in capsys.readouterr().out
 
 
+@pytest.mark.parametrize('stock,image', (('HX Stomp', 'Helix Floor'), ('Helix Floor', 'HX Stomp')))
+def test_the_stock_of_another_unit_is_refused(new_app, monkeypatch, capsys, stock, image):
+    """The Stomp's stock with a Floor build made a copy that showed the Stomp's blocks on the Floor (2026-12-11): the two
+    files name their units themselves, and nothing is planned or written for a mixed pair."""
+    names = {'stock.hxf': stock, 'image.hxf': image}
+    monkeypatch.setattr(hp, 'device_name', lambda hxf: names[os.path.basename(str(hxf))])
+    d = new_app.parent
+    with pytest.raises(hp.PatchError, match=f'stock is a {stock} image, the build a {image} image: patch from the stock of the same unit'):
+        hp.plan_inputs(str(d / 'stock.hxf'), str(d / 'image.hxf'))
+    before = {p: p.read_bytes() for p in new_app.rglob('*') if p.is_file()}
+    assert hp.main(['--stock', str(d / 'stock.hxf'), 'patch', '--no-sign', str(new_app), str(d / 'image.hxf')]) == 2
+    assert 'patch from the stock of the same unit' in capsys.readouterr().err
+    assert before == {p: p.read_bytes() for p in new_app.rglob('*') if p.is_file()}
+
+
 def test_only_line_6s_file_is_stock(tmp_path):
     p = tmp_path / 'base.hxf'
     p.write_bytes(b'a base with changes of its own')
