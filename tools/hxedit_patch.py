@@ -110,7 +110,7 @@ PAD_STOCK, PAD_TEXT_LEN = (b'Global', b'Off', b'On'), 20    # a preset's Guitar 
 PAD_TYPE = 'guitar_pad'                                    # its display type, used by nothing else
 # in_names' literals and texts in Entry 0: its check's start, the default names, the editor's title (the Floor has none of the first)
 INST_NAMES_CODE = re.compile(rb'\x31\x4c\x49\x00.{0,200}Inst 1\0\0 {8}Rename Instrument\0', re.S)
-SIX_SNAPSHOTS = b'hxedit-six 1'                      # src/m4/hxedit_snapshots.s's mark in Entry 0, with the dialect's number
+SIX_SNAPSHOTS = b'hxedit-six 2'                      # src/m4/hxedit_snapshots.s's mark in Entry 0, with the dialect's number
 KEEPS_SERIAL = bytes.fromhex('112804d0012804d1112004f8010c012030bd002030bd')
 HIDE_EXTRA = ()                                     # extras never to add (none so far)
 SUFFIXES = ('Mono', 'Stereo')

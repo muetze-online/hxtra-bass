@@ -3,7 +3,10 @@ writes back all six of More Snapshots' snapshots (src/m4/hxedit_snapshots.s). Th
 own, which lists the six without the flip to snapshots 1-3 a stock read makes, and writes it with another; from such a read until
 the next stock read, HX Edit's recall, rename and colour commands take snapshots 0..5 and the notifies name them so. A snapshot
 list longer than three, from any source, has its entries 4-6 read into bank B and is cut to the three the stock parser has room
-for. Nothing changes for a stock HX Edit. HX Stomp only, and only with More Snapshots."""
+for. The copy's librarian reads and writes preset files with commands of its own too: a file read lists six, its entries 4-6
+written from bank B as More Snapshots stores it in the file, and a file written with six is stored with a list of three and
+entries 4-6 under a preset key of this feature's, which a load reads into bank B. So no file ever lists more than the three stock
+firmware has room for. Nothing changes for a stock HX Edit. HX Stomp only, and only with More Snapshots."""
 import patch_menu as pm
 import usb_commands
 from features import more_snapshots as ms
@@ -13,7 +16,16 @@ ORDER = 110                         # after More Snapshots: its module's address
 MENU = False
 WEB = False
 MODULE = 'src/m4/hxedit_snapshots.s'
-CMD_GET, CMD_SET = usb_commands.of('hxedit_snapshots')
+CMD_GET, CMD_SET, CMD_FILE_GET, CMD_FILE_PUT, CMD_FILE_PUT_NAMED = usb_commands.of('hxedit_snapshots')
+FILE_KEY = 0x66                     # entries 4-6 of a file the copy wrote: bin16 of "HX6E", 1, the bank it opens in and the entries
+# The librarian's preset transfers (docs/research/m4/usb-editor.md): read preset (4, 0x28e1af24 through 0x28e1aeb0) asks the opened
+# file's length and its sender 0x28e15910 reads the file 0x200 bytes at a time; write preset (5, 0x28e1a8d8) and its twin with a
+# name (8, 0x28e19d78) write each request's bytes. Their state is one block, whose address each has in a literal
+LENGTH_CALL, FILE_LENGTH = 0x28e1aef6, 0x28daa3ec
+READ_CALL, FILE_READ = 0x28e159b2, 0x28daa268
+WRITE_CALLS, FILE_WRITE = (0x28e1a9a2, 0x28e19e5c), 0x28daa368
+LIB_STATE = 0x28458018
+LIB_STATE_LITERALS = (0x28e1af1c, 0x28e1aa10, 0x28e19ecc)
 # Get edit buffer (0x16, 0x28e1c55c) calls the serializer 0x28deacf4 under D, and that calls the snapshot writer with r2 0, the
 # list written in full, which the module's count of the writer's last bytes relies on
 SERIALIZE_CALL, SERIALIZE = 0x28e1c5b2, 0x28deacf4
@@ -31,6 +43,13 @@ CALLED = (                          # the firmware functions the module calls th
     (0x28e1c55c, '2de9 f04f 97b0', 'get edit buffer'),                              # push.w {r4-r11,lr}; sub sp, #0x5c
     (0x28e19208, '30b5 89b0', "set edit buffer's parameter check"),                 # push {r4,r5,lr}; sub sp, #0x24
     (0x28e1c188, 'f0b5 2b4d', "set edit buffer's deferred step"),                   # push {r4-r7,lr}; ldr r5, [pc, #0xac]
+    (0x28d99820, '164b 1b68 0bb1', 'the post of an editor event'),                  # ldr r3, [pc, #0x58]; ldr r3, [r3]; cbz r3
+    (0x28e1af24, '38b5 0b7e 0c46', 'read preset'),                                  # push {r3-r5,lr}; ldrb r3, [r1, #0x18]; mov r4, r1
+    (0x28e17398, '2de9 f041 88b0', "read preset's parameter check"),                # push.w {r4-r8,lr}; sub sp, #0x20
+    (0x28e1a8d8, '2de9 f043 4c4c', "write preset's deferred step"),                 # push.w {r4-r9,lr}; ldr r4, [pc, #0x130]
+    (0x28e17578, '0846 fff7 afb9', "write preset's parameter check"),               # mov r0, r1; b.w
+    (0x28e19d78, '2de9 f047 534c', "write preset with a name's deferred step"),     # push.w {r4-r10,lr}; ldr r4, [pc, #0x14c]
+    (0x28e177bc, '0846 fff7 8db8', "write preset with a name's parameter check"),   # mov r0, r1; b.w
 )
 SYMBOLS = ('snaps_data', 'snaps_shadow', 'snaps_names', 'snaps_value', 'snaps_usb_rename', 'snaps_dsp_lock', 'snaps_dsp_unlock',
            'snaps_match_bank')
@@ -38,9 +57,11 @@ DATA = ('snaps_data', 'snaps_shadow', 'snaps_names')
 
 
 def six_inc(address):
-    """six.inc: More Snapshots' data and routines by address (address(symbol)), and the two commands."""
+    """six.inc: More Snapshots' data and routines by address (address(symbol)), the commands and the preset key."""
     lines = [f'.equ {s.upper()}, {address(s) | (s not in DATA):#x}' for s in SYMBOLS]
-    return '\n'.join(lines + [f'.equ CMD_GET, {CMD_GET:#x}', f'.equ CMD_SET, {CMD_SET:#x}', ''])
+    ours = {'CMD_GET': CMD_GET, 'CMD_SET': CMD_SET, 'CMD_FILE_GET': CMD_FILE_GET, 'CMD_FILE_PUT': CMD_FILE_PUT,
+            'CMD_FILE_PUT_NAMED': CMD_FILE_PUT_NAMED, 'FILE_KEY': FILE_KEY}
+    return '\n'.join(lines + [f'.equ {name}, {value:#x}' for name, value in ours.items()] + [''])
 
 
 def apply(p):
@@ -52,6 +73,8 @@ def apply(p):
     for va, stock, what in CALLED:
         p.expect(va, bytes.fromhex(stock), what)
     p.expect(*WRITER_FULL, "the serializer's arguments for the snapshot writer")
+    for literal in LIB_STATE_LITERALS:
+        p.expect(literal, LIB_STATE.to_bytes(4, 'little'), "the librarian's transfer state")
     m = p.module(MODULE, inc={'six.inc': six_inc(snaps.__getitem__)})
     p.chain_bl(ms.REGISTER_ALL_CALL, ms.REGISTER_ALL, after=m['six_register'])
     p.own_call(SERIALIZE_CALL, SERIALIZE, "get edit buffer's call of the serializer", m['six_serialize'])
@@ -63,3 +86,8 @@ def apply(p):
     p.own_call(NOTIFY_CUR_CALL, ms.CUR_GET, "the notify writer's read of the current snapshot", m['six_notify_cur'])
     for literal, writer in NOTIFY_INDEXED:
         p.chain_ptr(literal, writer, before=m['six_notify_index'], after=m['six_notify_indexed'])
+    p.own_call(LENGTH_CALL, FILE_LENGTH, "read preset's call for the file's length", m['sf_length'])
+    p.own_call(READ_CALL, FILE_READ, "the file sender's read", m['sf_read'])
+    for site in WRITE_CALLS:
+        p.own_call(site, FILE_WRITE, "write preset's write", m['sf_write'])
+    p.preset_key(FILE_KEY, m['sf_key_write'], m['sf_key_found'])

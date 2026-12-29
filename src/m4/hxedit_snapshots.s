@@ -46,6 +46,8 @@
 .equ RENAME, 0x28de3889             @ (manager, index, name)
 .equ COLOUR_SET, 0x28de2f55         @ (manager, index, colour): stores it and posts 0x44119
 .equ CUR_GET, 0x28de3751            @ (manager) -> the current snapshot
+.equ POST, 0x28d99821               @ (event, data): an event for the editor's notify listener; nothing while stock's count is up
+.equ WILL_CHANGE, 0x44113           @ select's first event: the editor's notify 42
 .equ TAIL, 24                       @ the writer's last bytes: key 13 and its array of 20 bools
 .equ NAME_LEN, 10
 .equ REQ, 0                         @ in six_data: CMD_GET's handler runs
@@ -80,6 +82,7 @@ six_register:                       @ after the editor registers its commands at
     add r1, sp, #4
     ldr r3, =USB_REGISTER
     blx r3
+    bl sf_register
     add sp, #16
     pop {r4, pc}
 
@@ -411,7 +414,8 @@ six_parse_array16:
     b six_parse_cut
 six_parse_count:
     cmp r11, #3
-    bls six_parse_out
+    blo six_parse_out
+    beq six_parse_three
     movs r7, #0                     @ past each entry; the list was passed whole above, so each is there
 six_parse_entry:
     cmp r7, #3
@@ -567,6 +571,50 @@ six_parse_cut:                      @ the list's count: three
 six_parse_out:
     add sp, #F_SIZE
     pop {r4-r11, pc}
+six_parse_three:                    @ a list of three in a file that has entries 4..6 under our key (sf_key_found): those into bank
+    bl sf_staged                    @ B, through the parser as a section of their own. Not beside More Snapshots' key, whose bank B
+    cmp r0, #0                      @ snaps_loaded has put in the shadow
+    beq six_parse_out
+    mov r7, r0
+    mov r6, r1
+    mov r8, r2
+    ldr r1, =SNAPS_DATA
+    ldrb r0, [r1, #1]
+    cmp r0, #0
+    bne six_parse_out
+    ldr r0, [r1]
+    str r0, [sp, #F_WORD]
+    adr.w r12, six_data
+    movs r0, #1
+    strb.w r0, [r12, #NEST]
+    mov r0, r4
+    mov r1, r7
+    mov r2, r6
+    ldr r3, [sp, #F_FLAG]
+    ldr r12, =PARSE
+    blx r12
+    adr.w r12, six_data
+    movs r1, #0
+    strb.w r1, [r12, #NEST]
+    ldr r1, =SNAPS_DATA
+    ldr r2, [sp, #F_WORD]
+    str r2, [r1]
+    cmp r0, #0
+    blt six_parse_out
+    ldr r0, =SNAPS_SHADOW
+    add.w r1, r4, #RECS
+    movw r2, #3 * REC
+    ldr r3, =MEMCPY
+    blx r3
+    ldr r7, =SNAPS_DATA
+    str r10, [sp, #F_B3]            @ nothing moves and the list stays three (six_parse_close)
+    str r10, [sp, #F_END]
+    cmp r8, #0
+    beq six_parse_bank_a
+    movs r0, #1
+    strb r0, [r7, #OPEN]
+    strb r0, [r7, #1]
+    b six_parse_out
 
 .ltorg
 
@@ -667,6 +715,12 @@ six_recall:                         @ in place of recall snapshot's (0x58) call 
     cbz r3, six_recall_stock
     cmp r1, #5
     bhi six_recall_stock
+    push {r0, r1, r4, lr}           @ select's first post, "the snapshot will change" (0x44113, no data), which a select under the
+    ldr r0, =WILL_CHANGE            @ module's D holds back with its other posts: an editor that misses it takes what the select
+    movs r1, #0                     @ changes for changes of the preset, reads the preset anew and drops its copied snapshot. Made
+    ldr r3, =POST                   @ before the select and outside D, so its snapshot (key 0x5c) is the one left or the new one
+    blx r3
+    pop {r0, r1, r4, lr}
     ldr r2, =SNAPS_DATA
     ldr r3, =SNAPS_VALUE
     bx r3
@@ -844,4 +898,931 @@ six_skip_table:                     @ by tag 0xc0..0xdf: bytes after (the length
 .balign 4
 six_data:                           @ REQ, DIALECT, NEST, BUMPED
     .byte 0, 0, 0, 0
-    .ascii "hxedit-six 1"           @ what tools/hxedit_snaps.py knows an image with this module by, and the dialect's number
+    .ascii "hxedit-six 2"           @ what tools/hxedit_snaps.py knows an image with this module by, and the dialect's number
+
+@ ---- preset files: six through the librarian ----
+@ The patched HX Edit reads a preset file with CMD_FILE_GET and writes one with CMD_FILE_PUT or CMD_FILE_PUT_NAMED where stock uses
+@ the librarian's 4, 5 and 8. A file read so lists six snapshots: its entries 4..6 are written by the stock writer from bank B's
+@ records in More Snapshots' key, or come from FILE_KEY, or are three unused ones. A file written so with a list of six is stored
+@ with a list of three, the only one the stock parser has room for, and its entries 4..6 under FILE_KEY as they came; a load reads
+@ them into bank B (six_parse_three). The unit's own save writes bank B as More Snapshots' key again and not FILE_KEY. The
+@ librarian's own numbers pass their files as they are.
+.equ LIB, 0x28458018                @ the librarian's transfer: its state,
+.equ LIB_STORE, 4                   @ the storage it writes to,
+.equ LIB_TOTAL, 0x60                @ the file's length as the host gave it,
+.equ LIB_DONE, 0x64                 @ and the bytes passed so far
+.equ STORE_MAX, 0x10                @ in the storage: a file's most bytes
+.equ H_POS, 0x44                    @ in a file handle: where its next read starts
+.equ LIB_GET, 0x28e1af25            @ (stream, request): read preset, the librarian's 4,
+.equ LIB_GET_CHECK, 0x28e17399      @ and its first
+.equ LIB_PUT, 0x28e1a8d9            @ (stream, request): write preset, the deferred step of the librarian's 5,
+.equ LIB_PUT_CHECK, 0x28e17579
+.equ LIB_PUT_NAMED, 0x28e19d79      @ and of its 8
+.equ LIB_PUT_NAMED_CHECK, 0x28e177bd
+.equ FILE_LENGTH, 0x28daa3ed        @ (handle) -> the open file's length
+.equ FILE_READ, 0x28daa269          @ (handle, to, n) -> the bytes read, negative on an error
+.equ FILE_WRITE, 0x28daa369         @ (handle, from, n) -> negative on an error
+.equ REFUSED, -0x2e                 @ the librarian's answer to a file longer than the storage takes
+.equ BANK_KEY, 0x64                 @ More Snapshots' key in a file: "HX6B", 1, 1 for a save in bank B, two spare, bank B's records
+.equ BANK_LEN, 8 + 3 * REC
+.equ PAD, 3                         @ a file stands at sf_data + S_BUF + PAD, its offsets on words
+.equ TOC, 13                        @ in a file: twelve offsets, little-endian, after "l6-helix" and a str16's head,
+.equ TOC_SNAPS, 9                   @ the ones of the snapshot section's key byte,
+.equ TOC_TAIL, 10                   @ of what follows the section, stock's key 12 and the features' keys,
+.equ TOC_END, 11                    @ and of the file's end
+.equ MAP, 61                        @ the file's map, a fixmap
+.equ S_MODE, 0                      @ in sf_data: one of our three commands runs
+.equ S_SERVE, 1                     @ the sender's reads come from the buffer
+.equ S_POS, 4                       @ the bytes of it served,
+.equ S_LEN, 8                       @ of all it holds
+.equ S_FILL, 12                     @ the bytes of a file being written that are in the buffer
+.equ S_STAGED, 16                   @ the length of FILE_KEY's data in the stage, 0 for none
+.equ S_OUT, 20                      @ the bytes the stock writer has written to sf_capture
+.equ S_END, 24                      @ of the file walked: its end,
+.equ S_CUR, 28                      @ the current snapshot's byte, the value of the section's key 6, or 0,
+.equ S_LIST, 32                     @ the list's head,
+.equ S_E3, 36                       @ the list past its entry 3, or 0,
+.equ S_EK, 40                       @ and past its last,
+.equ S_COUNT, 44                    @ and its count
+.equ S_K64, 48                      @ the data of BANK_KEY, or 0,
+.equ S_K66, 52                      @ and of FILE_KEY,
+.equ S_K66_LEN, 56                  @ with its length
+.equ S_BUF, 64
+.equ BUF_SIZE, 0x5000               @ the longest section the loader takes, and so more than a file's bytes
+.equ FILE_MAX, BUF_SIZE - 4
+.equ S_FM, S_BUF + BUF_SIZE         @ a manager of our own, for the stock writer
+.equ FM_SIZE, 0x748
+.equ S_OUT_AT, S_FM + FM_SIZE       @ entries 4..6 on their way
+.equ OUT_SIZE, 0xc00                @ three entries of the longest form and the writer's head and tail
+.equ S_STAGE, S_OUT_AT + OUT_SIZE   @ FILE_KEY's data from the file's read to the parser's call
+.equ STAGE_SIZE, 0xc00
+
+six_register3:                      @ (command, first, then, deferred) into the command table
+    push {r1, r2, r3, lr}
+    mov r1, sp
+    ldr r3, =USB_REGISTER
+    blx r3
+    pop {r1, r2, r3, pc}
+
+sf_register:                        @ the librarian's read and its two writes under our numbers, through sf_get and sf_put
+    push {r4, lr}
+    movs r0, #CMD_FILE_GET
+    ldr r1, =LIB_GET_CHECK
+    adr.w r2, sf_get
+    orr r2, r2, #1
+    movs r3, #0
+    bl six_register3
+    movs r0, #CMD_FILE_PUT
+    ldr r1, =LIB_PUT_CHECK
+    movs r2, #0
+    adr.w r3, sf_put
+    orr r3, r3, #1
+    bl six_register3
+    movs r0, #CMD_FILE_PUT_NAMED
+    ldr r1, =LIB_PUT_NAMED_CHECK
+    movs r2, #0
+    adr.w r3, sf_put_named
+    orr r3, r3, #1
+    bl six_register3
+    pop {r4, pc}
+
+sf_get:                             @ (stream, request): stock's read preset, its hooks (sf_length, sf_read) told to give six
+    push {r4, lr}
+    ldr r12, =LIB_GET
+    b sf_run
+sf_put:                             @ (stream, request): stock's write preset, its hook (sf_write) told to store three
+    push {r4, lr}
+    ldr r12, =LIB_PUT
+    b sf_run
+sf_put_named:
+    push {r4, lr}
+    ldr r12, =LIB_PUT_NAMED
+sf_run:
+    adr.w r4, sf_data
+    mov.w lr, #1
+    strb.w lr, [r4, #S_MODE]
+    blx r12
+    movs r3, #0
+    strb r3, [r4, #S_MODE]
+    strb r3, [r4, #S_SERVE]
+    pop {r4, pc}
+
+.thumb_func
+.global sf_length
+sf_length:                          @ in place of read preset's call for the opened file's length (handle): for CMD_FILE_GET the
+    push {r3-r9, lr}                @ file is read whole, given six snapshots and served from the buffer (sf_read), and its
+    mov r5, r0                      @ length is the new one
+    ldr r3, =FILE_LENGTH
+    blx r3
+    mov r6, r0
+    adr.w r4, sf_data
+    ldrb r0, [r4, #S_MODE]
+    cbz r0, sf_length_done
+    cbz r6, sf_length_done
+    movw r0, #FILE_MAX
+    cmp r6, r0
+    bhi sf_length_done
+    ldr.w r8, [r5, #H_POS]
+    bl sf_file
+    mov r7, r0
+    mov.w r9, #0
+sf_length_read:
+    cmp r9, r6
+    bhs sf_length_have
+    mov r0, r5
+    add.w r1, r7, r9
+    sub.w r2, r6, r9
+    ldr r3, =FILE_READ
+    blx r3
+    cmp r0, #0
+    ble sf_length_back
+    add r9, r0
+    b sf_length_read
+sf_length_have:
+    mov r0, r7
+    mov r1, r6
+    bl sf_six
+    cbz r0, sf_length_back
+    mov r6, r0
+    str r6, [r4, #S_LEN]
+    movs r0, #0
+    str r0, [r4, #S_POS]
+    movs r0, #1
+    strb r0, [r4, #S_SERVE]
+sf_length_back:                     @ a file left as it is goes out from the handle, read again from where it stood
+    str.w r8, [r5, #H_POS]
+sf_length_done:
+    mov r0, r6
+    pop {r3-r9, pc}
+
+.thumb_func
+.global sf_read
+sf_read:                            @ in place of the sender's read of a file's next bytes (handle, to, n) -> the bytes read: from
+    push {r4, r5, r6, lr}           @ the buffer for a file sf_length made
+    adr.w r4, sf_data
+    ldrb r3, [r4, #S_SERVE]
+    cbz r3, sf_read_stock
+    ldr r5, [r4, #S_POS]
+    ldr r3, [r4, #S_LEN]
+    subs r3, r3, r5
+    cmp r2, r3
+    it hi
+    movhi r2, r3
+    mov r6, r2
+    adds r3, r5, r2
+    str r3, [r4, #S_POS]
+    bl sf_file
+    adds r3, r0, r5
+    mov r0, r1
+    mov r1, r3
+    ldr r3, =MEMCPY
+    blx r3
+    mov r0, r6
+    pop {r4, r5, r6, pc}
+sf_read_stock:
+    pop {r4, r5, r6, lr}
+    ldr r3, =FILE_READ
+    bx r3
+
+.thumb_func
+.global sf_write
+sf_write:                           @ in place of write preset's two calls that write a request's bytes (handle, from, n): for our
+    push {r3-r9, lr}                @ commands they gather in the buffer, and with the last the file is written, a list of three
+    adr.w r4, sf_data
+    ldrb r3, [r4, #S_MODE]
+    cmp r3, #0
+    beq sf_write_stock
+    mov r5, r0
+    mov r6, r1
+    mov r7, r2
+    ldr.w r8, =LIB
+    ldr.w r0, [r8, #LIB_DONE]
+    ldr.w r9, [r8, #LIB_TOTAL]
+    cbnz r0, sf_write_more
+    str r0, [r4, #S_FILL]           @ a file's first bytes
+sf_write_more:
+    movw r1, #FILE_MAX - 16         @ the key the file may gain
+    cmp r9, r1
+    bhi sf_write_refuse
+    ldr r1, [r4, #S_FILL]           @ every byte so far came this way
+    cmp r1, r0
+    bne sf_write_refuse
+    adds r0, r1, r7
+    cmp r0, r9
+    bhi sf_write_refuse
+    str r0, [r4, #S_FILL]
+    bl sf_file
+    add r0, r1
+    mov r1, r6
+    mov r2, r7
+    ldr r3, =MEMCPY
+    blx r3
+    ldr r0, [r4, #S_FILL]
+    cmp r0, r9
+    blo sf_write_ok
+    bl sf_file
+    mov r6, r0
+    mov r1, r9
+    bl sf_three
+    cmp r0, #0
+    blt sf_write_out
+    mov r9, r0
+    ldr.w r1, [r8, #LIB_STORE]
+    ldr r1, [r1, #STORE_MAX]
+    cmp r9, r1
+    bhi sf_write_refuse
+sf_write_piece:
+    cmp.w r9, #0
+    beq sf_write_ok
+    mov r7, r9
+    cmp.w r7, #0x200
+    it hi
+    movhi.w r7, #0x200
+    mov r0, r5
+    mov r1, r6
+    mov r2, r7
+    ldr r3, =FILE_WRITE
+    blx r3
+    cmp r0, #0
+    blt sf_write_out
+    add r6, r7
+    sub.w r9, r9, r7
+    b sf_write_piece
+sf_write_ok:
+    movs r0, #0
+sf_write_out:
+    pop {r3-r9, pc}
+sf_write_refuse:
+    mvn r0, #-REFUSED - 1
+    b sf_write_out
+sf_write_stock:
+    pop {r3-r9, lr}
+    ldr r3, =FILE_WRITE
+    bx r3
+
+sf_walk:                            @ (file, length) -> 1 with the snapshot section's places in sf_data, 0 for a file not walked
+    push {r4-r8, lr}
+    adr.w r4, sf_data
+    mov r5, r0
+    adds r6, r0, r1
+    str r6, [r4, #S_END]
+    movs r0, #0
+    str r0, [r4, #S_CUR]
+    str r0, [r4, #S_LIST]
+    str r0, [r4, #S_E3]
+    cmp r1, #MAP + 2
+    blo sf_walk_fail
+    ldrb r0, [r5]                   @ "l6-helix" with its 0, a fixstr, and the offsets' str16
+    cmp r0, #0xa9
+    bne sf_walk_fail
+    ldrb r0, [r5, #TOC - 3]
+    cmp r0, #0xda
+    bne sf_walk_fail
+    ldrb r0, [r5, #TOC - 2]
+    cmp r0, #0
+    bne sf_walk_fail
+    ldrb r0, [r5, #TOC - 1]
+    cmp r0, #48
+    bne sf_walk_fail
+    ldr r0, [r5, #TOC + 4 * TOC_SNAPS]
+    cmp r0, r1
+    bhs sf_walk_fail
+    adds r7, r5, r0                 @ the section: key 10 and a fixmap
+    adds r0, r7, #2
+    cmp r0, r6
+    bhs sf_walk_fail
+    ldrb r1, [r7]
+    cmp r1, #10
+    bne sf_walk_fail
+    ldrb.w r8, [r7, #1]
+    and r1, r8, #0xf0
+    cmp r1, #0x80
+    bne sf_walk_fail
+    and r8, r8, #0x0f
+sf_walk_key:
+    cmp.w r8, #0
+    beq sf_walk_list
+    cmp r0, r6
+    bhs sf_walk_fail
+    ldrb r1, [r0], #1
+    cmp r1, #6
+    it eq
+    streq r0, [r4, #S_CUR]
+    cmp r1, #10
+    it eq
+    streq r0, [r4, #S_LIST]
+    mov r1, r6
+    bl six_skip
+    cmp r0, #0
+    beq sf_walk_fail
+    sub.w r8, r8, #1
+    b sf_walk_key
+sf_walk_list:                       @ the list, a fixarray, and its entries
+    ldr r7, [r4, #S_LIST]
+    cmp r7, #0
+    beq sf_walk_fail
+    ldrb r0, [r7]
+    and r1, r0, #0xf0
+    cmp r1, #0x90
+    bne sf_walk_fail
+    and r8, r0, #0x0f
+    str.w r8, [r4, #S_COUNT]
+    adds r0, r7, #1
+    movs r7, #0
+sf_walk_entry:
+    cmp r7, #3
+    it eq
+    streq r0, [r4, #S_E3]
+    cmp r7, r8
+    beq sf_walk_done
+    mov r1, r6
+    bl six_skip
+    cmp r0, #0
+    beq sf_walk_fail
+    adds r7, #1
+    b sf_walk_entry
+sf_walk_done:
+    str r0, [r4, #S_EK]
+    movs r0, #1
+    pop {r4-r8, pc}
+sf_walk_fail:
+    movs r0, #0
+    pop {r4-r8, pc}
+
+sf_keys:                            @ (r4 sf_data, r5 a file walked): the features' keys after its map, as preset_keys.s's pk_scan
+    push {r6, r7, r8, lr}           @ reads them: the data of More Snapshots' bank B and of our entries, 0 for none
+    movs r0, #0
+    str r0, [r4, #S_K64]
+    str r0, [r4, #S_K66]
+    ldr r7, [r4, #S_END]
+    ldr r0, [r5, #TOC + 4 * TOC_TAIL]
+    subs r1, r7, r5
+    cmp r0, r1
+    bhs sf_keys_done
+    add r0, r5
+    ldrb r1, [r0]
+    cmp r1, #12                     @ stock's key 12 first, when there
+    bne sf_keys_key
+    adds r0, #1
+    mov r1, r7
+    bl six_skip
+    cmp r0, #0
+    beq sf_keys_done
+sf_keys_key:
+    adds r1, r0, #4
+    cmp r1, r7
+    bhi sf_keys_done
+    ldrb r6, [r0]
+    cmp r6, #0x80
+    bhs sf_keys_done
+    ldrb r2, [r0, #1]
+    cmp r2, #0xc4                   @ a bin8
+    bne sf_keys_bin16
+    ldrb r2, [r0, #2]
+    subs r1, #1
+    b sf_keys_data
+sf_keys_bin16:
+    cmp r2, #0xc5
+    bne sf_keys_done
+    ldrb r2, [r0, #2]
+    ldrb r3, [r0, #3]
+    orr.w r2, r3, r2, lsl #8
+sf_keys_data:                       @ r6 the key, r1 its data, r2 the data's length
+    adds r0, r1, r2
+    cmp r0, r7
+    bhi sf_keys_done
+    cmp r6, #BANK_KEY
+    bne sf_keys_ours
+    movw r3, #BANK_LEN
+    cmp r2, r3
+    bne sf_keys_key
+    movs r3, #'B'
+    bl sf_magic
+    it eq
+    streq r1, [r4, #S_K64]
+    b sf_keys_key
+sf_keys_ours:
+    cmp r6, #FILE_KEY
+    bne sf_keys_key
+    bl sf_ours
+    itt eq
+    streq r1, [r4, #S_K66]
+    streq r2, [r4, #S_K66_LEN]
+    b sf_keys_key
+sf_keys_done:
+    pop {r6, r7, r8, pc}
+
+sf_ours:                            @ (r1 data, r2 length) -> eq for FILE_KEY's: "HX6E", 1, 1 for the current snapshot in bank B, two
+    cmp r2, #12                     @ spare, then a snapshot section of entries 4..6 alone, {10: [three]}; keeps r0-r2
+    blo sf_ours_not
+    movw r3, #STAGE_SIZE
+    cmp r2, r3
+    bhi sf_ours_not
+    ldrb.w r12, [r1, #8]
+    cmp.w r12, #10
+    bne sf_ours_not
+    ldrb.w r12, [r1, #9]
+    cmp.w r12, #0x81
+    bne sf_ours_not
+    ldrb.w r12, [r1, #10]
+    cmp.w r12, #10
+    bne sf_ours_not
+    ldrb.w r12, [r1, #11]
+    cmp.w r12, #0x93
+    bne sf_ours_not
+    movs r3, #'E'
+sf_magic:                           @ (r1 data, r3 a letter) -> eq for "HX6" with the letter and version 1; keeps r0-r3
+    ldrb.w r12, [r1]
+    cmp.w r12, #'H'
+    bne sf_ours_not
+    ldrb.w r12, [r1, #1]
+    cmp.w r12, #'X'
+    bne sf_ours_not
+    ldrb.w r12, [r1, #2]
+    cmp.w r12, #'6'
+    bne sf_ours_not
+    ldrb.w r12, [r1, #3]
+    cmp r12, r3
+    bne sf_ours_not
+    ldrb.w r12, [r1, #4]
+    cmp.w r12, #1
+    bx lr
+sf_ours_not:
+    movs.w r12, #1                  @ ne
+    bx lr
+
+sf_six:                             @ (file, length) -> the length with six snapshots listed, 0 for a file left as it is
+    push {r4-r11, lr}
+    sub sp, #12                     @ the stock writer's stream, {context, write}, and D's token
+    mov r5, r0
+    mov r6, r1
+    bl sf_walk
+    cmp r0, #0
+    beq sf_six_none
+    adr.w r4, sf_data
+    ldr r0, [r4, #S_COUNT]
+    cmp r0, #3
+    bne sf_six_none
+    bl sf_keys
+    mov.w r9, #0                    @ 1: the file's current snapshot is bank B's
+    ldr.w r10, [r4, #S_K64]
+    cmp.w r10, #0
+    bne sf_six_records
+    ldr r7, [r4, #S_K66]
+    cmp r7, #0
+    beq sf_six_records
+    ldrb r0, [r7, #5]               @ our key: its entries as they are
+    cmp r0, #1
+    it eq
+    moveq.w r9, #1
+    ldr.w r11, [r4, #S_K66_LEN]
+    add r11, r7
+    add.w r0, r7, #12
+    mov.w r8, #3
+sf_six_key_entry:
+    mov r1, r11
+    bl six_skip
+    cmp r0, #0
+    beq sf_six_none
+    subs.w r8, r8, #1
+    bne sf_six_key_entry
+    add.w r1, r7, #12
+    sub.w r8, r0, r1
+    movw r0, #OUT_SIZE
+    cmp r8, r0
+    bhi sf_six_none
+    bl sf_out
+    mov r7, r0
+    mov r2, r8
+    ldr r3, =MEMCPY
+    blx r3
+    b sf_six_insert
+sf_six_records:                     @ the stock writer's entries, from a manager of our own: bank B's records, r10, or three unused
+    bl sf_fm
+    mov r11, r0
+    movs r1, #0
+    movw r2, #FM_SIZE
+    ldr r3, =MEMSET
+    blx r3
+    cmp.w r10, #0
+    beq sf_six_blank
+    ldrb.w r0, [r10, #5]
+    cmp r0, #1
+    it eq
+    moveq.w r9, #1
+    add.w r0, r11, #RECS
+    add.w r1, r10, #8
+    movw r2, #3 * REC
+    ldr r3, =MEMCPY
+    blx r3
+    b sf_six_write
+sf_six_blank:
+    ldr r3, =SNAPS_DSP_LOCK         @ the record defaults take D after the manager's lock: D first, as a cross takes them
+    blx r3
+    str r0, [sp, #8]
+    movs r7, #0
+sf_six_blank_record:
+    mov.w r1, #REC
+    mla r1, r1, r7, r11
+    adds r1, #RECS
+    ldr r2, =SNAPS_NAMES
+    add.w r2, r2, r7, lsl #4
+    ldr r0, =MANAGER
+    ldr r3, =RECORD_INIT
+    blx r3
+    adds r7, #1
+    cmp r7, #3
+    bne sf_six_blank_record
+    ldr r0, [sp, #8]
+    ldr r3, =SNAPS_DSP_UNLOCK
+    blx r3
+sf_six_write:
+    movs r0, #0
+    str r0, [r4, #S_OUT]
+    str r4, [sp]
+    adr.w r0, sf_capture
+    orr r0, r0, #1
+    str r0, [sp, #4]
+    mov r0, r11
+    mov r1, sp
+    movs r2, #0                     @ as the serializer writes a file's
+    ldr r3, =WRITER
+    blx r3
+    ldr.w r11, [r4, #S_OUT]         @ what it wrote: a fixmap with the list of three under key 10
+    movw r0, #OUT_SIZE
+    cmp r11, r0
+    bhi sf_six_none
+    bl sf_out
+    add r11, r0
+    cmp r0, r11
+    bhs sf_six_none
+    ldrb.w r8, [r0], #1
+    and r1, r8, #0xf0
+    cmp r1, #0x80
+    bne sf_six_none
+    and r8, r8, #0x0f
+sf_six_head:
+    cmp.w r8, #0
+    beq sf_six_none
+    cmp r0, r11
+    bhs sf_six_none
+    ldrb r1, [r0], #1
+    cmp r1, #10
+    beq sf_six_list
+    mov r1, r11
+    bl six_skip
+    cmp r0, #0
+    beq sf_six_none
+    sub.w r8, r8, #1
+    b sf_six_head
+sf_six_list:
+    cmp r0, r11
+    bhs sf_six_none
+    ldrb r1, [r0], #1
+    cmp r1, #0x93
+    bne sf_six_none
+    mov r7, r0
+    mov.w r8, #3
+sf_six_entry:
+    mov r1, r11
+    bl six_skip
+    cmp r0, #0
+    beq sf_six_none
+    subs.w r8, r8, #1
+    bne sf_six_entry
+    sub.w r8, r0, r7
+sf_six_insert:                      @ r7 the three entries, r8 their length
+    add.w r0, r6, r8
+    movw r1, #FILE_MAX
+    cmp r0, r1
+    bhi sf_six_none
+    ldr r0, [r4, #S_LIST]
+    movs r1, #0x96
+    strb r1, [r0]
+    cmp.w r9, #0
+    beq sf_six_move
+    ldr r0, [r4, #S_CUR]
+    cmp r0, #0
+    beq sf_six_move
+    ldrb r1, [r0]
+    cmp r1, #2
+    bhi sf_six_move
+    adds r1, #3
+    strb r1, [r0]
+sf_six_move:                        @ what follows entry 3 up by their length
+    ldr.w r10, [r4, #S_E3]
+    ldr r1, [r4, #S_END]
+    add.w r0, r1, r8
+sf_six_up:
+    cmp r1, r10
+    bls sf_six_put
+    ldrb r2, [r1, #-1]!
+    strb r2, [r0, #-1]!
+    b sf_six_up
+sf_six_put:
+    mov r0, r10
+    mov r1, r7
+    mov r2, r8
+    ldr r3, =MEMCPY
+    blx r3
+    sub.w r0, r10, r5
+    mov r1, r8
+    bl sf_offsets
+    add.w r0, r6, r8
+    b sf_six_out
+sf_six_none:
+    movs r0, #0
+sf_six_out:
+    add sp, #12
+    pop {r4-r11, pc}
+
+sf_offsets:                         @ (an offset, a difference; r5 the file): the difference onto each of the file's offsets from
+    push {r4, lr}                   @ that one on
+    add.w r2, r5, #TOC
+    movs r3, #12
+sf_offsets_each:
+    ldr r4, [r2]
+    cmp r4, r0
+    it hs
+    addhs r4, r1
+    str r4, [r2], #4
+    subs r3, #1
+    bne sf_offsets_each
+    pop {r4, pc}
+
+sf_capture:                         @ the stock writer's stream (sf_data, bytes, n): into sf_out, while it has room
+    push {r4, r5, r6, lr}
+    mov r4, r0
+    ldr r5, [r4, #S_OUT]
+    adds r6, r5, r2
+    str r6, [r4, #S_OUT]            @ past OUT_SIZE: too long, and nothing after is kept
+    movw r3, #OUT_SIZE
+    cmp r6, r3
+    bhi sf_capture_done
+    bl sf_out
+    add r0, r5
+    ldr r3, =MEMCPY
+    blx r3
+sf_capture_done:
+    movs r0, #0
+    pop {r4, r5, r6, pc}
+
+sf_three:                           @ (file, length) -> its length with a list of three, negative for a file that is refused: one
+    push {r4-r11, lr}               @ that cannot be walked, or whose list is neither three at most nor six
+    sub sp, #4
+    mov r5, r0
+    mov r6, r1
+    bl sf_walk
+    cmp r0, #0
+    beq sf_three_refuse
+    adr.w r4, sf_data
+    ldr r0, [r4, #S_COUNT]
+    cmp r0, #3
+    bls sf_three_same
+    cmp r0, #6
+    bne sf_three_refuse
+    ldr r7, [r4, #S_E3]
+    ldr.w r10, [r4, #S_EK]
+    sub.w r8, r10, r7
+    movw r0, #OUT_SIZE
+    cmp r8, r0
+    bhi sf_three_refuse
+    ldr r0, [r5, #TOC + 4 * TOC_END]
+    cmp r0, r6
+    bne sf_three_refuse
+    subs r0, r7, r5                 @ no offset into the entries that go
+    sub.w r1, r10, r5
+    add.w r2, r5, #TOC
+    movs r3, #12
+sf_three_offset:
+    ldr r12, [r2], #4
+    cmp r12, r0
+    bls sf_three_offset_next
+    cmp r12, r1
+    blo sf_three_refuse
+sf_three_offset_next:
+    subs r3, #1
+    bne sf_three_offset
+    mov.w r9, #0                    @ 1: the current snapshot is one of 4..6
+    ldr r0, [r4, #S_CUR]
+    cbz r0, sf_three_use
+    ldrb r1, [r0]
+    cmp r1, #5
+    bhi sf_three_refuse
+    cmp r1, #3
+    it hs
+    movhs.w r9, #1
+sf_three_use:                       @ r11 1: one of 4..6 holds a sound, a name or a colour
+    mov r0, r7
+    mov r1, r10
+    mov.w r11, #0
+    movs r2, #3
+    str r2, [sp]
+sf_three_used:
+    bl sf_used
+    cmp r0, #0
+    beq sf_three_refuse
+    ldr r2, [sp]
+    subs r2, #1
+    str r2, [sp]
+    bne sf_three_used
+    orrs.w r11, r11, r9             @ the key: for a bank B in use, or the current snapshot in it
+    beq sf_three_cut
+    ldrb.w r0, [r5, #MAP]           @ one key more in the file's map
+    and r1, r0, #0xf0
+    cmp r1, #0x80
+    bne sf_three_refuse
+    cmp r0, #0x8f
+    beq sf_three_refuse
+    adds r0, #1
+    strb.w r0, [r5, #MAP]
+    bl sf_out
+    mov r1, r7
+    mov r2, r8
+    ldr r3, =MEMCPY
+    blx r3
+sf_three_cut:
+    cmp.w r9, #0
+    beq sf_three_list
+    ldr r0, [r4, #S_CUR]
+    ldrb r1, [r0]
+    subs r1, #3
+    strb r1, [r0]
+sf_three_list:
+    ldr r0, [r4, #S_LIST]
+    movs r1, #0x93
+    strb r1, [r0]
+    sub.w r0, r10, r5
+    rsb r1, r8, #0
+    bl sf_offsets
+    mov r0, r7                      @ what follows the list down to its entry 3
+    mov r1, r10
+    ldr r2, [r4, #S_END]
+sf_three_down:
+    cmp r1, r2
+    bhs sf_three_key
+    ldrb r3, [r1], #1
+    strb r3, [r0], #1
+    b sf_three_down
+sf_three_key:                       @ r0 the file's end
+    mov r10, r0
+    cmp.w r11, #0
+    beq sf_three_length
+    movs r1, #FILE_KEY              @ the key, a bin16, at the file's end
+    strb r1, [r0], #1
+    movs r1, #0xc5
+    strb r1, [r0], #1
+    add.w r1, r8, #12
+    lsrs r2, r1, #8
+    strb r2, [r0], #1
+    strb r1, [r0], #1
+    mov r7, r0
+    adr.w r1, sf_key_head
+    movs r2, #12
+    ldr r3, =MEMCPY
+    blx r3
+    strb.w r9, [r7, #5]
+    adds r7, #12
+    bl sf_out
+    mov r1, r0
+    mov r0, r7
+    mov r2, r8
+    ldr r3, =MEMCPY
+    blx r3
+    add.w r10, r7, r8
+    sub.w r0, r10, r5
+    str r0, [r5, #TOC + 4 * TOC_END]
+sf_three_length:
+    sub.w r0, r10, r5
+    b sf_three_out
+sf_three_same:
+    mov r0, r6
+    b sf_three_out
+sf_three_refuse:
+    mvn r0, #-REFUSED - 1
+sf_three_out:
+    add sp, #4
+    pop {r4-r11, pc}
+
+sf_used:                            @ (an entry, the end) -> past it, 0 if it is none; r11 1 if it holds a sound (key 0), a name of
+    push {r4, r5, r6, lr}           @ its own (key 14) or a colour (key 12), and for an entry that is no fixmap. Keeps r1
+    mov r4, r0
+    bl six_skip
+    cmp r0, #0
+    beq sf_used_out
+    mov r6, r0
+    ldrb r5, [r4], #1
+    and r2, r5, #0xf0
+    cmp r2, #0x80
+    bne sf_used_yes
+    and r5, r5, #0x0f
+sf_used_key:
+    cbz r5, sf_used_done
+    ldrb r2, [r4], #1
+    ldrb r3, [r4]
+    cmp r2, #0
+    it ne
+    cmpne r2, #14
+    bne sf_used_colour
+    cmp r3, #0xc3
+    beq sf_used_yes
+    b sf_used_next
+sf_used_colour:
+    cmp r2, #12
+    bne sf_used_next
+    cmp r3, #0
+    bne sf_used_yes
+sf_used_next:
+    mov r0, r4
+    bl six_skip
+    cmp r0, #0
+    beq sf_used_yes
+    mov r4, r0
+    subs r5, #1
+    b sf_used_key
+sf_used_yes:
+    mov.w r11, #1
+sf_used_done:
+    mov r0, r6
+sf_used_out:
+    pop {r4, r5, r6, pc}
+
+.thumb_func
+.global sf_key_write
+sf_key_write:                       @ preset_keys.s's writer (stream) -> the keys written: none, the unit writes bank B as More
+    movs r0, #0                     @ Snapshots' key
+    bx lr
+
+.thumb_func
+.global sf_key_found
+sf_key_found:                       @ preset_keys.s's finder (key, data, length): our key's data into the stage, for six_parse_three
+    adr.w r3, sf_data
+    cmp r0, #FILE_KEY
+    beq sf_key_ours
+    adds r0, #2                     @ START, before a file is read, and KEEP, a set edit buffer without our keys: none staged
+    cmp r0, #1
+    itt ls
+    movls r0, #0
+    strls r0, [r3, #S_STAGED]
+    bx lr
+sf_key_ours:
+    push {r4, r5, r6, lr}
+    mov r4, r3
+    mov r5, r1
+    mov r6, r2
+    bl sf_ours
+    bne sf_key_none
+    bl sf_stage
+    mov r1, r5
+    mov r2, r6
+    ldr r3, =MEMCPY
+    blx r3
+    str r6, [r4, #S_STAGED]
+sf_key_none:
+    pop {r4, r5, r6, pc}
+
+sf_staged:                          @ -> r0 the staged section of entries 4..6, 0 for none; r1 its length, r2 1 if the current
+    adr.w r3, sf_data               @ snapshot is bank B's. Once: the stage is free after
+    ldr r1, [r3, #S_STAGED]
+    movs r0, #0
+    cbz r1, sf_staged_done
+    str r0, [r3, #S_STAGED]
+    mov r0, r3
+    movw r12, #S_STAGE
+    add r0, r12
+    ldrb r2, [r0, #5]
+    cmp r2, #1
+    it ne
+    movne r2, #0
+    adds r0, #8
+    subs r1, #8
+sf_staged_done:
+    bx lr
+
+sf_file:                            @ -> r0 the file's place in the buffer; these four keep r1-r3
+    adr.w r0, sf_data
+    adds r0, #S_BUF + PAD
+    bx lr
+sf_fm:
+    adr.w r0, sf_data
+    movw r12, #S_FM
+    add r0, r12
+    bx lr
+sf_out:
+    adr.w r0, sf_data
+    movw r12, #S_OUT_AT
+    add r0, r12
+    bx lr
+sf_stage:
+    adr.w r0, sf_data
+    movw r12, #S_STAGE
+    add r0, r12
+    bx lr
+
+.ltorg
+.balign 4
+sf_key_head:                        @ FILE_KEY's data up to its entries
+    .ascii "HX6E"
+    .byte 1, 0, 0, 0, 10, 0x81, 10, 0x93
+sf_data:
+    .space S_STAGE + STAGE_SIZE

@@ -7,14 +7,16 @@ import struct
 
 import msgpack
 import pytest
+import unicorn
 
 import patch_menu as pm
 import usb_commands
 from features import hxedit_snapshots as hs, more_snapshots as ms
 from firmware import branch_target, built, chain_at
 from test_more_snapshots import (BUFFER, COLOUR, CONTROLLERS, CROSSING, CUR, DSP_LOCK, DSP_UNLOCK, ENGINE, HEADER, IDS, MGR, MODS,
-                                 NAME, OPEN, PRESET, REC, RECS, RENAMED, SAVING, SERIALIZE, STREAM, SWITCHES, VALID, Manager,
-                                 bank_b_file, d_let_go, load_file_with_bank_b, module_of, record)       # noqa: F401 (d_let_go)
+                                 NAME, OPEN, PRESET, REC, RECS, RENAMED, SAVING, SELECTED_EV, SERIALIZE, STREAM, SWITCHES, VALID,
+                                 BEGIN_EV, Manager, bank_b_file, d_let_go, load_file_with_bank_b, module_of,
+                                 record)                                                    # noqa: F401 (d_let_go)
 
 SIX_AT = 0x28e78000                         # the module, past More Snapshots' and the preset file engine
 STOCK_PARSE, SERIAL6, SETBUF = 0x28900000, 0x28910000, 0x28920000      # stand-ins: the parser past its chain, a serializer, 0x28df2038
@@ -23,6 +25,7 @@ FLAGS, MARKED, SIX = 0x72c, 14, 17
 REQ, DIALECT, NEST, BUMPED = 0, 1, 2, 3     # in six_data
 GET_STOCK, NO_PARAMS, SET_FIRST, SET_DEFERRED, USB_REGISTER = 0x28e1c55c, 0x28e19204, 0x28e19208, 0x28e1c188, 0x28e165f0
 SNAP_UNNAME, STRNCPY, UI_CALLS = 0x28de38c8, 0x28daadb0, (0x28d9615c, 0x28d961dc, 0x28d9625c)
+POST = 0x28d99820                           # (event, data): an editor event, as the Manager's _post
 TAIL = b'\x0c\x91\xa2hi'                    # what follows the snapshots in a set edit buffer: stock's key 12, none of ours
 
 
@@ -118,6 +121,7 @@ class Six:
         m.stub(SNAP_UNNAME, lambda m: (self.log.append(('unname', m.reg('r1'))), m.write(record(m.reg('r1')) + RENAMED, b'\0')))
         for fn in UI_CALLS:
             m.stub(fn)
+        m.stub(POST, lambda m: mgr._post(m, m.reg('r0'), bool(m.reg('r1')), 'recall'))
         m.stub(STRNCPY, lambda m: m.write(m.reg('r0'), m.read(m.reg('r1'), 64).split(b'\0')[0][:m.reg('r2')].ljust(m.reg('r2'), b'\0')))
         m.stub(hs.COLOUR_SET, lambda m: (self.log.append(('colour', m.reg('r0'), m.reg('r1'), m.reg('r2'))),
                                          m.u8(m.reg('r0') + RECS + REC * m.reg('r1') + COLOUR, m.reg('r2'))))
@@ -228,7 +232,7 @@ def six(m4emu):
 
 
 def test_the_ledger_gives_the_feature_its_two_commands():
-    assert (hs.CMD_GET, hs.CMD_SET) == usb_commands.of('hxedit_snapshots') == (0x13, 0x1d)
+    assert (hs.CMD_GET, hs.CMD_SET) == usb_commands.of('hxedit_snapshots')[:2] == (0x13, 0x1d)
     assert 'hxedit_snapshots' not in usb_commands.by_feature()
 
 
@@ -236,7 +240,7 @@ def test_both_commands_are_registered_at_boot(six):
     seen = []
     six.m.stub(USB_REGISTER, lambda m: seen.append((m.reg('r0'), struct.unpack('<3I', m.read(m.reg('r1'), 12)))))
     six.call('six_register')
-    assert seen == [(hs.CMD_GET, (NO_PARAMS | 1, six.at('six_get') | 1, 0)), (hs.CMD_SET, (SET_FIRST | 1, 0, SET_DEFERRED | 1))]
+    assert seen[:2] == [(hs.CMD_GET, (NO_PARAMS | 1, six.at('six_get') | 1, 0)), (hs.CMD_SET, (SET_FIRST | 1, 0, SET_DEFERRED | 1))]
 
 
 # ---- the read ----
@@ -418,6 +422,38 @@ def test_recall_takes_0_to_5_in_the_dialect(six):
     assert six.call('six_recall', MGR, 0) == 1 and six.mgr.at_snapshot() == 1
     six.mgr.selects.clear()
     assert six.call('six_recall', MGR, 6) == (-0x2e) & 0xffffffff and six.mgr.selects[0][0] == 6, 'past the six: stock select'
+
+
+@pytest.mark.parametrize('bank_b', [False, True], ids=['bank A live', 'bank B live'])
+@pytest.mark.parametrize('n', range(6))
+def test_recall_tells_the_editor_first_that_the_snapshot_will_change(six, bank_b, n):
+    """Select's first post (0x44113, HX Edit's notify 42) is lost with the others a select under the module's D holds back. HX
+    Edit then takes the select's changes for the user's, reads the preset anew and forgets its copied snapshot: Paste Snapshot
+    was greyed after every change of snapshot (seen on a unit). The recall posts it itself: once, before the select, with no
+    data (no wait for an event block) and outside the module's D."""
+    mgr = six.mgr
+    six.bank_b(live=bank_b, cur=1)
+    six.read()
+    mgr.posts.clear(), mgr.dropped.clear(), mgr.selects.clear()
+    seen = []
+    mgr.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: seen.append((len(mgr.selects), mgr.module_holds_d())),
+                      begin=POST & ~1, end=POST & ~1)
+    marked = (A + B)[n][VALID]             # select's result: 1 for a snapshot in use, 0 for one it fills first
+    assert six.call('six_recall', MGR, n) == marked and mgr.at_snapshot() == n + 1
+    assert seen == [(0, False)], 'one post, before any select, outside D'
+    assert [p for p in mgr.posts if p[3] == 'recall'] == [(BEGIN_EV, mgr.task, False, 'recall', False, False)]
+    assert mgr.posts[0][3] == 'recall' and mgr.posts[-1][0] == SELECTED_EV and BEGIN_EV in [e for e, _ in mgr.dropped]
+    assert mgr.pool_waits == []
+
+
+def test_recall_posts_nothing_of_its_own_without_the_dialect_or_past_the_six(six):
+    six.bank_b(live=True, cur=0)
+    six.read(six=False)
+    six.mgr.posts.clear()
+    six.call('six_recall', MGR, 2)
+    six.read()
+    six.call('six_recall', MGR, 6)
+    assert [p for p in six.mgr.posts if p[3] == 'recall'] == []
 
 
 def test_recall_is_stock_without_the_dialect(six):
