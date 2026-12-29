@@ -325,6 +325,8 @@ gr_up:
     bl sync
     bl gr_settings
     movs r5, #0                     @ the bar
+    adr.w r0, gr_top
+    str r5, [r0]
     movs r6, #0                     @ bars at Middle so far
     movs r7, #0                     @ nonzero once one is to draw there
 gr_place:
@@ -365,6 +367,10 @@ gr_above:
     subs r3, r3, r1
     adds r3, #1                     @ its first row
     adds r6, #1
+    tst r4, #0x10000
+    beq gr_placed
+    adr.w r0, gr_top                @ in Reverse its lights start at the right end, under the EXP display's texts; the next bar is higher
+    str r3, [r0]
 gr_placed:
     str.w r4, [sp, r5, lsl #2]
     add r0, sp, #24
@@ -1148,6 +1154,8 @@ gr_unlinked:
 
 .ltorg
 .balign 4
+gr_top:                             @ right before gr_exp: the first row of the bars at Middle in Reverse, lit or not, 0 for none; the lower
+    .word 0                         @ text of EXP Display keeps clear of it, so it stays where it is while they come and go
 gr_exp:                             @ right before gr_covered: where EXP Display has its two settings as last painted, 0 without it
     .word 0                         @ (tools/patch_floor_exp_display.py)
 gr_covered:                         @ nonzero while lights or a number at Middle cover the line

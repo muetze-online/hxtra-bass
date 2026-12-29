@@ -171,6 +171,7 @@ def test_image(images, names):
     if 'exp_display' in names:          # EXP Display's word: where its settings are
         side, (_, ep_sym) = sym['gr_exp'], ep.module()
         assert img.words(va + side) == (img.words(g.PAINT_LIT)[0] - 1 - ep_sym['exp_home'] + ep_sym['exp_data'] + ep.D_SIDE,)
+        assert img.words(img.words(g.PAINT_LIT)[0] - 1 - ep_sym['exp_home'] + ep_sym['exp_gr_top']) == (va + sym['gr_top'],) and side == sym['gr_top'] + 4
         code = code[:side] + img.rd(va + side, 4) + code[side + 4:]
     assert img.rd(va, at) == code[:at] and img.rd(va + at + 12, len(code) - at - 12) == code[at + 12:]
     assert img.rd(g.ENTRIES, 20) == fm.jump(va + sym['gr_tick']) + fm.jump(va + sym['gr_panel']) + struct.pack('<I', va + sym['gr_covered'])
@@ -723,6 +724,28 @@ def test_right_beside_the_exp_display(m4emu, images):
     u.setting(57, 1 << 22 | 2 << 25)                            # Home EXP Upper and Lower: EXP 1, EXP 2
     u.home()
     assert [u.m.u32(side + k) for k in (0, 4)] == [1, 2]
+
+
+@pytest.mark.firmware
+def test_the_row_the_exp_display_keeps_clear_of(m4emu, images):
+    """gr_top: the first row of the bars at Middle in Reverse, the same with and without a reduction; 0 for any other bar."""
+    for a, b, want in (((0, 1, 4), (0, 1, 4), 314), ((0, 1, 4), None, 335), ((0, 0, 4), (0, 0, 4), 0), ((0, 0, 4), (0, 1, 4), 314),
+                       ((0, 1, 4), (0, 0, 4), 335), ((1, 1, 4), (3, 1, 4), 0), ((2, 1, 4), (4, 1, 4), 0), ((0, 1, 0), (0, 1, 0), 0)):
+        u = Unit(m4emu, images['gr'])
+        u.block(3, 0, 4, knobs=a)
+        if b:
+            u.block(17, 0, 22, knobs=b)
+        for db in (0.0, 26.0, 0.0):
+            got = u.show(*[db] * (2 if b else 1))
+            assert u.at('gr_top') == want, (a, b, db)
+            if db and want and a[1] == (b or a)[1]:
+                assert min(y for _, y in got) == want
+    u = Unit(m4emu, images['gr'])                                           # two 3-Band Comps at XL
+    u.block(3, BANDS, 4, events=(1, 2, 3), knobs=(0, 1, 4))
+    u.block(17, BANDS, 22, events=(1, 2, 3), knobs=(0, 1, 4))
+    for db in (0.0, 26.0):
+        u.show(*[db] * 6)
+        assert u.at('gr_top') == 308
 
 
 @pytest.mark.firmware

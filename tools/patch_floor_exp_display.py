@@ -64,11 +64,12 @@ def module():
 
 
 def gr_word(rd):
-    """The address of the GR Meter's gr_exp, None without the meter: at Right it leaves the display its columns."""
+    """The address of the GR Meter's gr_exp, None without the meter: at Right it leaves the display its columns. The word before it is
+    gr_top, the first row of the meter's bars that reach under the display's lower text."""
     if hashlib.md5(rd(patch_floor_gr.ENTRIES, patch_floor_gr.ENTRIES_LEN)).hexdigest() == patch_floor_gr.ENTRIES_MD5:
         return None
     covered, = struct.unpack('<I', rd(patch_floor_gr.ENTRIES + 16, 4))
-    if not any(lo <= covered < hi for lo, hi in OURS) or rd(covered - 4, 8) != bytes(8):
+    if not any(lo <= covered < hi for lo, hi in OURS) or rd(covered - 8, 12) != bytes(12):
         raise SystemExit(f'patch_floor_exp_display.py: no GR Meter at {covered:#x}')
     return covered - 4
 
@@ -91,6 +92,10 @@ def patch(l6ia_bytes, log=print):
             raise SystemExit(f'patch_floor_exp_display.py: {va:#x} ({what}) is {got:#x}, not {stock:#x}')
         assert code[sym[goes_on]:sym[goes_on] + 4] == bytes(4)
         struct.pack_into('<I', code, sym[goes_on], got)
+    word = gr_word(rd)
+    if word:
+        assert code[sym['exp_gr_top']:sym['exp_gr_top'] + 4] == bytes(4)
+        struct.pack_into('<I', code, sym['exp_gr_top'], word - 4)
     e0, va = add_code(e0, bytes(code))
     e0 = bytearray(e0)
     for at, _, entry, _, _ in LITERALS:
@@ -98,8 +103,7 @@ def patch(l6ia_bytes, log=print):
     for at, _, entry, _ in HOOKS:
         k = offset(e0, at, 8)
         e0[k:k + 8] = jump(va + sym[entry])
-    at = gr_word(rd)
-    if at:
-        struct.pack_into('<I', e0, offset(e0, at, 4), va + sym['exp_data'] + D_SIDE)
+    if word:
+        struct.pack_into('<I', e0, offset(e0, word, 4), va + sym['exp_data'] + D_SIDE)
     log(f'[+] Helix Floor: EXP Display, {len(code)} B at {va:#x}')
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0)})[0]
