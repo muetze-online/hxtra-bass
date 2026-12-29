@@ -277,3 +277,99 @@ def test_release_attaches_the_floors_file(tmp_path, monkeypatch):
     release.main()
     assert len(calls) == 2 and str(tmp_path / 'build/m4cache-floor.json') in calls[1]
     assert json.loads((tmp_path / 'build/m4cache-floor.json').read_text())['stock'] == os.path.abspath('floor.hxf')
+
+
+# ---- the worker ----
+
+# web/floor-worker.js as a worker loads it, on stand-ins for the network and Pyodide: what it sends the page for each job
+WORKER = r"""
+const vm = require('vm'), fs = require('fs'), path = require('path');
+const jobs = JSON.parse(fs.readFileSync(0, 'utf8')), web = process.argv[1];
+let sent = [];
+global.self = {postMessage(m) { sent.push(m); }, location: {href: 'https://page.invalid/web/floor-worker.js'}};
+global.importScripts = (name) => vm.runInThisContext(fs.readFileSync(path.join(web, name), 'utf8'), {filename: name});
+importScripts('floor-worker.js');
+(async () => {
+  const out = [{sources: SOURCES, cache: CACHE, steps: FLOOR_STEP}];
+  for (const job of jobs) {
+    const fetched = [], written = [], built = [];
+    sent = [];
+    global.fetch = async (url) => {
+      const name = url.replace('https://page.invalid/', '');
+      fetched.push(name);
+      const text = name === 'm4cache-floor.json' ? JSON.stringify(job.cache) : job.cache.sources.includes(name) ? name : null;
+      return {ok: text !== null, status: text === null ? 404 : 200, arrayBuffer: async () => new TextEncoder().encode(text).buffer};
+    };
+    const md5 = (file) => file === '/repo/build/stock.hxf' ? job.stock : job.made;
+    const p = {
+      toPy: (x) => x,
+      globals: {get: (name) => ({md5})[name]},
+      runPython: (code) => code.startsWith('lambda ids') ? (ids, say, starts) => {
+        built.push(ids);
+        for (const s of job.scripts) { starts(s); }
+        for (const line of job.lines) { say(line); }
+      } : undefined,
+      FS: {mkdirTree() {}, writeFile: (name) => { written.push(name); }, readFile: () => new Uint8Array([1, 2, 3])}};
+    boot = async () => p;
+    self.onmessage({data: {stock: new ArrayBuffer(4), features: job.features}});
+    while (!sent.some((m) => m.type === 'done' || m.type === 'error')) { await new Promise((r) => setImmediate(r)); }
+    out.push({fetched, written, built, sent: sent.map((m) => m.type === 'done' ? {...m, bytes: Array.from(new Uint8Array(m.bytes))} : m)});
+  }
+  process.stdout.write(JSON.stringify(out));
+})();
+"""
+
+
+def worker(*jobs):
+    r = subprocess.run(['node', '-e', WORKER, str(ROOT / 'web')], input=json.dumps(jobs), capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+def job(features, made='m' * 32, stock_md5='s' * 32, known=(), **more):
+    """A build of features: the built file's MD5, the stock file's, and the choices whose MD5 the cache knows (as `made`)."""
+    import floor_overlay as fo
+    names = ', '.join(features) or 'none'
+    cache = {'unit': 'Helix_Floor', 'release': 'v9.9.9', 'stock': {'md5': 's' * 32}, 'sources': ['tools/floor_web.py', 'src/m4/floor/a.s'],
+             'choices': data()['choices'], 'md5': {fcache.key(c): 'm' * 32 for c in known}}
+    lines = [f'Base {b}; budget of {names}:' for b in fo.BASES] + [f'\nDone: floor.hxf (base {b}, features: {names}), MD5 x' for b in fo.BASES]
+    return {'cache': cache, 'features': features, 'made': made, 'stock': stock_md5, 'lines': lines,
+            'scripts': ['floor_choice.py', 'floor_unbound.py', 'floor_overlay.py', 'l6ia_verify.py', 'hxf.py'], **more}
+
+
+@node
+def test_the_worker_rates_the_file_by_the_caches_md5():
+    """The file a user flashes is 'verified' only where the cache knows the choice and its MD5 is the built file's; the choice's
+    name in the cache is floor_cache.key's. The features go to the build in the cache's order, whatever the page's."""
+    import floor_overlay as fo
+    src = (ROOT / 'tools/floor_overlay.py').read_text()
+    assert 'print(f"Base {base_name}; budget of' in src and '(base {base_name}, features:' in src, 'the lines the worker rewrites'
+    ids = fc.closure(['gr', 'dist_mix'])
+    order = [c['id'] for c in data()['choices']]
+    assert ids != sorted(ids, reverse=True) and ids == [c for c in order if c in ids]
+    first, known, changed, unknown, none = worker(job(sorted(ids, reverse=True), known=[ids]), job(ids, known=[ids], made='x' * 32),
+                                                  job(ids, known=[[]]), job([], known=[[]]))[0:5]
+    assert first == {'sources': [], 'cache': {}, 'steps': first['steps']}, "the HX Stomp's sources and caches stay out"
+    assert all((ROOT / 'tools' / name).exists() for name in first['steps']) and sorted(first['steps'].values()) == [3, 4, 5, 6]
+    done = known['sent'][-1]
+    assert done == {'type': 'done', 'unit': 'Helix_Floor', 'file': 'LoXtra_Floor_v9.9.9.hxf', 'bytes': [1, 2, 3], 'md5': 'm' * 32,
+                    'pinned': True, 'ram': {'error': 'not on the Helix Floor'}}
+    assert known['built'] == [ids] and known['fetched'] == ['m4cache-floor.json', 'tools/floor_web.py', 'src/m4/floor/a.s']
+    assert set(known['written']) == {'/repo/tools/floor_web.py', '/repo/src/m4/floor/a.s', '/repo/m4cache-floor.json', '/repo/build/stock.hxf'}
+    assert [m['step'] for m in known['sent'] if m['type'] == 'progress'] == [1, 2, 3, 4, 5, 6]
+    log = ''.join(m['text'] for m in known['sent'] if m['type'] == 'log')
+    names = ', '.join(sorted(ids, reverse=True))                # the stand-in's lines, as floor_overlay writes them
+    assert log.count(f'Budget of {names}:\n') == 2 and log.count(f'Done: floor.hxf (features: {names}), MD5 x\n') == 2
+    assert not re.search(r'(?i)\bbase\b|unbound', log), 'the page names no base'
+    assert changed['sent'][-1]['pinned'] is False and unknown['sent'][-1]['pinned'] is None
+    assert none['sent'][-1]['pinned'] is True and none['built'] == [[]]
+
+
+@node
+def test_the_worker_refuses_another_stock_file_and_an_unknown_feature():
+    """Before anything is built; the page tells a wrong file by the message's words (index.html)."""
+    wrong, feature = worker(job(['gr'], stock_md5='0' * 32), job(['gr', 'no_such']))[1:]
+    assert wrong['built'] == [] and wrong['sent'][-1]['type'] == 'error'
+    said = re.search(r'if \(/([^/]+)/\.test\(m\.text\)\) fwShow\("bad", \["fw\.wrongTitle"\]', PAGE).group(1)
+    assert re.search(said, wrong['sent'][-1]['text']) and '0' * 32 in wrong['sent'][-1]['text']
+    assert feature['built'] == [] and feature['sent'][-1] == {'type': 'error', 'text': 'This release has no feature no_such.'}
