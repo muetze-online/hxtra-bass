@@ -45,7 +45,10 @@ LOOPER = ((ids.field('looper.stop_play')[0], b'Stop>Ply\nLooper', (b'Press', b'R
 IO_SETTINGS = ((ids.field('io_meter.show')[0], b'Meters\nI/O', (b'Off', b'1/4"', b'XLR', b'Digital', b'USB'), 0),
                (ids.field('io_meter.number')[0], b'Number\nI/O', (b'Off', b'Live', b'Max 10s'), 0))
 AUTO_GAIN = ((ids.field('auto_gain.switch')[0], b'Dist Mix\nAuto-Gain', (b'Off', b'On'), 0),)
+EXP = (b'Off', b'EXP 1', b'EXP 2', b'EXP 3')
+EXP_SETTINGS = ((ids.field('exp_display.upper')[0], b'Home EXP\nUpper', EXP, 0), (ids.field('exp_display.lower')[0], b'Home EXP\nLower', EXP, 0))
 SETTINGS = {'auto_gain': AUTO_GAIN, 'bpm': BPM, 'long_press': HOLDS + FUNCTIONS + HOLD_TIME, 'looper': LOOPER, 'io_meter': IO_SETTINGS,
+            'exp_display': EXP_SETTINGS,
             'virtual_test': TEST_SETTINGS}      # feature -> ((virtual ID, label, choices or highest value, default), ...)
 
 # Device block: Helix Floor 3.80.0, Entry 0

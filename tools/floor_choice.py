@@ -69,6 +69,7 @@ CHOICES = {                 # id (floor_overlay's feature name, but nam) -> Choi
     'inst_level': Choice('Instrument Level'),
     'volume_off': Choice('Volume knob Off'),
     'bpm': Choice('BPM Display'),
+    'exp_display': Choice('EXP Display'),
     'breathing_line': Choice('Breathing Line'),
     'tap_color': Choice('Tap LED Color'),
     'preset_color': Choice('Preset LED Color'),

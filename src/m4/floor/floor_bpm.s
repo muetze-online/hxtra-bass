@@ -2,10 +2,10 @@
 @ dot left or right of it that is lit while the TAP footswitch's ring is, red on a tap (tools/patch_floor_bpm.py; the HX Stomp's
 @ src/m4/bpm.s). Global Settings > LoXtra > BPM Display: Font Size, Color, Dot Position, virtual settings (patch_floor_virtual).
 @   bpm_tick   the beat task's 1 ms sleep, then what the Home screen should show, as two words; a change asks for a repaint
-@   bpm_paint  the home view's paint (the boot registers it): the box this frame has of ours wiped black, the paint before (bpm_else:
+@   bpm_paint  the home view's paint (the boot registers it): our last box wiped black, the paint before (bpm_else:
 @              the DSP meter's, else the stock), then the dot and the text, by the firmware's own text function
-@ While path 1 is split its top row starts at x 75, y 66, and with a second input an input's icon stands at y 72: the text then
-@ takes the largest font from Font Size down that fits in what is left, and the dot is smaller.
+@ While path 1 is split or has a second input, its upper row's input icon stands at x 7, y 72 and the row's first place at x 91:
+@ the text is then S, whose black cells end above the icon, and the dot is smaller.
 .syntax unified
 .thumb
 .fpu fpv4-sp-d16
@@ -23,7 +23,6 @@
 .equ BLINKS, 0x281b9b40             @ 1 while the beat task blinks the ring: 0 with Tap Tempo LED Off
 .equ TAPPED, 0x281b9f70             @ µs of the last tap
 .equ GET_VALUE, 0x28150829          @ (id, out): a Global Setting, its type at out, its value at out + 4
-.equ FB0, 0x285a3f50                @ the first framebuffer; there are two
 .equ RED, 0x0300ff                  @ the stock ring red, until the ring has a colour
 .equ TAP_RED, 0xff0000
 .equ UNLIT, 0x404040
@@ -33,7 +32,6 @@
 .equ W, 800                         @ the frame: 800 x 480 RGB555, rows from the top
 .equ X0, 4
 .equ Y0, 49                         @ under the preset number's digits; the title bar's names go down to y 52, so what is wider starts there
-.equ NARROW, 71                     @ what a split leaves from X0 on
 .equ DOT_WIDE, 30
 .equ DOT_NARROW, 14
 .equ DOT_TOP, 3                     @ the dot's highest place below Y0
@@ -195,10 +193,9 @@ beat_have:
 @ bpm_paint's frame: the text's arguments, then
 .equ P_TEXT, 20                     @ the text, at most "999 X"
 .equ P_SIZE, 28                     @ its width and height
-.equ P_BOX, 36                      @ this frame's box in bpm_boxes
-.equ P_DOT, 40                      @ the dot's width, 0 none
-.equ P_RESULT, 44
-.equ P_VIEW, 48
+.equ P_DOT, 36                      @ the dot's width, 0 none
+.equ P_RESULT, 40
+.equ P_VIEW, 44
 .equ P_ROOM, 52
 
 .thumb_func
@@ -208,12 +205,7 @@ bpm_paint:                          @ r0 the frame, r1 the home view: the paint 
     sub sp, #P_ROOM
     mov r4, r0
     str r1, [sp, #P_VIEW]
-    adr.w r5, boxes
-    ldr r0, =FB0
-    cmp r0, r4
-    it ne
-    addne r5, #4
-    str r5, [sp, #P_BOX]
+    adr.w r5, box
     ldrh r2, [r5]
     ldrb r3, [r5, #2]
     ldrb r1, [r5, #3]
@@ -243,11 +235,10 @@ bpm_paint:                          @ r0 the frame, r1 the home view: the paint 
     b 3f
 2:  adr.w r1, colours
     ldr.w r7, [r1, r0, lsl #2]
-3:  ands r6, r5, #7                 @ r6 Font Size, F_OFF for none; r8 the room, r9 the dot
+3:  ands r6, r5, #7                 @ r6 Font Size, F_OFF for none; r9 the dot
     ite eq
     moveq r6, #F_OFF
     subne r6, #1
-    mov.w r8, #W
     mov.w r9, #DOT_WIDE
     ldr r3, =LAYOUT
     blx r3
@@ -255,14 +246,10 @@ bpm_paint:                          @ r0 the frame, r1 the home view: the paint 
     ldrb r2, [r0, #0x27]
     orrs r1, r2
     beq 4f
-    mov.w r8, #NARROW
     mov.w r9, #DOT_NARROW
-    movs r1, #F_M
-    cbz r2, 5f
-    movs r1, #F_S
-5:  cmp r6, r1
+    cmp r6, #F_S
     it lo
-    movlo r6, r1
+    movlo r6, #F_S
 4:  tst r5, #3 << B_DOT
     it eq
     moveq r9, #0
@@ -277,7 +264,6 @@ bpm_paint:                          @ r0 the frame, r1 the home view: the paint 
     cmp r6, #F_OFF
     beq place
 
-fit:                                @ the text in font r6; too wide: the next smaller
     bl format
     add r0, sp, #P_SIZE
     add r1, sp, #P_TEXT
@@ -285,16 +271,6 @@ fit:                                @ the text in font r6; too wide: the next sm
     bl font_of
     ldr r12, =TEXT_SIZE
     blx r12
-    ldr r0, [sp, #P_SIZE]
-    ldr r1, [sp, #P_DOT]
-    adds r0, r1
-    adds r0, #4                     @ a gap at least
-    cmp r0, r8
-    bls place
-    cmp r6, #F_S
-    beq place
-    adds r6, #1
-    b fit
 
 place:                              @ r8 the text's x, r9 the dot's
     ldr r0, [sp, #P_SIZE]
@@ -342,7 +318,7 @@ place:                              @ r8 the text's x, r9 the dot's
     it lo
     movlo r0, r1
 2:  subs r0, r2
-    ldr r1, [sp, #P_BOX]
+    adr.w r1, box
     strh r3, [r1]
     strb r0, [r1, #2]
     strb r2, [r1, #3]
@@ -558,10 +534,10 @@ asked:
 bpm_state:
 state:
     .word 0, 0, 0, 0, 0
-.global bpm_boxes
-bpm_boxes:                          @ what each framebuffer has of ours from X0 on: u16 width, u8 height, u8 top below Y0
-boxes:
-    .word 0, 0
+.global bpm_box
+bpm_box:                            @ what the screen has of ours from X0 on: u16 width, u8 height, u8 top below Y0. One for both framebuffers:
+box:                                @ after each paint the render task copies the painted one into the other
+    .word 0
 colours:                            @ Color: White, Gray, Red, Orange, Yellow, Green, Cyan, Blue, Purple
     .word 0xffffff, 0xb1b1b1, 0xff0000, 0xff7f00, 0xffff00, 0x00ff00, 0x00ffff, 0x0080ff, 0xb000ff
 .global bpm_fonts

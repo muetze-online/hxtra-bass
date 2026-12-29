@@ -3,7 +3,8 @@
 @ 25 dB, green to red, on the line between the signal flow and the block panel (y 350), which it covers while it shows, or at the
 @ edge Mtr Position names. Further bars at the same Position stack up from the line or away from the edge. Global Settings > LoXtra:
 @ Segment Size Small draws 24 segments of 1 dB instead of the lights, Number none of them, only the reduction, in tenths of a dB;
-@ Show dB adds it to the bars in whole dB. A compressor has one number, its largest band's, at the end its bars fill toward.
+@ Show dB adds it to the bars in whole dB. A compressor has one number, its largest band's, at the end its bars fill toward; at Left
+@ and Right in the free rows between the paths' blocks, two one above the other. While EXP Display shows a pedal, Right is left of it.
 @   gr_tick    the beat task's 1 ms sleep, then frame: the bars from the events' last values, a repaint request on a change
 @   gr_panel   the block panel's paint, then sync and the lights
 @   gr_home    the Home view's paint, then the same (a preset load repaints both; whichever comes last draws over the stock)
@@ -73,7 +74,14 @@
 .equ NUM_SAVE, SAVE + NBAR * 10 * SAVE_LIGHT        @ behind the lights': each box's pixels under it, then the ones drawn
 .equ NUM_DARK, 0x20                 @ its black, a green no eye sees, and its white: a stock paint under it reads as a change
 .equ NUM_WHITE, 0xfffff0
-.equ NUM_END, SIDE_Y + 10 * SIDE_PITCH - 2 - NUM_H  @ its row beside the lower end of Left's and Right's bars
+.equ NUM_GAP, 187                   @ the upper one's row at Left and Right with neither path split (gr_gap)
+.equ EXP_EDGE, 752                  @ Right's edge beside the EXP display, whose texts start at column 755 (floor_exp_display.s: BOX_X)
+.equ INPUTS, HOME_VIEW + 0x9e4      @ path 1's first input image, path 2's 0x98 behind it, its middle's row at +0x10: a path's row, or its
+.equ IN_STEP, 0x98                  @ upper one while it is split
+.equ IN_Y, 0x10
+.equ SPLIT, 72                      @ from a split path's upper row to its lower one
+.equ ONE_PATH, 0x28091ead           @ () -> 1 while Home shows a single path
+.equ THE_PATH, 0x28091e89           @ () -> which
 .equ TEXT, 0x2808c761               @ (frame, text, size, x, y, font, colour 0xRRGGBB, anchor 0: its top left, 1: the dots alone)
 .equ TEXT_SIZE, 0x2808c4d1          @ ({width, height}, text, size, font)
 .equ STORE, 0x284e80ac              @ the settings' records, 40 B each: the value's type at +8 (0 until the boot fills the store),
@@ -333,8 +341,9 @@ gr_place:
     cmp r0, #3
     blo gr_near
     ite eq
-    rsbeq.w r3, r3, #H
-    rsbne.w r3, r3, #W
+    moveq.w r0, #H
+    blne gr_edge
+    subs r3, r0, r3
     b gr_placed
 gr_near:
     mov r3, r2
@@ -733,9 +742,19 @@ gr_num_next:
     str.w r4, [r12]
     str.w r7, [r12, #12]
 
-    movw r2, #W                     @ r2 the first and r3 the last row, or column, + 1 of its bars; at Left and Right of all there, so
-    movs r3, #0                     @ that a number lies beyond both compressors' bars
+    bl gr_edge                      @ r2 the first and r3 the last row, or column, + 1 of its bars; at Left and Right of all there, so
+    mov r2, r0                      @ that a number lies beyond both compressors' bars. There Number, which has none, is at the edge
+    movs r3, #0
+    ubfx r0, r4, #8, #8
+    cmp r0, #4
+    it ne
+    movwne r2, #W
     movs r5, #0
+    tst r4, #0x40
+    beq gr_num_span
+    cbz r0, gr_num_span
+    tst r0, #1
+    beq gr_num_side
 gr_num_span:
     ldr.w r10, [r8, r5, lsl #2]
     cmp.w r10, #0
@@ -772,15 +791,16 @@ gr_num_span_next:
     cbz r0, gr_num_across
     tst r0, #1
     bne gr_num_across
+gr_num_side:
     cmp r0, #2
     itee eq
     addeq r1, r3, #1                @ Left: right of them, a column clear
     subne r1, r2, #1                @ Right: left of them
     subne r1, r1, r7
-    tst r4, #0x10000
-    ite eq
-    movweq r2, #NUM_END             @ at the bars' end: the bottom, in Reverse the top
-    movwne r2, #SIDE_Y
+    mov r10, r1
+    bl gr_gap                       @ between the paths' blocks: both rows' middle, two part below
+    add.w r2, r0, #NUM_H / 2
+    mov r1, r10
     b gr_num_at
 gr_num_across:                      @ its middle on its bars' middle row, right of their end, in Reverse left
     adds r2, r2, r3
@@ -812,22 +832,22 @@ gr_num_placed:
     cbz r4, gr_num_draw
     cbz r5, gr_num_draw
     eor.w r0, r4, r5
-    ldr r1, =0x1ff00
-    tst r0, r1
+    tst r0, #0xff00
     bne gr_num_draw
-    ubfx r0, r4, #8, #8
-    cbz r0, gr_num_apart
-    tst r0, #1
-    bne gr_num_apart
-    ldr r1, [sp, #4]                @ Left, Right: the second beyond the first
-    cmp r0, #2
-    ittee eq
-    ldreq r2, [sp, #12]
-    addeq r1, r2
-    ldrne r2, [sp, #28]
-    subne r1, r2
-    str r1, [sp, #20]
+    ubfx r2, r4, #8, #8
+    cbz r2, gr_num_ends
+    tst r2, #1
+    bne gr_num_ends
+    ldr r1, [sp, #8]                @ Left, Right: the first above the second, whatever their Directions
+    subs r1, #NUM_H / 2
+    str r1, [sp, #8]
+    adds r1, #NUM_H
+    str r1, [sp, #24]
     b gr_num_draw
+gr_num_ends:
+    tst r0, #0x10000
+    bne gr_num_draw
+    mov r0, r2
 gr_num_apart:                       @ else half each off the rows they share, then both back into their Position's room: r5 the upper one's,
     mov r5, sp                      @ r6 the lower one's; the second compressor's bars are above the first's but at Top
     add r6, sp, #16
@@ -872,6 +892,53 @@ gr_num_last:                        @ r4 a layout across -> r0 the last row a nu
     it eq
     movweq r0, #BOTTOM + 1 - NUM_H  @ Middle: above the stock meter's scale
     bx lr
+
+gr_edge:                            @ -> r0 the column behind Right's bars: the screen's edge, or EXP Display's; keeps r1..r3
+    push {r1, r2}
+    movw r0, #W
+    adr.w r1, gr_exp
+    ldr r1, [r1]
+    cbz r1, gr_edge_done            @ not in this firmware
+    ldrd r1, r2, [r1]
+    orrs r1, r2
+    it ne
+    movwne r0, #EXP_EDGE
+gr_edge_done:
+    pop {r1, r2}
+    bx lr
+
+gr_gap:                             @ -> r0 the first of the 2 * NUM_H rows for the numbers at Left and Right: clear of the blocks and what
+    push {r4, r5, lr}               @ they cost, but with both paths split, where 9 rows are free: halfway between path 1's and path 2's
+    ldr r4, =INPUTS
+    ldr r3, =ONE_PATH
+    blx r3
+    cbnz r0, gr_gap_one
+    ldr r0, [r4, #IN_Y]             @ path 1's lower row
+    cmp r0, #126
+    it lo
+    addlo r0, #SPLIT
+    ldr.w r1, [r4, #IN_STEP + IN_Y] @ path 2's upper one
+    sub.w r2, r1, r0
+    cmp r2, #40 + 24 + 2 * NUM_H    @ a block is 24 rows up and down, what it costs ends 40 below its row's middle
+    it ge
+    addge r0, #40 - 24
+    add r0, r1
+    asrs r0, r0, #1
+    subs r0, #NUM_H
+    b gr_gap_there
+gr_gap_one:
+    ldr r3, =THE_PATH
+    blx r3
+    movs r1, #IN_STEP
+    mla r4, r0, r1, r4
+    ldr r0, [r4, #IN_Y]             @ above the only path's (upper) row
+    subs r0, #24 + 2 + 2 * NUM_H
+gr_gap_there:
+    sub.w r1, r0, #SIDE_Y           @ no row a layout has: as with neither split
+    cmp r1, #10 * SIDE_PITCH - 2 * NUM_H
+    it hi
+    movhi r0, #NUM_GAP
+    pop {r4, r5, pc}
 
 gr_number:                          @ r0 a compressor, r1 its layout with the number, r2 x, r3 y, r4 its box's width, r11 the frame: the
     push {r4-r8, lr}                @ number on the screen: "-18.1dB" (Number) or "-24dB" (Show dB)
@@ -1081,6 +1148,8 @@ gr_unlinked:
 
 .ltorg
 .balign 4
+gr_exp:                             @ right before gr_covered: where EXP Display has its two settings as last painted, 0 without it
+    .word 0                         @ (tools/patch_floor_exp_display.py)
 gr_covered:                         @ nonzero while lights or a number at Middle cover the line
     .word 0
 gr_box:                             @ each compressor's number: where its box is (y * W + x), 0 off the screen, and its width

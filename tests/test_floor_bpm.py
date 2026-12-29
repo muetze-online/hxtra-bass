@@ -298,7 +298,7 @@ def test_paint(m4emu, images, names, font, dot, text, x, split):
     u = Unit(m4emu, images[names], glyphs, font=font, dot=dot, color=3)
     if split:
         u.m.u8(LAYOUT + (0x25 if split == 'split' else 0x27), 1)
-        font = max(font, M if split == 'split' else S)
+        font = max(font, S)
     d = 0 if dot == NO_DOT else 14 if split else 30
     gap = 4 if split else 6
     for on, tap in ((0, 0), (1, 0), (1, 1)):
@@ -315,35 +315,37 @@ def test_paint(m4emu, images, names, font, dot, text, x, split):
         colour = rgb555(0xff0000 if tap else 0xff7f00 if on else 0x404040)
         want = disc(d, left, max(52, ink - d // 2)) if d else set()
         assert {p: v for p, v in px.items() if v} == {p: colour for p in want}    # black: the round before's box, wiped
-        if split == 'split':
-            assert X0 + wide + d <= 75
-        if split == 'input':                                            # the input's icon starts at y 72: the digits end above it
-            assert all(y < 72 for _, y in want) and (font == OFF or TOP[font] + 17 < 72)
+        if split:                                                       # the input's icon starts at y 72: the text's cells end above it
+            assert X0 + wide + gap + d <= 75
+            assert all(y < 72 for _, y in want) and (font == OFF or TOP[font] + 23 <= 72)
 
 
 def test_paint_wipe(m4emu, images):
-    """Each framebuffer: what it had of ours goes black before the stock paint, and nothing else does."""
+    """What the last paint drew of ours goes black before the stock paint, once, and nothing else does. The firmware copies each painted
+    framebuffer into the other, so a second wipe of an old box there would cut what the stock has drawn in its place since."""
     glyphs = images['fonts']
     u = Unit(m4emu, images['bpm',], glyphs, font=L, dot=LEFT)
+
+    def paint(frame):
+        u.paint(frame)
+        u.m.write({FB: FB2, FB2: FB}[frame], bytes(u.m.read(frame, 2 * W * 110)))
+        return u.at_stock
+
+    def area(wide, top, bottom):
+        return dict.fromkeys(((x, y) for x in range(X0, X0 + wide) for y in range(top, bottom)), 0)
     u.tick()
-    wide = 36 + width(glyphs, 4, '120')
-    u.paint(FB)
-    assert u.at_stock == {}
-    u.paint(FB2)
-    assert u.at_stock == {}                                             # the second buffer had nothing
-    box = {(x, y) for x in range(X0, X0 + wide) for y in range(52, 102)}
+    large, small = area(36 + width(glyphs, 4, '120'), 52, 102), area(width(glyphs, 0, '120'), 49, 72)
+    assert paint(FB) == {}
+    assert paint(FB2) == large
     u.set(font=S, dot=NO_DOT)
     u.tick()
-    for frame in (FB, FB2):
-        u.paint(frame)
-        assert u.at_stock == dict.fromkeys(box, 0)
-    small = {(x, y) for x in range(X0, X0 + width(glyphs, 0, '120')) for y in range(49, 72)}
+    assert paint(FB) == large
+    assert paint(FB2) == small                                          # not the large box again
+    assert paint(FB) == small
     u.set(font=OFF, dot=NO_DOT)
     u.tick()
-    u.paint(FB)
-    assert u.at_stock == dict.fromkeys(small, 0) and u.texts == []
-    u.paint(FB)
-    assert u.at_stock == {}
+    assert paint(FB2) == small and u.texts == []
+    assert paint(FB) == {}
 
 
 @pytest.mark.parametrize('select, bpm, external, font, text', (
@@ -368,7 +370,7 @@ def test_text(m4emu, images, select, bpm, external, font, text):
 
 
 def test_text_fits(m4emu, images):
-    """Split: the largest font from M down that fits, for every tempo, in what the split leaves."""
+    """Split: S whatever Font Size says, and every tempo fits in what the split leaves."""
     glyphs = images['fonts']
     for external in (0, 1):
         for bpm in (20, 99, 100, 111, 120, 200, 240, 288, 300, 888):
@@ -378,7 +380,7 @@ def test_text_fits(m4emu, images):
             u.tick()
             (text, x, y, font, _), = u.paint()[0]
             assert text == str(bpm) + ' X' * external and x == X0 + 18
-            assert (font == FONT[M]) == (14 + 4 + width(glyphs, FONT[M], text) <= 71)
+            assert font == FONT[S]
             assert 14 + 4 + width(glyphs, font, text) <= 71 + (2 if external else 0), (text, font)
 
 
