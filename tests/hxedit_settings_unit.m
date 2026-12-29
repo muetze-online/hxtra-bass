@@ -1,7 +1,8 @@
 // The window of src/hxedit/settings_window.m on a unit made of a file (tests/test_hxedit_settings.py runs it):
 //   hxedit_settings_unit CATALOG.json SETTINGS FOLDER < commands
 // SETTINGS is the unit's answer to 0x55; FOLDER takes the safety copies. One command a line: set PAGE ITEM VALUE; save FILE; restore FILE;
-// spoil ID (the next write also changes that setting); refuse CODE (the next write answers CODE); old (an HXtra that refuses the records of its settings); off (no unit); show PAGE FILE.png.
+// spoil ID (the next write also changes that setting); refuse CODE (the next write answers CODE); preset N (the next write brings preset N); lose N (after the next write the unit is gone for N
+// questions); old (an HXtra that refuses the records of its settings); off (no unit); show PAGE FILE.png.
 // After each a line of JSON: the status line, an alert, the writes, the unit's settings, the page's values, how often the unit was
 // asked something while it still took over a change (that hangs an HX Stomp).
 #define SELFTEST
@@ -9,13 +10,14 @@
 
 static NSMutableData *unit;
 static NSMutableArray *writes;
-static int spoil = -1, refuse, offline;
+static int spoil = -1, preset = -1, refuse, offline, lose, gone;
 static BOOL floats, old;                                          // old: an HXtra whose 0x19 refuses the records of virtual settings
 static NSDate *busy;                                                // until then the unit takes over a change
 static int early;
 
 static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply) {
     if (offline) return ERR_OFFLINE;
+    if (gone) { gone--; return ERR_OFFLINE; }
     if (busy.timeIntervalSinceNow > 0) early++;
     if (cmd == 0x55) { *reply = [unit copy]; return 0; }
     NSMutableString *hex = [NSMutableString stringWithFormat:@"%02x:", cmd];
@@ -29,6 +31,9 @@ static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply)
     if (cmd != 0x19 || !r || (floats && sid >= 105 && sid <= 116 && (old || p[6] == 0xca))) return ERR_REFUSED;
     [unit replaceBytesInRange:r.range withBytes:p + 6 length:params.length - 6];
     if (spoil >= 0) { HXRecord *r = record_of(records(unit), spoil); ((uint8_t *)unit.mutableBytes)[r.range.location] ^= 1; spoil = -1; }
+    if (preset >= 0) { HXRecord *r = record_of(records(unit), PRESET); ((uint8_t *)unit.mutableBytes)[r.range.location] = preset; preset = -1; }
+    gone = lose;
+    lose = 0;
     return 0;
 }
 
@@ -72,7 +77,8 @@ int main(int argc, char **argv) {
                 NSBitmapImageRep *rep = [v bitmapImageRepForCachingDisplayInRect:v.bounds];
                 [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
                 [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@(file) atomically:YES];
-            } else if (sscanf(line, "spoil %d", &spoil) == 1 || sscanf(line, "refuse %d", &refuse) == 1) continue;
+            } else if (sscanf(line, "spoil %d", &spoil) == 1 || sscanf(line, "refuse %d", &refuse) == 1
+                       || sscanf(line, "preset %d", &preset) == 1 || sscanf(line, "lose %d", &lose) == 1) continue;
             else if (!strncmp(line, "old", 3)) { old = YES; continue; }
             else if (!strncmp(line, "off", 3)) { offline = 1; [w refresh:nil]; }
             NSMutableArray *values = [NSMutableArray array];
