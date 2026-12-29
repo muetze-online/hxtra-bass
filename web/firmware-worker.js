@@ -190,6 +190,7 @@ var SOURCES = [
   "src/m4/page_mode_xl.s",
   "src/m4/phones_block.s",
   "src/m4/preset_color.s",
+  "src/m4/preset_color_hxedit.s",
   "src/m4/preset_color_xl.s",
   "src/m4/preset_keys.s",
   "src/m4/save_fix.s",

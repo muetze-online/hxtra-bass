@@ -1081,12 +1081,12 @@ def _print_summary(sec, cur=None):
 
 def preset_names(lst):
     """Librarian cmd 0x01 result [{key: {0x6d: name, 0x7b, 0x7c, 0x7d}}, ...], in preset order -> [(preset, name)].
-    An entry's key is not its preset number (#239)."""
+    An entry's key is not its preset number (#239). A Helix Floor sends the name alone: [{key: name}, ...]."""
     out = []
     for preset, e in enumerate(lst or []):
         if isinstance(e, dict):
             for info in e.values():
-                name = clean_name(info.get(K_NAME)) if isinstance(info, dict) else None
+                name = clean_name(info.get(K_NAME) if isinstance(info, dict) else info)
                 out.append((preset, name))
     return out
 

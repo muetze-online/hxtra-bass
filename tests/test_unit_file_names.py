@@ -10,6 +10,7 @@ NOT_NAMED_FOR_A_FEATURE = {
     'src/m4/page_mode_xl.s': "tools/patch_menu.py's XL page mode",
     'src/m4/inst_names.s': "inst_level's second file: its names and the name editor, beside inst_level.s",
     'src/m4/numbox.s': "tools/numbox.py's number box, shared by gr and io_meter",
+    'src/m4/preset_color_hxedit.s': "preset_color's second file: its colour in the Variax tunings, for HX Edit's .hlx files",
     'src/m4/preset_keys.s': "tools/patch_menu.py's preset-file key engine",
     'src/m4/strip.s': "tools/patch_menu.py's Global Settings icon strip",
     'src/m4/virtual_settings.s': "tools/patch_menu.py's virtual settings",
