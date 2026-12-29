@@ -12,7 +12,10 @@
 @ +0x11, the values as {u8 type, u32 value} from +0x12) whose first list is shorter than the one noted for the same model gets
 @ the noted values past its own put in, its second list moved up, and both counts raised. Each noted block serves one record: the
 @ one whose values it holds as far as the record's first list goes, so two blocks of one model keep their own values when they
-@ trade places. A record no note holds (an imported or pasted preset) is left alone: a block never takes another's values.
+@ trade places. A record no note holds is left alone. Unlike the Stomp's ek_match nothing tells another preset from this one in
+@ another order: a preset written whole with a block of a noted model and the noted values in its short first list takes that
+@ block's added knobs. The Floor parses and loads its paths one after the other (0x28146c14(model, path, records), path 2 first),
+@ so no place has all the records before the first is applied.
 @ Position independent, behind segment 0, whose SRAM takes the notes; the two entries are 8-byte jumps.
 .syntax unified
 .thumb
