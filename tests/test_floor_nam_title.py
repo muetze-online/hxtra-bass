@@ -19,6 +19,8 @@ CASES = ('nam_title', ALL)
 TITLE_AT, TITLE_ON, IR_NAME = 0x280ac164, 0x280ac16c, 0x280ac8ee        # after the name's copy; the stock title, the IR's name
 KNOB_AT, KNOB_DONE, IR_KNOB = 0x280ad37c, 0x280ad382, 0x280ad38e        # the knobs' painter's end, its return, its IR branch
 TITLE, STYLES = 0x280abe2c, 0x280f835c
+HANDLER, KNOBS = 0x280aeda0, 0x280ad17c        # (view, event); (view, knob on the page, index, block, 0)
+SECOND, NOT_SHOWN = 0x280af10e, 0x280aedda
 BLOCK = 0x29f10000
 AMP, IR = 12, 15
 NAM = (AMP, 380)
@@ -75,11 +77,58 @@ def test_knob(m4emu, e0):
         assert end == run(m4emu, base, KNOB_AT, ends, block)[0] == (IR_KNOB if block[0] == IR else KNOB_DONE) and not m.painted
 
 
+def new_value(m4emu, e0, page, index, block=NAM, params=9):
+    """The edit view gets a parameter's new value (event 6/0x14) with the block's page in view; -> (knobs drawn, titles painted,
+    refreshes)."""
+    m, knobs, titles = machine(m4emu, e0), [], []
+    view, event, gui, number = 0x29f20000, 0x29f21000, 0x29f22000, 1
+    info = struct.pack('<xI7xB', block[1], block[0]) + bytes(7) + struct.pack('<I', params) + bytes(28)
+    m.stub(0x281043e8, lambda m: (m.u8(m.reg('r0'), 0), m.reg('r0', number)))       # the selected block, its first model
+    m.stub(0x28104c9c, lambda m: m.reg('r0', 0))
+    m.stub(0x280928c4, lambda m: m.reg('r0', gui))
+    m.stub(0x281474c0, lambda m: m.reg('r0', 0x1234))
+    m.stub(0x28148ccc, lambda m: (m.write(m.reg('r2'), info[:52]), m.reg('r0', 0)))
+    m.stub(0x2813811c, lambda m: m.reg('r0', 0))
+    m.stub(KNOBS, lambda m: knobs.append((m.reg('r1'), m.reg('r2'))))
+    m.stub(TITLE, lambda m: titles.append((m.read(m.reg('r0') + 1, 4), m.read(m.reg('r1'), 44))))
+    m.stub(0x2808a060)
+    m.write(view, b'\1' + bytes(0xff))
+    m.u8(view + 0x62, page)
+    m.write(gui, bytes(0x1a00))
+    m.write(event, struct.pack('<4xBB2xI4xI8x', 6, 0x14, number, index))
+    assert m.call(HANDLER, view, event) == 0
+    return knobs, titles, [c[:2] for c in m.calls(0x2808a060)]
+
+
+def test_a_new_model_out_of_view_paints_the_title(m4emu, e0):
+    style = fi.read(e0, STYLES + 16 * 44, 44)
+    assert new_value(m4emu, fi.entry0('unbound'), 1, 0) == ([], [], [])         # the base: the old name stays
+    assert new_value(m4emu, e0, 1, 0) == ([], [(struct.pack('<I', 380), style)], [(0, 1)])
+
+
+def test_other_new_values_go_as_in_the_base(m4emu, e0):
+    base = fi.entry0('unbound')
+    cases = [(0, 0, NAM, [(0, 0)]), (0, 5, NAM, [(5, 5)]), (1, 7, NAM, [(1, 7)]), (0, 7, NAM, []), (1, 1, NAM, [])]
+    for page, index, block, knobs in cases + [(1, 0, b, []) for b in OTHERS + ((IR, 1),)]:
+        want = knobs, [], [(0, 1)] * len(knobs)
+        assert new_value(m4emu, e0, page, index, block) == new_value(m4emu, base, page, index, block) == want, (page, index, block)
+
+
+def test_an_index_past_the_parameters_goes_on_in_the_stock_code(m4emu, e0):
+    for params, end in (6, SECOND), (7, NOT_SHOWN):
+        m, reached = machine(m4emu, e0), []
+        m.write(BLOCK, struct.pack('<xI7xBx', 380, AMP))
+        for va in (SECOND, NOT_SHOWN):
+            m.stub(va, lambda m, va=va: (reached.append(va), m.reg('lr', m4emu.RETURN | 1)))
+        m.call(pt.HIDDEN, regs=dict(r3=params, r8=BLOCK, r9=6))
+        assert reached == [end]
+
+
 def test_bytes():
-    """In the app only the two jumps' targets change, and only Entry 0 does."""
+    """In the app only the two jumps' targets and the jump at HIDDEN change, and only Entry 0 does."""
     a, b = fi.entry0('unbound'), fi.entry0('unbound', 'nam_title')
     assert len(a) == len(b)
-    sites = {va + 4 + i for va, _, _ in pt.JUMPS for i in range(4)}
+    sites = {va + 4 + i for va, _, _ in pt.JUMPS for i in range(4)} | {pt.HIDDEN + i for i in range(8)}
     diff = {dst + i for p, n, dst in fo.partition_guard._segments(a) if dst >= 0x28000000
             for i in range(n) if a[p + i] != b[p + i]}
     assert diff and diff <= sites

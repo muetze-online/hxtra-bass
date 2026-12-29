@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-29
+
+- **Fix (Helix Floor): NAM A2 Lite's title follows a Model changed in HX Edit** (`tools/patch_floor_nam_title.py`): with the block's second page open on the unit, the title kept the old capture's name until the page changed. Checked in the emulator, not on a unit.
+
 ## 2026-12-28
 
 - **HXtra bass Edit shows the capture's name on NAM A2 Lite's Model** ([docs/hx-edit.md](docs/hx-edit.md#capture-names-on-nam-a2-lite)): Model was a number only; it now reads like the IR blocks' knob, number and name. Saved values and `.hlx` files stay the same. Make a new copy for it.
