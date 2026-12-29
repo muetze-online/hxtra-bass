@@ -123,19 +123,19 @@ Stock HX Edit's **File > Create Backup** saves the names of Instrument Level's i
 
 ## Snapshots 4–6
 
-Stock HX Edit knows three snapshots on an HX Stomp, so it never shows bank B. A build with More Snapshots and `HX_EDIT_SNAPSHOTS=1` (a build option, see [building](building.md); not in the releases yet) answers a patched copy with all six, and `patch` then changes the copy's program for the HX Stomp: its snapshot field lists six, and you can select, edit, rename and colour snapshots 4–6 and save the preset with them. `plan`, `patch` and `check` say so (`snapshots: six for the HX Stomp`). Stock HX Edit and stock firmware are answered as before.
+Stock HX Edit knows three snapshots on an HX Stomp, so it never shows bank B. A build with More Snapshots and `HX_EDIT_SNAPSHOTS=1` (a build option, see [building](building.md); not in the releases yet) answers a patched copy with all six, and `patch` then changes the copy's program for the HX Stomp: its snapshot field and the menu bar's Snapshots menu list six (⌘1 to ⌘6), and you can select, edit, rename, colour, copy and paste snapshots 4–6, save the preset with them, and export and import it. `plan`, `patch` and `check` say so (`snapshots: six for the HX Stomp`). Stock HX Edit and stock firmware are answered as before.
 
-Tested on an HX Stomp from RAM with HX Edit 3.82 on Apple silicon (2026-12-28): six snapshots shown with names, switching, a block bypassed in snapshot 4 only, a rename, Save Preset; the unit held the same six afterwards, also after loading the preset again.
+Tested on an HX Stomp from RAM with HX Edit 3.82 on Apple silicon (2026-12-28 and 2026-12-29): six snapshots shown with names in the field and the menu, switching, a block bypassed in snapshot 4 only, a rename, Save Preset, Copy Snapshot in 5 and Paste Snapshot in 2, Export Preset and Import Preset; the unit held the same six afterwards, also after loading the preset again.
 
-- **Export and import (`.hlx`) carry snapshots 1–3 only.** HX Edit moves preset files through its librarian, which the copy leaves at three, so that no file ever holds a list of six that stock firmware or stock HX Edit could not read. An import gives the preset on the unit three snapshots and no bank B.
-- **The menu bar's Snapshots menu** gets the entries 4 to 6 with ⌘4 to ⌘6 (`patch` adds them to the copy's menu file; tried on a unit: the six with their names, the choice by click and by ⌘4 to ⌘6). On an Intel Mac they show without a name and do nothing.
-- **Paste Snapshot does not work in the copy, in none of the six.** With six snapshots, HX Edit drops its copied snapshot at every change of snapshot, also from 1 to 2: Paste Snapshot is greyed out there (seen on the unit; the cause is not found). It stays available only in the snapshot that was copied. HX Edit itself keeps the copy with the same firmware; use it to copy a snapshot within 1–3.
+- **Export and import (`.hlx`) carry all six.** The copy reads and writes preset files with six snapshots through commands of its own. On the unit the file keeps its list of three, as stock firmware and stock HX Edit read it, and snapshots 4–6 follow under a key of HXtra's, the way More Snapshots stores its bank B. Snapshots 4–6 that hold no sound, no name and no colour are not stored: such a preset is the file stock firmware would write.
+- An `.hlx` from the copy lists `snapshot0` to `snapshot5`. Stock HX Edit was not tried with one.
+- Setlists, backups and copying or renaming a preset in the list go the same way (the 126 preset files of a unit were read and written back unchanged in the emulator); on a unit only Export Preset and Import Preset were tried.
 - **A preset without bank B** stays as it is while you only look at it or change single values. Undo, Redo and anything else that sends the whole preset give it a bank B of three unused snapshots, as selecting snapshot 4 on the unit would.
 - While the copy is connected, the unit no longer switches to snapshots 1–3 for each read, which is what chopped the sound on snapshots 4–6 (in the emulator; not measured on a unit). With stock HX Edit that stays.
-- Apple silicon only so far. On Intel Macs (also under Rosetta) and on Windows the copy stays at three snapshots.
-- Use the copy only with a build that has the option: `check` compares the two, and firmware without it does not know the copy's two commands.
+- **Intel Macs** (also Rosetta) get the same change in the copy's x86_64 code; it was tested offline only, and there the menu bar's entries 4 to 6 show without a name. **Windows'** `HX Edit.exe` stays at three snapshots.
+- Use the copy only with a build that has the option, and patch it against that build: `check` compares the two. Firmware without the option does not know the copy's five commands, and the copy then reads and writes nothing.
 
-`tools/hxedit_snaps.py` finds the places by function names and the instructions around them and changes all of them or none; its own instructions go into unused bytes of the program. No code of Line 6 is in this repository.
+`tools/hxedit_snaps.py` finds the places by function names and the instructions around them and changes all of them or none, in each of the two codes; its own instructions go into unused bytes of the program. No code of Line 6 is in this repository.
 
 ## Limits
 
