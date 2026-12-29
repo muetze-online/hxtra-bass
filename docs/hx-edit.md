@@ -92,7 +92,7 @@ NAM A2 Lite sits on Xenomorph Fuzz Mono's preset ID with Xenomorph's value types
 
 HX Edit adds up each block's DSP load from its own table and greys out what doesn't fit. Your build reserves more for some blocks than stock: NAM A2 Lite 22.75 % (Xenomorph Fuzz 10 %), Distortion Mix 1 % more on each distortion, the FX Loop gate 0.2 % (stereo 0.4 %), Input Sidechain on the Noise Gate 0.1 % (stereo 0.2 %). The copy takes each block's cost from your `.hxf` and raises HX Edit's figure by the difference, so it never lets through a preset the unit would refuse. `plan` lists every change.
 
-Apart from the two block rows, the names in a backup and the capture names (next sections) only data files of the copy change: in `Contents/Resources` `Helix.sym`, `HelixModelDefs.bin`, `HX_ModelCatalog.bin`, `HX_ModelCatalog.json` and `HelixControls.json`, for the name `Contents/Info.plist` and `Base.lproj/MainMenu.nib`, and a new icon file `HXtraBassEdit.icns`. The program itself stays Line 6's. Every value comes from your own files when you patch: the knobs are the ones your `.hxf` has beyond stock 3.80 (Entry 3 of both images), and each new knob gets the display type that stock knobs with the same range use (dB, Hz with Off, percent, on/off). List knobs whose labels no stock knob has, such as Mode (Full/Xover), get a display type of their own. With `--labels stock` they take a stock type with as many labels instead (Off/On for Full/Xover).
+Apart from the two block rows, the capture names, the window Global Settings and the names in a backup (next sections) only data files of the copy change: in `Contents/Resources` `Helix.sym`, `HelixModelDefs.bin`, `HX_ModelCatalog.bin`, `HX_ModelCatalog.json` and `HelixControls.json`, for the name `Contents/Info.plist` and `Base.lproj/MainMenu.nib`, and a new icon file `HXtraBassEdit.icns`. The program itself stays Line 6's. Every value comes from your own files when you patch: the knobs are the ones your `.hxf` has beyond stock 3.80 (Entry 3 of both images), and each new knob gets the display type that stock knobs with the same range use (dB, Hz with Off, percent, on/off). List knobs whose labels no stock knob has, such as Mode (Full/Xover), get a display type of their own. With `--labels stock` they take a stock type with as many labels instead (Off/On for Full/Xover).
 
 ## Capture names on NAM A2 Lite
 
@@ -120,12 +120,30 @@ Stock HX Edit shows the 8 blocks of the top row. If your build's More Blocks tak
 
 `tools/hxedit_rows.py` finds the places by function names and the instructions around them, in the arm64 and the x86_64 code, and in each code changes all of them or none. `HX Edit.exe` has no function names: the patcher knows HX Edit 3.82's by its SHA-256 and changes the same places by address, all of them or none; any other `HX Edit.exe` stays as it is. No code of Line 6 is in this repository.
 
+## Global Settings on the Mac
+
+HX Edit has no page for the unit's Global Settings. A copy made with this script on a Mac gets a window of its own for them, **Global Settings…** in the menu bar (in the menu that holds Global EQ, or else Window): the pages of the unit's Global Settings on the left, their settings on the right, with the names and the lists of values the unit shows, Line 6's and those HXtra adds (Long Press, BPM Display, GR Meter, Instrument Level and so on, whatever your build has). `patch` and `plan` say `window Global Settings`.
+
+- **Change a setting** and it is on the unit at once. The window writes that one setting only, in the type the unit holds it in, reads all of them back and says so if any other has changed. **Refresh** reads them again after a change at the unit.
+- **Back Up…** saves every setting to a `.hxglobals` file, **Restore…** brings them back. The file holds what the unit itself sent, so nothing is lost that HX Edit's own backup leaves out (see the next section). A restore takes a file of the same kind of unit with the same settings in the same types only, reads everything back and names what differs.
+- **Before the first change** of a session the window saves a copy to `~/Library/Application Support/HXtra bass Edit/Global Settings`.
+- **A restore takes about a second for each setting that differs**; the window is locked meanwhile. It writes them one by one, not with the command that sends all at once (`0x56`): that makes the unit apply some 140 settings in one go, and an HX Stomp hung in it until it was switched off and on. Leave the unit a second after each change with tools of your own too, before you ask it anything.
+- **On an HX Stomp the settings HXtra adds need an HXtra with this change** (or newer) on the unit: before, it took them from its own menu only, and the window says so. Line 6's settings work with any version, stock included.
+- **Not restored**: what comes with the preset (the preset shown, the tempo of a preset, the volume knob's position), and the tuner's own settings, which the unit takes from its menu only. The window names a setting that is not as in the file; a decimal the unit gives back with another last digit counts as the same.
+- With two units connected the window takes the one the copy was made for.
+- Left out: settings that belong to the preset (This Preset) and pages that aren't settings (Global EQ, MIDI, Wi-Fi). Instrument names show at the unit only, but Back Up… and Restore… carry them.
+
+It needs `pip install unicorn` and Apple's command line tools (`xcode-select --install`), because the window is compiled from `src/hxedit/settings_window.m` on your Mac and the list of settings is read out of your `.hxf` by running its menu code in an emulator. Without them the copy is made as before, without the window, and `patch` says why. A copy from the setup page and one for Windows don't have the window.
+
+`tools/hxedit_settings.py` adds the window as a library beside the program and one load command to the program (arm64 and x86_64). The window finds HX Edit's functions by name and sends the editor's own commands: `0x55` reads all settings, `0x19` writes one.
+
 ## Instrument Level: the names in a backup
 
 Stock HX Edit's **File > Create Backup** saves the names of Instrument Level's instruments with the global settings, but its **Restore From Backup** loses them: it sends four of the twelve integers that hold them as on/off or a float. The unit then keeps the names it has. If your build has Instrument Level, `patch` makes those four integers in the copy's own table of the global settings (four bytes in each of the program's codes), so a restore with **Global Settings** ticked brings the names back, also from a backup stock HX Edit made. Tried on an HX Stomp with HX Edit 3.82 on Apple Silicon: all seven names came back into the unit's settings; Active Instr. shows them after the unit's next save of its global settings. `patch` and `check` say so (`Restore From Backup brings them back`); a copy made before 2026-12-27 doesn't have it, make a new one.
 
 - The levels, the active instrument and the other settings HXtra adds don't come back from a restore: they stay as they are on the unit.
 - `patch` and the setup page both make the change; a Mac copy the setup page made before 2026-12-27 doesn't have it. Intel Macs and Windows' `HX Edit.exe` get the same change (tested offline only).
+- On a Mac the window above has a backup of its own that carries all settings of the unit, names included, whatever HX Edit's table knows.
 - `tools/hxedit_globals.py` finds the table by its rows, in each code exactly one, or that code stays as it is.
 
 ## Helix Floor

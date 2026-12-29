@@ -1,0 +1,383 @@
+"""tools/hxedit_settings.py and the window src/hxedit/settings_window.m of a patched HX Edit.
+
+The window runs on a unit made of a file (hxedit_settings_unit.m) with settings made up here, so its tests need no Line 6 file, only
+the Mac's compiler. The catalog comes from an image: from HX_STOMP_HXF with this tree's HXtra settings built in, and from the files in
+HXTRA_TEST_IMAGES; the load command goes into the program of HX_EDIT_APP (read only) as well as into one made up here."""
+import base64
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+
+import pytest
+
+import hxedit_patch
+import hxedit_settings as hs
+import setting_ids
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ONE = 1 << 24
+IMAGES = [p for p in os.environ.get('HXTRA_TEST_IMAGES', '').split(os.pathsep) if p]
+mac = pytest.mark.skipif(sys.platform != 'darwin' or not shutil.which('clang'), reason='needs the Mac\'s compiler')
+
+
+# ---------------------------------------------------------------- settings and a catalog of our own
+def item(sid, name, kind, low, high, default, choices=None, **more):
+    out = dict(id=sid, name=name, type=kind, min=low, max=high, default=default, **more)
+    out.update({'unit': ''} if kind == 'float' else {'choices': [[v, str(v)] for v in (choices or range(low, high + 1))]})
+    return out
+
+
+def packed(name, cid, first, bits, xor=0, choices=None):
+    return hs._packed(name, cid, first, bits, xor, [[v, str(v)] for v in (choices or range(1 << bits))])
+
+
+def a_catalog(floats):
+    return dict(device='Test', device_id=1, floats=floats, containers={'105': 0, '114': 5}, pages=[
+        dict(title='Stock', items=[item(150, 'Pad', 'bool', 0, 1, 0), item(190, 'Trim', 'float', -60.0, 18.0, 0.0),
+                                   item(20, 'Channel', 'int', 0, 300, 0), item(33, 'Tuning', 'int', -300, 300, 0)]),
+        dict(title='HXtra', items=[packed('A', 105, 0, 4), packed('B', 105, 4, 6, 0, range(-30, 31)), packed('C', 114, 0, 3, 5)])])
+
+
+def number(v):
+    if isinstance(v, bool):
+        return b'\xc3' if v else b'\xc2'
+    if isinstance(v, float):
+        return b'\xca' + struct.pack('>f', v)
+    if 0 <= v < 128:
+        return bytes([v])
+    if v < 0:
+        return struct.pack('>b', v) if v >= -32 else b'\xd2' + struct.pack('>i', v)
+    return b'\xcc' + bytes([v]) if v < 256 else b'\xcd' + struct.pack('>H', v) if v < 1 << 16 else b'\xce' + struct.pack('>I', v)
+
+
+def pack(stores):
+    """The unit's answer to 0x55: {store: [{ID: value}, ...]}."""
+    out = bytes([0x80 | len(stores)])
+    for store, settings in stores.items():
+        out += bytes([store, 0xdc]) + struct.pack('>H', len(settings))
+        for sid, value in settings.items():
+            out += b'\x81' + number(sid) + number(value)
+    return out
+
+
+def a_unit(**containers):
+    main = {i: 0 for i in range(137)}
+    main.update({15: 120.0, 33: -200, 20: 3, 105: 1.0, 114: 1.0, **{int(k[1:]): v for k, v in containers.items()}})
+    return {0: {150: False, 157: -3.5}, 1: {190: 1.5}, 2: main, 3: {0: 1.0, 105: 4}, 4: {}}
+
+
+@pytest.fixture(scope='module')
+def program(tmp_path_factory):
+    out = str(tmp_path_factory.mktemp('unit') / 'unit')
+    subprocess.run(['clang', '-fobjc-arc', '-framework', 'Cocoa', '-o', out, os.path.join(HERE, 'hxedit_settings_unit.m')], check=True)
+    return out
+
+
+@pytest.fixture
+def window(program, tmp_path):
+    def run(stores, *commands, floats=True):
+        (tmp_path / 'catalog.json').write_text(json.dumps(a_catalog(floats)))
+        (tmp_path / 'unit.bin').write_bytes(stores if isinstance(stores, bytes) else pack(stores))
+        r = subprocess.run([program, *(str(tmp_path / n) for n in ('catalog.json', 'unit.bin', 'copies'))], input='\n'.join(commands) + '\n',
+                           capture_output=True, text=True, check=True, timeout=60)
+        out = [json.loads(line) for line in r.stdout.splitlines()]
+        for o in out:
+            o['unit'] = base64.b64decode(o['unit'])
+            assert o['early'] == 0, 'the unit was asked while it took over a change'
+        return out
+    run.copies = tmp_path / 'copies'
+    return run
+
+
+def with_value(stores, store, sid, value):
+    return pack({k: {**v, sid: value} if k == store else v for k, v in stores.items()})
+
+
+# ---------------------------------------------------------------- the window
+@mac
+@pytest.mark.parametrize('page, row, value, store, sid, stored', [
+    (0, 0, 1, 0, 150, True), (0, 1, -12.5, 1, 190, -12.5), (0, 2, 300, 2, 20, 300), (0, 3, -7, 2, 33, -7), (0, 3, -300, 2, 33, -300)])
+def test_own_setting_goes_in_its_type_and_alone(window, page, row, value, store, sid, stored):
+    stores = a_unit()
+    got, = window(stores, f'set {page} {row} {value}')
+    assert [w[:2] for w in got['writes']] == ['19'] and not got['alert'] and got['status'].endswith(' is set.')
+    assert got['values'][row] == value
+    want = with_value(stores, store, sid, stored)
+    # an integer may come in a longer form of MessagePack: compare as values with types
+    assert unpack(got['unit']) == unpack(want)
+
+
+def unpack(data):
+    """[(store, ID, type, value)] with hxedit's own reader's rules, in Python."""
+    out, at = [], 1
+
+    def value(at):
+        t = data[at]
+        if t < 0x80:
+            return int, t, at + 1
+        if t >= 0xe0:
+            return int, t - 256, at + 1
+        if t in (0xc2, 0xc3):
+            return bool, t == 0xc3, at + 1
+        code = {0xca: '>f', 0xcc: '>B', 0xcd: '>H', 0xce: '>I', 0xd2: '>i'}[t]
+        return float if t == 0xca else int, struct.unpack_from(code, data, at + 1)[0], at + 1 + struct.calcsize(code)
+    for _ in range(data[0] & 15):
+        store, count = data[at], struct.unpack_from('>H', data, at + 2)[0]
+        at += 4
+        for _ in range(count):
+            _, sid, at = value(at + 1)
+            kind, v, at = value(at)
+            out.append((store, sid, kind, v))
+    assert at == len(data)
+    return out
+
+
+@mac
+def test_virtual_setting_changes_its_bits_only(window):
+    stores = a_unit(c105=0x3f5, c114=5)
+    got = window(stores, 'set 1 0 9', 'set 1 1 -30', 'set 1 2 0', 'set 1 2 4')
+    assert all([w[:2] for w in g['writes']] == ['19'] and not g['alert'] for g in got)
+    assert unpack(got[0]['unit']) == unpack(with_value(stores, 2, 105, 0x3f9))
+    assert dict((s, v) for st, s, _, v in unpack(got[1]['unit']) if st == 2)[105] == (-30 & 63) << 4 | 9
+    assert unpack(got[2]['unit']) == unpack(got[1]['unit'])                                 # 114 holds 5: C is 0 already
+    assert (2, 114, int, 1 | ONE) in unpack(got[3]['unit'])                                 # 1 alone would read as unset
+    assert got[3]['values'] == [9, -30, 4]
+
+
+@mac
+def test_record_without_hxtra_values_starts_at_the_defaults(window):
+    got = window(a_unit(), 'show 1 /dev/null', 'set 1 2 3')
+    assert got[0]['values'] == [0, 0, 0]
+    assert (2, 114, int, 6) in unpack(got[1]['unit']) and (2, 105, float, 1.0) in unpack(got[1]['unit'])
+
+
+@mac
+def test_floor_sends_the_record_itself(window):
+    stores = a_unit(c105=0x3f5, c114=5)
+    got, = window(stores, 'set 1 0 9', floats=False)
+    assert [w[:10] for w in got['writes']] == ['19:8276cd0'] and got['unit'] and (2, 105, int, 0x3f9) in unpack(got['unit'])
+
+
+@mac
+def test_first_change_saves_what_was_there(window):
+    stores = a_unit()
+    window(stores, 'set 0 0 1', 'set 0 2 7')
+    copy, = os.listdir(window.copies)
+    assert base64.b64decode(json.loads((window.copies / copy).read_text())['settings']) == pack(stores)
+
+
+@mac
+def test_says_when_another_setting_changed(window):
+    got, = window(a_unit(), 'spoil 40', 'set 0 2 7')
+    assert got['alert'].startswith('Other settings changed too') and ' 40 ' in got['alert']
+
+
+@mac
+def test_refused_write_is_said(window):
+    got = window(a_unit(c105=0), 'refuse -116', 'set 1 0 3', 'refuse -21', 'set 0 2 7')
+    assert 'still starting up' in got[0]['status'] and got[0]['values'][0] == 0
+    assert 'error -21' in got[1]['status'] and got[1]['values'][2] == 3
+
+
+@mac
+def test_no_unit(window):
+    got = window(a_unit(), 'off', 'set 0 2 7')
+    assert all(g['status'] == 'No unit connected.' and g['values'] == [None] * 4 and not g['writes'] for g in got)
+
+
+@mac
+def test_restore_brings_back_every_setting(window, tmp_path):
+    stores, f = a_unit(c105=0x3f5), tmp_path / 'all.hxglobals'
+    got = window(stores, f'save {f}', 'set 0 1 9', 'set 1 0 2', 'set 0 3 5', f'restore {f}')
+    assert got[-1]['unit'] == pack(stores) != got[-2]['unit']
+    assert [w[:2] for w in got[-1]['writes']] == ['19'] * 3 and got[-1]['status'].startswith('Restored: every setting')
+
+
+@mac
+def test_restore_of_a_record_without_hxtra_values_writes_the_defaults(window, tmp_path):
+    f = tmp_path / 'all.hxglobals'
+    got = window(a_unit(), f'save {f}', 'set 1 2 3', f'restore {f}')
+    assert (2, 114, int, 5) in unpack(got[-1]['unit']) and not got[-1]['alert'] and got[-1]['values'] == [0, 0, 0]
+
+
+@mac
+def test_restore_takes_a_rounded_float_for_the_same(window, tmp_path):
+    stores, f = a_unit(), tmp_path / 'all.hxglobals'
+    stores[1][190] = 0.029996931552886963                                                   # as an HX Stomp gave them, before and after
+    got = window(stores, f'save {f}')
+    stores[1][190] = 0.029996871948242188
+    got, = window(stores, f'restore {f}')
+    assert got['status'].startswith('Restored: every setting') and not got['alert'] and not got['writes']
+    stores[1][190] = 0.0301
+    got, = window(stores, f'restore {f}')
+    assert [w[:8] for w in got['writes']] == ['19:8276c'] and got['status'].startswith('Restored: every setting')
+
+
+@mac
+def test_restore_names_what_the_unit_refuses_and_sends_the_rest(window, tmp_path):
+    stores, f = a_unit(c105=0x3f5), tmp_path / 'all.hxglobals'
+    f.write_text(json.dumps({'format': 'hxtra global settings 1', 'device': 'Test',
+                             'settings': base64.b64encode(with_value({**stores, 0: {**stores[0], 150: True}}, 2, 105, 3)).decode()}))
+    got, = window(stores, 'old', f'restore {f}')
+    assert got['alert'].startswith('Restored, but not all') and got['alert'].endswith(': 105') and got['values'][0] == 1
+
+
+@mac
+def test_restore_stops_when_the_unit_goes(window, tmp_path):
+    f = tmp_path / 'all.hxglobals'
+    got = window(a_unit(), f'save {f}', 'set 0 0 1', 'set 0 2 7', 'refuse -28', f'restore {f}')
+    assert got[-1]['alert'].startswith('Not everything restored') and len(got[-1]['writes']) == 1
+
+
+@mac
+def test_older_hxtra_refuses_its_own_settings(window):
+    stores = a_unit(c105=0x3f5)
+    got, = window(stores, 'old', 'set 1 0 9')
+    assert 'A newer HXtra' in got['status'] and got['unit'] == pack(stores) and got['values'][0] == 5
+
+
+@mac
+@pytest.mark.parametrize('spoilt, why', [
+    (lambda s: with_value(s, 2, 15, 120), 'Setting 15'), (lambda s: with_value(s, 0, 150, 0), 'Setting 150'),
+    (lambda s: pack({**s, 1: {}}), 'another number'), (lambda s: pack(s)[:-1], 'no Global Settings'), (lambda s: b'', 'no Global Settings')])
+def test_restore_refuses_what_would_reset_the_unit(window, tmp_path, spoilt, why):
+    f = tmp_path / 'bad.hxglobals'
+    f.write_text(json.dumps({'format': 'hxtra global settings 1', 'device': 'Test', 'settings': base64.b64encode(spoilt(a_unit())).decode()}))
+    got, = window(a_unit(), f'restore {f}')
+    assert got['alert'].startswith('Nothing restored') and why in got['alert'] and not got['writes']
+
+
+@mac
+def test_restore_refuses_other_files(window, tmp_path):
+    f, g = tmp_path / 'other.hxglobals', tmp_path / 'text'
+    f.write_text(json.dumps({'format': 'hxtra global settings 1', 'device': 'Other', 'settings': ''}))
+    g.write_text('[1]')
+    got = window(a_unit(), f'restore {f}', f'restore {g}')
+    assert 'another unit' in got[0]['alert'] and 'no file of this window' in got[1]['alert'] and not got[0]['writes'] + got[1]['writes']
+
+
+@mac
+def test_library_builds_for_both_codes(tmp_path):
+    out = str(tmp_path / hs.LIBRARY)
+    hs.build(out)
+    assert set(subprocess.run(['lipo', '-archs', out], capture_output=True, text=True).stdout.split()) == {'arm64', 'x86_64'}
+
+
+# ---------------------------------------------------------------- the load command
+def a_program(room=400):
+    """A Mach-O with one segment of one section, ROOM bytes behind the load commands."""
+    size = 72 + 80
+    first = 32 + size + room
+    seg = struct.pack('<2I16s4Q4I', 0x19, size, b'__TEXT', 0, 4096, 0, 4096, 5, 5, 1, 0)
+    sec = struct.pack('<16s16s2Q8I', b'__text', b'__TEXT', first, 8, first, 0, 0, 0, 0, 0, 0, 0)
+    return (struct.pack('<8I', 0xfeedfacf, 0x0100000c, 0, 2, 1, size, 0, 0) + seg + sec).ljust(first, b'\0') + b'code' * 2
+
+
+def test_load_command_is_added_once():
+    data = a_program()
+    new = hs.add_load(data)
+    assert len(new) == len(data) and hs.add_load(new) == new and new[-8:] == b'code' * 2
+    at, cmd, size = hs.loads(new)[-1]
+    assert cmd == 0xc and size % 8 == 0 and new[at + 24:].split(b'\0')[0] == hs.LOAD.encode() and hs._loaded(new, 0) and not hs._loaded(data, 0)
+
+
+def test_no_room_leaves_the_program():
+    with pytest.raises(hs.SettingsError, match='no room'):
+        hs.add_load(a_program(room=40))
+
+
+def test_copy_without_a_window_says_why(tmp_path):
+    """hxedit_patch: a copy whose program this does not know, or made elsewhere than on a Mac, is made without the window."""
+    app = tmp_path / 'A.app'
+    (app / 'Contents' / 'Resources').mkdir(parents=True)
+    (app / 'Contents' / 'Resources' / 'HelixModelDefs.bin').write_bytes(b'')
+    assert 'program is not here' in hxedit_patch.patch_settings(str(app), 'image.hxf') or sys.platform != 'darwin'
+    win = tmp_path / 'win'
+    (win / 'res').mkdir(parents=True)
+    (win / 'res' / 'HelixModelDefs.bin').write_bytes(b'')
+    assert 'on a Mac' in hxedit_patch.patch_settings(str(win), 'image.hxf')
+
+
+# ---------------------------------------------------------------- the catalog
+def test_stored_number_of_the_default():
+    def stored(reads, default):
+        return hs._stored({'reads': reads, 'default': default}, default)
+    assert stored([0, 1, 2, 0], 0) == 0
+    assert stored([5, 4, 7, 6, 1, 0, 5, 5], 5) == 0                      # XORed with the default
+    assert stored([2, 2, 0, 1, 2, 3, 2, 2], 2) == 4                      # two added; 0, 1, 6, 7 are out of range
+    assert stored([1, 0], 1) == 0
+
+
+def _names(cat):
+    return {i['name'] for p in cat['pages'] for i in p['items']}
+
+
+def check_catalog(cat):
+    """What the window relies on, for any image: each setting once, a text for each value, bits that no two settings share."""
+    items = [i for p in cat['pages'] for i in p['items']]
+    ids = [i['id'] for i in items if i['id']]
+    assert len(items) > 30 and len(set(ids)) == len(ids) and all(p['title'] and p['items'] for p in cat['pages'])
+    used = {}
+    for i in items:
+        assert i['name'] and i['type'] in ('bool', 'int', 'float') and i['min'] <= i['default'] <= i['max']
+        assert (i['type'] == 'float') == ('choices' not in i)
+        if 'field' in i:
+            cid, first, bits = i['field']
+            assert used.get(cid, 0) & (mask := ((1 << bits) - 1) << first) == 0, i['name']
+            used[cid] = used.get(cid, 0) | mask
+            values = [v for v, _ in i['choices']]
+            assert [i['reads'][s] for s in i['stores']] == values and i['default'] in values and len(i['reads']) == 1 << bits
+            assert i['reads'][cat['containers'][str(cid)] >> first & (1 << bits) - 1] == i['default']
+        elif i['type'] != 'float':
+            assert len(i['choices']) > 1 and all(t for _, t in i['choices']), i['name']
+    return items
+
+
+@pytest.mark.firmware
+def test_catalog_of_the_built_menu():
+    """The stock Stomp's menu with every HXtra setting of this tree: the bits found by trying are those of setting_ids."""
+    pytest.importorskip('unicorn')
+    if not IMAGES:
+        pytest.skip('HXTRA_TEST_IMAGES is not set')
+    want, seen, stomps = setting_ids.packing(), 0, 0
+    for path in IMAGES:
+        cat = hs.catalog(path)
+        items = check_catalog(cat)
+        if cat['floats']:
+            stomps += 1
+            for i in items:
+                if 'field' in i and i['id']:
+                    assert tuple(i['field']) == tuple(want[i['id']]), i['name']
+                    seen += 1
+            if 'Inst 1 Level' in _names(cat):
+                assert {f'Inst {n} Level' for n in range(1, 8)} <= _names(cat)
+    assert seen or not stomps
+
+
+@pytest.mark.firmware
+def test_catalog_of_stock():
+    pytest.importorskip('unicorn')
+    path = os.environ.get('HX_STOMP_HXF')
+    if not path:
+        pytest.skip('HX_STOMP_HXF is not set')
+    cat = hs.catalog(path)
+    assert not [i for i in check_catalog(cat) if 'field' in i] and cat['device'] == 'HX Stomp' and cat['containers'] == {}
+
+
+@pytest.mark.firmware
+def test_load_command_in_hx_edit():
+    app = os.environ.get('HX_EDIT_APP')
+    if not app:
+        pytest.skip('HX_EDIT_APP is not set')
+    import hxedit_globals
+    import hxedit_rows
+    with open(hxedit_patch.program(app), 'rb') as f:
+        data = f.read()
+    new = hs.add_load(data)
+    slices = hxedit_globals._slices(new)
+    assert set(slices) == {'arm64', 'x86_64'} and all(hs._loaded(new, s) for s, _, _ in slices.values())
+    assert hxedit_globals.state(new) == hxedit_globals.state(data)
+    assert hxedit_rows.patch(new)[2] == hxedit_rows.patch(data)[2]
