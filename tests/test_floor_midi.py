@@ -284,13 +284,44 @@ def test_which_positions_are_looked_at(unit):
     unit.blocks[1] = [517, True, knobs()]
     assert unit.looked_at() == every and unit.looked_at(RESCAN - 1) == [] and unit.looked_at() == every
     unit.blocks[12] = midi(number=9)
-    assert unit.ticks(5 * (RESCAN - 1)) == [] and unit.ticks() == [(CC, 1, 9, 127)], 'an added block sends within a second'
+    assert unit.ticks(5 * RESCAN) == [], 'an added block is found within a second, and sends nothing'
     assert unit.looked_at(2) == [12, 12]
     del unit.blocks[12]
     assert unit.looked_at(2) == [12], 'a removed one is let go'
     unit.blocks[30] = midi(number=5)
     unit.load()
     assert unit.ticks() == [(CC, 1, 5, 127)], 'after a load at once'
+
+
+def test_a_block_placed_sends_nothing_until_it_turns(unit):
+    """As on the HX Stomp (#328): the model browser places the block as its cursor lands on it, with Num 0 and On 127, a Bank
+    Select (CC 0) of 127."""
+    unit.looked_at()
+    unit.blocks[12] = midi(number=0)
+    assert unit.ticks(5 * RESCAN) == [], 'not at the next full look, nor the looks after'
+    assert unit.looked_at() == [12], 'yet looked at as a MIDI block'
+    unit.blocks[12][2]['number'] = 9
+    unit.blocks[12][1] = False
+    assert unit.ticks() == [(CC, 1, 9, 0)]
+    unit.blocks[12][1] = True
+    assert unit.ticks() == [(CC, 1, 9, 127)]
+
+
+def test_the_browser_passing_over_the_model_sends_nothing(unit):
+    unit.looked_at()
+    for _ in range(3):                  # the cursor onto MIDI, off to the next model, and back
+        unit.blocks[12] = midi(number=0)
+        assert unit.ticks(5 * RESCAN) == []
+        unit.blocks[12] = [517, True, knobs(number=0)]
+        assert unit.ticks(5 * RESCAN) == []
+
+
+def test_a_block_placed_sends_when_a_preset_loads_with_it(unit):
+    unit.looked_at()
+    unit.blocks[12] = midi(number=9)
+    assert unit.ticks(5 * RESCAN) == []
+    unit.load()                         # saved, then loaded again
+    assert unit.ticks() == [(CC, 1, 9, 127)]
 
 
 @pytest.mark.parametrize('preset_id', (380, 517, 519, 518 & 0xff, 518 + 0x100, 0))

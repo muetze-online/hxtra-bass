@@ -12,7 +12,8 @@
 @   fm_booted  the boot sets those callbacks, after its own preset load, which no event names: the looks send nothing before it (a boot
 @              after an update loads other presets to rebuild them), and the first look after it sends the boot's preset
 @ Every block position is looked up after a load and once a second (RESCAN); the looks between take only the positions a MIDI
-@ block held, so a preset without one costs a byte compare, and a block added in HX Edit sends within a second.
+@ block held, so a preset without one costs a byte compare, and a block added is found within a second. A block just placed sends
+@ nothing until it turns or a preset loads with it: its default Num 0 with On 127 would be a Bank Select (the HX Stomp's #328).
 @ Each enters through an 8-byte jump over a firmware function's first instructions, which are replayed here.
 .syntax unified
 .thumb
@@ -22,7 +23,8 @@
 .equ SLOTS, 40                      @ the block positions: 20 a DSP (1A, 1B, 2A, 2B in tens), in and out blocks among them
 .equ KIND_CC, 3
 .equ KIND_PC, 5
-.equ UNKNOWN, 0xff
+.equ UNKNOWN, 0xff                  @ a slot's state after a load: the block found there sends
+.equ PLACED, 0xfe                   @ no MIDI block at the last look: one found there was just placed, and takes its state silently
 .equ WRITING, 5 + 2 * SLOTS         @ fm_data + WRITING: 1 while a load or HX Edit's edit-buffer write rebuilds the preset
 .equ SCAN_STATE, 0x28175ad8         @ the switches' scan: its running flag
 .equ SCAN_REST, 0x2808b6c9
@@ -153,7 +155,7 @@ fm_count:
     movs r4, #0                     @ the block position
 fm_slot:
     add.w r6, r11, #5
-    add r6, r4                      @ its last state: 0 off, 1 on, UNKNOWN; SLOTS on, 1 if a MIDI block was there
+    add r6, r4                      @ its last state: 0 off, 1 on, UNKNOWN, PLACED; SLOTS on, 1 if a MIDI block was there
     ldr r0, [sp, #0x60]
     cbnz r0, fm_at
     ldrb.w r0, [r6, #SLOTS]
@@ -191,6 +193,8 @@ fm_at:
     cmp r0, r7
     beq fm_next
     strb r7, [r6]
+    cmp r0, #PLACED
+    beq fm_next                     @ a block just placed: its default Num 0 with On 127 would be a Bank Select
     movs r1, #0
     bl fm_param
     mov r8, r0                      @ Chan
@@ -248,7 +252,7 @@ fm_ch:
 fm_none:
     ldrb.w r0, [r11, #WRITING]
     cbnz r0, fm_next                @ a look that began before the write: the lookup may have failed at a block that stays
-    movs r0, #UNKNOWN               @ no MIDI block here: when one comes, its message
+    movs r0, #PLACED                @ no MIDI block here: one that comes takes its state silently
     strb r0, [r6]
     movs r0, #0
     strb.w r0, [r6, #SLOTS]
