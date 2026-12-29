@@ -9,8 +9,9 @@
 @                 else. No setting's accessor, no float
 @   exp_home      the Home view's paint: what the last paint had of ours goes black, the paint before ours, then the two bars
 @ A stale controller's bar is an outline: what it moves is at the stored value, not where the pedal stands.
-@ Each text, EXP2 over the number in the firmware's font, takes the first of its bar's places that no output's image and no light of the
-@ gain reduction meter touches (geometry), from the bar's lower end up; the upper one has a last place for the number alone.
+@ Each text, EXP2 over the number in the firmware's font, takes the first of its bar's places that no output's image and nothing of the
+@ gain reduction meter touches (geometry), from the bar's lower end up; the upper one has a last place for the number alone. The meter's
+@ bars count unlit too (gr_top): else the text would move at each start and end of a reduction.
 @ Position independent. The build puts VIRTUAL_GET (patch_floor_virtual.head) in front.
 .syntax unified
 .thumb
@@ -324,7 +325,13 @@ geometry:                           @ r7 upper or lower, r8 the view, r11 the fr
 4:  add.w r9, r9, #0x4c
     subs.w r12, r12, #1
     bne 3b
-    subs.w r2, r2, #METER_TOP       @ its rows among the meter's: free while they are black
+    ldr.w r3, exp_gr_top
+    cbz r3, 0f
+    ldr r3, [r3]                    @ the meter's bars that reach under the texts, lit or not
+    cbz r3, 0f
+    cmp r3, r2
+    blt 6b
+0:  subs.w r2, r2, #METER_TOP       @ its rows among the meter's: free while they are black (its numbers)
     ble 5f
     ldr r3, =2 * (METER_TOP * W + BOX_X)
     add r3, r11
@@ -484,6 +491,7 @@ fill:                               @ r0 x, r1 y, r2 width, r3 height, r10 the c
 .balign 4
 exp_next_tick: .word 0              @ tools/patch_floor_exp_display.py: what the two literals held
 exp_next_home: .word 0
+exp_gr_top: .word 0                 @ the GR Meter's gr_top, 0 without the meter
 drive_rest: .word DRIVE_REST
 restore_rest: .word RESTORE_REST
 snapshot_rest: .word SNAPSHOT_REST

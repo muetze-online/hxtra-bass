@@ -456,8 +456,30 @@ def test_a_layout_that_changes_during_a_paint(make):
         assert all(px[y * W + x] == 0x4210 for x, y in icons) and u.shows(SPLIT_AT) == [('EXP2', '100'), ('EXP3', '100')]
 
 
+def test_the_meters_bars_unlit(m4emu, base):
+    """Bars of the gain reduction meter that reach under the lower text (gr_top): it stays over path 2's output, lit or not, and does not move
+    for bars that end below it, nor beside other outputs that leave it there anyway."""
+    u = Unit(m4emu, base, features=ALL)
+    top = u.m.u32(u.m.u32(HOME_LIT) - 1 - ep.module()[1]['exp_home'] + ep.module()[1]['exp_gr_top'])
+    side = u.m.u32(top + 4)
+    assert top and [u.m.u32(side + k) for k in (0, 4)] == [0, 0]            # gr_exp right behind it
+    first = u.m.u32(HOME_LIT) - 1 - ep.module()[1]['exp_home'] + ep.module()[1]['exp_next_home']
+    u.m.u32(first, HOME | 1)                                                # the stand-in for the paints before ours, the meter's too
+    u.layout(*PLAIN)
+    for row, place in ((0, 290), (320, 290), (319, 221), (314, 221), (308, 221), (0, 290)):
+        u.m.u32(top, row)
+        for _ in range(2):
+            u.paint()
+            assert u.shows((166, place))[1] == ('EXP3', '--'), row
+    u.layout(*LAYOUTS['both split'][0])
+    for row in (308, 0):
+        u.m.u32(top, row)
+        u.paint()
+        assert u.shows(SPLIT_AT)[1] == ('EXP3', '--')
+
+
 def test_the_meter_beside_the_lower_text(make):
-    """Two XL bars of the gain reduction meter at Middle reach up to row 308: the lower text goes over path 2's output, and comes back."""
+    """What the gain reduction meter has on the screen from row 308 on, its numbers: the lower text goes over path 2's output, and comes back."""
     def light(m):
         if u.lit is not None:
             m.write(FB + 2 * (u.lit[1] * W + u.lit[0]), b'\x10\x42')
