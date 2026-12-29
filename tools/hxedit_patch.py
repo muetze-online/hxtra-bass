@@ -1448,6 +1448,39 @@ def check_names(app, image):
     return [f'{MARKER} says the instrument names are kept, but {a} is not changed' for a, v in names_state(app).items() if v is not True]
 
 
+def patch_settings(app, image, write=True):
+    """The window "Global Settings" in the copy (hxedit_settings): 'shown', or why the copy has none. WRITE False: only say
+    whether this computer can make it."""
+    if layout(app) == 'win' or sys.platform != 'darwin':
+        return 'only a copy of the Mac\'s HX Edit made with this script on a Mac gets it'
+    path = program(app)
+    if not os.path.isfile(path):
+        return 'the program is not here'
+    import hxedit_settings
+    try:
+        if write:
+            hxedit_settings.install(path, resources(app), image)
+        else:
+            hxedit_settings.catalog(image)
+    except ImportError as e:
+        return f'it needs the Python package {e.name} (pip install {e.name})'
+    except hxedit_settings.SettingsError as e:
+        return str(e)
+    return 'shown'
+
+
+def check_settings(app):
+    """check's part for the window: a copy whose note says 'shown' has all of it."""
+    mk = os.path.join(resources(app), MARKER)
+    if not os.path.exists(mk):
+        return []
+    with open(mk) as f:
+        if json.load(f).get('settings') != 'shown':
+            return []
+    import hxedit_settings
+    return [] if hxedit_settings.installed(program(app), resources(app)) else [f'{MARKER} says it has the window Global Settings, but parts are missing']
+
+
 def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME, shared='model', icon='make'):
     """Patch the copy APP for IMAGE and name it NAME (brand_app; ICON as there). Returns the plan; a second call for
     the same image changes nothing."""
@@ -1499,6 +1532,7 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     note['names'] = plan['names'] = patch_names(app, image)
     hxedit_irnames.write(plan, program(app))
     note['slot_names'] = plan['slot_names']
+    note['settings'] = plan['settings'] = patch_settings(app, image)
     note['branded'] = brand_app(app, name, log, icon)
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)
@@ -1695,6 +1729,10 @@ def report(plan, log=print):
     if plan.get('slot_names'):
         import hxedit_irnames
         log(hxedit_irnames.said(plan))
+    if plan.get('settings') == 'shown':
+        log('+ window Global Settings, with HXtra\'s settings')
+    elif plan.get('settings'):
+        log(f'! no window Global Settings: {plan["settings"]}')
 
 
 def check_rows(app, image):
@@ -1776,7 +1814,7 @@ def check(app, image, stock):
     st = {m['name']: m for m in e3_models(stock)}
     add = added_knobs(list(st.values()), e3_models(image))
     add.pop(None)
-    bad = check_rows(app, image) + check_names(app, image)
+    bad = check_rows(app, image) + check_names(app, image) + check_settings(app)
     for name, names in cat.sym.items():
         if name not in st:
             continue
@@ -2272,6 +2310,7 @@ def main(argv=None):
             plan['names'] = patch_names(args.app, args.image, write=False)
             import hxedit_irnames
             hxedit_irnames.plan_names(plan, im, program(args.app), INDEX_TYPE)
+            plan['settings'] = patch_settings(args.app, args.image, write=False)
             report(plan)
         elif args.cmd == 'patch':
             if args.src:
