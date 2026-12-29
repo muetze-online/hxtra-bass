@@ -269,7 +269,7 @@ static NSArray<HXRecord *> *records(NSData *all) {
     return c.p == c.end && out.count ? out : nil;
 }
 
-enum { MAIN = 2, TEMPO = 15 };                                                  // stores 0 (I/O), 1 and 2 have IDs of one numbering; 3 and 4 their own
+enum { MAIN = 2, TEMPO = 15, PRESET = 28 };                                                  // stores 0 (I/O), 1 and 2 have IDs of one numbering; 3 and 4 their own
 
 static HXRecord *record_of(NSArray<HXRecord *> *all, int sid) {
     for (HXRecord *r in all) if (r.store <= MAIN && r.sid == sid) return r;
@@ -289,6 +289,12 @@ static bool holds_fields(HXRecord *r, NSDictionary *catalog) {
 }
 
 static uint32_t field_bits(HXRecord *r, NSDictionary *catalog);
+
+// What the status line adds if the unit went to another preset: an HX Stomp does when Ring Polarity changes
+static NSString *preset_note(NSData *before, NSData *after) {
+    HXRecord *x = record_of(records(before), PRESET), *y = record_of(records(after), PRESET);
+    return x && y && x.value != y.value ? @" The unit went to another preset." : @"";
+}
 
 // Equal in value; a unit may give a float back with another last digit (USB In 1/2 Trim)
 static bool same(NSData *a, HXRecord *x, NSData *b, HXRecord *y, NSDictionary *catalog) {
@@ -483,10 +489,36 @@ static NSString *error_text(int rc, NSString *device) {
     [self say:@"The unit takes it over…" error:NO];                 // about a second for each setting
     [self.window displayIfNeeded];
     int rc = write();
-    if (rc < ERR_SYMBOLS || rc > ERR_DEVICE)                        // else nothing was sent
-        for (NSDate *end = [NSDate dateWithTimeIntervalSinceNow:seconds]; end.timeIntervalSinceNow > 0;)
-            if (![NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:end]) [NSThread sleepUntilDate:end];
+    if (rc < ERR_SYMBOLS || rc > ERR_DEVICE) [self pass:seconds];   // else nothing was sent
     self.resting = NO;
+    return rc;
+}
+
+- (void)pass:(double)seconds {
+    for (NSDate *end = [NSDate dateWithTimeIntervalSinceNow:seconds]; end.timeIntervalSinceNow > 0;)
+        if (![NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:end]) [NSThread sleepUntilDate:end];
+}
+
+// ASK, and again for up to 40 s while HX Edit has lost the unit: it connects anew by itself, in half a minute at most
+- (int)patiently:(int (^)(void))ask {
+    int rc = ask();
+    for (int i = 0; i < 40 && rc == ERR_OFFLINE; i++) {
+        self.resting = YES;
+        [self say:@"Waiting for the unit…" error:NO];
+        [self pass:rest_one];
+        self.resting = NO;
+        rc = ask();
+    }
+    return rc;
+}
+
+// The unit's settings after a change; the page shows them
+- (int)readBack {
+    __block NSData *all = nil;
+    int rc = [self patiently:^{ return read_all(self.deviceID, &all); }];
+    self.all = rc < 0 ? nil : all;
+    self.backUp.enabled = self.restore.enabled = self.all != nil;
+    [self showPage];
     return rc;
 }
 
@@ -585,7 +617,7 @@ static NSString *error_text(int rc, NSString *device) {
 
 - (void)set:(NSDictionary *)item to:(double)value {
     if (self.resting) return;                                       // the page is drawn anew after it
-    NSData *before = nil, *after = nil;
+    NSData *before = nil;
     int rc = read_all(self.deviceID, &before);                      // the unit's knobs may have moved since the page was drawn
     NSArray *field = item[@"field"];
     HXRecord *r = rc < 0 ? nil : record_of(records(before), field ? [field[0] intValue] : [item[@"id"] intValue]);
@@ -594,10 +626,9 @@ static NSString *error_text(int rc, NSString *device) {
     if (rc >= 0 && ![self safetyCopy:before]) return;
     if (rc >= 0) rc = [self rest:rest_one after:^{ return write_one(self.deviceID, r.sid, bytes); }];
     if (rc == ERR_REFUSED && field) rc = ERR_OLD;
-    int back = read_all(self.deviceID, &after);
-    self.all = back < 0 ? nil : after;
-    self.backUp.enabled = self.restore.enabled = self.all != nil;
-    [self showPage];
+    int back = rc == ERR_OFFLINE ? rc : [self readBack];
+    if (rc == ERR_OFFLINE) [self refresh:nil];
+    NSData *after = self.all;
     if (rc < 0 || back < 0) { [self say:error_text(rc < 0 ? rc : back, self.device) error:YES]; return; }
     NSNumber *now = value_of(item, records(after), self.catalog);
     NSArray *others = differences(before, after, r.sid, self.catalog);
@@ -605,7 +636,7 @@ static NSString *error_text(int rc, NSString *device) {
         [self alert:@"Other settings changed too" text:[NSString stringWithFormat:@"Settings %@ are not as before. The settings from before "
             "the first change are in %@: Restore… brings them back.", [others componentsJoinedByString:@", "] ?: @"?", self.safetyFolder.path]];
     if (!now || fabs(now.doubleValue - value) > 0.01) [self say:[item[@"name"] stringByAppendingString:@": the unit kept another value."] error:YES];
-    else [self say:[item[@"name"] stringByAppendingString:@" is set."] error:NO];
+    else [self say:[NSString stringWithFormat:@"%@ is set.%@", item[@"name"], preset_note(before, after)] error:NO];
 }
 
 // ---- back up and restore: the unit's whole answer, byte for byte, so nothing is left out
@@ -687,7 +718,7 @@ static NSString *unfit(NSData *file, NSData *now) {
                                                                         : [file subdataWithRange:x[i].range]]];
     }
     for (NSArray *one in todo) {
-        int rc = [self rest:rest_one after:^{ return write_one(self.deviceID, [one[0] intValue], one[1]); }];
+        int rc = [self patiently:^{ return [self rest:rest_one after:^{ return write_one(self.deviceID, [one[0] intValue], one[1]); }]; }];
         if (rc < 0 && rc != ERR_REFUSED) return rc;
     }
     return 0;
@@ -695,7 +726,7 @@ static NSString *unfit(NSData *file, NSData *now) {
 
 - (void)restoreFrom:(NSURL *)url {
     if (self.resting) return;
-    NSData *raw = [NSData dataWithContentsOfURL:url], *before = nil, *after = nil;
+    NSData *raw = [NSData dataWithContentsOfURL:url], *before = nil;
     NSDictionary *d = raw ? [NSJSONSerialization JSONObjectWithData:raw options:0 error:nil] : nil;
     BOOL ours = [d isKindOfClass:NSDictionary.class] && [d[@"format"] isEqual:@"hxtra global settings 1"] && [d[@"settings"] isKindOfClass:NSString.class];
     if (!ours) { [self alert:@"Nothing restored" text:@"That is no file of this window."]; return; }
@@ -710,8 +741,8 @@ static NSString *unfit(NSData *file, NSData *now) {
     self.saved = NO;                                                // always a copy of what a restore replaces
     if (![self safetyCopy:before]) return;
     rc = [self write:file over:before];
-    [self refresh:nil];
-    after = self.all;
+    if (rc == ERR_OFFLINE) [self refresh:nil]; else [self readBack];
+    NSData *after = self.all;
     if (rc < 0) {
         [self alert:@"Not everything restored" text:[error_text(rc, self.device) stringByAppendingString:@" Restore… again sends what is missing."]];
         return;
@@ -720,7 +751,8 @@ static NSString *unfit(NSData *file, NSData *now) {
     if (!others) [self say:@"Restored, but the unit's settings could not be read back." error:YES];
     else if (others.count) [self alert:@"Restored, but not all" text:[@"These settings are not as in the file: "
         stringByAppendingString:[others componentsJoinedByString:@", "]]];
-    else [self say:@"Restored: every setting is as in the file. Settings of HXtra may show on the unit after a restart." error:NO];
+    else [self say:[@"Restored: every setting is as in the file. Settings of HXtra may show on the unit after a restart."
+        stringByAppendingString:preset_note(before, after)] error:NO];
 }
 
 // ---- the menu item

@@ -183,6 +183,22 @@ def test_refused_write_is_said(window):
 
 
 @mac
+def test_says_when_the_unit_went_to_another_preset(window, tmp_path):
+    f = tmp_path / 'all.hxglobals'
+    got = window(a_unit(), f'save {f}', 'preset 5', 'set 0 2 7', 'preset 9', f'restore {f}', 'set 0 2 8')
+    assert [g['status'].endswith('The unit went to another preset.') for g in got[1:]] == [True, True, False]
+    assert not any(g['alert'] for g in got)
+
+
+@mac
+def test_waits_for_a_unit_that_was_lost(window, tmp_path):
+    stores, f = a_unit(), tmp_path / 'all.hxglobals'
+    got = window(stores, f'save {f}', 'lose 3', 'set 0 1 9', 'set 0 2 7', 'lose 2', f'restore {f}', 'lose 99', 'set 0 2 7')
+    assert got[1]['status'].endswith(' is set.') and got[3]['unit'] == pack(stores) and got[3]['status'].startswith('Restored: every setting')
+    assert len(got[3]['writes']) == 2 and got[4]['status'] == 'No unit connected.'
+
+
+@mac
 def test_no_unit(window):
     got = window(a_unit(), 'off', 'set 0 2 7')
     assert all(g['status'] == 'No unit connected.' and g['values'] == [None] * 4 and not g['writes'] for g in got)
