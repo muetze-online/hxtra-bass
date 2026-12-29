@@ -8,8 +8,14 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-29
+
+- **Fix: a MIDI block no longer sends its message twice on a preset change** ([midi-block.md](docs/research/features/midi-block.md)): a look at the preset while it was still loading sent the new preset's message, and the look after the load sent it again. HX Stomp and Helix Floor; tested offline, not on a unit yet.
+
 ## 2026-12-28
 
+- **LoXtra Edit on the Mac has a window for the unit's Global Settings** ([docs/hx-edit.md](docs/hx-edit.md#global-settings-on-the-mac)): a copy made with `tools/hxedit_patch.py` on a Mac shows them, Line 6's and those of the build, changes them one at a time, and backs up and restores all of them. Make a new copy for it.
+- **LoXtra Edit shows the capture's name on NAM A2 Lite's Model** ([docs/hx-edit.md](docs/hx-edit.md#capture-names-on-nam-a2-lite)): Model was a number only; it now reads like the IR blocks' knob, number and name. Saved values and `.hlx` files stay the same. Make a new copy for it.
 - **Helix Floor: the Global Settings category is called LoXtra** (development builds only): the seventh icon and the titles of its pages said HXtra.
 - **Helix Floor: the GR meter has Number, and a 3-Band Comp is a stack of three thin bars, as on the HX Stomp** (development builds only): Segment Size has a third choice, Number, which shows the reduction alone in tenths of a dB (`-18.1dB`). A 3-Band Comp's three bars are 3, 5, 6 or 7 px thick (Mtr Size S to XL) instead of three full ones. Each compressor has its own number, with Number and with Show dB, a 3-Band Comp the largest of its bands; it stands at the end of its bars, in the firmware's own font instead of the dots before, and two at one Position move apart. For its place beside the bar the ten lights are 68 px wide instead of 76, and Small's 24 segments are evenly spaced. The first two compressors in path order are metered; it was three before, whose bars did not all fit.
 - **Helix Floor: Auto-Gain is Off by default, as on the HX Stomp** (development builds only): Dist Mix Auto-Gain in the Global Settings starts Off, so a distortion block has the stock level until you turn it on. An On or Off saved by an earlier development build is not taken over. Without the switch in the build, the level match stays always on.
