@@ -1416,12 +1416,13 @@ def takes_six(image):
 
 
 def patch_snaps(app, image, write=True):
-    """Six snapshots for the HX Stomp in the copy's program (hxedit_snaps), for an image that answers them: 'six', or
-    where it is six and why three elsewhere; None for an image without them. WRITE False: only say it."""
+    """Six snapshots for the HX Stomp in the copy's program and menu bar (hxedit_snaps), for an image that answers them:
+    'six', or where it is six and why three elsewhere; None for an image without them. WRITE False: only say it."""
     if not takes_six(image):
         return None
     import hxedit_snaps
-    return hxedit_snaps.patch_file(program(app), write)
+    nib = os.path.join(resources(app), 'Base.lproj', 'MainMenu.nib') if layout(app) == 'mac' else None
+    return hxedit_snaps.patch_copy(program(app), nib, write)
 
 
 def check_snaps(app, image):

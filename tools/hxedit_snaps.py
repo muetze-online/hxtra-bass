@@ -8,6 +8,8 @@ address. All are found, as often as expected, or the code is not changed:
 
   count    the Stomp's 3 in 19 functions (21 places), each a mov #3 after a compare with the Stomp's id or picked by a
            csel after one: 6. The preset's model, the snapshot menus, copy and paste
+  menu     HXSnapshotsViewController::onUIEvent takes the menu bar's snapshot entries by their number, 303 on, and
+           the Stomp's up to 305: 308
   get      HelixEditorService::getPreset asks for the edit buffer with command 0x16: for the Stomp 0x13, which the
            firmware's HX Edit snapshots answers with six snapshots (src/m4/hxedit_snapshots.s)
   set      HelixEditorService::setPreset sends it with 0x15: for the Stomp 0x1d
@@ -27,10 +29,15 @@ WriteDevicePreset -> WriteDeviceSnapshotsData, each with a frame record, so the 
 two records up, and only the one call in sendPresetToDevice gives 6. A save in HX Edit is the unit's own (command
 0x47), which writes three and its bank B beside them.
 
+The menu bar's Snapshots menu is no code: MainMenu.nib holds one menu bar a unit, the Stomp's from firmware 3.10 on
+with the entries 1: to 3:. menu() adds 4: to 6: there, each a copy of 3: with its number, its key (cmd-4 to cmd-6) and
+its tag. HX Edit fills in their names as it does for the others, by the tag.
+
 The x86_64 code (Intel Macs, Rosetta) and HX Edit for Windows stay as they are: three snapshots, as with a stock HX
-Edit.
+Edit. On an Intel Mac the menu bar's three new entries show without a name and do nothing.
 """
 import os
+import plistlib
 import struct
 
 from hxedit_rows import ARCH, ARM64, PRESET, WHERE, Code, RowsError, _m, _pe, arches
@@ -59,6 +66,9 @@ COUNT = [
     (_m('25HXSnapshotsViewController', 'buildSnapshotMenu'), 1),
     (_m('31HXCommandCenterDialogController', 'buildSnapshotMenu'), 1),
 ]
+MENU = _m('25HXSnapshotsViewController', 'onUIEvent')
+FIRST = 0x12f                               # the menu bar's entry of snapshot 1, by its number (the menu item's tag)
+OUTLET, TITLE = 'p33Menu3_10', 'Snapshots'  # in MainMenu.nib: the Stomp's menu bar from firmware 3.10 on, and its menu
 COMMANDS = [(_m(SERVICE, 'getPreset'), GET), (_m(SERVICE, 'setPreset'), SET)]
 SENDER = _m('22HelixEditBufferContext', 'sendPresetToDevice')        # the preset into the unit's edit buffer: it calls
 WRITERS = [_m(PRESET, 'WriteToDevice', const=True), _m(PRESET, 'WriteDevicePreset', const=True),       # these, each the
@@ -206,13 +216,13 @@ def _padding(code, words):
 def _plan(code):
     """(whether the code is changed, [(file offset, stock word, our word)]); RowsError for a code this does not know."""
     W, plan, state = code.words, [], set()
-    for prefix, n in COUNT:
+    for prefix, n, three, six in [(p, n, THREE, SIX) for p, n in COUNT] + [(MENU, 1, FIRST + THREE - 1, FIRST + SIX - 1)]:
         a, b = code.function(prefix)
-        stock, ours = _counts(W, a, b, THREE), _counts(W, a, b, SIX)
+        stock, ours = _counts(W, a, b, three), _counts(W, a, b, six)
         if (len(stock), len(ours)) not in ((n, 0), (0, n)):
-            raise RowsError(f'{prefix}: {len(stock)} places with the Stomp\'s 3 and {len(ours)} with 6, not {n}')
+            raise RowsError(f'{prefix}: {len(stock)} places with the Stomp\'s {three} and {len(ours)} with {six}, not {n}')
         state.add(bool(ours))
-        plan += [(code.off + 4 * i, W[i] & 31 | _mov(0, THREE), W[i] & 31 | _mov(0, SIX)) for i in sorted(stock | ours)]
+        plan += [(code.off + 4 * i, W[i] & 31 | _mov(0, three), W[i] & 31 | _mov(0, six)) for i in sorted(stock | ours)]
     at, va = _padding(code, ROOM)
     held = list(struct.unpack_from(f'<{ROOM}I', code.data, at))
     back, (a, b) = _chain(code)
@@ -291,7 +301,70 @@ def patch(data, undo=False):
     return bytes(out), why
 
 
-# ---- for hxedit_patch.py: the copy's program at PATH
+# ---- the menu bar: MainMenu.nib, a keyed archive whose objects name each other by their place in one list
+
+def _at(objects, x):
+    return objects[x.data] if isinstance(x, plistlib.UID) else x
+
+
+def _text(objects, x):
+    x = _at(objects, x)
+    return x.get('NS.string') if isinstance(x, dict) else x
+
+
+def _entries(objects):
+    """The Stomp's Snapshots menu in the nib's OBJECTS: its entries, a list of references to change in place."""
+    def named(o):
+        return _at(objects, o['$class']).get('$classname') if isinstance(o, dict) and '$class' in o else None
+    bars = [o['NSDestination'] for o in objects
+            if named(o) == 'NSNibOutletConnector' and _text(objects, o.get('NSLabel')) == OUTLET]
+    if len(bars) != 1:
+        raise RowsError(f'{len(bars)} menu bars {OUTLET}, not one')
+    menus = []
+    for ref in _at(objects, _at(objects, bars[0])['NSMenuItems'])['NS.objects']:
+        sub = _at(objects, ref).get('NSSubmenu')
+        if sub is not None and _text(objects, _at(objects, sub).get('NSTitle')) == TITLE:
+            menus.append(_at(objects, sub))
+    if len(menus) != 1:
+        raise RowsError(f'{len(menus)} menus {TITLE} in {OUTLET}, not one')
+    return _at(objects, menus[0]['NSMenuItems'])['NS.objects']
+
+
+def menu(nib):
+    """(MainMenu.nib's bytes NIB with the entries 4: to 6: in the Stomp's Snapshots menu, None), or (NIB, why it stays as it
+    is). An entry is a copy of 3:, the menu's last, with its own number, key and tag; a nib that has them stays."""
+    try:
+        arch = plistlib.loads(nib)
+        objects = arch['$objects']
+        entries = _entries(objects)
+        tags = [_at(objects, e).get('NSTag') for e in entries]
+        numbered = [t for t in tags if t is not None and t >= FIRST]
+        if numbered == list(range(FIRST, FIRST + SIX)):
+            return nib, None
+        if numbered != list(range(FIRST, FIRST + THREE)) or tags[-THREE:] != numbered:
+            raise RowsError(f'the entries\' tags are {tags}, not 1: to 3: last')
+        last = _at(objects, entries[-1])
+        title = _at(objects, last['NSTitle'])
+
+        def new(o):
+            objects.append(o)
+            return plistlib.UID(len(objects) - 1)
+        for k in range(THREE + 1, SIX + 1):
+            name = f'{k}:'
+            if isinstance(title, dict):
+                name = dict(title, **{'NS.string': name})
+                for key, text in (('NSDev', f'{k}:'), ('NSKey', f'hxtra-snapshot-{k}.title')):
+                    if key in name:
+                        name[key] = new(text)
+            entries.append(new(dict(last, NSTag=FIRST + k - 1, NSTitle=new(name), NSKeyEquiv=new(str(k)))))
+        return plistlib.dumps(arch, fmt=plistlib.FMT_BINARY), None
+    except RowsError as e:
+        return nib, str(e)
+    except (plistlib.InvalidFileException, KeyError, IndexError, TypeError, AttributeError, ValueError) as e:
+        return nib, f'not a menu file this knows ({type(e).__name__})'
+
+
+# ---- for hxedit_patch.py: the copy's program at PATH, its MainMenu.nib at NIB
 
 def _read(path):
     if not os.path.isfile(path):
@@ -318,6 +391,21 @@ def patch_file(path, write=True):
         return 'six'
     done = ', '.join(f'{a} ({WHERE[a]})' for a, w in why.items() if not w)
     return (f'six on {done}; ' if done else '') + 'three on ' + '; '.join(left)
+
+
+def patch_copy(path, nib, write=True):
+    """patch_file for the program at PATH, and for a program with six snapshots the menu bar's entries in the MainMenu.nib
+    at NIB (None: a copy without one, HX Edit for Windows). The text is patch_file's, with why the menu bar lists 1: to
+    3: if it does."""
+    said = patch_file(path, write)
+    if nib is None or not said.startswith('six'):
+        return said
+    data = _read(nib)
+    new, why = (data, 'no MainMenu.nib') if data is None else menu(data)
+    if write and new != data:
+        with open(nib, 'wb') as f:
+            f.write(new)
+    return said + (f'; the menu bar lists 1: to 3: ({why})' if why else '')
 
 
 def check(path, answered):

@@ -3,6 +3,7 @@ own run in an emulator, and its part in hxedit_patch.
 
 With HX_EDIT_APP set (an unpatched HX Edit 3.82, only read) also on the real one."""
 import os
+import plistlib
 import struct
 
 import pytest
@@ -52,6 +53,13 @@ BLOCKS = [mov(9, 6), movk(9, 0x21), cmp(8, 9), BNE, NOP, 0x710a613f, mov(9, 6), 
 OTHER = [mov(9, 6), movk(9, 0x21), cmp(8, 9), mov(8, 3), 0x1a881508]                    # cmp; mov w8, #3; cinc w8, w8, ne
 
 
+def entry(count=3):
+    """The menu bar's last snapshot entry by the unit, as onUIEvent picks it: the Stomp's 0x12f + COUNT - 1."""
+    return [mov(9, 0x132), mov(10, 5), movk(10, 0x21), mov(11, 6), movk(11, 0x21), mov(12, hs.FIRST + count - 1),
+            0x1100156d, cmp(8, 13), mov(13, 0x136), csel(13, 9, 13), cmp(8, 11), csel(11, 12, 13), cmp(8, 10),      # add w13, w11, #5
+            csel(8, 9, 11)]
+
+
 def send(number, bl=0x94000010):
     return [DISPATCH, NOP, NOP, mov(1, 6), mov(2, number), bl, NOP]
 
@@ -65,6 +73,7 @@ def functions(count=3):
     f = {}
     for k, (p, n) in enumerate(hs.COUNT):
         f[p] = BLOCKS * (k % 2) + (picked(count) if k % 4 == 3 else branch(8 + k % 3, count)) * n + [NOP] * (k % 3)
+    f[hs.MENU] = [NOP] + entry(count)
     f[hs.COMMANDS[0][0]] = send(0x17) + send(0x16) + send(0x4f)
     f[hs.COMMANDS[1][0]] = [mov(9, 0x15), NOP] + send(0x15)
     f['__Zother'] = OTHER + branch() + send(0x16)
@@ -132,7 +141,7 @@ def test_stock_and_patched():
     assert code.words[i] == 0x94000000 | (VM + room - (VM + TEXT + 4 * i)) >> 2 & 0x3ffffff, "the writer's count: bl"
     assert w[a:i] + w[i + 1:b] == hr.Code(data).words[a:i] + hr.Code(data).words[i + 1:b], 'nothing else in the writer'
     want = functions(6)
-    for p, n in hs.COUNT:
+    for p in [p for p, n in hs.COUNT] + [hs.MENU]:
         a, b = code.function(p)
         assert w[a:b - 1] == want[p], 'every count is 6, and nothing else in the function changed'
     for (p, (stock, _)), k in zip(hs.COMMANDS, (0, 8)):
@@ -149,6 +158,8 @@ def test_stock_and_patched():
     (lambda f: f.__setitem__(hs.COUNT[0][0], [NOP]), "0 places with the Stomp's 3 and 0 with 6, not 1"),
     (lambda f: f.__setitem__(hs.COUNT[5][0], branch() * 2), "2 places with the Stomp's 3 and 0 with 6, not 1"),
     (lambda f: f.__setitem__(hs.COUNT[2][0], branch() + branch(count=6)), "1 places with the Stomp's 3 and 1 with 6"),
+    (lambda f: f.__setitem__(hs.MENU, [NOP]), "0 places with the Stomp's 305 and 0 with 308, not 1"),
+    (lambda f: f.__setitem__(hs.MENU, entry() + entry(6)), "1 places with the Stomp's 305 and 1 with 308, not 1"),
     (lambda f: f.__setitem__(hs.COMMANDS[0][0], send(0x17)), '0 places that send command 0x16'),
     (lambda f: f.__setitem__(hs.COMMANDS[1][0], send(0x15) * 2), '2 places that send command 0x15'),
     (lambda f: f.__setitem__(hs.COMMANDS[1][0], [NOP] * 3 + send(0x15)[3:]), '0 places that send command 0x15'),
@@ -280,23 +291,35 @@ def app(tmp_path, monkeypatch):
     (a / 'Contents/Resources/HelixModelDefs.bin').write_bytes(b'')
     (a / 'Contents/MacOS').mkdir()
     (a / hp.PROGRAM).write_bytes(fat(thin({'__Zf': [NOP]}, cpu=hr.X86_64), thin(functions())))
+    (a / 'Contents/Resources/Base.lproj').mkdir()
+    (a / NIB).write_bytes(nib())
     monkeypatch.setattr(hp, 'takes_six', lambda image: image == 'six')
     return a
 
 
 def test_the_copy_and_the_image(app):
     path = app / hp.PROGRAM
-    stock = path.read_bytes()
+    stock, bar = path.read_bytes(), (app / NIB).read_bytes()
     assert hp.patch_snaps(str(app), 'plain') is None and hp.check_snaps(str(app), 'plain') == ([], None)
     said = 'six on arm64 (Apple silicon); three on x86_64 (Intel Mac, Rosetta): not on Intel Macs'
     assert hp.patch_snaps(str(app), 'six', write=False) == said and path.read_bytes() == stock
+    assert (app / NIB).read_bytes() == bar, 'only said'
     assert hp.patch_snaps(str(app), 'six') == said and path.read_bytes() == hs.patch(stock)[0]
+    assert (app / NIB).read_bytes() == hs.menu(bar)[0] != bar, 'the menu bar with the program'
+    assert hp.patch_snaps(str(app), 'six') == said and (app / NIB).read_bytes() == hs.menu(bar)[0], 'once more: as it is'
+    (app / NIB).write_bytes(nib(outlet='p33Menu'))
+    assert hp.patch_snaps(str(app), 'six') == said + '; the menu bar lists 1: to 3: (0 menu bars p33Menu3_10, not one)'
+    assert (app / NIB).read_bytes() == nib(outlet='p33Menu')
+    (app / NIB).unlink()
+    assert hp.patch_snaps(str(app), 'six') == said + '; the menu bar lists 1: to 3: (no MainMenu.nib)'
+    (app / NIB).write_bytes(bar)
     line = 'snapshots: six for the HX Stomp on arm64 (Apple silicon)'
     assert hp.check_snaps(str(app), 'six') == ([], line)
     bad, told = hp.check_snaps(str(app), 'plain')
     assert told == line and len(bad) == 1 and 'reads none from that unit' in bad[0]
     path.write_bytes(b'another HX Edit')
     assert 'not a program this knows' in hp.patch_snaps(str(app), 'six') and path.read_bytes() == b'another HX Edit'
+    assert (app / NIB).read_bytes() == bar, 'no menu entries for a program that stays at three'
     assert hp.check_snaps(str(app), 'plain') == ([], None)
     path.unlink()
     assert hp.patch_snaps(str(app), 'six') == 'the program is not here' and hp.check_snaps(str(app), 'six') == ([], None)
@@ -306,6 +329,83 @@ def test_a_thin_program_is_six_everywhere(tmp_path):
     p = tmp_path / 'program'
     p.write_bytes(thin(functions()))
     assert hs.patch_file(str(p)) == 'six' and hs.check(str(p), True) == ([], 'snapshots: six for the HX Stomp on arm64 (Apple silicon)')
+    assert hs.patch_copy(str(p), None) == 'six', 'a copy without a menu file (HX Edit for Windows)'
+
+
+# ---- the menu bar
+
+NIB = 'Contents/Resources/Base.lproj/MainMenu.nib'
+MENU = (300, 301, 302, None, 303, 304, 305)         # Copy, Paste, Rename, a separator, 1: to 3:
+
+
+def nib(tags=MENU, outlet=hs.OUTLET, title=hs.TITLE, plain=False):
+    """A MainMenu.nib of one menu bar, the outlet OUTLET: a File menu and the menu TITLE with the entries TAGS. PLAIN: the
+    titles as strings, not as the localizable objects HX Edit's nib has."""
+    objects = ['$null']
+
+    def new(o):
+        objects.append(o)
+        return plistlib.UID(len(objects) - 1)
+    kind = {n: new({'$classname': n, '$classes': [n, 'NSObject']})
+            for n in ('NSMenu', 'NSMenuItem', 'NSMutableArray', 'NSLocalizableString', 'NSNibOutletConnector', 'NSIBObjectData')}
+
+    def text(t):
+        return new(t) if plain else new({'$class': kind['NSLocalizableString'], 'NS.string': t, 'NSDev': new(t),
+                                         'NSKey': new(f'id-{len(objects)}.title')})
+
+    def item(tag, name, key=''):
+        i = {'$class': kind['NSMenuItem'], 'NSTitle': text(name), 'NSKeyEquiv': new(key), 'NSKeyEquivModMask': 1 << 20}
+        return i if tag is None else dict(i, NSTag=tag)
+
+    def menu(name, items):
+        m = {'$class': kind['NSMenu'], 'NSTitle': text(name)}
+        ref = new(m)
+        m['NSMenuItems'] = new({'$class': kind['NSMutableArray'], 'NS.objects': [new(dict(i, NSMenu=ref)) for i in items]})
+        return ref
+    snaps = menu(title, [item(t, f'{t - hs.FIRST + 1}:', str(t - hs.FIRST + 1)) if t and t >= hs.FIRST else item(t, 'Edit it')
+                         for t in tags])
+    bar = menu('Main Menu', [dict(item(None, 'File'), NSSubmenu=menu('File', [item(1, 'Open')])),
+                             dict(item(None, title), NSSubmenu=snaps)])
+    outlets = [new({'$class': kind['NSNibOutletConnector'], 'NSLabel': new(outlet), 'NSDestination': bar})]
+    root = new({'$class': kind['NSIBObjectData'], 'NSConnections': new({'$class': kind['NSMutableArray'], 'NS.objects': outlets})})
+    return plistlib.dumps({'$archiver': 'NSKeyedArchiver', '$version': 100000, '$top': {'IB.objectdata': root},
+                           '$objects': objects}, fmt=plistlib.FMT_BINARY)
+
+
+def entries(data):
+    objects = plistlib.loads(data)['$objects']
+    return [(i.get('NSTag'), hs._text(objects, i['NSTitle']), objects[i['NSKeyEquiv'].data], i)
+            for i in (objects[r.data] for r in hs._entries(objects))]
+
+
+@pytest.mark.parametrize('plain', [False, True])
+def test_the_menu_bar_gets_4_to_6(plain):
+    data = nib(plain=plain)
+    new, why = hs.menu(data)
+    assert why is None and [e[:3] for e in entries(new)[4:]] == [(hs.FIRST + k, f'{k + 1}:', str(k + 1)) for k in range(6)]
+    assert [e[:3] for e in entries(new)[:7]] == [e[:3] for e in entries(data)], 'the entries it had'
+    assert hs.menu(new) == (new, None), 'a nib that has them stays'
+    three, four = entries(new)[6][3], entries(new)[7][3]
+    rest = [k for k in three if k not in ('NSTag', 'NSTitle', 'NSKeyEquiv')]
+    assert sorted(four) == sorted(three) and all(four[k] == three[k] for k in rest), 'a copy of 3: its menu, its class, cmd'
+    objects = plistlib.loads(new)['$objects']
+    used = [r.data for e in entries(new)[7:] for r in (e[3]['NSTitle'], e[3]['NSKeyEquiv'])]
+    assert len(set(used)) == 6 and min(used) >= len(plistlib.loads(data)['$objects']), 'each its own title and key'
+    assert all(isinstance(objects[e[3]['NSTitle'].data], str) == plain for e in entries(new))
+
+
+@pytest.mark.parametrize('data, why', [
+    (nib(tags=(300, 303, 304)), "the entries' tags are [300, 303, 304], not 1: to 3: last"),
+    (nib(tags=(303, 304, 305, 300)), 'not 1: to 3: last'),
+    (nib(tags=MENU + (306,)), 'not 1: to 3: last'),
+    (nib(outlet='p33Menu'), '0 menu bars p33Menu3_10, not one'),
+    (nib(title='Snaps'), '0 menus Snapshots in p33Menu3_10, not one'),
+    (b'no menu file', 'not a menu file this knows (InvalidFileException)'),
+    (plistlib.dumps({'$top': {}}, fmt=plistlib.FMT_BINARY), 'not a menu file this knows (KeyError)'),
+])
+def test_another_menu_bar_stays(data, why):
+    new, said = hs.menu(data)
+    assert new == data and why in said
 
 
 def test_an_image_is_known_by_the_modules_mark(monkeypatch):
@@ -333,7 +433,7 @@ def test_hx_edit(real):
     assert hs.patch(new, undo=True)[0] == real
     code = hr.Code(real)
     done, plan = hs._plan(code)
-    assert not done and len(plan) == 21 + hs.ROOM + 1 + 2
+    assert not done and len(plan) == 21 + 1 + hs.ROOM + 1 + 2
     assert all(struct.unpack_from('<I', real, at)[0] == stock != ours == struct.unpack_from('<I', new, at)[0] for at, stock, ours in plan)
     for prefix, (number, ours) in hs.COMMANDS:
         for device, want in ((STOMP, ours), (XL, number), (FLOOR, number)):

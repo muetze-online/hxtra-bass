@@ -128,7 +128,8 @@ Stock HX Edit knows three snapshots on an HX Stomp, so it never shows bank B. A 
 Tested on an HX Stomp from RAM with HX Edit 3.82 on Apple silicon (2026-12-28): six snapshots shown with names, switching, a block bypassed in snapshot 4 only, a rename, Save Preset; the unit held the same six afterwards, also after loading the preset again.
 
 - **Export and import (`.hlx`) carry snapshots 1–3 only.** HX Edit moves preset files through its librarian, which the copy leaves at three, so that no file ever holds a list of six that stock firmware or stock HX Edit could not read. An import gives the preset on the unit three snapshots and no bank B.
-- **The menu bar's Snapshots menu** still lists three, and so only ⌘1 to ⌘3 work from the keyboard; pick 4–6 in the window's snapshot field. **Paste Snapshot** is greyed out on snapshots 4–6; Copy Snapshot works on all six.
+- **The menu bar's Snapshots menu** gets the entries 4 to 6 with ⌘4 to ⌘6 (`patch` adds them to the copy's menu file; not tried on a unit yet). On an Intel Mac they show without a name and do nothing.
+- **Copy and Paste Snapshot do not cross the banks.** A snapshot copied in 1–3 cannot be pasted in 4–6 or the other way round: Paste Snapshot is greyed out after the change of bank (seen on the unit; HX Edit drops its copy there). Within 4–6 it is not tried yet.
 - **A preset without bank B** stays as it is while you only look at it or change single values. Undo, Redo and anything else that sends the whole preset give it a bank B of three unused snapshots, as selecting snapshot 4 on the unit would.
 - While the copy is connected, the unit no longer switches to snapshots 1–3 for each read, which is what chopped the sound on snapshots 4–6 (in the emulator; not measured on a unit). With stock HX Edit that stays.
 - Apple silicon only so far. On Intel Macs (also under Rosetta) and on Windows the copy stays at three snapshots.
