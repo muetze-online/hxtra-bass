@@ -18,11 +18,15 @@ Mtr Position: Middle (on the line), Top, Left, Bottom, Right. Global Settings > 
 "Segment Size" Large (the default, the ten lights), Small (24 segments of 1 dB) or Number (the reduction in tenths of a dB, no bar),
 "Show dB" Off (the default) or On (the bars and the reduction in whole dB). SETTINGS gives them to patch_floor_menu.py, which makes
 their limits, value texts and page. Each compressor has its own number, a 3-Band Comp its largest band's, at the end its bars fill
-toward; two at one Position move apart.
+toward; two at one Position move apart. At Left and Right they stand in the free rows between the paths' blocks, one above the other,
+as the Home view's input images say where the paths are; with Number at the edge itself.
+
+With EXP Display in the firmware patch_floor_exp_display.py writes where its two settings are into gr_exp, the word before gr_covered:
+while one shows a pedal, Right's bars and numbers end left of its columns.
 
 Other than on the Stomp: the Home screen shows the selected block's panel too, so there is no Edit view with rules of its own; at
 Middle a stack is no lower than a single bar, whose lowest row is 354 (355 on is the stock meter's scale), its bars are 1 px apart
-there, and a number stays above that row; at Left and Right a number lies beyond both compressors' bars.
+there, and a number stays above that row; at Left and Right a number lies beyond both compressors' bars, not at their end.
 
 The module holds the Stomp's code for the subscriptions, the knobs and the bars line for line, but for the Floor's offsets in the
 DSP model, its 32 blocks with their IDs, its own unsubscribe and a slot gone silent (CHANGES): selecting another block takes the

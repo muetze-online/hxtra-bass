@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-29
+
+- **Helix Floor: the GR meter's numbers at Left and Right one above the other, and Right beside the EXP display** (development builds only): two compressors' numbers at Mtr Position Left or Right stood side by side across path 2's first or last block. They are now one above the other in the free rows between the paths' blocks, whatever the Mtr Direction, and with Number at the screen's edge. With both paths split there are no such rows: they stand halfway between the two paths. While EXP Display shows a pedal, bars and numbers at Right stand left of it instead of on top of it. In the emulator, not yet on a unit.
+
 ## 2026-12-28
 
 - **Helix Floor: the Global Settings category is called LoXtra** (development builds only): the seventh icon and the titles of its pages said HXtra.

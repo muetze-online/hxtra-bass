@@ -21,11 +21,13 @@ is SNAPSHOT. EXP Position is the settings 66, 71, 72 (0 Snapsht, 1 Preset, 2 Glo
 After long_press, which checks DRIVE's first bytes, and every feature on the Home paint; before virtual and menu. Both bases, no DSP code.
 Checked in the emulator: tests/test_floor_exp_display.py. Run on a unit 2026-12-28 (NAM base, started from RAM);
 the stock base ran 2026-12-27 with the first arrangement, a bar at each edge."""
+import hashlib
 import os
 import struct
 
 import kit_patch_amp as kp
 import l6ia
+import patch_floor_gr
 import patch_floor_virtual
 from patch_floor_iometer import OURS
 from patch_floor_mirror import add_code, assemble, jump, offset
@@ -33,6 +35,7 @@ from patch_floor_mirror import add_code, assemble, jump, offset
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_exp_display.s')
 NAME = 'exp_display'
+D_SIDE = 20                                          # in exp_data: the two settings as the last paint read them (floor_exp_display.s)
 
 # Device block: Helix Floor 3.80.0, Entry 0
 DRIVE, RESTORE, SNAPSHOT = 0x280a7950, 0x280aa838, 0x280db1ec
@@ -60,6 +63,16 @@ def module():
     return assemble(SRC, patch_floor_virtual.head(f'{NAME}.upper', f'{NAME}.lower'))
 
 
+def gr_word(rd):
+    """The address of the GR Meter's gr_exp, None without the meter: at Right it leaves the display its columns."""
+    if hashlib.md5(rd(patch_floor_gr.ENTRIES, patch_floor_gr.ENTRIES_LEN)).hexdigest() == patch_floor_gr.ENTRIES_MD5:
+        return None
+    covered, = struct.unpack('<I', rd(patch_floor_gr.ENTRIES + 16, 4))
+    if not any(lo <= covered < hi for lo, hi in OURS) or rd(covered - 4, 8) != bytes(8):
+        raise SystemExit(f'patch_floor_exp_display.py: no GR Meter at {covered:#x}')
+    return covered - 4
+
+
 def patch(l6ia_bytes, log=print):
     """The image with the display in Entry 0 (and nothing else)."""
     e0 = kp.get_entry_swapped(l6ia_bytes, 0)
@@ -85,5 +98,8 @@ def patch(l6ia_bytes, log=print):
     for at, _, entry, _ in HOOKS:
         k = offset(e0, at, 8)
         e0[k:k + 8] = jump(va + sym[entry])
+    at = gr_word(rd)
+    if at:
+        struct.pack_into('<I', e0, offset(e0, at, 4), va + sym['exp_data'] + D_SIDE)
     log(f'[+] Helix Floor: EXP Display, {len(code)} B at {va:#x}')
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0)})[0]
