@@ -28,7 +28,6 @@ import os
 import struct
 
 import block3
-import e2_compact
 import floor_sharc
 import kit_patch_amp as kp
 import l6ia
@@ -112,10 +111,7 @@ def patch_dsp(l6ia_bytes, log=print):
     dm, pm = floor_sharc.place('gate_sidechain') if nam else place()
     lo, hi = (0, 0) if nam else (dm, patch_floor_gate.place()[0])
     assert nam or lo >= BLOCK3[0]
-    for tag, cnt, addr, _ in e2_compact.blocks(e2)[1]:
-        a, b = (block3.nw(addr & ~1), block3.nw((addr + cnt + 1) & ~1)) if tag in (2, 5) else (addr, addr + cnt)
-        if 0xe0000 <= addr < BLOCK3[1] and a < hi and b > lo:
-            raise SystemExit(f'patch_floor_sidechain.py: Block 3 {a:#x}..{b:#x} (LDR tag {tag}) overlaps {lo:#x}..{hi:#x}')
+    floor_sharc.block3_free(e2, lo, hi, 'patch_floor_sidechain.py')
     rows = {rid: registry_row(e2, rid) for rid in {r[0] for r in ROWS}}
     nexts, w3 = {}, (block3.pm_at(BLOCK3[0]), block3.pm_at(BLOCK3[1]))
     for rid, k, stock, name, _ in ROWS:

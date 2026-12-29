@@ -23,6 +23,7 @@ import re
 import struct
 from typing import NamedTuple
 
+import block3
 import e2_compact
 import kit_patch_amp as kp
 import patch_amp as pa
@@ -35,6 +36,16 @@ SPARE_DM = (0x9b9ac, 0x9ba5f), (0xe6702, 0xe674a)    # Block 0, Block 3
 HEAPS = {43456: (0xba5f1114, 0xb6b11114), 43461: (0x0f8c4ebb, 0x0f8c4b0d),
          43468: (0x000e674a, 0x000e6624), 43472: (0x0f8c22e4, 0x0f8c21be)}
 GUARDS = 0x8ea2e, 0x8ea66                             # on-chip 48-bit code
+BLOCK3 = 0xe0000, 0xe8000                             # the SHARC's Block 3, normal words
+
+
+def block3_free(e2, lo, hi, tool):
+    """Fails the build, in tool's name, when an LDR block of Entry 2 e2 in Block 3 holds a word of lo..hi (normal words) already:
+    the stock base's features put their code and data there, each at its place()."""
+    for tag, cnt, addr, _ in e2_compact.blocks(e2)[1]:
+        a, b = (block3.nw(addr & ~1), block3.nw((addr + cnt + 1) & ~1)) if tag in (2, 5) else (addr, addr + cnt)
+        if BLOCK3[0] <= addr < BLOCK3[1] and a < hi and b > lo:
+            raise SystemExit(f'{tool}: Block 3 {a:#x}..{b:#x} (LDR tag {tag}) overlaps {lo:#x}..{hi:#x}')
 
 
 class Slot(NamedTuple):

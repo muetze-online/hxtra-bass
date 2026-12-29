@@ -25,7 +25,6 @@ import re
 import struct
 
 import block3
-import e2_compact
 import floor_block
 import floor_sharc
 import kit_patch_amp as kp
@@ -100,10 +99,7 @@ def patch_dsp(l6ia_bytes, log=print):
     dm, pm = floor_sharc.place('fx_gate') if nam else place()
     lo, hi = (0, 0) if nam else (dm, block3.nw(patch_floor_click.place()[0]))
     assert nam or lo >= BLOCK3[0]
-    for tag, cnt, addr, _ in e2_compact.blocks(e2)[1]:
-        a, b = (block3.nw(addr & ~1), block3.nw((addr + cnt + 1) & ~1)) if tag in (2, 5) else (addr, addr + cnt)
-        if 0xe0000 <= addr < BLOCK3[1] and a < hi and b > lo:
-            raise SystemExit(f'patch_floor_gate.py: Block 3 {a:#x}..{b:#x} (LDR tag {tag}) overlaps {lo:#x}..{hi:#x}')
+    floor_sharc.block3_free(e2, lo, hi, 'patch_floor_gate.py')
     at, row = registry_row(e2, READER)
     if row[ROW_CTRL] != STOCK_CTRL:
         raise SystemExit(f'patch_floor_gate.py: {READER:#x}\'s control function is {row[ROW_CTRL]:#x}, not {STOCK_CTRL:#x}')

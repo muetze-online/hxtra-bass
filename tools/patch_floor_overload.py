@@ -16,7 +16,6 @@ import os
 import struct
 
 import block3
-import e2_compact
 import floor_sharc
 import kit_patch_amp as kp
 import l6ia
@@ -108,10 +107,7 @@ def patch_dsp(l6ia_bytes, log=print):
     else:
         lo, hi = dm, dm + cost()
         assert lo >= BLOCK3[0]
-        for tag, cnt, addr, _ in e2_compact.blocks(e2)[1]:
-            a, b = (block3.nw(addr & ~1), block3.nw((addr + cnt + 1) & ~1)) if tag in (2, 5) else (addr, addr + cnt)
-            if 0xe0000 <= addr < BLOCK3[1] and a < hi and b > lo:
-                raise SystemExit(f'patch_floor_overload.py: Block 3 {a:#x}..{b:#x} (LDR tag {tag}) overlaps {lo:#x}..{hi:#x}')
+        floor_sharc.block3_free(e2, lo, hi, 'patch_floor_overload.py')
         ldr = [x for sec in secs for x in floor_sharc.pack(sec)]
     ldr += [3, 2, HOOK, syms['AY_WAIT']]            # tag 3: the even parcel in the high half (visa_dis.parse_entry2)
     log(f"[+] Helix Floor: Overload Guard, {dsp_size()[1]} instructions at {pm:#x}{' in DDR2' if nam else ''}, data at DM {dm:#x}; "

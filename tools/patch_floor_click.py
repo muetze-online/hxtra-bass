@@ -34,7 +34,6 @@ import os
 import struct
 
 import block3
-import e2_compact
 import e4_compact
 import floor_block
 import floor_sharc
@@ -95,10 +94,7 @@ def patch_dsp(l6ia_bytes, log=print):
     pm, top = (floor_sharc.place('click')[1], floor_sharc.place('click')[1] + 3 * n) if nam else place()
     lo, hi = (0, 0) if nam else (block3.nw(pm), block3.nw(top))
     assert nam or lo >= patch_floor_diblend.BLOCK3[0]
-    for tag, cnt, addr, _ in e2_compact.blocks(e2)[1]:
-        a, b = (block3.nw(addr & ~1), block3.nw((addr + cnt + 1) & ~1)) if tag in (2, 5) else (addr, addr + cnt)
-        if 0xe0000 <= addr < patch_floor_diblend.BLOCK3[1] and a < hi and b > lo:
-            raise SystemExit(f'patch_floor_click.py: Block 3 {a:#x}..{b:#x} (LDR tag {tag}) overlaps {lo:#x}..{hi:#x}')
+    floor_sharc.block3_free(e2, lo, hi, 'patch_floor_click.py')
     want = NAM_PRIM_ROW if nam else PRIM_ROW
     at, row = registry_row(e2, want[0])
     if row != want:

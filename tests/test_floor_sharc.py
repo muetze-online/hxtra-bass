@@ -13,6 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
+import block3  # noqa: E402
 import floor_budget as bud  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import floor_sharc as fsh  # noqa: E402
@@ -434,3 +435,16 @@ def test_needs(base, alone, full):
     assert all(0 <= bud.needs_on(room)[n]['entry2'] - g <= 8 for n, g in grown.items()), grown
     assert not bud.check(room, list(STEPS)) and room['nam'] and not any(bud.needs_on(room)[n]['block3'] for n in STEPS)
     assert len(fsh.entry2(full)) <= 0x80000
+
+
+def test_block3_free(monkeypatch):
+    """The stock base's features share Block 3: a feature whose words an LDR block of the image holds already fails the build."""
+    held = [(1, 0x10, 0xe7300, 0), (2, 0x10, 0xe7400, 0), (1, 0x10, 0x9b000, 0)]        # data, 48-bit code, a block elsewhere
+    monkeypatch.setattr(fsh.e2_compact, 'blocks', lambda e2: (None, held))
+    code = block3.nw(0xe7400), block3.nw(0xe7410)
+    for lo, hi in ((0xe7310, 0xe7320), (0xe72f0, 0xe7300), (code[1], code[1] + 8), (code[0] - 8, code[0]), (0x9b000, 0x9b010)):
+        fsh.block3_free(b'', lo, hi, 'a.py')
+    fsh.block3_free(b'', 0, 0, 'a.py')                                           # the Unbound base: nothing of Block 3
+    for lo, hi, tag in ((0xe730f, 0xe7320, 1), (0xe72f0, 0xe7301, 1), (code[1] - 1, code[1] + 8, 2), (code[0] - 8, code[0] + 1, 2)):
+        with pytest.raises(SystemExit, match=rf'a\.py: Block 3 .*LDR tag {tag}.*overlaps {lo:#x}\.\.{hi:#x}'):
+            fsh.block3_free(b'', lo, hi, 'a.py')

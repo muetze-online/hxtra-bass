@@ -172,10 +172,7 @@ def patch_dsp(l6ia_bytes, log=print):
     else:
         lo, hi = dm, dm + cost()
         assert lo >= BLOCK3[0]
-        for tag, cnt, addr, _ in e2_compact.blocks(e2)[1]:
-            a, b = (block3.nw(addr & ~1), block3.nw((addr + cnt + 1) & ~1)) if tag in (2, 5) else (addr, addr + cnt)
-            if 0xe0000 <= addr < BLOCK3[1] and a < hi and b > lo:
-                raise SystemExit(f'patch_floor_iometer.py: Block 3 {a:#x}..{b:#x} (LDR tag {tag}) overlaps {lo:#x}..{hi:#x}')
+        floor_sharc.block3_free(e2, lo, hi, 'patch_floor_iometer.py')
         ldr = [x for sec in secs for x in floor_sharc.pack(sec)]
     for rid, word, _, _, entry in ROWS:
         e2 = set_row(e2, rid, word, syms[entry])
