@@ -45,7 +45,9 @@ BACK, SENTINEL = 0x1234, 0x5a5a
 EXTERNAL_TEMPO = 0x28150910                                          # GET_VALUE's literal
 XL, L, M, S, OFF = range(5)
 LEFT, RIGHT, NO_DOT = range(3)
-FONT = {XL: 3, L: 4, M: 1, S: 0}
+FONT = {XL: 2, L: 4, M: 1, S: 0}
+FONTS = (b'10_regularFont', b'13_boldFont', b'23_boldFont', b'13_lightFont', b'23_lightFont')      # by number; test_fonts holds it to the boot's code
+NAME = {XL: b'23_boldFont', L: b'23_lightFont', M: b'13_boldFont', S: b'10_regularFont'}
 TOP = {XL: 52, L: 52, M: 53, S: 49}
 COLOURS = (0xffffff, 0xb1b1b1, 0xff0000, 0xff7f00, 0xffff00, 0x00ff00, 0x00ffff, 0x0080ff, 0xb000ff)
 
@@ -58,14 +60,17 @@ def images(request):
     return {(): kp.get_entry_swapped(data, 0), 'fonts': fonts(kp.get_entry_swapped(data, 8)), **out}
 
 
+def font_names(e0):
+    """The boot's font names by font number, from its own literals: not the image store's order."""
+    return [rd(e0, struct.unpack('<I', rd(e0, at, 4))[0], 16).split(b'\0')[0] for at in bp.FONT_NAMES]
+
+
 def fonts(e7):
     """The five fonts as the boot lays them out: the gap, then 128 of {width, height, picture}."""
     names = image_store.names(e7)
-    first = names.index(b'10_regularFont')
-    assert names[first:first + 5] == [b'10_regularFont', b'13_boldFont', b'13_lightFont', b'23_boldFont', b'23_lightFont']
     out = b''
-    for i in range(5):
-        r = struct.unpack_from('<12I', e7, image_store.record_at(e7, first + i))
+    for name in FONTS:
+        r = struct.unpack_from('<12I', e7, image_store.record_at(e7, names.index(name)))
         out += struct.pack('<I', r[5]) + e7[r[11]:r[11] + 128 * 12]
     return out
 
@@ -100,6 +105,20 @@ def test_image(images):
         assert (before == base_paint) == (names == ('bpm',) or base_paint != struct.pack('<I', dm.PAINT))
         got = struct.unpack(f'<{2 * bp.PAIRS}I', rd(e0, struct.unpack('<I', rd(e0, va + sym['bpm_pairs'], 4))[0], 8 * bp.PAIRS))
         assert list(zip(got[0::2], got[1::2])) == bp.pairs()
+
+
+def test_fonts(images):
+    """Each Font Size is the font it says, by the boot's order, and the sizes go down from XL to S."""
+    names, glyphs = font_names(images[()]), images['fonts']
+    assert names == list(FONTS)
+    code, sym = bp.module()
+    built = code[sym['bpm_fonts']:sym['bpm_fonts'] + 4]
+    assert [names[f] for f in built] == [NAME[s] for s in (XL, L, M, S)] and list(built) == [FONT[s] for s in (XL, L, M, S)]
+    heights = [{struct.unpack_from('<I', glyphs, 0x604 * f + 8 + 12 * ord(c))[0] for c in '0123456789'} for f in built]
+    assert heights == [{50}, {50}, {30}, {23}]
+    for text in ('60', '120', '300'):
+        wide = [width(glyphs, f, text) for f in built]
+        assert wide == sorted(set(wide), reverse=True), (text, wide)
 
 
 def test_choices():
