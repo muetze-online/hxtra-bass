@@ -35,15 +35,27 @@ def pairs(tail):
     return len(list(unpacker)) // 2
 
 
+def stock_end(tail):
+    """How much of tail is stock's: its key 12, when tail starts with it."""
+    if tail[:1] != b'\x0c':
+        return 0
+    unpacker = msgpack.Unpacker(raw=True)
+    unpacker.feed(tail[1:])
+    unpacker.skip()
+    return 1 + unpacker.tell()
+
+
 def preset_file(value, tail=b'', keys=None, end=None):
     """A preset file as the unit lays one out: "l6-helix", twelve offsets, the map with eight stand-in keys and the snapshot
-    section, then tail, stock's key 12 and the features' keys, which the map counts (keys, else as many as tail holds)."""
+    section, then tail, stock's key 12 and the features' keys, which the map counts (keys, else as many as tail holds). The
+    last offset is where stock's own bytes end and the features' keys start (seen on a unit: the loader reads its section 10
+    from there to the file's end), unless end gives another."""
     parts = [bytes([k]) + v for k, v in OTHER]
     body = bytes([0x80 | 9 + (pairs(tail) if keys is None else keys)]) + b''.join(parts)
     starts = [62 + sum(map(len, parts[:i])) for i in range(len(parts))]
     snaps = 61 + len(body)
     after = snaps + 1 + len(value)
-    toc = [61] + starts[1:] + [62, snaps, after, after + len(tail) if end is None else end]
+    toc = [61] + starts[1:] + [62, snaps, after, after + stock_end(tail) if end is None else end]
     return b'\xa9l6-helix\0\xda\x00\x30' + struct.pack('<12I', *toc) + body + b'\x0a' + value + tail
 
 
@@ -147,7 +159,7 @@ class Files(Six):
     def load(self, file):
         """A preset load: section 10 through the engine, then the parser's chain with the snapshot section -> its result."""
         toc = struct.unpack_from('<12I', file, 13)
-        self.mgr.section = file[toc[10]:toc[11]]
+        self.mgr.section = file[toc[11]:]              # the loader's section 10 (0x28def9a8): from the last offset on
         self.mgr.read_section()
         data = file[toc[9]:toc[10]]
         self.m.write(PARSED, data)
@@ -299,7 +311,8 @@ def refused():
     yield 'a current snapshot past the six', preset_file(section(6, E))
     yield 'a current snapshot of two bytes', preset_file(section(0x80, E))
     yield 'a map that is full', preset_file(six, keys=6)
-    yield 'an end that is not the last offset', preset_file(six, end=5)
+    yield 'a last offset before the list', preset_file(six, end=5)
+    yield 'a last offset past the file', preset_file(six, end=len(preset_file(six)) + 1)
     file = bytearray(preset_file(six))
     toc = struct.unpack_from('<12I', file, 13)
     struct.pack_into('<I', file, 13 + 4, toc[10] - 30)
@@ -417,6 +430,30 @@ def test_a_file_read_and_written_back_loads_with_the_same_six(files, mark):
     assert [fields(files.mgr.rec(i)) for i in range(3)] == [fields(r) for r in A]
     assert [fields(r) for r in files.shadow()] == [fields(r) for r in B]
     assert (files.mgr.data(1), files.mgr.data(OPEN), files.mgr.cur()) == (1, mark, 2)
+
+
+@pytest.mark.parametrize('names', [b'', NAMES])
+@pytest.mark.parametrize('stale', [bank_key(B, 1), our_key(E[:3], 1), our_key(E[:3]) + filler(40) + bank_key(B) + filler(7)])
+@pytest.mark.parametrize('used', [True, False])
+def test_a_write_of_six_drops_the_keys_with_a_bank_b_that_came_with_it(files, names, stale, used):
+    """A file read with six still has the key its bank B came from, and HX Edit sends it back as it is for a copy or a new name:
+    the list has those snapshots, so More Snapshots' key and ours go, other features' keys stay, and ours follows them anew."""
+    b = E[3:] if used else [entry(r) for r in UNUSED]
+    others = filler(40) + filler(7) if filler(40) in stale else b''
+    stored, result = files.put(preset_file(section(1, E[:3] + b), names + stale))
+    assert result == 0
+    assert stored == preset_file(section(1, E[:3]), names + others + (our_key(b) if used else b''))
+
+
+@pytest.mark.parametrize('tail', [bank_key(B, 1), our_key(E[3:], 1), NAMES + filler(9) + our_key(E[3:])])
+def test_a_file_read_and_written_back_as_it_is_does_not_grow(files, tail):
+    """HX Edit's copy of a preset: the bytes of the read, written to another place. Again and again, the file keeps its length."""
+    file = preset_file(section(2, E[:3]), tail)
+    six = files.get(file)
+    stored, result = files.put(six)
+    assert result == 0 and files.get(stored) == files.get(files.put(files.get(stored))[0])
+    assert len(files.put(files.get(stored))[0]) == len(stored) and files.load(stored) == 0
+    assert [fields(r) for r in files.shadow()] == [fields(r) for r in (B if tail[:1] == b'\x64' else A[:0] + B)]
 
 
 # ---- the build ----

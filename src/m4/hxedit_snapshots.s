@@ -928,8 +928,8 @@ six_data:                           @ REQ, DIALECT, NEST, BUMPED
 .equ PAD, 3                         @ a file stands at sf_data + S_BUF + PAD, its offsets on words
 .equ TOC, 13                        @ in a file: twelve offsets, little-endian, after "l6-helix" and a str16's head,
 .equ TOC_SNAPS, 9                   @ the ones of the snapshot section's key byte,
-.equ TOC_TAIL, 10                   @ of what follows the section, stock's key 12 and the features' keys,
-.equ TOC_END, 11                    @ and of the file's end
+.equ TOC_TAIL, 10                   @ of what follows the section, stock's key 12 when there,
+.equ TOC_END, 11                    @ and of the features' keys after that, which run to the file's end (the loader's section 10)
 .equ MAP, 61                        @ the file's map, a fixmap
 .equ S_MODE, 0                      @ in sf_data: one of our three commands runs
 .equ S_SERVE, 1                     @ the sender's reads come from the buffer
@@ -1587,9 +1587,12 @@ sf_three:                           @ (file, length) -> its length with a list o
     movw r0, #OUT_SIZE
     cmp r8, r0
     bhi sf_three_refuse
-    ldr r0, [r5, #TOC + 4 * TOC_END]
+    ldr r0, [r5, #TOC + 4 * TOC_END]    @ the features' keys: past the list, at the file's end at most
     cmp r0, r6
-    bne sf_three_refuse
+    bhi sf_three_refuse
+    sub.w r1, r10, r5
+    cmp r0, r1
+    blo sf_three_refuse
     subs r0, r7, r5                 @ no offset into the entries that go
     sub.w r1, r10, r5
     add.w r2, r5, #TOC
@@ -1664,8 +1667,62 @@ sf_three_down:
     ldrb r3, [r1], #1
     strb r3, [r0], #1
     b sf_three_down
-sf_three_key:                       @ r0 the file's end
-    mov r10, r0
+sf_three_key:                       @ r0 the file's end. The keys with a bank B that came with the file go, More Snapshots' and
+    mov r10, r0                     @ ours: the list had their snapshots, and a file read and written back must not grow by a key
+    ldrb.w r0, [r5, #MAP]
+    and r1, r0, #0xf0
+    cmp r1, #0x80
+    bne sf_three_append
+    ldr r6, [r5, #TOC + 4 * TOC_END]
+    add r6, r5
+sf_three_stale:                     @ r6 a key: a positive fixint with a bin8 or a bin16, as preset_keys.s's pk_scan reads them
+    adds r0, r6, #4
+    cmp r0, r10
+    bhi sf_three_append
+    ldrb r1, [r6]
+    cmp r1, #0x80
+    bhs sf_three_append
+    ldrb r2, [r6, #1]
+    cmp r2, #0xc4
+    bne sf_three_stale16
+    ldrb r2, [r6, #2]
+    adds r2, #3
+    b sf_three_stale_whole
+sf_three_stale16:
+    cmp r2, #0xc5
+    bne sf_three_append
+    ldrb r2, [r6, #2]
+    ldrb r3, [r6, #3]
+    orr.w r2, r3, r2, lsl #8
+    adds r2, #4
+sf_three_stale_whole:               @ r2 its length with its head
+    adds r0, r6, r2
+    cmp r0, r10
+    bhi sf_three_append
+    cmp r1, #BANK_KEY
+    it ne
+    cmpne r1, #FILE_KEY
+    beq sf_three_stale_goes
+    mov r6, r0
+    b sf_three_stale
+sf_three_stale_goes:                @ what follows it down, and a key fewer in the map
+    ldrb.w r3, [r5, #MAP]
+    tst r3, #0x0f
+    beq sf_three_append
+    subs r3, #1
+    strb.w r3, [r5, #MAP]
+    mov r1, r6
+sf_three_stale_down:
+    cmp r0, r10
+    bhs sf_three_stale_gone
+    ldrb r3, [r0], #1
+    strb r3, [r1], #1
+    b sf_three_stale_down
+sf_three_stale_gone:
+    mov r10, r1
+    b sf_three_stale
+sf_three_append:
+    mov r0, r10
     cmp.w r11, #0
     beq sf_three_length
     movs r1, #FILE_KEY              @ the key, a bin16, at the file's end
@@ -1689,9 +1746,7 @@ sf_three_key:                       @ r0 the file's end
     mov r2, r8
     ldr r3, =MEMCPY
     blx r3
-    add.w r10, r7, r8
-    sub.w r0, r10, r5
-    str r0, [r5, #TOC + 4 * TOC_END]
+    add.w r10, r7, r8               @ the offsets stay: the last is where the features' keys start, not the file's end
 sf_three_length:
     sub.w r0, r10, r5
     b sf_three_out
