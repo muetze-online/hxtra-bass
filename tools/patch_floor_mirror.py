@@ -66,11 +66,12 @@ def offset(e0, va, n):
 
 
 def hole(e0):
-    """(HOLE's start, the end of its free part) in an Entry 0 whose segment 0 spans it, else None. Modules fill it from the
-    top down, so its free part is the zeros up to the lowest one's first word."""
+    """(HOLE's start, the end of its free part) in an Entry 0 whose segment 0 runs past it (the Unbound base's), else None.
+    Modules fill it from the top down, so its free part is the zeros up to the lowest one's first word. The stock base's
+    segment 0 ends at or before HOLE's end: add_code appends no further."""
     n, dst, _ = struct.unpack_from('<3I', e0, 0x34)
     lo, hi = HOLE
-    if dst != SEG0 or dst + n < hi:
+    if dst != SEG0 or dst + n <= hi:
         return None
     at = offset(e0, lo, hi - lo)
     room = e0[at:at + hi - lo]
@@ -95,8 +96,8 @@ def add_code(e0, code):
         return bytes(e0[:at]) + bytes(code) + bytes(e0[at + len(code):]), va
     add = bytes(-n & 3) + code + bytes(-len(code) & 3)
     va = dst + n + (-n & 3)
-    if va + len(code) > CAVE_END:
-        raise SystemExit(f'patch_floor_mirror.py: {len(code)} B at {va:#x} run past {CAVE_END:#x}')
+    if va + len(code) > HOLE[1]:    # not up to CAVE_END: past the hole's end hole() would take the segment for Unbound's
+        raise SystemExit(f'patch_floor_mirror.py: {len(code)} B at {va:#x} run past {HOLE[1]:#x}')
     out = bytearray(e0[:nxt]) + add + e0[nxt:]
     struct.pack_into('<3I', out, 0x34, n + len(add), dst, nxt + len(add))
     at = nxt

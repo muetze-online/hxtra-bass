@@ -250,6 +250,20 @@ def test_unbound_hole():
     assert pm.hole(kp.get_entry_swapped(kp.load_l6ia_from_any(need("stock"))[0], 0)) is None
 
 
+def test_the_stock_base_is_never_taken_for_unbounds():
+    """Segment 0 of the stock base grows by what is appended, up to the hole's end and no further: grown past it, hole()
+    took it for the Unbound base's and looked for free room in the middle of the modules already there."""
+    e0 = kp.get_entry_swapped(kp.load_l6ia_from_any(need("stock"))[0], 0)
+    room = pm.HOLE[1] - pm.SEG0 - struct.unpack_from("<I", e0, 0x34)[0]
+    assert room == fo.BASES["stock"]["m4"]
+    with pytest.raises(SystemExit, match="run past"):
+        pm.add_code(e0, b"\x01" * (room + 4))
+    out, va = pm.add_code(e0, b"\x01" * room)
+    assert va + room == pm.HOLE[1] and pm.hole(out) is None
+    with pytest.raises(SystemExit, match="run past"):
+        pm.add_code(out, b"\x01" * 4)
+
+
 def test_hole_refusals():
     """A module that starts with a zero word (the next one would go over it) and one larger than what is free."""
     e0 = kp.get_entry_swapped(kp.load_l6ia_from_any(need("unbound"))[0], 0)

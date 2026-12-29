@@ -182,9 +182,10 @@ import patch_transient_shaper  # noqa: E402
 #           Unbound 36 (in four pieces: 2, 16, 17, 1, so no piece above 17)
 #   m4      bytes of the M4's SRAM free for new code past segment 0 of Entry 0, up to 0x1001ff84: the end of code the
 #           Unbound base booted on a unit (FINDINGS v5). stock: segment 0 ends at 0x10011870, and the Unbound base
-#           runs with its tables in 0x10011870.. (so the stock M4 does not use that SRAM): 59 156 (inferred, not run
-#           with own code). Unbound: the zeros inside its segment 0, patch_floor_mirror.HOLE: 55 312 (the 1 780 past the
-#           segment's end stay unused)
+#           runs with its tables in 0x10011870.. (so the stock M4 does not use that SRAM): 55 620, up to the end of
+#           patch_floor_mirror.HOLE, where the Unbound base's tables ran on a unit (the 3 536 B from there to 0x1001ff84
+#           stay unused: a longer segment 0 would be taken for the Unbound base's). Unbound: the zeros inside its
+#           segment 0, patch_floor_mirror.HOLE: 55 312 (the 1 780 past the segment's end stay unused)
 #   mirror  1 where screen_mirror can go, 0 where the base has its own (Unbound's NAM_SCREEN_MIRROR=1: the editor's command
 #           registrations at 0x280ee594 are taken, patch_floor_mirror refuses them)
 #   live    the base's own mirror addresses, for <out.hxf>.live.json (from the base's build, unbound-basis.hxf.live.json): an
@@ -196,7 +197,7 @@ import patch_transient_shaper  # noqa: E402
 # exists for this choice of options; the same commit with both on gives the published one (359efba8...).
 BASES = {
     'stock': dict(file="Helix_Floor_v3.80.0_0x7d01f5efb.hxf", md5="805caa03e8a30fd6ff7892f32ed5a9f4",
-                  block3=3_430, m4=59_156, mirror=1),
+                  block3=3_430, m4=55_620, mirror=1),
     'unbound': dict(commit="d2aa6b1e19d3", md5="6f20f92115d3908f103d221ab5e06170", block3=36, m4=55_312, mirror=0,
                     live=dict(mirror=0x1001f208, fm_ptr=0x1001f5ec)),
 }
