@@ -53,6 +53,7 @@ PAGES = (                                       # title, IDs (at most six)
     (b'LoXtra: Meters', tuple(s[0] for s in gr.SETTINGS + dm.SETTINGS + vs.IO_SETTINGS)),
     (b'LoXtra: General', (vs.AUTO_GAIN[0][0], tc.ID, tu.ACTIVATE, tu.LOCK, *(s[0] for s in vs.LOOPER))),
     (b'LoXtra: BPM Display', tuple(s[0] for s in vs.BPM)),
+    (b'LoXtra: EXP Display', tuple(s[0] for s in vs.EXP_SETTINGS)),
     (b'LoXtra: Instrument', (il.ACTIVE, il.LEVEL)),
     (b'LoXtra: Preset LEDs', tuple(s[0] for s in pc.SETTINGS)),
     (b'LoXtra: Long Press FS1-FS5', tuple(s[0] for s in vs.HOLDS[:5] + vs.HOLD_TIME)),

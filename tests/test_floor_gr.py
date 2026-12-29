@@ -32,6 +32,7 @@ import m4asm  # noqa: E402
 import patch_comp as pc  # noqa: E402
 import patch_floor_bpm as bp  # noqa: E402
 import patch_floor_breathing_line as bl  # noqa: E402
+import patch_floor_exp_display as ep  # noqa: E402
 import patch_floor_gate as fg  # noqa: E402
 import patch_floor_gr as g  # noqa: E402
 import patch_floor_iometer as io  # noqa: E402
@@ -173,6 +174,9 @@ def test_image(images, names):
     assert img.rd(va, at) == code[:at] and img.rd(va + at + 12, len(code) - at - 12) == code[at + 12:]
     assert img.rd(g.ENTRIES, 20) == fm.jump(va + sym['gr_tick']) + fm.jump(va + sym['gr_panel']) + struct.pack('<I', va + sym['gr_covered'])
     first = img.words(g.PAINT_LIT)[0]
+    if 'exp_display' in names:          # EXP Display's paint runs the ones before it first
+        _, ep_sym = ep.module()
+        first = img.words(first - 1 - ep_sym['exp_home'] + ep_sym['exp_next_home'])[0]
     if 'io_meter' in names:             # I/O Meters' paint runs the ones before it first
         _, io_sym = io.module()
         first = img.words(first - 1 - io_sym['io_home'] + io_sym['io_next_home'])[0]

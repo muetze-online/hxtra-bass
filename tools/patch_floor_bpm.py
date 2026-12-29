@@ -7,7 +7,7 @@ Global Settings > LoXtra > BPM Display, virtual settings (patch_floor_virtual) w
                 external clock's blue, Rainbow's steps); default White
   Dot Position  Left, Right, Off; default Left. 30 px, dark grey between the beats
 With an external clock " X" follows the number, except in XL, whose font has digits only. While path 1 is split or has a second input, its
-top row reaches up to the text's place: the text is then M at most (S with a second input, or if M is too wide) and the dot 14 px.
+upper row's input icon reaches up to the text's place (y 72): the text is then S and the dot 14 px.
 
 What the Floor has of its own: the TAP scribble strip shows the BPM (Displays > Tempo BPM Display, 126: Temporary or Persistent;
 0x280b3e58 draws it), and the tempo panel; the Home screen shows no tempo (its paint 0x280d6be8 and the view's code read no tempo
@@ -18,14 +18,16 @@ sleeps and then packs what the settings, the tempo, the clock and the beat ask f
 is the active screen asks the render task for a repaint of the view list the home view is in (0x2808a060(1, 0), as the view's own
 refresh 0x280d5ef4 does; the Stomp's (0, 1) is the other list on the Floor). The beat is the ring's light, or a beat of our own
 while Tap Tempo LED (26) is Off and the stock does not blink it. The boot registers the home view's paint from PAINT_LIT: it points at
-bpm_paint, which wipes what this framebuffer has of ours, runs the paint that was there (the DSP meter's dm_paint, else the stock one;
+bpm_paint, which wipes what the last paint drew of ours (one box for both
+framebuffers: the render task copies each painted one into the other), runs the paint that was there (the DSP meter's dm_paint, else the stock one;
 bpm_else), then draws the dot, and the text by the firmware's own text function. The tempo is read as the stock code picks it: Global BPM (15) when
 Tempo Select (14) is Global, else Preset BPM (16); GET_VALUE gives an external clock's tempo for both. Ring colours map to the
 screen's through the pairs of tools/features/tap_color.py (LEDS and TEXTS, rainbow()), the build writes them.
 
 Before 2026-12-24 the feature had one setting, the spare ID 130 (Off, Small, Large), which is free again. After dsp_meter (paint). The
 module sits in the unused Entry 2 copy right under Tap LED Color's window (a bl's reach from the beat task), the colour pairs behind segment 0 or in the Unbound base's hole (add_code).
-Checked 2026-12-24: tests/test_floor_bpm.py (emulator, on the built images of both bases). Not yet run on a unit."""
+Checked 2026-12-24: tests/test_floor_bpm.py (emulator, on the built images of both bases). On a unit 2026-12-28 (NAM base, started
+from RAM): path 1's input icon stays whole on a change from no split to a split path 1, in XL, L and M."""
 import hashlib
 import os
 import struct
