@@ -253,6 +253,9 @@ bar:                                @ r5 a channel, r6 its thresholds, r8 the cl
     itt ne
     movne r0, #0
     bne 7f
+    movs r1, #SEGS
+    cmp.w r7, #0x3f800000           @ the converter's own full scale shows red at any level: lowered, the thresholds
+    bhs 6f                          @ below the top one lie above 1.0 too
     movs r1, #0
 5:  ldr.w r2, [r6, r1, lsl #2]
     cmp r7, r2
@@ -431,7 +434,6 @@ level:                              @ r4 io_data: D_LEVEL and in_thresholds for 
 1:  add.w r0, r1, r1, lsl #2
     str r0, [r4, #D_LEVEL]
     vmov.f32 s0, #1.0               @ what a threshold becomes ahead of the gain: 10^(-steps / 40)
-    vmov.f32 s3, s0
     cmp r1, #0
     ite ge
     vldrge s1, step_down
@@ -448,13 +450,7 @@ level:                              @ r4 io_data: D_LEVEL and in_thresholds for 
 4:  vldr s2, [r0]
     vmul.f32 s2, s2, s0
     adds r0, #4
-    cmp r2, #1
-    bne 5f
-    vcmp.f32 s2, s3                 @ the converter's own full scale shows red at any level
-    vmrs APSR_nzcv, fpscr
-    it gt
-    vmovgt.f32 s2, s3
-5:  vstr s2, [r1]
+    vstr s2, [r1]
     adds r1, #4
     subs r2, #1
     bne 4b

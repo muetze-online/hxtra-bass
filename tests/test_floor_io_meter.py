@@ -724,11 +724,16 @@ def test_instrument_level_counts_on_the_input(make, steps, source, db):
     assert abs(float(u.texts()[0]) - (-20 + db)) < 0.11 and u.texts()[1] == '-20.0'
 
 
-def test_the_converters_full_scale_is_red_at_any_level(make):
+@pytest.mark.parametrize('steps', (12, 0, -5, -6, -12, -30))
+def test_the_converters_full_scale_is_red_at_any_level(make, steps):
+    """Lowered by 3 dB and more, the thresholds below the top one lie above full scale too: a second of it, so that the bar
+    is painted with the level's thresholds and not with those of the first paint."""
     u = make(features='inst_level,io_meter')
-    level(u, -12, 2)
-    u.play(3, (1.0, 0), (0, 0))
+    level(u, steps, 2)
+    u.play(40, (1.0, 0), (0, 0))
     assert u.bars()[0] == SEGS
+    u.play(40, (0.999, 0), (0, 0))
+    assert u.bars()[0] == sum(amp(d) * amp(-steps / 2) <= 0.999 for d in io.DB)
 
 
 ALL = 'dsp_meter,bpm,gr,preset_color,breathing_line,inst_level,overload_guard,io_meter,label_color'
