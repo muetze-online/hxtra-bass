@@ -4,7 +4,9 @@
 @ channels 1..16): a CC with On or Off as its value, or a PC of Num on turning on. The messages go out where the Command Center's do.
 @   fm_tick    the key task's loop, every 10 ms (its first call but one, the switches' scan)
 @   fm_group   every event the presets' functions post (a class's one callback): {1,6} a load that worked, the same preset again too:
-@              the next look sends every MIDI block's message again. {3,0x10} before HX Edit's edit-buffer write rebuilds the
+@              the next look sends every MIDI block's message again. {1,5} before that load, {1,7} when it failed: the preset is
+@              swapped in between, and a look that found the new one's block there sent its message, the look after {1,6} once more,
+@              so the looks wait from {1,5} on. {3,0x10} before HX Edit's edit-buffer write rebuilds the
 @              preset, {3,0x11} after it, {3,0x12} when it failed: a lookup in between can fail at a block that stays, so the looks wait
 @              and keep what they knew, and after the write only a block it changed sends
 @   fm_booted  the boot sets those callbacks, after its own preset load, which no event names: the looks send nothing before it (a boot
@@ -21,7 +23,7 @@
 .equ KIND_CC, 3
 .equ KIND_PC, 5
 .equ UNKNOWN, 0xff
-.equ WRITING, 5 + 2 * SLOTS         @ fm_data + WRITING: 1 while HX Edit's edit-buffer write rebuilds the preset
+.equ WRITING, 5 + 2 * SLOTS         @ fm_data + WRITING: 1 while a load or HX Edit's edit-buffer write rebuilds the preset
 .equ SCAN_STATE, 0x28175ad8         @ the switches' scan: its running flag
 .equ SCAN_REST, 0x2808b6c9
 .equ GROUP_LOCK, 0x281f703c
@@ -63,15 +65,19 @@ fm_group:                           @ (event)
     ldrb r2, [r3, #3]
     adds r2, #1
     strb r2, [r3, #3]
-    b 3f
-1:  subs r1, #3                     @ {3,0x10}..{3,0x12} -> 0x1000, 0x1100, 0x1200
+    b 4f
+1:  subw r2, r1, #0x0501            @ {1,5} -> 0, {1,7} -> 0x200
+    cbz r2, 2f
+    cmp.w r2, #0x200
+    beq 4f
+    subs r1, #3                     @ {3,0x10}..{3,0x12} -> 0x1000, 0x1100, 0x1200
     cmp.w r1, #0x1000
     beq 2f
     cmp.w r1, #0x1100
     it ne
     cmpne.w r1, #0x1200
     bne 3f
-    movs r1, #0
+4:  movs r1, #0
     strb.w r1, [r3, #WRITING]
     b 3f
 2:  movs r1, #1
@@ -106,7 +112,7 @@ fm_look:                            @ from the key task, 100 times a second
     ldrb.w r1, [r0, #WRITING]
     cmp r1, #0
     it ne
-    bxne lr                         @ no look while HX Edit's write rebuilds the preset
+    bxne lr                         @ no look while the preset is rebuilt
     ldrb r1, [r0]
     adds r1, #1
     cmp r1, #TICKS

@@ -219,10 +219,31 @@ def test_every_load_sends_again_once(unit):
     assert unit.ticks() == [(CC, 1, 64, 127), (CC, 1, 65, 0)] and unit.ticks(5 * RESCAN) == []
 
 
+def test_a_look_in_the_middle_of_a_load_sends_nothing(unit):
+    """The stock's load posts {1,5}, swaps the preset, then posts {1,6}: a look in between already finds the new preset's block."""
+    unit.blocks[8] = midi(number=21)
+    assert len(unit.ticks()) == 1
+    unit.post(1, 5)
+    unit.blocks = {3: midi(number=64)}
+    assert unit.looked_at(RESCAN) == [] and unit.sent == []
+    unit.load()
+    assert unit.ticks() == [(CC, 1, 64, 127)] and unit.ticks(5 * RESCAN) == []
+
+
+def test_a_failed_load_lets_the_looks_go_on(unit):
+    unit.blocks[3] = midi()
+    unit.ticks()
+    unit.post(1, 5)
+    unit.blocks[3][1] = False
+    assert unit.ticks() == []
+    unit.post(1, 7)
+    assert unit.ticks() == [(CC, 1, 20, 0)]
+
+
 def test_other_events_send_nothing(unit):
     unit.blocks[3] = midi()
     unit.ticks()
-    for group, code in ((1, 5), (1, 7), (1, 8), (3, 0x0f), (3, 0x13), (2, 0x10), (4, 0x10), (6, 1), (0, 0), (0xff, 0xff)):
+    for group, code in ((1, 3), (1, 7), (1, 8), (3, 0x0f), (3, 0x13), (2, 0x10), (4, 0x10), (6, 1), (0, 0), (0xff, 0xff)):
         unit.post(group, code)
         assert unit.ticks() == [], (group, code)
         unit.blocks[3][1] ^= True
