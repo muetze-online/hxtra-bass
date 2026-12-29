@@ -91,7 +91,11 @@ def thin(funcs, pad=TEXT, cpu=hr.ARM64, fill=b''):
     at = {n[:-1]: (a - VM - pad) // 4 for n, a in syms}
     words = [{'bl': 0x94000000, 'b': 0x14000000}[w[0]] | (at[w[1]] - i) & 0x3ffffff if isinstance(w, tuple) else w
              for i, w in enumerate(words)]
-    code = struct.pack(f'<{len(words)}I', *words)
+    return macho(struct.pack(f'<{len(words)}I', *words), syms, pad, cpu, fill)
+
+
+def macho(code, syms, pad=TEXT, cpu=hr.ARM64, fill=b''):
+    """A Mach-O program of CODE at file offset PAD, with the symbols SYMS [(name, address)]."""
     names, table = b'\0', b''
     for n, a in syms:
         table += struct.pack('<IBBHQ', len(names), 0x0e, 1, 0, a)
@@ -193,12 +197,12 @@ def test_the_bytes_before_the_code_must_be_free():
     assert hs.state(thin(functions(), pad=208 + 64 + 4 * hs.ROOM)) == {'arm64': False}
 
 
-def test_the_intel_code_and_windows_stay():
+def test_a_code_it_does_not_know_and_windows_stay():
     arm = thin(functions())
     intel = thin({'__Zf': [NOP]}, cpu=hr.X86_64)
     data = fat(intel, arm)
     new, why = hs.patch(data)
-    assert why == {'x86_64': 'not on Intel Macs', 'arm64': None} and hs.state(new) == {'x86_64': 'not on Intel Macs', 'arm64': True}
+    assert '0 functions' in why['x86_64'] and why['arm64'] is None and hs.state(new) == {'x86_64': why['x86_64'], 'arm64': True}
     assert new[:0x2000] == data[:0x2000] and new[0x2000:0x2000 + len(arm)] == hs.patch(arm)[0]
     exe = bytearray(0x200)
     exe[:2], exe[0x3c:0x40], exe[0x80:0x84], exe[0x98:0x9a] = b'MZ', struct.pack('<I', 0x80), b'PE\0\0', struct.pack('<H', 0x10b)
@@ -288,7 +292,8 @@ def test_the_copy_and_the_image(app):
     path = app / hp.PROGRAM
     stock, bar = path.read_bytes(), (app / NIB).read_bytes()
     assert hp.patch_snaps(str(app), 'plain') is None and hp.check_snaps(str(app), 'plain') == ([], None)
-    said = 'six on arm64 (Apple silicon); three on x86_64 (Intel Mac, Rosetta): not on Intel Macs'
+    said = 'six on arm64 (Apple silicon); three on x86_64 (Intel Mac, Rosetta): ' + hs.state(stock)['x86_64']
+    assert '0 functions' in said
     assert hp.patch_snaps(str(app), 'six', write=False) == said and path.read_bytes() == stock
     assert (app / NIB).read_bytes() == bar, 'only said'
     assert hp.patch_snaps(str(app), 'six') == said and path.read_bytes() == hs.patch(stock)[0]
@@ -317,6 +322,215 @@ def test_a_thin_program_is_six_everywhere(tmp_path):
     p.write_bytes(thin(functions()))
     assert hs.patch_file(str(p)) == 'six' and hs.check(str(p), True) == ([], 'snapshots: six for the HX Stomp on arm64 (Apple silicon)')
     assert hs.patch_copy(str(p), None) == 'six', 'a copy without a menu file (HX Edit for Windows)'
+
+
+# ---- the x86_64 code
+
+def le(value):
+    return struct.pack('<I', value)
+
+
+def by_id(r=0, device=STOMP):
+    """cmp r32, the unit's id."""
+    return (b'\x3d' if r == 0 else (b'\x41' if r & 8 else b'') + bytes([0x81, 0xf8 | r & 7])) + le(device)
+
+
+LOADS = [b'\xb8', b'\xb9', b'\x41\xbc', b'\xc7\x45\x84', b'\xc7\x85\x7c\xff\xff\xff']       # mov eax, ecx, r12d, [rbp - 0x7c], [rbp - 0x84]
+STAYS = (by_id() + b'\x75\x05\xb9' + le(8)                 # the Stomp's 8 of something else
+         + by_id() + b'\x74\x05\xb8' + le(3)               # je: the 3 of the others
+         + by_id(device=XL) + b'\x75\x05\xb8' + le(3)      # another unit's
+         + by_id() + b'\x75\x07\x31\xc0\xb8' + le(3)       # not right after the jne
+         + by_id() + b'\x75\x09\x41\xc7\x45\x84' + le(3))  # mov [r13 - 0x7c]
+
+
+def branch86(k=0, count=3):
+    """The Stomp's count in one of its shapes: cmp r32, id; jne (short or near) over a mov of COUNT."""
+    load = LOADS[k % len(LOADS)] + le(count)
+    jne = b'\x0f\x85' + le(len(load)) if k % 3 == 2 else bytes([0x75, len(load)])
+    return by_id([0, 1, 7, 12][k % 4]) + jne + load + b'\x90' * (k % 3)
+
+
+def dispatcher(r):
+    return bytes([0x49 if r & 8 else 0x48, 0x8b, 0x78 | r & 7, 0x58])       # mov rdi, [r + 0x58]
+
+
+LEAS = b'\x48\x8d\x4d\x98' + b'\x4c\x8d\x85\x78\xff\xff\xff'                  # lea rcx, [rbp - 0x68]; lea r8, [rbp - 0x88]
+
+
+def send86(number, r=13, service=hs.EDITOR, to=hs.DISPATCH, leas=LEAS):
+    return [dispatcher(r) + leas + b'\xbe' + le(service) + b'\xba' + le(number), ('call', to), b'\x85\xc0']
+
+
+def store86(r=13, first=5, to=hs.DISPATCH, between=b'\x4c\x8d\x3d\x00\x01\x00\x00'):
+    """The librarian's setPreset: lea eax, [rbx + 2 * rbx + 5], 5 or 8 by a flag in rbx; movzx edx, al."""
+    return [b'\x8d\x44\x5b' + bytes([first]) + dispatcher(r) + b'\x0f\xb6\xd0' + LEAS + b'\xbe' + le(hs.FILES) + between,
+            ('call', to), b'\x41\x89\xc4']
+
+
+def functions86(count=3):
+    f = {hs.DISPATCH: [b'\x31\xc0'], '__Zelse': [b'\x31\xc0']}
+    for k, (p, n) in enumerate(hs.COUNT):
+        f[p] = [STAYS * (k % 2) + b''.join(branch86(k + j, count) for j in range(n))]
+    f[hs.MENU] = [b'\x90' + by_id(1) + b'\x75\x07\xb9' + le(hs.FIRST + count - 1) + b'\xeb\x05\xb9' + le(0x132)]
+    f[hs.COMMANDS[0][0]] = send86(0x17) + send86(0x16) + send86(0x4f)
+    f[hs.COMMANDS[1][0]] = [b'\xb9' + le(0x15)] + send86(0x15, r=14)
+    f[hs.COMMANDS[2][0]] = send86(4, 0) + send86(6, 0, hs.FILES) + send86(4, 0, hs.FILES)
+    f[hs.STORES] = send86(5, service=hs.FILES) + store86()
+    f['__Zother'] = [STAYS + branch86()] + send86(0x16) + send86(4, service=hs.FILES) + store86()
+    return f
+
+
+def thin86(funcs, pad=TEXT, fill=b''):
+    """As thin, of x86_64 FUNCS {symbol prefix: [bytes, or ('call', symbol prefix)]}."""
+    at, n = {}, 0
+    for p, parts in funcs.items():
+        at[p] = n
+        n += sum(5 if isinstance(x, tuple) else len(x) for x in parts) + 1
+    code = b''
+    for parts in funcs.values():
+        for x in parts:
+            code += b'\xe8' + struct.pack('<i', at[x[1]] - len(code) - 5) if isinstance(x, tuple) else x
+        code += b'\xc3'
+    return macho(code, [(p + 'v', VM + pad + a) for p, a in at.items()], pad, hr.X86_64, fill)
+
+
+def site86(data, k):
+    """(Code, where our call goes, hs._x_send's answer) for COMMANDS[K], or the store for K 3."""
+    code = hr.Code(data, hr.X86_64)
+    to = hs._padding(code, hs.SLOT)[1] + hs.SLOT * k
+    return code, to, hs._x_send(code, (hs.X_SENDS + [hs.X_STORES])[k], ([c[0] for c in hs.COMMANDS] + [hs.STORES])[k], to)
+
+
+def run86(data, k, device, held=0xdead):
+    """(esi, edx) at the dispatcher's call of COMMANDS[K], or of the store for K 3 with HELD in edx, for the unit DEVICE:
+    emulated up to that call."""
+    uc = pytest.importorskip('unicorn')
+    from unicorn import x86_const as c
+    regs = [c.UC_X86_REG_RAX, c.UC_X86_REG_RCX, c.UC_X86_REG_RDX, c.UC_X86_REG_RBX, None, c.UC_X86_REG_RBP, c.UC_X86_REG_RSI,
+            c.UC_X86_REG_RDI] + [c.UC_X86_REG_R8 + i for i in range(8)]
+    code, to, (at, _, _, r) = site86(data, k)
+    call = at + 5 if code.text[at + 5] == 0xe8 else at + 12             # the dispatcher's, past a lea r, [rip + d]
+    assert code.text[call] == 0xe8
+    m = uc.Uc(uc.UC_ARCH_X86, uc.UC_MODE_64)
+    cave = to - code.va + code.off - code.base
+    for page in sorted({cave & ~0xfff, (cave + hs.SLOT - 1) & ~0xfff, (code.off - code.base + at) & ~0xfff,
+                        (code.off - code.base + call) & ~0xfff}):
+        m.mem_map(VM + page, 0x1000, uc.UC_PROT_READ | uc.UC_PROT_EXEC)
+        m.mem_write(VM + page, bytes(data[code.base + page:code.base + page + 0x1000].ljust(0x1000, b'\0')))
+    m.mem_map(0x7000000, 0x2000)
+    m.mem_write(0x7000030, le(device))
+    m.reg_write(regs[r], 0x7000000)
+    m.reg_write(c.UC_X86_REG_RSP, 0x7001800)
+    m.reg_write(c.UC_X86_REG_RDX, held)
+    m.reg_write(c.UC_X86_REG_RSI, 0xdead)
+    m.emu_start(code.va + at - 5 * (k < 3), code.va + call, count=20)     # a command: from the mov esi before it
+    assert m.reg_read(c.UC_X86_REG_RIP) == code.va + call and m.reg_read(c.UC_X86_REG_RSP) == 0x7001800
+    assert m.reg_read(regs[r]) == 0x7000000, 'the service stays'
+    return m.reg_read(c.UC_X86_REG_RSI), m.reg_read(c.UC_X86_REG_RDX)
+
+
+def test_stock_and_patched_on_intel():
+    data = thin86(functions86())
+    assert hs.state(data) == {'x86_64': False}
+    new, why = hs.patch(data)
+    assert why == {'x86_64': None} and hs.state(new) == {'x86_64': True} and len(new) == len(data)
+    assert hs.patch(new) == (new, why) and hs.patch(new, undo=True)[0] == data and hs.patch(data, undo=True)[0] == data
+    room = TEXT - 4 * hs.SLOT
+    ours = [hs._x_cave(13, *hs.GET), hs._x_cave(14, *hs.SET), hs._x_cave(0, *hs.READ), hs._x_stores(13)]
+    assert new[:room] == data[:room] and new[room:TEXT] == b''.join(x.ljust(hs.SLOT, b'\0') for x in ours)
+    code, want = hr.Code(new, hr.X86_64), functions86(6)
+    for p in [p for p, n in hs.COUNT] + [hs.MENU]:
+        a, b = code.function(p)
+        assert code.text[a:b - 1] == want[p][0], 'every count is 6, and nothing else in the function changed'
+    stock = hr.Code(data, hr.X86_64)
+    for k in range(4):
+        _, to, (at, done, call, r) = site86(new, k)
+        assert done and new[code.off + at:code.off + at + 5] == call == b'\xe8' + struct.pack('<i', to - (code.va + at + 5))
+        a, b = code.function(([c[0] for c in hs.COMMANDS] + [hs.STORES])[k])
+        assert code.text[a:at] + code.text[at + 5:b] == stock.text[a:at] + stock.text[at + 5:b], 'the other commands stay'
+    a, b = code.function('__Zother')
+    assert code.text[a:b] == stock.text[a:b], 'a function it does not name stays as it is'
+
+
+def test_either_code_of_a_universal_program():
+    intel, arm = thin86(functions86()), thin(functions())
+    new, why = hs.patch(fat(intel, arm))
+    assert why == {'x86_64': None, 'arm64': None} and hs.state(new) == {'x86_64': True, 'arm64': True}
+    assert new == fat(hs.patch(intel)[0], hs.patch(arm)[0])
+    new, why = hs.patch(fat(thin86({**functions86(), hs.MENU: [b'\x90']}), arm))
+    assert 'not 1' in why['x86_64'] and why['arm64'] is None and new == fat(thin86({**functions86(), hs.MENU: [b'\x90']}), hs.patch(arm)[0])
+
+
+@pytest.mark.parametrize('change, why', [
+    (lambda f: f.__setitem__(hs.COUNT[0][0], [STAYS]), "0 places with the Stomp's 3 and 0 with 6, not 1"),
+    (lambda f: f.__setitem__(hs.COUNT[5][0], [branch86() * 2]), "2 places with the Stomp's 3 and 0 with 6, not 1"),
+    (lambda f: f.__setitem__(hs.COUNT[2][0], [branch86() + branch86(count=6)]), "1 places with the Stomp's 3 and 1 with 6"),
+    (lambda f: f.__setitem__(hs.MENU, [b'\x90']), "0 places with the Stomp's 305 and 0 with 308, not 1"),
+    (lambda f: f.pop(hs.COUNT[7][0]), '0 functions'),
+    (lambda f: f.__setitem__(hs.DISPATCH + '2', [b'\x90']), '2 functions'),
+    (lambda f: f.__setitem__(hs.COMMANDS[0][0], send86(0x17)), '0 places that send the command'),
+    (lambda f: f.__setitem__(hs.COMMANDS[1][0], send86(0x15) * 2), '2 places that send the command'),
+    (lambda f: f.__setitem__(hs.COMMANDS[1][0], send86(0x15, to='__Zelse')), '0 places that send the command'),
+    (lambda f: f.__setitem__(hs.COMMANDS[1][0], send86(0x15, leas=b'\x4c\x8d\x6d\x98')), '0 places that send the command'),
+    (lambda f: f.__setitem__(hs.COMMANDS[1][0], send86(0x15, r=12)), '0 places that send the command'),
+    (lambda f: f.__setitem__(hs.COMMANDS[2][0], send86(4)), '0 places that send the command'),
+    (lambda f: f.__setitem__(hs.STORES, send86(5, service=hs.FILES)), '0 places that send the command'),
+    (lambda f: f.__setitem__(hs.STORES, store86() + store86(14)), '2 places that send the command'),
+    (lambda f: f.__setitem__(hs.STORES, store86(first=4)), '0 places that send the command'),
+    (lambda f: f.__setitem__(hs.STORES, store86(to='__Zelse')), '0 places that send the command'),
+    (lambda f: f.pop(hs.STORES), '0 functions'),
+])
+def test_all_or_none_on_intel(change, why):
+    f = functions86()
+    change(f)
+    data = thin86(f)
+    new, said = hs.patch(data)
+    assert why in said['x86_64'] and new == data and hs.state(data) == said
+
+
+def test_changed_in_part_is_left_alone_on_intel():
+    data = thin86(functions86())
+    new = hs.patch(data)[0]
+    code = hr.Code(new, hr.X86_64)
+    a, b = code.function(hs.COUNT[4][0])
+    part = bytearray(new)
+    part[code.off + a:code.off + b] = data[code.off + a:code.off + b]
+    assert hs.state(bytes(part)) == {'x86_64': 'changed in part'} and hs.patch(bytes(part))[0] == part
+    part = bytearray(new)
+    part[TEXT - 1] ^= 1
+    assert 'in use' in hs.state(bytes(part))['x86_64']
+    part = bytearray(new)
+    at = code.off + site86(new, 1)[2][0]
+    part[at:at + 5] = b'\xe8' + bytes(4)
+    assert '0 places that send the command' in hs.state(bytes(part))['x86_64'], 'a call that is not ours'
+
+
+def test_the_bytes_before_the_code_must_be_free_on_intel():
+    assert 'in use' in hs.state(thin86(functions86(), fill=bytes(TEXT - 208 - 8) + b'\1' * 8))['x86_64']
+    assert 'no room' in hs.state(thin86(functions86(), pad=208 + 64 + 4 * hs.SLOT - 4))['x86_64']
+    assert hs.state(thin86(functions86(), pad=208 + 64 + 4 * hs.SLOT)) == {'x86_64': False}
+
+
+@pytest.mark.parametrize('device', [STOMP, XL, FLOOR, 0x210005, 0])
+def test_the_command_goes_by_the_unit_on_intel(device):
+    stock = thin86(functions86())
+    new = hs.patch(stock)[0]
+    for k, (_, service, (number, ours)) in enumerate(hs.COMMANDS):
+        assert run86(stock, k, device) == (service, number)
+        assert run86(new, k, device) == (service, ours if device == STOMP else number)
+
+
+@pytest.mark.parametrize('r', [13, 0, 15, 14])
+@pytest.mark.parametrize('device', [STOMP, XL, FLOOR, 0x210005, 0])
+def test_the_store_goes_by_the_unit_and_by_the_name_on_intel(device, r):
+    f = functions86()
+    f[hs.STORES] = store86(r, between=b'' if r == 15 else b'\x4c\x8d\x3d\x00\x01\x00\x00')
+    stock = thin86(f)
+    new = hs.patch(stock)[0]
+    assert hs.state(new) == {'x86_64': True} and hs.patch(new, undo=True)[0] == stock
+    for (number, ours) in (hs.STORE, hs.STORE_NAMED):
+        assert run86(stock, 3, device, number) == (hs.FILES, number)
+        assert run86(new, 3, device, number) == (hs.FILES, ours if device == STOMP else number)
 
 
 # ---- the menu bar
@@ -413,10 +627,10 @@ def real():
 
 
 def test_hx_edit(real):
-    """HX Edit 3.82: 22 counts with the writer's, the four commands, and the instructions of our own, in the arm64 code only."""
-    assert hs.state(real) == {'x86_64': 'not on Intel Macs', 'arm64': False}
+    """HX Edit 3.82: 22 counts with the writer's, the four commands, and the instructions of our own, in either code."""
+    assert hs.state(real) == {'x86_64': False, 'arm64': False}
     new, why = hs.patch(real)
-    assert why == {'x86_64': 'not on Intel Macs', 'arm64': None} and hs.state(new)['arm64'] is True
+    assert why == {'x86_64': None, 'arm64': None} and hs.state(new) == {'x86_64': True, 'arm64': True}
     assert hs.patch(new, undo=True)[0] == real
     code = hr.Code(real)
     done, plan = hs._plan(code)
@@ -431,9 +645,24 @@ def test_hx_edit(real):
             assert run(new, hs.STORES, hs.FILES, device, r=20, held=number) == want
 
 
+def test_hx_edit_on_intel(real):
+    """The same 22 counts and the menu's, the four commands and one piece of our own bytes in the x86_64 code."""
+    new = hs.patch(real)[0]
+    code = hr.Code(real, hr.X86_64)
+    done, plan = hs._x_plan(code)
+    assert not done and len(plan) == 22 + 1 + 4 + 1
+    assert all(real[at:at + len(stock)] == stock != ours == new[at:at + len(ours)] for at, stock, ours in plan)
+    for k, (prefix, _, (number, ours)) in enumerate(hs.COMMANDS):
+        for device, want in ((STOMP, ours), (XL, number), (FLOOR, number)):
+            assert run86(real, k, device) == (hs.COMMANDS[k][1], number) and run86(new, k, device) == (hs.COMMANDS[k][1], want)
+    for number, ours in (hs.STORE, hs.STORE_NAMED):
+        for device, want in ((STOMP, ours), (XL, number), (FLOOR, number)):
+            assert run86(real, 3, device, number) == (hs.FILES, number) and run86(new, 3, device, number) == (hs.FILES, want)
+
+
 def test_hx_edit_with_both_rows(real):
     """The rows' change and this one do not meet: either order gives the same program."""
     rows = hr.patch(real)[0]
-    assert hs.state(rows)['arm64'] is False
+    assert hs.state(rows) == {'x86_64': False, 'arm64': False}
     assert hs.patch(rows)[0] == hr.patch(hs.patch(real)[0])[0]
     assert hr.has_both(hs.patch(rows)[0]) == hr.has_both(rows)

@@ -3,8 +3,9 @@
 HX Edit 3.82 reads as many snapshots as the unit's preset lists, but takes 3 as the HX Stomp's count wherever it shows,
 edits, copies or writes them. The count is no data: every function has it as its own instruction, 4 for the HX Stomp
 XL and the HX Effects, 3 for the HX Stomp (device id 0x210006), 8 for the others. This changes instructions in the
-program's arm64 code (Apple silicon), found by the function's symbol and the instructions around them, not by
-address. All are found, as often as expected, or the code is not changed:
+program's arm64 code (Apple silicon) and x86_64 code (Intel Macs, Rosetta), found by the function's symbol and the
+instructions around them, not by address. In each code all are found, as often as expected, or that code is not
+changed (arm64's shapes here; x86_64's below):
 
   count    the Stomp's 3 in 19 functions (21 places), each a mov #3 after a compare with the Stomp's id or picked by a
            csel after one: 6. The preset's model, the snapshot menus, copy and paste
@@ -36,14 +37,20 @@ The menu bar's Snapshots menu is no code: MainMenu.nib holds one menu bar a unit
 with the entries 1: to 3:. menu() adds 4: to 6: there, each a copy of 3: with its number, its key (cmd-4 to cmd-6) and
 its tag. HX Edit fills in their names as it does for the others, by the tag.
 
-The x86_64 code (Intel Macs, Rosetta) and HX Edit for Windows stay as they are: three snapshots, as with a stock HX
-Edit. On an Intel Mac the menu bar's three new entries show without a name and do nothing.
+The x86_64 code has the same places in the same functions. Each count is a mov of 3 right after cmp r32, the Stomp's id
+and jne. The commands are loaded by mov edx, or for the store by movzx edx, al from lea eax, [rbx + 2 * rbx + 5], between
+the load of the service's dispatcher (mov rdi, [r + 0x58]) and the dispatcher's call; a call in the place of mov edx
+(the store: of mov esi, 2) goes to our bytes before the code, which take the unit's id from that register r. Tried in
+an emulator only, not on an Intel Mac or under Rosetta.
+
+HX Edit for Windows stays as it is: three snapshots, as with a stock HX Edit.
 """
 import os
 import plistlib
+import re
 import struct
 
-from hxedit_rows import ARCH, ARM64, PRESET, WHERE, Code, RowsError, _m, _pe, arches
+from hxedit_rows import ARCH, ARM64, PRESET, WHERE, X86_64, Code, RowsError, _m, _pe, arches
 
 STOMP, THREE, SIX = 0x210006, 3, 6
 GET, SET = (0x16, 0x13), (0x15, 0x1d)                       # (stock, for the Stomp), as in tools/usb_commands.py
@@ -252,6 +259,109 @@ def _plan(code):
     return state.pop(), plan
 
 
+# ---- the x86_64 code (Intel Macs, Rosetta): the same places, as bytes
+
+def _le(value):
+    return struct.pack('<I', value)
+
+
+DISPATCH = _m('18HelixCmdDispatcher', 'DispatchCommand')[:-1]       # the dispatcher, whatever it takes
+X_BY_ID = re.compile(rb'(?:\x3d|\x81[\xf8-\xff])' + re.escape(_le(STOMP)) + rb'(?:\x75.|\x0f\x85.{4})', re.S)   # cmp r32, id; jne
+X_SERVICE = rb'([\x48\x49])\x8b([\x78-\x7b\x7d-\x7f])\x58'           # mov rdi, [r + 0x58]: the service's dispatcher
+X_LEAS = rb'((?:[\x48\x4c]\x8d(?:[\x45\x4d\x55\x5d\x65\x6d\x75\x7d].|[\x85\x8d\x95\x9d\xa5\xad\xb5\xbd].{4}))*)'      # lea r, [rbp + d]
+X_CALL = rb'\xe8.{4}'
+X_SENDS = [re.compile(X_SERVICE + X_LEAS + b'\xbe' + re.escape(_le(service)) + b'(\xba' + re.escape(_le(stock)) + b'|'
+                      + X_CALL + b')\xe8(.{4})', re.S) for _, service, (stock, _) in COMMANDS]
+X_STORES = re.compile(re.escape(b'\x8d\x44\x5b' + bytes([STORE[0]])) + X_SERVICE + rb'\x0f\xb6\xd0' + X_LEAS       # lea eax, [rbx + 2 * rbx + 5]: 5,
+                      + b'(\xbe' + re.escape(_le(FILES)) + b'|' + X_CALL + b')'                         # or 8 with a name; movzx edx, al
+                      + rb'(?:[\x48\x4c]\x8d[\x05\x0d\x15\x1d\x25\x2d\x35\x3d].{4})?\xe8(.{4})', re.S)   # a lea r, [rip + d] between
+SLOT = 32                                   # bytes for each of our four pieces
+assert STORE_NAMED[0] == STORE[0] + 3
+
+
+def _x_id(r):
+    """cmp dword [r + 0x30], the Stomp's id: r is the service, the unit's id at 0x30."""
+    return (b'\x41' if r & 8 else b'') + bytes([0x81, 0x78 | r & 7, 0x30]) + _le(STOMP)
+
+
+def _x_cave(r, stock, ours):
+    """edx = OURS for the Stomp, STOCK for another unit. For a call in the place of mov edx, STOCK before the
+    dispatcher's call."""
+    return _x_id(r) + b'\xba' + _le(stock) + b'\x75\x05' + b'\xba' + _le(ours) + b'\xc3'      # mov; jne over the next; mov; ret
+
+
+def _x_stores(r):
+    """esi = the librarian's number; for the Stomp edx = 0x20 where it is 5 and 0x26 else (8). For a call in the place of
+    mov esi, 2 before the dispatcher's call."""
+    pick = b'\x83\xfa' + bytes([STORE[0]]) + b'\xba' + _le(STORE_NAMED[1]) + b'\x75\x05' + b'\xba' + _le(STORE[1])
+    return _x_id(r) + b'\xbe' + _le(FILES) + bytes([0x75, len(pick)]) + pick + b'\xc3'      # the compare first: r may be rsi
+
+
+def _x_counts(T, a, b, value):
+    """The offsets in the function [A, B) of VALUE where it is loaded as the Stomp's count: by mov r32, VALUE or mov
+    dword [rbp + d], VALUE right after cmp r32, the Stomp's id and jne."""
+    found = set()
+    for m in X_BY_ID.finditer(T, a, b):
+        i = m.end()
+        if 0xb8 <= T[i] <= 0xbf or T[i] == 0x41 and 0xb8 <= T[i + 1] <= 0xbf:
+            i += 1 + (T[i] == 0x41)
+        elif T[i:i + 2] in (b'\xc7\x45', b'\xc7\x85'):
+            i += 3 if T[i + 1] == 0x45 else 6
+        else:
+            continue
+        if T[i:i + 4] == _le(value):
+            found.add(i)
+    return found
+
+
+def _x_send(code, rx, prefix, to):
+    """(offset of the instruction that loads the command or the librarian's number, whether it is our call, the call to
+    TO there, the service's register) of the one place RX finds in the function PREFIX, with the dispatcher's call."""
+    T = code.text
+    a, b = code.function(prefix)
+    dispatcher, found = code.function(DISPATCH)[0], []
+    for m in rx.finditer(T, a, b):
+        r = (m[1][0] & 1) << 3 | m[2][0] & 7
+        leas, k, taken = m[3], 0, set()
+        while k < len(leas):                                # what the leas load: not the service's register
+            taken.add((leas[k] & 4) << 1 | leas[k + 2] >> 3 & 7)
+            k += 4 if leas[k + 2] & 0xc0 == 0x40 else 7
+        at = m.start(4)
+        call = b'\xe8' + struct.pack('<i', to - (code.va + at + 5))
+        if m.end() + struct.unpack('<i', m[5])[0] == dispatcher and r not in taken and (m[4][0] != 0xe8 or m[4] == call):
+            found.append((at, m[4] == call, call, r))
+    if len(found) != 1:
+        raise RowsError(f'{prefix}: {len(found)} places that send the command, not one')
+    return found[0]
+
+
+def _x_plan(code):
+    """As _plan, for the x86_64 code: (whether it is changed, [(file offset, stock bytes, our bytes)])."""
+    T, plan, state = code.text, [], set()
+    for prefix, n, three, six in [(p, n, THREE, SIX) for p, n in COUNT] + [(MENU, 1, FIRST + THREE - 1, FIRST + SIX - 1)]:
+        a, b = code.function(prefix)
+        stock, ours = _x_counts(T, a, b, three), _x_counts(T, a, b, six)
+        if (len(stock), len(ours)) not in ((n, 0), (0, n)):
+            raise RowsError(f'{prefix}: {len(stock)} places with the Stomp\'s {three} and {len(ours)} with {six}, not {n}')
+        state.add(bool(ours))
+        plan += [(code.off + i, _le(three), _le(six)) for i in sorted(stock | ours)]
+    at, va = _padding(code, 4 * SLOT // 4)
+    held, ours = bytes(code.data[at:at + 4 * SLOT]), b''
+    sends = [(rx, prefix, lambda r, c=c: _x_cave(r, *c), b'\xba' + _le(c[0])) for rx, (prefix, _, c) in zip(X_SENDS, COMMANDS)]
+    for k, (rx, prefix, cave, stock) in enumerate(sends + [(X_STORES, STORES, _x_stores, b'\xbe' + _le(FILES))]):
+        i, done, call, r = _x_send(code, rx, prefix, va + SLOT * k)
+        state.add(done)
+        plan.append((code.off + i, stock, call))
+        ours += cave(r).ljust(SLOT, b'\0')
+    if held not in (bytes(4 * SLOT), ours):
+        raise RowsError('the bytes before the code are in use')
+    state.add(held == ours)
+    plan.append((at, bytes(4 * SLOT), ours))
+    if len(state) != 1:
+        raise RowsError('changed in part')
+    return state.pop(), plan
+
+
 def _codes(data):
     """{arch: Code, or why this does not change it}. RowsError for no program."""
     if _pe(data):
@@ -261,10 +371,8 @@ def _codes(data):
         raise RowsError('the program does not read as a Mach-O or PE32 file')
     out = {}
     for cpu in found:
-        if cpu == ARM64:
+        if cpu in ARCH:
             out[ARCH[cpu]] = Code(data, cpu)
-        elif cpu in ARCH:
-            out[ARCH[cpu]] = 'not on Intel Macs'
     return out
 
 
@@ -272,7 +380,7 @@ def _plans(data):
     out = {}
     for arch, code in _codes(data).items():
         try:
-            out[arch] = code if isinstance(code, str) else _plan(code)
+            out[arch] = code if isinstance(code, str) else (_plan if code.cpu == ARM64 else _x_plan)(code)
         except RowsError as e:
             out[arch] = str(e)
     return out
@@ -291,7 +399,9 @@ def patch(data, undo=False):
         why[arch] = p if isinstance(p, str) else None
         if why[arch] is None:
             for at, stock, ours in p[1]:
-                struct.pack_into('<I', out, at, stock if undo else ours)
+                new = stock if undo else ours
+                new = new if isinstance(new, bytes) else struct.pack('<I', new)
+                out[at:at + len(new)] = new
     return bytes(out), why
 
 
