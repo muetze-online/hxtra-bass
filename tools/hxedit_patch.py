@@ -124,6 +124,7 @@ PAD_LEVELS = [f'{i / 2:+.1f} dB' for i in range(-24, 25) if i]
 PAD_TYPE = 'guitar_pad'                                    # its display type, used by nothing else
 # in_names' literals and texts in Entry 0: its check's start, the default names, the editor's title (the Floor has none of the first)
 INST_NAMES_CODE = re.compile(rb'\x31\x4c\x49\x00.{0,200}Inst 1\0\0 {8}Rename Instrument\0', re.S)
+SIX_SNAPSHOTS = b'hxedit-six 2'                      # src/m4/hxedit_snapshots.s's mark in Entry 0, with the dialect's number
 KEEPS_SERIAL = bytes.fromhex('112804d0012804d1112004f8010c012030bd002030bd')
 HIDE_EXTRA = ()                                     # extras never to add (none so far)
 SUFFIXES = ('Mono', 'Stereo')
@@ -1526,6 +1527,28 @@ def patch_names(app, image, write=True):
     return 'not on ' + '; '.join(left) if left else 'kept'
 
 
+def takes_six(image):
+    """Does the unit with IMAGE answer a copy that asks the HX Stomp for six snapshots (src/m4/hxedit_snapshots.s's mark)?"""
+    kp = _fw()
+    return SIX_SNAPSHOTS in bytes(kp.get_entry_swapped(kp.load_l6ia_from_any(image)[0], 0))
+
+
+def patch_snaps(app, image, write=True):
+    """Six snapshots for the HX Stomp in the copy's program and menu bar (hxedit_snaps), for an image that answers them:
+    'six', or where it is six and why three elsewhere; None for an image without them. WRITE False: only say it."""
+    if not takes_six(image):
+        return None
+    import hxedit_snaps
+    nib = os.path.join(resources(app), 'Base.lproj', 'MainMenu.nib') if layout(app) == 'mac' else None
+    return hxedit_snaps.patch_copy(program(app), nib, write)
+
+
+def check_snaps(app, image):
+    """check's part for the snapshots: (problems, its line or None)."""
+    import hxedit_snaps
+    return hxedit_snaps.check(program(app), takes_six(image))
+
+
 def names_state(app):
     """{arch: True (a restore keeps the names), False or why neither} of the copy's program; {} without one it can read."""
     path = program(app)
@@ -1647,6 +1670,7 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     hxedit_irnames.write(plan, program(app))
     note['slot_names'] = plan['slot_names']
     note['settings'] = plan['settings'] = patch_settings(app, image)
+    note['snapshots'] = plan['snapshots'] = patch_snaps(app, image)
     note['branded'] = brand_app(app, name, log, icon)
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)
@@ -1847,6 +1871,8 @@ def report(plan, log=print):
         log('+ window Global Settings, with HXtra\'s settings')
     elif plan.get('settings'):
         log(f'! no window Global Settings: {plan["settings"]}')
+    if plan.get('snapshots'):
+        log(('+' if plan['snapshots'].startswith('six') else '!') + f' HX Edit snapshots: {plan["snapshots"]}')
 
 
 def check_rows(app, image):
@@ -2439,6 +2465,7 @@ def main(argv=None):
             import hxedit_irnames
             hxedit_irnames.plan_names(plan, im, program(args.app), INDEX_TYPE)
             plan['settings'] = patch_settings(args.app, args.image, write=False)
+            plan['snapshots'] = patch_snaps(args.app, args.image, write=False)
             report(plan)
         elif args.cmd == 'patch':
             if args.src:
@@ -2454,7 +2481,9 @@ def main(argv=None):
         elif args.cmd == 'check':
             bad = check(args.app, args.image, args.stock)
             said = rows_said(args.app)
-            for line in filter(None, (said, names_said(args.app, args.image))):
+            bad6, said6 = check_snaps(args.app, args.image)
+            bad += bad6
+            for line in filter(None, (said, names_said(args.app, args.image), said6)):
                 print(line)
             for b in bad:
                 print('! ' + b)

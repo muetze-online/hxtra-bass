@@ -107,6 +107,10 @@ NAM A2 Lite on the Helix Floor is [HX Unbound Floor](https://github.com/Suddl3/h
 
 The page is published only for a release, never from `main`, so it always matches one; see [Releases](../CONTRIBUTING.md#releases).
 
+## Snapshots 4–6 in HX Edit
+
+`HX_EDIT_SNAPSHOTS=1` (HX Stomp, with `HX_MORE_SNAPSHOTS=1`) adds five commands for a [patched copy of HX Edit](hx-edit.md#snapshots-46): two that read and write the edit buffer with all six snapshots, and three that read and write preset files with them (export, import, setlists). A preset file on the unit keeps its list of three; snapshots 4–6 go under a key of their own. Stock HX Edit is answered as before. It is not in the browser builder or the release builds yet.
+
 ## Developer USB tools
 
 Optional developer builds can receive control events from a computer and stream the HX Stomp's LCD over USB. These tools use HX Edit's editor service, so **close HX Edit before running them**. They are not included in the browser builder or public release builds.
