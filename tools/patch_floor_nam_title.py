@@ -51,7 +51,7 @@ def patch(l6ia_bytes, log=print):
         log('[=] Helix Floor: no NAM block on this base, no title for it')
         return l6ia_bytes
     e0 = bytes(kp.get_entry_swapped(l6ia_bytes, 0))
-    for va, want, what in STOCK + JUMPS:
+    for va, want, what in JUMPS + STOCK:
         at = offset(e0, va, len(want) // 2)
         got = e0[at:at + len(want) // 2].hex()
         if got != want:
