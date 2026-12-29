@@ -14,11 +14,17 @@ XL_PORTED = True
 ORDER = 110                         # after more_snapshots: its preset key is the file's last, so another preset's tail holds it
 MODULE = 'src/m4/preset_color.s'
 XL_MODULE = 'src/m4/preset_color_xl.s'
+HXEDIT_MODULE = 'src/m4/preset_color_hxedit.s'      # the colour in the Variax tunings, for HX Edit's .hlx files (HX Stomp only)
 SETTINGS = (     # a label's last line shows on top: Preset over LED, This over Preset
     Setting('color', b'LED\nPreset', tap_color.SETTINGS[0].values[:10]),
     Setting('this', b'Preset\nThis', (b'None',) + tap_color.SETTINGS[0].values[:10]),
 )
 PRESET_KEY = 0x65                   # this preset's colour in its file: bin8 of "HXPC" and This Preset's value
+# The writers of a preset (more_snapshots chains them too), which copy the settings' records, and the file's settings reader, which the
+# section loop 0x28deb4e8 calls twice, after key 0x65
+SERIALIZERS = ((0x28dea8c4, bytes.fromhex('2de9 f041')), (0x28deacf4, bytes.fromhex('2de9 f04f')))
+SETTINGS_READ, SETTINGS_READ_STOCK = 0x28dea5c8, bytes.fromhex('2de9 f04f')
+HXEDIT_INC = {'preset_color_hxedit.inc': f".equ RECORDS, {pm.VIRTUAL_ADDRESSES['RECORDS']:#x}\n"}
 LEDS, ICONS = tap_color.LEDS, (0x78, 0x1ca, 0x90, 0x83, 0x1b6, 0x21e, 0x234, 0x110, 0x127, 0x115)  # Icon_SwitchRed .. White
 DIMS = (0x02000c, 0x000410, 0x000608, 0x000c08, 0x000901, 0x060d00, 0x0d0400, 0x0b0003, 0x07000b, 0x0c1007)    # 0x28dd8030(_, i, 0)
 DIM_ICONS = (0x9c, 0x1e0, 0x214, 0xb7, 0x1fb, 0x8, 0x184, 0xc0, 0x117, 0x76)                    # Icon_SwitchRedOff .. WhiteOff
@@ -129,3 +135,7 @@ def apply(p):
     p.own_call(ICON_CALL, SET_IMAGE, 'the Preset switch icon', m['preset_icon'])
     p.chain_ptr(HOME_PAINT_LIT, HOME_PAINT, before=m['preset_paint'])
     p.preset_key(PRESET_KEY, m['preset_key_write'], m['preset_key_found'])
+    h = p.module(HXEDIT_MODULE, inc=HXEDIT_INC)
+    for fn, stock in SERIALIZERS:
+        p.chain_entry(fn, stock, before=h['tuning_save'])
+    p.chain_entry(SETTINGS_READ, SETTINGS_READ_STOCK, before=h['tuning_load_start'], after=h['tuning_loaded'])
