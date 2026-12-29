@@ -19,6 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
+from floor_images import read as rd  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
@@ -44,11 +45,6 @@ WIDGETS = {'set_image': 0x2808e604, 'set_colour': 0x2808e080, 'erase_image': 0x2
            'image_init': 0x2808e78c, 'image_pos': 0x2808e678, 'image_anchor': 0x2808e6f4, 'label_init': 0x2808e200,
            'label_pos': 0x2808e008, 'label_font': 0x2808e0b0, 'label_anchor': 0x2808e140, 'label_buffer': 0x2808e198,
            'set_text': 0x2808df40, 'set_title': 0x280cd274}
-
-
-def rd(e0, va, n):
-    at = fm.offset(e0, va, n)
-    return bytes(e0[at:at + n])
 
 
 def module(e0):

@@ -34,6 +34,22 @@ def entry0(name, features=''):
     return bytes(kp.get_entry_swapped(fo.overlay(data, features.split(',')) if features else data, 0))
 
 
+def built(stock, path, names):
+    """Entry 0 of the image tools/floor_overlay.py writes to path from the file stock with the features names (a,b), run as from
+    the command line."""
+    argv, sys.argv = sys.argv, ['floor_overlay.py', stock, '-o', path, '--features', names]
+    try:
+        fo.main()
+    finally:
+        sys.argv = argv
+    return kp.get_entry_swapped(kp.load_l6ia_from_any(path)[0], 0)
+
+
+def rgb555(rgb):
+    """The display's colour of 0xRRGGBB."""
+    return (rgb >> 19 & 31) << 10 | (rgb >> 11 & 31) << 5 | (rgb >> 3 & 31)
+
+
 def read(e0, va, n):
     at = offset(e0, va, n)
     return bytes(e0[at:at + n])

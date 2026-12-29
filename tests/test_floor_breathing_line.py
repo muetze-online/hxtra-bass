@@ -20,12 +20,11 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-import floor_overlay as fo  # noqa: E402
+from floor_images import built as build, read as rd, rgb555  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_bpm as bp  # noqa: E402
 import patch_floor_breathing_line as bl  # noqa: E402
-import patch_floor_mirror as fm  # noqa: E402
 from test_breathing_line import RATES, TEMPO, colour, dim, f32, level, lift, mix, tempo_rate  # noqa: E402
 from test_floor_label_color import bl_target  # noqa: E402
 from test_floor_menu import hx_pages, limits, value_text  # noqa: E402
@@ -46,15 +45,6 @@ RAINBOW, MARK = 11, 0x8000
 M32 = 0xffffffff
 
 
-def build(stock, path, names):
-    argv, sys.argv = sys.argv, ['floor_overlay.py', stock, '-o', path, '--features', names]
-    try:
-        fo.main()
-    finally:
-        sys.argv = argv
-    return kp.get_entry_swapped(kp.load_l6ia_from_any(path)[0], 0)
-
-
 @pytest.fixture(scope='module')
 def images(tmp_path_factory):
     """{features: Entry 0}, stock under ''"""
@@ -65,11 +55,6 @@ def images(tmp_path_factory):
     for names in CASES:
         out[names] = build(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names)
     return out
-
-
-def rd(e0, va, n):
-    at = fm.offset(e0, va, n)
-    return bytes(e0[at:at + n])
 
 
 def module(e0):
@@ -169,10 +154,6 @@ def started(m, e0, phase=0, clock=0, cycles=0):
     data(m, e0, 16, phase)
     data(m, e0, 12, clock)
     data(m, e0, 20, cycles)
-
-
-def rgb555(c):
-    return (c >> 19 & 31) << 10 | (c >> 11 & 31) << 5 | (c >> 3 & 31)
 
 
 def strips(value, t16, base, cycles=0, color=0):

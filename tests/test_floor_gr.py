@@ -24,6 +24,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
+from floor_images import rgb555  # noqa: E402
 import floor_budget as bud  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
@@ -69,10 +70,6 @@ EQUATES = dict(A_NC=A_NC, A_NS=A_NS, A_TAB=A_TAB, EVS=EVS, SLOT=SLOT, S_REC=S_RE
 
 def f2u(x):
     return struct.unpack('<I', struct.pack('<f', x))[0]
-
-
-def rgb555(c):
-    return (c >> 19 & 31) << 10 | (c >> 11 & 31) << 5 | (c >> 3 & 31)
 
 
 # ------------------------------------------------------------------ the source

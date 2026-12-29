@@ -17,6 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
+from floor_images import rgb555  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import floor_setting_ids as ids  # noqa: E402
 import image_store  # noqa: E402
@@ -300,10 +301,6 @@ def test_beat(m4emu, images):
 
 def disc(d, x, y):
     return {(x + i, y + j) for i in range(d) for j in range(d) if (2 * i + 1 - d) ** 2 + (2 * j + 1 - d) ** 2 <= d * d}
-
-
-def rgb555(rgb):
-    return (rgb >> 19 & 31) << 10 | (rgb >> 11 & 31) << 5 | (rgb >> 3 & 31)
 
 
 @pytest.mark.parametrize('names', CASES[:2])

@@ -27,12 +27,12 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
+from floor_images import built as build, read as rd  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_label_color as lc  # noqa: E402
 import patch_floor_menu as mn  # noqa: E402
-import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_preset_color as pc  # noqa: E402
 import patch_floor_tap_color as tc  # noqa: E402
 from features import tap_color as stomp  # noqa: E402
@@ -52,15 +52,6 @@ STOCK_PAINT = 0x280d6be9
 VIEW, FRAME = 0x28f80000, 0x28f90000
 
 
-def build(stock, path, names):
-    argv, sys.argv = sys.argv, ['floor_overlay.py', stock, '-o', path, '--features', names]
-    try:
-        fo.main()
-    finally:
-        sys.argv = argv
-    return kp.get_entry_swapped(kp.load_l6ia_from_any(path)[0], 0)
-
-
 @pytest.fixture(scope='module')
 def images(tmp_path_factory):
     """{features: Entry 0}, stock under ''"""
@@ -71,11 +62,6 @@ def images(tmp_path_factory):
     for names in CASES:
         out[names] = build(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names)
     return out
-
-
-def rd(e0, va, n):
-    at = fm.offset(e0, va, n)
-    return bytes(e0[at:at + n])
 
 
 def u32(e0, va):

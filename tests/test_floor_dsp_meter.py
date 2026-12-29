@@ -18,6 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
+from floor_images import read as rd  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
@@ -54,11 +55,6 @@ def images(tmp_path_factory):
             sys.argv = argv
         out[names] = kp.get_entry_swapped(kp.load_l6ia_from_any(path)[0], 0)
     return out
-
-
-def rd(e0, va, n):
-    at = fm.offset(e0, va, n)
-    return bytes(e0[at:at + n])
 
 
 def module_at(e0):

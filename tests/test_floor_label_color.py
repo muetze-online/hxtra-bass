@@ -14,6 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
+from floor_images import read as rd  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
@@ -21,7 +22,6 @@ import patch_dist  # noqa: E402
 import patch_floor_label_color as lc  # noqa: E402
 import patch_floor_menu as menu  # noqa: E402
 import patch_floor_virtual as vs  # noqa: E402
-import patch_floor_mirror as fm  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -62,11 +62,6 @@ def images(tmp_path_factory):
     for names in CASES:
         out[names] = build(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names)
     return out
-
-
-def rd(e0, va, n):
-    at = fm.offset(e0, va, n)
-    return bytes(e0[at:at + n])
 
 
 def bl_target(e0, site):

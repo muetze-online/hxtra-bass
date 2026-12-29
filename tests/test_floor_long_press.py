@@ -17,6 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
+from floor_images import read as rd  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import floor_setting_ids as ids  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
@@ -55,11 +56,6 @@ def images(request):
 @pytest.fixture(params=[ALONE, OTHERS], ids=['alone', 'others'])
 def e0(images, request):
     return images[request.param]
-
-
-def rd(e0, va, n):
-    at = fm.offset(e0, va, n)
-    return bytes(e0[at:at + n])
 
 
 def module(e0):
