@@ -36,6 +36,7 @@ import struct
 import block3
 import e2_compact
 import e4_compact
+import floor_block
 import floor_sharc
 import kit_patch_amp as kit
 import l6ia
@@ -156,6 +157,7 @@ def patch(l6ia_bytes, log=print):
     finally:
         patch_click.PRIM = prim
     e0 = patch_m4(e0, kit.get_entry_swapped(l6ia_bytes, 0), log)
+    e3 = floor_block.state_tags(e3, info['model_id'])       # upstream's model step writes the Stomp's state word
     e3 = patch_comp.e3_add_strings(e3, (), home=True)[0]   # the string section back home over the stock table add-model left dead
     e4 = e4_compact.compact(e4)         # without Blob 0's old copy, as dist_mix writes Entry 5 (run on the unit)
     e2 = patch_dsp(l6ia_bytes, log)

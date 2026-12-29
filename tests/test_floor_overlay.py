@@ -26,6 +26,7 @@ import kit_patch_amp as kp  # noqa: E402
 import l6ia  # noqa: E402
 import partition_guard as pg  # noqa: E402
 import patch_dist as pd  # noqa: E402
+import patch_floor_gate as pfg  # noqa: E402
 import patch_floor_mirror as pm  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -163,6 +164,13 @@ def test_floor_expand_blob0():
         pd.floor_expand_blob0(bytes(mixed))
 
 
+def state_words(data):
+    """{model: word 1 of each of its state records} of the image's Entry 4."""
+    e = kp.get_entry_swapped(data, 4)
+    return {m["name"]: [struct.unpack_from("<I", e, m["words"][10] + 20 * k + 4)[0] for k in range(m["words"][6])]
+            for m in kp.parse_entry3_full(e)["models"]}
+
+
 def test_dist_mix(monkeypatch, tmp_path, base):
     """Feature dist_mix on the base: every mono distortion the Stomp build changes gets its three knobs (Obsidian 7000 two; Entry 4, the
     Floor's model metadata), Table 2 counts + as many and Table 1 cost + patch_dist.COST, read through the Floor's own table
@@ -266,11 +274,23 @@ def test_all_on_unbound(monkeypatch, tmp_path):
     for r, i in (("meta", 4), ("db", 5)):
         counted = sum(fb.NEEDS.get(n, {}).get(r, 0) for n in names) - fb.shared(r, names, room["strings_back"])
         assert len(kp.get_entry_swapped(b, i)) - len(kp.get_entry_swapped(a, i)) <= counted, r
+    wa, wb = state_words(a), state_words(b)
+    assert all(wb[n][:len(v)] == v for n, v in wa.items())          # the base's records as they are (its NAM block's eight: the Stomp's word)
+    new = [w for n, v in wb.items() for w in v[len(wa.get(n, ())):]]
+    assert len(new) > 250 and set(new) == {pfg.STATE_TAG}           # the features' records: the Floor's word
 
 
 def test_all_on_stock(monkeypatch, tmp_path):
-    """Every feature together on the stock base: no two take the same place (edit_keep and di_blend share a function's entry)."""
-    run(monkeypatch, need("stock"), tmp_path / "out.hxf", list(fo.FEATURES))
+    """Every feature together on the stock base: no two take the same place (edit_keep and di_blend share a function's entry).
+    Every state record of Entry 4 carries the Floor's word, as all 7 077 of the stock image do: also those of the models
+    and knobs the features add (click, phones, midi_block, dist_mix, di_blend, the gates, gr), which the helpers shared with
+    the HX Stomp write with the Stomp's word."""
+    out = tmp_path / "out.hxf"
+    run(monkeypatch, need("stock"), out, list(fo.FEATURES))
+    a, b = (state_words(kp.load_l6ia_from_any(str(x))[0]) for x in (need("stock"), out))
+    count = lambda w: sum(len(v) for v in w.values())  # noqa: E731
+    assert count(a) == 7077 and count(b) > count(a) + 250
+    assert {w for v in a.values() for w in v} == {pfg.STATE_TAG} == {w for v in b.values() for w in v}
 
 
 def test_strings_back():

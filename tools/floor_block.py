@@ -168,11 +168,28 @@ def add_int(b, slot, default, switches=(), controls=()):
     return out
 
 
+STATE_TAG, STOMP_STATE_TAG = patch_dist.FLOOR_DEV['STATE'], patch_dist.STOMP_DEV['STATE']   # word 1 of every state record in Entry 4
+
+
+def state_tags(e4, idx, old=0):
+    """Entry 4 with model idx's new state records (from old on) carrying the Floor's state word, not the Stomp's that the
+    helpers shared with the HX Stomp write (kit.add_model_entry3, patch_gate.e3_add_gate, patch_comp.e3_add_knobs)."""
+    e4 = bytearray(e4)
+    m = kit.parse_entry3_full(bytes(e4))['models'][idx]
+    tags = [struct.unpack_from('<I', e4, m['words'][10] + 20 * k + 4)[0] for k in range(m['words'][6])]
+    assert tags == [STATE_TAG] * old + [STOMP_STATE_TAG] * (len(tags) - old), [hex(t) for t in tags]
+    for k in range(old, len(tags)):
+        struct.pack_into('<I', e4, m['words'][10] + 20 * k + 4, STATE_TAG)
+    return bytes(e4)
+
+
 def add_model(e4, src, name, display, blob, params):
     """(Entry 4 with the model, its ID), its string section at home, as the Metronome's step leaves it. Behind another added model
-    kit.add_model_entry3 writes the model table once more at the end: the old one (48 KB) is cut out."""
+    kit.add_model_entry3 writes the model table once more at the end: the old one (48 KB) is cut out. The model's state
+    records get the Floor's word (state_tags)."""
     _, _, _, str_off, _, _, table, n = struct.unpack_from('<8I', e4, 0)
     e4, model_id, _ = kit.add_model_entry3(e4, src, name, display, blob, params, drop_meta=kit.FX_MODEL_META_DROP, db=DB)
+    e4 = state_tags(e4, model_id)
     e4 = patch_comp.e3_add_strings(e4, (), home=True)[0]
     if str_off == patch_comp.STR_HOME and table >= patch_comp.STOCK_E3_END:
         end = table + 56 * n

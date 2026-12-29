@@ -26,6 +26,7 @@ import struct
 
 import block3
 import e2_compact
+import floor_block
 import floor_sharc
 import kit_patch_amp as kp
 import l6ia
@@ -42,7 +43,7 @@ STOCK_PROC, STOCK_CTRL = 0x8d93b, 0x610f15       # their stock values (the Stomp
 INPUT_MODEL = 'HD2_AppDSPFlow1Input'             # the knobs' source (the Stomp's HelixStomp_AppDSPFlowInput)
 BLOCK3 = 0xe729a, 0xe8000                        # the SHARC's free Block 3, as patch_floor_diblend.BLOCK3
 MODELS = patch_gate.MODELS                       # the same twelve names on the Floor
-STATE_TAG, STOMP_STATE_TAG = 0x81d8c, 0x80b98    # word 1 of every state record in Entry 4 (Floor; the Stomp's Entry 3)
+STATE_TAG, STOMP_STATE_TAG = floor_block.STATE_TAG, floor_block.STOMP_STATE_TAG    # word 1 of every state record in Entry 4 (Floor; the Stomp's Entry 3)
 ORIG_LINE = r'(\.equ ORIG,\s*)0x8d872'
 CTRL_LINE = r'(\.equ ORIG_CTRL_2618,\s*)0x60f99a'
 RET = '    RTS;\n\nCTRL_2618:'
@@ -138,16 +139,7 @@ def e0_add_cost(e0, name_idx, cost):
     return bytes(e0), old
 
 
-def state_tags(e3, idx, old):
-    """Entry 4 with the model's new state records (from old on) carrying the Floor's state word, not the Stomp's that
-    patch_gate.e3_add_gate writes."""
-    e3 = bytearray(e3)
-    m = kp.parse_entry3_full(bytes(e3))['models'][idx]
-    tags = [struct.unpack_from('<I', e3, m['words'][10] + 20 * k + 4)[0] for k in range(m['words'][6])]
-    assert tags == [STATE_TAG] * old + [STOMP_STATE_TAG] * (len(tags) - old), [hex(t) for t in tags]
-    for k in range(old, len(tags)):
-        struct.pack_into('<I', e3, m['words'][10] + 20 * k + 4, STATE_TAG)
-    return bytes(e3)
+state_tags = floor_block.state_tags     # (Entry 4, model index, old count): the new state records with the Floor's word
 
 
 def patch_meta(e0, e3, e4, models=MODELS, log=print):

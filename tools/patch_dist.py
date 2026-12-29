@@ -86,8 +86,9 @@ import pmap  # noqa: E402
 # (tools/patch_floor_auto_gain.py), and its mixer reads that instead of AG_KEY. Without it the Floor's mixers read AG_KEY,
 # which nothing posts there, and take its 0.0 for On (ag_off_1), the other way round than the HX Stomp's: always on
 # (muetze 2026-12-10). AG_PARAM is as the Stomp's key: 0.0 Off, the default, 1.0 On (muetze 2026-12-28).
-STOMP_DEV = dict(name='HX Stomp', META=3, DB=4, COMP_SHIFT=0, E0=None, E4_MAX=kp.E4_MAX, RECLAIM=True)
-FLOOR_DEV = dict(name='Helix Floor', META=4, DB=5, COMP_SHIFT=1, E4_MAX=None, RECLAIM=False,
+# STATE: word 1 of every state record of the meta entry (the Stomp's 7 023 stock records and the Floor's 7 077 each have one value)
+STOMP_DEV = dict(name='HX Stomp', META=3, DB=4, COMP_SHIFT=0, E0=None, E4_MAX=kp.E4_MAX, RECLAIM=True, STATE=0x80b98)
+FLOOR_DEV = dict(name='Helix Floor', META=4, DB=5, COMP_SHIFT=1, E4_MAX=None, RECLAIM=False, STATE=0x81d8c,
                  E0=dict(TAB1_BASE_PTR=0x28134d70, TAB1_END_PTR=0x28134db8, TAB1_CNT_INSN=0x28134dc0,
                          TAB2_BASE_PTR=0x280e027c, TAB2_CNT_INSN=0x280e01dc))
 FLOOR_BLOB0_SIZE = 0x92946            # the Floor's Blob 0 buffer once enlarged (either base, FLOOR_E2)
@@ -1927,11 +1928,12 @@ def freq_meta(e3):
     return bytes(e3), (at, n + 1)
 
 
-def e3_add_params(e3, model_name, meta, S, knobs=ALL_KNOBS, mode_names=MODE_NAMES[0], fmeta=None):
+def e3_add_params(e3, model_name, meta, S, knobs=ALL_KNOBS, mode_names=MODE_NAMES[0], fmeta=None, state=STOMP_DEV['STATE']):
     """Entry 3 with Freq, Mode and Mix (those of `knobs`, in their order, on consecutive slots; Mode named
     mode_names) added to model_name's parameters (at insert_at: before a hidden one on a slot from HIDDEN_SLOT, so
     the shown ones stay first) and appended to its states, its tables copied once (patch_comp.e3_add_knobs's layout);
-    records as patch_teemah.e3_add_param / e3_add_list write them. Returns (Entry 3, first new slot)."""
+    records as patch_teemah.e3_add_param / e3_add_list write them; state: the unit's state word (the device block's STATE)
+    for Mode's new state record. Returns (Entry 3, first new slot)."""
     assert knobs in (ALL_KNOBS, XOVER_KNOBS)
     e3 = bytearray(e3)
     info = kp.parse_entry3_full(bytes(e3))
@@ -1955,7 +1957,7 @@ def e3_add_params(e3, model_name, meta, S, knobs=ALL_KNOBS, mode_names=MODE_NAME
         if x == 'mode':
             params.append(struct.pack('<5I3i', n_meta, meta_off, S[mode_names[0]], 2, first + k, 0,
                                       len(pt.D_MODE_LABELS) - 1, MODE))
-            states.append(struct.pack('<5I', 0, 0x80b98, S[mode_names[1]], 2, n_st + k))
+            states.append(struct.pack('<5I', 0, state, S[mode_names[1]], 2, n_st + k))
             continue
         src_model, src_param, dflt, top = floats[x]
         src = kp.find_model(info, src_model)
@@ -2268,9 +2270,9 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print, hidden_ag=False)
         if MODE_NAMES[0][0] in {q['name'] for q in m['params']}:
             if meta2 is None:
                 e3, meta2, _ = mode_meta(e3, *MODE_DISP2)
-            e3, first = e3_add_params(e3, m['name'], meta2, sm, p['knobs'], MODE_NAMES[1], fmeta)
+            e3, first = e3_add_params(e3, m['name'], meta2, sm, p['knobs'], MODE_NAMES[1], fmeta, state=dev['STATE'])
         else:
-            e3, first = e3_add_params(e3, m['name'], meta, sm, p['knobs'], fmeta=fmeta)
+            e3, first = e3_add_params(e3, m['name'], meta, sm, p['knobs'], fmeta=fmeta, state=dev['STATE'])
         s = dict(zip(p['knobs'], range(first, first + len(p['knobs']))))
         blob = pt.Blob(eb.blob(w4, m['blob_index']))
         if p['group'] == 'xover':
