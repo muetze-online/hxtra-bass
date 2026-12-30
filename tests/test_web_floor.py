@@ -131,19 +131,29 @@ def test_a_new_feature_is_data_only(monkeypatch):
 
 # ---- the words ----
 
+# "step N" in the page's languages
+STEP = r'(?:step|schritt|étape|pas[so]|passaggi|шаг|ステップ|手順|第)\w*\s*[{n}]|[{n}]\s*(?:단계|步)'
+
+
 @node
 def test_words_name_the_floor_and_never_a_base():
-    en = json.loads(re.search(r'var EN = (\{.*?\n\});', PAGE, re.S).group(1))
+    """Every text of the page in each of its languages, as the Floor's page shows it."""
+    en, langs = (json.loads(re.search(rf'var {v} = (\{{.*?\n\}});', PAGE, re.S).group(1)) for v in ('EN', 'LANGS'))
+    assert len(langs) > 8 and all(re.search(STEP.format(n='67'), langs[lang]['fw.namText'], re.I) for lang in langs), 'STEP misses a language'
     words = js('''Floor.rules.load(args[0]); const out = {};
-for (const lang of ["en", "de", "fr"]) for (const k in args[1]) out[lang + " " + k] = Floor.words(lang, k, args[1][k]);
-console.log(JSON.stringify(out))''', data(), en)
+for (const lang in args[1]) for (const k in args[1].en) out[lang + " " + k] = Floor.words(lang, k, args[1][lang][k] || args[1].en[k]);
+console.log(JSON.stringify(out))''', data(), {'en': en, **langs})
+    assert len(words) == len(en) * (1 + len(langs))
     hidden = ('ram.', 'hxe.', 's5.kMid', 's5.kCut', 'feat.', 'dsp.', 'opt.o', 'device.', 'nav.', 's1.c1', 's3.li7', 'rec.xl', 'faq.q7',
               'faq.a7', 'faq.a8', 'xl.warn')            # xl.warn is about the HX Stomp XL on every unit's page
     for k, text in words.items():
-        if not k.split()[1].startswith(hidden):
-            assert not re.search(r'HX Stomp|HX_Stomp|Page ›|Xenomorph|page 3|(step|Schritt) [67]|\{(file|boot)\}', text), k
-            assert k.split()[1] in ('s5.li2', 'fw.namText') or not re.search(r'(step|Schritt) 5', text), k     # the converter
-        assert not re.search(r'unbound|stock base|\bbase\b|\bBasis\b', text, re.I), k
+        lang, key = k.split()
+        if not key.startswith(hidden):
+            assert not re.search(r'HX[ _-]?Stomp|Page ›|Xenomorph|page 3|\{(file|boot)\}', text), k
+            assert not re.search(STEP.format(n='67'), text, re.I), k
+            assert key in ('s5.li2', 'fw.namText') or not re.search(STEP.format(n='5'), text, re.I), k     # the converter
+        assert not re.search(r'unbound|stock base', text, re.I), k
+        assert lang not in ('en', 'de') or not re.search(r'\bbase\b|\bBasis\b', text, re.I), k          # an everyday word elsewhere
     about = ' '.join(t for a in fcache.ABOUT.values() for t in a.values()) + ' '.join(c.title for c in fc.CHOICES.values())
     assert not re.search(r'unbound|\bbase\b|\bBasis\b', about, re.I)
 
