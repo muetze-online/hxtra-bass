@@ -11,7 +11,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 ## 2026-12-30
 
 - **Helix Floor: the GR meter's numbers at Top stand under the snapshot icon** (development builds only): a number at Mtr Position Top (Show dB or Segment Size Number) covered the title bar's snapshot icon all the time, at 0 dB too, two compressors' also its number, and in Reverse the preset number. It now stands at the right in the free rows under the title bar, in either Mtr Direction; two stand side by side, the first compressor's left. With I/O Meters on, whose bars have those rows, the numbers stay at their bars' ends. Checked in the emulator, not on a unit yet.
-- **Helix Floor: EXP Display has Auto** (development builds only): a fifth choice of Home EXP Upper and Home EXP Lower. With both on Auto a pedal in the EXP 3 jack always shows, below, and above it the one of EXP 1 and EXP 2 that the built-in pedal is not on; the display follows the toe switch and the jack by itself. Without a pedal there it shows EXP 1 and EXP 2. Off stays the default. Checked in the emulator, not on a unit yet.
+- **Helix Floor: EXP Display has Auto** (development builds only): a fifth choice of Home EXP Upper and Home EXP Lower. With both on Auto a pedal in the EXP 3 jack always shows, below, and above it the one of EXP 1 and EXP 2 that the built-in pedal is not on; the display follows the toe switch and the jack by itself. Without a pedal there it shows EXP 1 and EXP 2. Off stays the default. Checked on a Helix Floor started from RAM without a pedal in EXP 3; the jack and the toe switch in the emulator only.
 
 ## 2026-12-29
 
