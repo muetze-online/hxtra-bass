@@ -107,8 +107,8 @@ NEEDS = {
     'store_repair': dict(m4=132),
     # the update screen's check (patch_floor_update_screen): its code behind segment 0 of Entry 0; measured 2026-12-30
     'update_screen': dict(m4=36),
-    # the NAM block's title (patch_floor_nam_title), on the Unbound base only; measured 2026-12-25
-    'nam_title': dict(m4=92),
+    # the NAM block's title (patch_floor_nam_title), on the Unbound base only; measured 2026-12-30
+    'nam_title': dict(m4=168),
     # DSP costs in the model browser (patch_floor_dsp_browser): its code and its list's widgets behind segment 0 of Entry 0
     'dsp_browser': dict(m4=1_472),
     # the FX Loop gate (patch_floor_gate): DSP code in Block 3 and its LDR blocks, three knobs on twelve models in Entry 4
