@@ -11,6 +11,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
+import l6ia  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_update_screen as update  # noqa: E402
 from patch_floor_mirror import offset  # noqa: E402
@@ -64,6 +65,13 @@ def home_paint(e0):
     if paint != update.PAINT and read(e0, at, sym['us_else']) == bytes(code[:sym['us_else']]):
         paint, = struct.unpack('<I', read(e0, at + sym['us_else'], 4))
     return paint
+
+
+def poked(data, va):
+    """The image data with one bit of Entry 0's byte at va turned: what a patcher has to refuse where it counts on the stock's bytes."""
+    e0 = bytearray(kp.get_entry_swapped(data, 0))
+    e0[offset(e0, va, 1)] ^= 1
+    return l6ia.rebuild_archive(data, {0: bytes(e0)})[0]
 
 
 def target(e0, site):

@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from floor_images import poked  # noqa: E402
 from test_floor_phones import (VARS, base, changed, check_model, check_needs, check_tables, knob_ways, kp, pair)  # noqa: E402
 import patch_floor_midi as fmidi  # noqa: E402
 from midi_cases import *  # noqa: E402,F401,F403 - its tests run here
@@ -58,10 +59,34 @@ def test_the_knobs_reach_no_gain(images):
     assert knob_ways(b) == {k + 1: {(1, 5 + k)} for k in range(5)}
 
 
-def test_other_bytes_at_a_site_are_refused(images):
-    """The feature a second time: its model and its sites are taken."""
+def test_a_second_time_is_refused(images):
     with pytest.raises(SystemExit, match='already in this image'):
         fmidi.patch(images[2].data)
+
+
+@pytest.fixture
+def no_model(monkeypatch):
+    """The patcher without its first step, the model: what it checks in Entry 0 comes after."""
+    monkeypatch.setattr(fmidi.floor_block, 'add_block', lambda data, *a, **k: (data, None))
+
+
+@pytest.mark.parametrize('va, n', [(va, len(want) // 2) for va, want, *_ in fmidi.JUMPS + fmidi.STOCK])
+def test_other_bytes_at_a_site_are_refused(images, no_model, va, n):
+    """Every place the module jumps from, calls or reads, by its last byte checked."""
+    with pytest.raises(SystemExit, match=f'{va:#x} .* is not stock'):
+        fmidi.patch(poked(images[1].data, va + n - 1), lambda *_: None)
+
+
+def test_the_stocks_bytes_are_taken(images, no_model):
+    fmidi.patch(images[1].data, lambda *_: None)
+
+
+def test_another_composite_is_refused(images, monkeypatch):
+    b0 = list(images[1].b0)
+    b0[b0[b0[0x10] + 7 * (fmidi.COMPOSITE - 0x600000) + 3] + 20 + 6] += 1        # its member 1, a gain
+    monkeypatch.setattr(fmidi.floor_block, 'blob0', lambda e5: b0)
+    with pytest.raises(SystemExit, match='is not the stock Volume Pan Gain'):
+        fmidi.patch(images[1].data)
 
 
 # ------------------------------------------------------------------ the module
