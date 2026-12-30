@@ -168,6 +168,28 @@ def test_double_press_gap(m4emu, images, dbl_press):
     assert stops == list(range(1, 21 if dbl_press == 0 else 10))
 
 
+@pytest.mark.parametrize('k', (1, 20))
+def test_both_on_release(m4emu, images, k):
+    """Stop>Ply and DblPress on Release together: the release that plays the loop opens the double-press window too, so a second
+    press within it stops the loop just started; without one it plays on, with no overdub."""
+    u = Looper(m4emu, images[1], stop_play=1, dbl_press=0)
+    for again in (True, False):
+        u.set()
+        u.event(PRESS)
+        assert u.sent == [] and u.byte(STATE) == STOPPED
+        u.tick(30)                              # the press's own window has closed
+        assert u.m.u32(L + WINDOW) == 0
+        u.event(RELEASE)
+        assert u.byte(STATE) == PLAYING and len(u.sent) == 1 and u.m.u32(L + WINDOW) == 21
+        u.tick(k)
+        if again:
+            u.event(PRESS)
+            assert u.byte(STATE) == STOPPED and u.byte(LOOP) == 1
+        else:
+            u.tick(40)
+            assert u.byte(STATE) == PLAYING and u.m.u32(L + WINDOW) == 0 and len(u.sent) == 1
+
+
 @pytest.mark.parametrize('kw', (dict(state=STOPPED), dict(state=RECORDING), dict(state=OVERDUBBING), dict(state=ONCE),
                                 dict(state=ONCE_OVERDUB), dict(state=PLAYING, second=1), dict(loop=0)))
 def test_other_releases(m4emu, images, kw):
