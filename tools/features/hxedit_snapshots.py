@@ -6,8 +6,9 @@ list longer than three, from any source, has its entries 4-6 read into bank B an
 for. The copy's librarian reads and writes preset files with commands of its own too: a file read lists six, its entries 4-6
 written from bank B as More Snapshots stores it in the file, and a file written with six is stored with a list of three and
 entries 4-6 under a preset key of this feature's, which a load reads into bank B. So no file ever lists more than the three stock
-firmware has room for. Nothing changes for a stock HX Edit. HX Stomp only, and only with More Snapshots; the web page builds both in every HX Stomp
-build."""
+firmware has room for. For a stock HX Edit one thing changes: a snapshot selected under More Snapshots' lock (a footswitch, MIDI
+CC 69) is announced to the editor as stock announces every select ("the snapshot will change"), so neither HX Edit takes it for
+an edit of the preset. HX Stomp only, and only with More Snapshots; the web page builds both in every HX Stomp build."""
 import patch_menu as pm
 import usb_commands
 from features import more_snapshots as ms
@@ -33,6 +34,10 @@ WRITER_CALL, WRITER = 0x28deaf36, 0x28de3c9c
 WRITER_FULL = (0x28deaf32, bytes.fromhex('0022 2146'))           # movs r2, #0; mov r1, r4
 # The editor's commands with a snapshot index: recall (0x58), rename (0x59) and colour (0x62), at their calls into the manager
 RECALL_CALL, RENAME_CALL, RENAME, COLOUR_CALL, COLOUR_SET = 0x28e1bfd2, 0x28e1c040, 0x28de3888, 0x28e1c080, 0x28de2f54
+# Select's posts without data, through 0x28d99820 (event, data), which drops them while stock's count is up, as it is around a
+# select under More Snapshots' D: 0x44113 "the snapshot will change" (the current one again, another one) and 0x44118 on its error
+# exit. The fourth post there (0x28de3508, 0x44115) has data and stays held back.
+POST, POST_CALLS = 0x28d99820, (0x28de3006, 0x28de3436, 0x28de3284)
 # The notify writers (0x28e15484 gives one by event): the default's read of the current snapshot for its key 0x5c, and the three
 # whose data starts with a snapshot index, by their pointers there: a rename (0x44114), a cleared name (0x4411b), a colour (0x44119)
 NOTIFY_CUR_CALL = 0x28e142ce
@@ -81,6 +86,8 @@ def apply(p):
     p.own_call(WRITER_CALL, WRITER, "the serializer's call of the snapshot writer", m['six_write'])
     p.chain_entry(ms.PARSE, ms.PARSE_STOCK, before=m['six_parse'])
     p.own_call(RECALL_CALL, ms.SELECT, "recall snapshot's call of select", m['six_recall'])
+    for site in POST_CALLS:
+        p.own_call(site, POST, "select's post without data", m['six_post'])
     p.own_call(RENAME_CALL, RENAME, "rename snapshot's call of the rename", m['six_rename'])
     p.own_call(COLOUR_CALL, COLOUR_SET, "set snapshot colour's call of the setter", m['six_colour'])
     p.own_call(NOTIFY_CUR_CALL, ms.CUR_GET, "the notify writer's read of the current snapshot", m['six_notify_cur'])

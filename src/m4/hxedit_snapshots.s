@@ -47,7 +47,13 @@
 .equ COLOUR_SET, 0x28de2f55         @ (manager, index, colour): stores it and posts 0x44119
 .equ CUR_GET, 0x28de3751            @ (manager) -> the current snapshot
 .equ POST, 0x28d99821               @ (event, data): an event for the editor's notify listener; nothing while stock's count is up
-.equ WILL_CHANGE, 0x44113           @ select's first event: the editor's notify 42
+.equ COUNT, 0x281caa8c              @ stock's count: POST drops its event while it is above 0
+.equ EVENTS, 0x281caa28             @ the editor's event queue (POST's 0x28d99884),
+.equ EVENT_DONE, 0x28d996bd         @ what POST gives each of its events (0x28d99880),
+.equ EVENT_NEW, 0x28d93885          @ (queue, 0, 0, 0, done, event) -> a free event of the queue or 0; takes its lock, waits for none
+.equ EVENT_SEND, 0x28d93919         @ (queue, event): queued for the listener
+.equ EVENT_ID, 0x30                 @ in an event: which one it is
+.equ HELD, 10                       @ in snaps_data: how many times the module holds D
 .equ TAIL, 24                       @ the writer's last bytes: key 13 and its array of 20 bools
 .equ NAME_LEN, 10
 .equ REQ, 0                         @ in six_data: CMD_GET's handler runs
@@ -715,17 +721,54 @@ six_recall:                         @ in place of recall snapshot's (0x58) call 
     cbz r3, six_recall_stock
     cmp r1, #5
     bhi six_recall_stock
-    push {r0, r1, r4, lr}           @ select's first post, "the snapshot will change" (0x44113, no data), which a select under the
-    ldr r0, =WILL_CHANGE            @ module's D holds back with its other posts: an editor that misses it takes what the select
-    movs r1, #0                     @ changes for changes of the preset, reads the preset anew and drops its copied snapshot. Made
-    ldr r3, =POST                   @ before the select and outside D, so its snapshot (key 0x5c) is the one left or the new one
-    blx r3
-    pop {r0, r1, r4, lr}
     ldr r2, =SNAPS_DATA
     ldr r3, =SNAPS_VALUE
     bx r3
 six_recall_stock:
     ldr r3, =SELECT
+    bx r3
+
+.thumb_func
+.global six_post
+six_post:                           @ in place of select's posts without data (event, 0): "the snapshot will change" (0x44113, the
+    ldr r3, =COUNT                  @ editor's notify 42) and "it did not" (0x44118). A select under More Snapshots' D runs with
+    ldr r3, [r3]                    @ stock's count up, which drops them with select's other posts; More Snapshots posts 0x2102
+    cbz r3, six_post_stock          @ again afterwards. An editor that hears of that one alone takes what the select changed for
+    cmp r3, #1                      @ changes of the preset, reads the preset anew and drops its copied snapshot (Paste Snapshot
+    bne six_post_none               @ greyed after a footswitch's or CC 69's select). So these two go out all the same, as stock
+    ldr r3, =SNAPS_DATA             @ posts them: under D, and with no data there is no wait for a block. Not when the count was up
+    ldrb r2, [r3, #HELD]            @ before the module's select (a load's), nor without the module's D, nor for a serializer's flip
+    cbz r2, six_post_none           @ (SAVING), which the editor is not told of
+    ldrb r2, [r3, #SAVING]
+    cbnz r2, six_post_none
+    push {r4, lr}
+    sub sp, #8
+    mov r4, r0
+    ldr r3, =EVENT_DONE             @ as POST past its check of the count (0x28d9982c): an event of the editor's queue,
+    str r3, [sp]
+    str r4, [sp, #4]
+    ldr r0, =EVENTS
+    movs r1, #0
+    movs r2, #0
+    movs r3, #0
+    ldr r12, =EVENT_NEW
+    blx r12
+    add sp, #8
+    cbz r0, six_post_full
+    str r4, [r0, #EVENT_ID]         @ named,
+    mov r1, r0
+    ldr r0, =EVENTS
+    ldr r3, =EVENT_SEND             @ and sent
+    blx r3
+    pop {r4, pc}
+six_post_full:
+    mvn r0, #0x12                   @ no event free: POST's own result
+    pop {r4, pc}
+six_post_none:
+    movs r0, #0
+    bx lr
+six_post_stock:
+    ldr r3, =POST
     bx r3
 
 .thumb_func

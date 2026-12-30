@@ -79,7 +79,7 @@ HX Edit only knows the knobs in its own catalog, so it hides the ones HXtra bass
 
 Since v1.2.1-bass.7 HXtra bass Edit also shows and edits both block rows of More Blocks (up to 16 blocks), on a Mac or on Windows (HX Edit 3.82), made with the command line or the setup page. Ran on an HX Stomp from RAM with parallel and serial presets; see [docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows).
 
-In a build with More Snapshots, HXtra bass Edit also shows six snapshots on the HX Stomp: select, edit, rename, color, copy and paste snapshots 4–6 as you do 1–3, and Save Preset, preset and setlist exports and imports and a backup keep all six. The setup page builds what it needs into every HX Stomp build (`HX_EDIT_SNAPSHOTS=1` from the command line). With HX Edit 3.82 on a Mac with Apple silicon; Intel Macs are not yet tried, and the Windows copy stays at three. Ran on an HX Stomp with the build installed; see [docs/hx-edit.md](docs/hx-edit.md#snapshots-46).
+In a build with More Snapshots, HXtra bass Edit also shows six snapshots on the HX Stomp: select, edit, rename, color, copy and paste snapshots 4–6 as you do 1–3, and Save Preset, preset and setlist exports and imports and a backup keep all six. The setup page builds what it needs into every HX Stomp build (`HX_EDIT_SNAPSHOTS=1` from the command line). With HX Edit 3.82 on a Mac with Apple silicon; the copy's Intel code ran under Rosetta, not on an Intel Mac, and the Windows copy stays at three. Ran on an HX Stomp with the build installed; see [docs/hx-edit.md](docs/hx-edit.md#snapshots-46).
 
 Planned next: crossover for mod blocks, a port to the Helix Floor. See the [Roadmap](#roadmap).
 

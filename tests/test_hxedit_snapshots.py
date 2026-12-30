@@ -26,6 +26,8 @@ REQ, DIALECT, NEST, BUMPED = 0, 1, 2, 3     # in six_data
 GET_STOCK, NO_PARAMS, SET_FIRST, SET_DEFERRED, USB_REGISTER = 0x28e1c55c, 0x28e19204, 0x28e19208, 0x28e1c188, 0x28e165f0
 SNAP_UNNAME, STRNCPY, UI_CALLS = 0x28de38c8, 0x28daadb0, (0x28d9615c, 0x28d961dc, 0x28d9625c)
 POST = 0x28d99820                           # (event, data): an editor event, as the Manager's _post
+EVENT_NEW, EVENT_SEND, EVENTS, EVENT_DONE = 0x28d93884, 0x28d93918, 0x281caa28, 0x28d996bd  # POST past its check of the count
+EVENT, FAILED_EV, HELD = EVENT_DATA + 0x1000, 0x44118, 10
 TAIL = b'\x0c\x91\xa2hi'                    # what follows the snapshots in a set edit buffer: stock's key 12, none of ours
 
 
@@ -424,36 +426,82 @@ def test_recall_takes_0_to_5_in_the_dialect(six):
     assert six.call('six_recall', MGR, 6) == (-0x2e) & 0xffffffff and six.mgr.selects[0][0] == 6, 'past the six: stock select'
 
 
-@pytest.mark.parametrize('bank_b', [False, True], ids=['bank A live', 'bank B live'])
-@pytest.mark.parametrize('n', range(6))
-def test_recall_tells_the_editor_first_that_the_snapshot_will_change(six, bank_b, n):
-    """Select's first post (0x44113, HX Edit's notify 42) is lost with the others a select under the module's D holds back. HX
-    Edit then takes the select's changes for the user's, reads the preset anew and forgets its copied snapshot: Paste Snapshot
-    was greyed after every change of snapshot (seen on a unit). The recall posts it itself: once, before the select, with no
-    data (no wait for an event block) and outside the module's D."""
-    mgr = six.mgr
-    six.bank_b(live=bank_b, cur=1)
-    six.read()
-    mgr.posts.clear(), mgr.dropped.clear(), mgr.selects.clear()
-    seen = []
-    mgr.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: seen.append((len(mgr.selects), mgr.module_holds_d())),
-                      begin=POST & ~1, end=POST & ~1)
-    marked = (A + B)[n][VALID]             # select's result: 1 for a snapshot in use, 0 for one it fills first
-    assert six.call('six_recall', MGR, n) == marked and mgr.at_snapshot() == n + 1
-    assert seen == [(0, False)], 'one post, before any select, outside D'
-    assert [p for p in mgr.posts if p[3] == 'recall'] == [(BEGIN_EV, mgr.task, False, 'recall', False, False)]
-    assert mgr.posts[0][3] == 'recall' and mgr.posts[-1][0] == SELECTED_EV and BEGIN_EV in [e for e, _ in mgr.dropped]
-    assert mgr.pool_waits == []
-
-
-def test_recall_posts_nothing_of_its_own_without_the_dialect_or_past_the_six(six):
+def test_recall_posts_nothing_of_its_own(six):
+    """What select posts is select's, also under the module's D (six_post)."""
     six.bank_b(live=True, cur=0)
     six.read(six=False)
     six.mgr.posts.clear()
     six.call('six_recall', MGR, 2)
     six.read()
+    six.call('six_recall', MGR, 4)
     six.call('six_recall', MGR, 6)
     assert [p for p in six.mgr.posts if p[3] == 'recall'] == []
+
+
+def queue(six, free=True):
+    """Stand-ins for the editor's event queue: 0x28d93884 hands out an event (or none), 0x28d93918 queues it -> what they saw."""
+    log = []
+
+    def new(m):
+        sp = m.reg('sp')
+        log.append(('new', m.reg('r0'), m.reg('r1'), m.reg('r2'), m.reg('r3'), m.u32(sp), m.u32(sp + 4)))
+        m.reg('r0', EVENT if free else 0)
+
+    def send(m):
+        log.append(('send', m.reg('r0'), m.reg('r1'), m.u32(EVENT + 0x30)))
+        m.reg('r0', 7)
+    six.m.write(EVENT, bytes(0x48))
+    six.m.stub(EVENT_NEW, new)
+    six.m.stub(EVENT_SEND, send)
+    return log
+
+
+@pytest.mark.parametrize('event', [BEGIN_EV, FAILED_EV])
+def test_a_select_under_the_module_s_d_still_posts_that_the_snapshot_will_change(six, event):
+    """Select's first post (0x44113, HX Edit's notify 42) is dropped with its others while stock's count is up, as it is around a
+    select under the module's D (a footswitch's, MIDI CC 69's, the editor's recall of 0..5). HX Edit, patched or not, then takes
+    the select's changes for changes of the preset, reads the preset anew and forgets its copied snapshot: Paste Snapshot was
+    greyed after every such change of snapshot (seen on a unit). The posts without data go out all the same, as an event of the
+    editor's queue made the way 0x28d99820 makes it; so does the one of select's error exit."""
+    log = queue(six)
+    six.mgr.count(1)
+    six.mgr.data(HELD, 1)
+    six.mgr.posts.clear()
+    assert six.call('six_post', event, 0) == 7, "the queue's result"
+    assert log == [('new', EVENTS, 0, 0, 0, EVENT_DONE, event), ('send', EVENTS, EVENT, event)]
+    assert six.mgr.posts == [] and six.mgr.dropped == [], 'not through 0x28d99820 as well'
+    six.mgr.data(HELD, 0)
+
+
+def test_no_free_event_is_the_poster_s_own_error(six):
+    log = queue(six, free=False)
+    six.mgr.count(1)
+    six.mgr.data(HELD, 1)
+    assert six.call('six_post', BEGIN_EV, 0) == (-0x13) & 0xffffffff and [e[0] for e in log] == ['new']
+    six.mgr.data(HELD, 0)
+
+
+@pytest.mark.parametrize('count, held, saving', [(2, 1, 0), (1, 0, 0), (1, 1, 1), (3, 2, 1)],
+                         ids=['the count was up before', "not the module's D", "a serializer's flip", 'all of them'])
+def test_what_stock_holds_back_stays_held_back(six, count, held, saving):
+    """A load has the count up before the module's select puts it up once more; a count up without the module's D is stock's
+    own; and the editor is not told of a serializer's flips to bank A and back."""
+    log = queue(six)
+    six.mgr.count(count)
+    six.mgr.data(HELD, held)
+    six.mgr.data(SAVING, saving)
+    six.mgr.posts.clear()
+    assert six.call('six_post', BEGIN_EV, 0) == 0
+    assert log == [] and six.mgr.posts == []
+    six.mgr.data(HELD, 0)
+    six.mgr.data(SAVING, 0)
+
+
+def test_with_the_count_down_the_post_is_stock_s(six):
+    log = queue(six)
+    six.mgr.posts.clear()
+    six.call('six_post', BEGIN_EV, 0)
+    assert log == [] and [p[0] for p in six.mgr.posts] == [BEGIN_EV]
 
 
 def test_recall_is_stock_without_the_dialect(six):
@@ -546,6 +594,16 @@ def test_a_notify_with_a_snapshot_in_its_data_names_it_0_to_5_for_its_writer(six
     six.mgr.data(0, 0)
 
 
+def test_the_module_names_more_snapshots_data_as_it_lays_them_out():
+    """snaps_data's bytes are named in both modules; one that moved there would be read here where it was."""
+    def equs(path):
+        return {w[1].rstrip(','): int(w[2], 0) for w in (line.split() for line in open(path)) if len(w) > 2 and w[0] == '.equ'
+                and w[2][:1].isdigit()}
+    theirs, ours = equs(ms.MODULE), equs(hs.MODULE)
+    names = ('SAVING', 'RELAYOUT', 'LEDS', 'OPEN', 'MARKED', 'CROSSING', 'SIX', 'HELD')
+    assert {n: ours[n] for n in names} == {n: theirs[n] for n in names}
+
+
 # ---- the build ----
 def test_the_feature_needs_more_snapshots():
     with pytest.raises(SystemExit, match='needs HX_MORE_SNAPSHOTS'):
@@ -562,7 +620,7 @@ def test_build_hooks_the_editor_for_six(m4emu):
     module = branch_target(hs.WRITER_CALL, read(hs.WRITER_CALL, 4)) - sym['six_write']
     assert read(module, len(code)) == code
     hooks = ((hs.SERIALIZE_CALL, 'six_serialize'), (hs.RECALL_CALL, 'six_recall'), (hs.RENAME_CALL, 'six_rename'),
-             (hs.COLOUR_CALL, 'six_colour'), (hs.NOTIFY_CUR_CALL, 'six_notify_cur'))
+             (hs.COLOUR_CALL, 'six_colour'), (hs.NOTIFY_CUR_CALL, 'six_notify_cur')) + tuple((s, 'six_post') for s in hs.POST_CALLS)
     assert [branch_target(s, read(s, 4)) for s, _ in hooks] == [module + sym[h] for _, h in hooks]
     assert chain_at(read, ms.PARSE, 'entry', ms.PARSE_STOCK) == ([snaps + msym['snaps_loaded'], module + sym['six_parse']], [])
     assert chain_at(read, ms.REGISTER_ALL_CALL, 'bl', ms.REGISTER_ALL)[1][-2:] == [snaps + msym['snaps_usb_register'],
@@ -576,6 +634,6 @@ def test_a_build_without_the_feature_keeps_the_stock_calls():
     read, on = built({'HX_MORE_SNAPSHOTS': '1'})
     assert 'hxedit_snapshots' not in on
     for site, target in ((hs.SERIALIZE_CALL, None), (hs.WRITER_CALL, hs.WRITER), (hs.RECALL_CALL, None), (hs.RENAME_CALL, hs.RENAME),
-                         (hs.COLOUR_CALL, hs.COLOUR_SET), (hs.NOTIFY_CUR_CALL, ms.CUR_GET)):
+                         (hs.COLOUR_CALL, hs.COLOUR_SET), (hs.NOTIFY_CUR_CALL, ms.CUR_GET)) + tuple((s, hs.POST) for s in hs.POST_CALLS):
         if target:
             assert branch_target(site, read(site, 4)) == target
