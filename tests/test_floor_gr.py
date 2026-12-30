@@ -1090,8 +1090,8 @@ def test_no_two_positions_share_a_pixel(m4emu, images):
 @pytest.mark.firmware
 @pytest.mark.parametrize('names', ('gr', ALL))
 def test_costs_stay_visible(m4emu, images, names):
-    """The lower blocks' costs (dsp_meter: y 337..346) and icons (to y 330) under Middle's bars: they stay, two columns around them
-    too, while lit and after; a cost the stock side wipes gives its place to the light again."""
+    """The lower blocks' costs (dsp_meter: y 337..346) and icons (to y 330) under Middle's bars: they stay, two columns and two rows
+    around them too, while lit and after, and the light goes on below them; a cost the stock side wipes gives its place to the light again."""
     glyph = {(x + 8 * d, y): 0x6318 for d in (0, 1) for x in (115, 116, 119, 120) for y in range(337, 347)}
     icon = {(x, y): 0x7fff for x in range(250, 298) for y in range(312, 331)}
     u = Unit(m4emu, images[names])
@@ -1099,15 +1099,14 @@ def test_costs_stay_visible(m4emu, images, names):
     u.block(3, 0, 4, knobs=(0, 0, 2))
     u.block(17, 2, 22, knobs=(0, 0, 4))                                 # rows 345..354 and 324..343
     first, second = lights(10, 345, 10), lights(10, 324, 20)
-    free = {x + dx for x, _ in glyph for dx in range(-2, 3)}
-    at_icon = {x + dx for x, _ in icon for dx in range(-2, 3)}
+    free = {(x + dx, y) for x, _ in glyph for dx in range(-2, 3) for y in range(335, 349)}
+    at_icon = {(x + dx, y) for x, _ in icon for dx in range(-2, 3) for y in range(310, 333)}
 
     def want(n1, n2, hidden=True):
         out = dict(LINE)
         for bar, n in ((first, n1), (second, n2)):
             lit = set(lights(n, 345 if bar is first else 324, 10 if bar is first else 20))
-            out.update({at: c for at, c in bar.items() if at in lit and not (hidden and at[0] in free)
-                        and not (bar is second and at[0] in at_icon)})
+            out.update({at: c for at, c in bar.items() if at in lit and not (hidden and at in free) and at not in at_icon})
         return out
     for dbs, ns in (((26.0, 26.0), (10, 10)), ((1.2, 26.0), (1, 10)), ((0.0, 0.0), (0, 0)), ((26.0, 3.5), (10, 3))):
         assert u.show(*dbs) == want(*ns), dbs
@@ -1115,6 +1114,25 @@ def test_costs_stay_visible(m4emu, images, names):
     assert u.show(26.0, 26.0) == want(10, 10, hidden=False)
     u.stock(glyph)
     assert u.show(26.0, 26.0) == want(10, 10)
+
+
+@pytest.mark.firmware
+def test_two_wide_bars_behind_a_split_path_2(m4emu, images):
+    """Two bars at XL with path 2 split: the upper one, rows 314..333, goes on below the Merge's circle and the output's arrow, which end
+    in it, and comes back whole when they go."""
+    circle = {(x, y): 0x39e7 for x in range(560, 581) for y in range(296, 318)}
+    arrow = {(x, y): 0x6318 for x in range(757, 793) for y in range(288, 325)}
+    u = Unit(m4emu, images['gr'])
+    u.fill(shown={**circle, **arrow})
+    u.block(3, 0, 4, knobs=(0, 0, 4))
+    u.block(17, 2, 22, knobs=(0, 0, 4))
+    full = {**LINE, **lights(10, 335, 20), **lights(10, 314, 20)}
+    free = {(x + dx, y) for x, _ in circle for dx in range(-2, 3) for y in range(312, 320)} \
+        | {(x + dx, y) for x, _ in arrow for dx in range(-2, 3) for y in range(312, 327)}
+    assert u.show(26.0, 26.0) == {at: c for at, c in full.items() if at not in free}
+    u.stock({at: 0 for at in {**circle, **arrow}})
+    assert u.show(26.0, 26.0) == full
+    assert u.show(0.0, 0.0) == LINE
 
 
 @pytest.mark.firmware
