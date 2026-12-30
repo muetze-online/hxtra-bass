@@ -100,9 +100,9 @@ NEEDS = {
     'menu': dict(m4=3_000),
     # virtual settings (patch_floor_virtual): the engine and 40 B a setting, for up to 28 of them; 25 take 1 876 B (2026-12-27)
     'virtual': dict(m4=2_000),
-    # Edit Keep (patch_floor_edit_keep): its code and its 32 notes (3 968 B) behind segment 0 of Entry 0; measured 2026-12-23 on
+    # Edit Keep (patch_floor_edit_keep): its code and its 32 notes (3 968 B) behind segment 0 of Entry 0; measured 2026-12-30 on
     # both bases
-    'edit_keep': dict(m4=4_432),
+    'edit_keep': dict(m4=4_440),
     # the preset store's repair (patch_floor_store_repair): its code behind segment 0 of Entry 0; measured 2026-12-30
     'store_repair': dict(m4=132),
     # the update screen's check (patch_floor_update_screen): its code behind segment 0 of Entry 0; measured 2026-12-30
