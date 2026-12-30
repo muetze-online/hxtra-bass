@@ -862,12 +862,31 @@ def test_the_stock_of_another_unit_is_refused(new_app, monkeypatch, capsys, stoc
     names = {'stock.hxf': stock, 'image.hxf': image}
     monkeypatch.setattr(hp, 'device_name', lambda hxf: names[os.path.basename(str(hxf))])
     d = new_app.parent
-    with pytest.raises(hp.PatchError, match=f'stock is a {stock} image, the build a {image} image: patch from the stock of the same unit'):
+    with pytest.raises(hp.PatchError, match=f'stock is a {stock} image, the build a {image} image: take the stock of the same unit'):
         hp.plan_inputs(str(d / 'stock.hxf'), str(d / 'image.hxf'))
     before = {p: p.read_bytes() for p in new_app.rglob('*') if p.is_file()}
     assert hp.main(['--stock', str(d / 'stock.hxf'), 'patch', '--no-sign', str(new_app), str(d / 'image.hxf')]) == 2
-    assert 'patch from the stock of the same unit' in capsys.readouterr().err
+    assert 'take the stock of the same unit' in capsys.readouterr().err
     assert before == {p: p.read_bytes() for p in new_app.rglob('*') if p.is_file()}
+
+
+@pytest.mark.parametrize('why', ('unit', 'base'))
+def test_check_and_probe_refuse_what_patch_refuses(new_app, monkeypatch, why):
+    """HX_STOMP_HXF is the default stock: a probe of a Floor build without --stock tried the two units' differences on the Floor. And
+    a base with changes of its own hides them, in all three. Refused before anything is sent."""
+    d = new_app.parent
+    image, stock, sent = str(d / 'image.hxf'), str(d / 'stock.hxf'), []
+    if why == 'unit':
+        monkeypatch.setattr(hp, 'device_name', lambda hxf: {'stock.hxf': 'HX Stomp', 'image.hxf': 'Helix Floor'}[os.path.basename(str(hxf))])
+    else:
+        monkeypatch.setattr(hp, 'require_stock', REQUIRE_STOCK)         # the stub file is not Line 6's
+    monkeypatch.setattr(hp.subprocess, 'run', lambda *a, **k: sent.append(a))
+    match = 'the same unit' if why == 'unit' else 'not a 3.80.0 file from Line 6'
+    for run in (lambda: hp.plan_inputs(stock, image), lambda: hp.check(str(new_app), image, stock),
+                lambda: hp.probe(image, stock, log=lambda *a: None, hx_ctl='/nonexistent')):
+        with pytest.raises(hp.PatchError, match=match):
+            run()
+    assert not sent
 
 
 def test_only_line_6s_file_is_stock(tmp_path):
@@ -1286,6 +1305,7 @@ def _output_models():
 def _probe_output(monkeypatch, tmp_path, defaults, device='HX Stomp', **env):
     stock, image = _output_models()
     monkeypatch.setattr(hp, 'device_name', lambda p: device)
+    monkeypatch.setattr(hp, 'require_stock', lambda p: None)
     monkeypatch.setattr(hp, 'e3_models', lambda p: [image if p == 'image' else stock])
     monkeypatch.setattr(hp, 'preset_ids', lambda p: {1: 517})
     monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})
@@ -1336,6 +1356,7 @@ def test_probe_writes_to_the_images_own_unit(monkeypatch, tmp_path, device, unit
 def test_probe_refuses_a_preset_with_path_b(monkeypatch, tmp_path):
     stock, image = _output_models()
     monkeypatch.setattr(hp, 'device_name', lambda p: 'HX Stomp')
+    monkeypatch.setattr(hp, 'require_stock', lambda p: None)
     monkeypatch.setattr(hp, 'e3_models', lambda p: [image if p == 'image' else stock])
     monkeypatch.setattr(hp, 'preset_ids', lambda p: {1: 517})
     monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})

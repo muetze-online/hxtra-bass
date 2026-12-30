@@ -1393,12 +1393,17 @@ def require_stock(stock):
                          'stock .hxf of the unit, also for a Floor build on Unbound\'s base')
 
 
-def plan_inputs(stock, image):
-    """make_plan's stock models, image models and preset ids, from the two .hxf."""
+def require_pair(stock, image):
+    """Raise unless STOCK is Line 6's own file (require_stock) of the unit IMAGE is for."""
     require_stock(stock)
     ds, di = device_name(stock), device_name(image)
     if ds != di:
-        raise PatchError(f'stock is a {ds} image, the build a {di} image: patch from the stock of the same unit')
+        raise PatchError(f'stock is a {ds} image, the build a {di} image: take the stock of the same unit')
+
+
+def plan_inputs(stock, image):
+    """make_plan's stock models, image models and preset ids, from the two .hxf."""
+    require_pair(stock, image)
     sm, im = e3_models(stock), e3_models(image)
     return sm, im, (model_pids(stock, sm), model_pids(image, im))
 
@@ -1950,7 +1955,7 @@ def check(app, image, stock):
     """Problems of a patched copy against the image it is meant for (empty list: it fits). Per model the image
     changes: HX Edit names as many values as the image has, the new knobs at the image's places; per model it
     leaves alone: as many as stock. The edit view lists the new knobs in the subcategory of their variant only."""
-    require_stock(stock)
+    require_pair(stock, image)
     cat = Catalog(resources(app))
     st = {m['name']: m for m in e3_models(stock)}
     add = added_knobs(list(st.values()), e3_models(image))
@@ -2284,6 +2289,7 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
     rest is never written and never reads as dropped.
     Returns [(name, pid, patched count, accepted)], accepted True, False, None (block kind unknown) or a
     NotReached, for the cases from from_case on."""
+    require_pair(stock, image)
     import copy
     import hx_ctl as H
     hx_cli = hx_ctl or os.path.join(TOOLS, 'hx_ctl.py')

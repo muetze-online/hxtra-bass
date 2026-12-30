@@ -175,12 +175,12 @@ LoXtra has no release for the Helix Floor yet; this describes the patcher with d
 python3 tools/hxedit_patch.py --stock path/to/Helix_Floor_v3.80.0_0x7d01f5efb.hxf patch "$HOME/Applications/LoXtra Edit Floor.app" path/to/your-floor-build.hxf --from "/Applications/HX Edit.app"
 ```
 
-- **One copy per unit and build.** The HX Stomp and the Floor use some preset IDs for different blocks (380 is the MIDI block on the HX Stomp and NAM A2 Lite on the Floor), so a copy made for one doesn't fit the other. `check` and `patch` refuse the mix.
+- **One copy per unit and build.** The HX Stomp and the Floor use some preset IDs for different blocks (380 is the MIDI block on the HX Stomp and NAM A2 Lite on the Floor), so a copy made for one doesn't fit the other. `check`, `patch` and `probe` refuse the mix.
 - **NAM A2 Lite** is a block of its own on the Floor (preset ID 380), listed under **Amp > NAM** with its eight knobs. Model reads as a number from 1 to 128 with the capture's name next to it ([Capture names on NAM A2 Lite](#capture-names-on-nam-a2-lite)).
 - **Metronome, MIDI and Phones** are blocks of their own too (preset IDs 381, 518 and 517), listed under Looper, Modulation and Send/Return.
 - **Guitar Pad** shows a preset's level in dB when the build has Instrument Level.
 - **Both block rows** and eight snapshots are stock on the Floor and need no patch.
-- **`probe`** talks to the Floor when it gets a Floor build. It doesn't test NAM A2 Lite.
+- **`probe`** talks to the Floor when it gets a Floor build (with the Floor's stock file, as above). It doesn't test NAM A2 Lite.
 - **Import and paste need a Floor build with `store_repair`.** Without it the target preset ends up empty, only its name arrives, with stock HX Edit too: the unit reads other presets into the buffer it is still writing the new one from. `store_repair` gives each open preset file its own buffer. Save, load, export and moving blocks work without it.
 
 Ran on a Helix Floor with HX Edit 3.82 on macOS and a development build installed (NAM A2 Lite, Distortion Mix, GR meter, Instrument Level): `probe` accepted all 7 blocks it tests; NAM, Distortion Mix, the GR meter's knobs and Guitar Pad at -3 dB showed the values set on the unit; saving, reloading and export kept them; moving a NAM and a distortion block kept every value; and with two NAM blocks on a path the copy greyed out a third, which the Floor refuses too. With a development build that has `store_repair` installed: importing a preset with a distortion, NAM A2 Lite, a dynamics block and Guitar Pad at +6 dB, and copying and pasting it, kept every block and value, read back from the unit (once each).
