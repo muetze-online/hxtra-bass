@@ -22,7 +22,8 @@ Known limit (inferred from the code, not tried): a preset saved with this has fo
 takes only the first two for paths 1A and 2A, but every one for 1B and 2B, where it knows two: it would stop loading such a preset.
 The addresses are our own (Entwicklungsweg Floor 8c); the DSP's graph: src/sharc/floor_di_blend.asm.
 Checked 2026-12-13: tests/test_floor_di_blend.py (both emulators, on the built image). On a unit 2026-12-14: level, gate and
-targets measured; with UI poked in, the knob shows, turns, is assigned and follows Snapshots on all four blocks."""
+targets measured; with UI poked in, the knob shows, turns, is assigned and follows Snapshots on all four blocks. 2026-12-30: after
+Off and On the DI Delay starts with silence."""
 import os
 import re
 import struct

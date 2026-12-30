@@ -8,7 +8,8 @@ Pan Gain, two gains in place, whose parameters are not set, so they stay at 0 dB
 primitive (0x80) returns from at once; only the M4 reads them. So the block is stereo, on the Stomp mono. Preset ID 518 (the
 Stomp's 380 is Unbound's NAM block here).
 M4: src/m4/floor/floor_midi.s behind segment 0, entered by jumps over the starts of three firmware functions (JUMPS).
-Checked 2026-12-23: tests/test_floor_midi.py (the image; the module in the emulator with stubs for the firmware); not yet on a unit."""
+Checked 2026-12-23: tests/test_floor_midi.py (the image; the module in the emulator with stubs for the firmware). On a unit 2026-12-30:
+placed from the model browser it sends nothing, then one message each time it turns."""
 import os
 import struct
 

@@ -19,7 +19,8 @@ a bl's reach: the footswitch handler's vtable word (HANDLER_SLOT, its only refer
 jumps in the module's old window of the unused Entry 2 copy. The actions are the stock code's: the TAP hold's tuner calls and the
 press handler's cases (0x280b7a04). The settings are virtual (patch_floor_virtual.HOLDS, FUNCTIONS, HOLD_TIME).
 Sites found 2026-12-21 and 2026-12-23/24 (Ghidra and disassembly of the stock image). Checked 2026-12-24:
-tests/test_floor_long_press.py (emulator, on the built images of both bases). Not yet run on a unit."""
+tests/test_floor_long_press.py (emulator, on the built images of both bases). On a unit since 2026-12-22; 2026-12-30: a
+footswitch held into another mode does nothing there."""
 import hashlib
 import os
 import struct
