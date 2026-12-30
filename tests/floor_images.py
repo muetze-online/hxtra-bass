@@ -27,6 +27,11 @@ def base(name):
     return kp.load_l6ia_from_any(path)[0]
 
 
+def every(name):
+    """Every feature the base called name takes, a,b."""
+    return ','.join(f for f in fo.FEATURES if (f, name) != ('screen_mirror', 'unbound'))        # the Unbound base has its own mirror
+
+
 @functools.lru_cache(maxsize=None)
 def entry0(name, features=''):
     """Entry 0 of the base called name with the features (a,b), laid over by floor_overlay; skips without the base's file."""
