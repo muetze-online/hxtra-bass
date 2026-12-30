@@ -13,8 +13,10 @@ env:
   SHARD_SHARC: tests/test_hold_sustain_kernel.py tests/test_hold_sustain_model.py tests/test_phones_block.py tests/test_usb34_trim.py tests/test_gate.py tests/test_gate_sc.py tests/test_midi_block.py
   SHARD_BUILDS: tests/test_block3.py
   SHARD_NAM: tests/test_dist.py tests/test_gr.py tests/test_looper.py tests/test_web_build.py tests/test_qa_tools.py tests/test_more_snapshots.py
-  # A pattern: the shell expands it where the list is used. The Floor tests outside it (tests/test_web_floor.py and others) run in the rest shard.
-  SHARD_FLOOR: tests/test_floor_*.py
+  # The Helix Floor's, as patterns: the shell expands them where a list is used. One test of test_web_floor.py takes minutes, so it goes first.
+  SHARD_FLOOR_A: tests/test_web_floor.py tests/test_floor_[a-f]*.py
+  SHARD_FLOOR_G: tests/test_floor_g*.py
+  SHARD_FLOOR_H: tests/test_floor_[h-z]*.py
 
 jobs:
   split:
@@ -33,14 +35,15 @@ jobs:
           set -o pipefail
           # Empty addopts: a -n there (xdist) would change the output, and -p no:xdist would make it an unknown option.
           ids() { pytest -o addopts= --collect-only -q "$@" | grep '::' | sort; }
-          for f in $SHARD_SHARC $SHARD_BUILDS $SHARD_NAM $SHARD_FLOOR; do
+          listed="$SHARD_SHARC $SHARD_BUILDS $SHARD_NAM $SHARD_FLOOR_A $SHARD_FLOOR_G $SHARD_FLOOR_H"
+          for f in $listed; do
             [ -f "$f" ] || { echo "::error::$f is listed in a shard but does not exist"; exit 1; }
           done
-          dup=$(printf '%s\n' $SHARD_SHARC $SHARD_BUILDS $SHARD_NAM $SHARD_FLOOR | sort | uniq -d)
+          dup=$(printf '%s\n' $listed | sort | uniq -d)
           [ -z "$dup" ] || { echo "::error::listed in two shards: $dup"; exit 1; }
           ids > all.txt
-          { ids $SHARD_SHARC; ids $SHARD_BUILDS; ids $SHARD_NAM; ids $SHARD_FLOOR
-            ids $(for f in $SHARD_SHARC $SHARD_BUILDS $SHARD_NAM $SHARD_FLOOR; do echo "--ignore=$f"; done); } | sort > shards.txt
+          { ids $SHARD_SHARC; ids $SHARD_BUILDS; ids $SHARD_NAM; ids $SHARD_FLOOR_A; ids $SHARD_FLOOR_G; ids $SHARD_FLOOR_H
+            ids $(for f in $listed; do echo "--ignore=$f"; done); } | sort > shards.txt
           echo "$(wc -l < all.txt) tests collected, $(wc -l < shards.txt) across the shards"
           diff all.txt shards.txt
 
@@ -51,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [sharc, builds, nam, floor, rest, nam-upstream]
+        shard: [sharc, builds, nam, floor-a, floor-g, floor-h, rest, nam-upstream]
     env:
       STOCK_HXF: HX_Stomp_v3.80.0_0x103966115.hxf
       STOCK_MD5: a2cd8f4ae56f49415380270ebc484bf1
@@ -131,8 +134,10 @@ jobs:
             sharc) args=$SHARD_SHARC ;;
             builds) args=$SHARD_BUILDS ;;
             nam) args=$SHARD_NAM ;;
-            floor) args=$SHARD_FLOOR ;;
-            rest) args=$(for f in $SHARD_SHARC $SHARD_BUILDS $SHARD_NAM $SHARD_FLOOR; do echo "--ignore=$f"; done) ;;
+            floor-a) args=$SHARD_FLOOR_A ;;
+            floor-g) args=$SHARD_FLOOR_G ;;
+            floor-h) args=$SHARD_FLOOR_H ;;
+            rest) args=$(for f in $SHARD_SHARC $SHARD_BUILDS $SHARD_NAM $SHARD_FLOOR_A $SHARD_FLOOR_G $SHARD_FLOOR_H; do echo "--ignore=$f"; done) ;;
           esac
           if [ "${{ steps.decide.outputs.firmware }}" = true ]; then pytest $args; else pytest -m "not firmware" $args; fi
       - name: upstream NAM A2 Lite tests
