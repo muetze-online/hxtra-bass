@@ -33,6 +33,7 @@ the budget, Featureliste Floor § NAM-Option): dsp_meter's M4 code added (was no
 the mirror resource added; tests/test_floor_overlay.py test_m4_needs builds each feature and checks its segment 0 growth.
 """
 import os
+import itertools
 import struct
 import sys
 
@@ -212,6 +213,21 @@ def check(room, names, needs=None):
             who = ', '.join(f'{n} {v}' for n, v in want.items() if v)
             bad.append(f'{r}: {total} {unit} wanted ({who}), {room[r]} {unit} free')
     return bad
+
+
+def tight(room, names, needs=None):
+    """The resources some selection of names overdraws on a base with room (free()): for the features that share a copy (SHARED) each
+    selection of them is counted, for the others all that take something at once; what a feature gives back counts for nothing."""
+    needs = needs_on(room) if needs is None else needs
+    out = []
+    for r in UNITS:
+        sharing = [n for n in names if any(r == row[0] and n in (*row[2], *row[3]) for row in SHARED)]
+        rest = sum(max(0, needs.get(n, {}).get(r, 0)) for n in names if n not in sharing)
+        most = max(sum(needs.get(n, {}).get(r, 0) for n in some) - shared(r, some, room.get('strings_back', 0))
+                   for k in range(len(sharing) + 1) for some in itertools.combinations(sharing, k))
+        if rest + max(0, most) > room[r]:
+            out.append(r)
+    return out
 
 
 def report(room, names, needs=None):
