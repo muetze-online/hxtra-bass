@@ -2,7 +2,9 @@
 """patch_floor_exp_display.py - EXP Display on the Helix Floor (floor_overlay feature exp_display; the HX Stomp's
 tools/features/exp_display.py): the positions of one or two of EXP 1, EXP 2 and EXP 3 on the Home screen, two bars at the right edge,
 one above the other, each with the pedal's name and 0..100 beside its lower end.
-The stock shows only the built-in pedal's, over the pedal. Global Settings > LoXtra > EXP Display: Home EXP Upper and Home EXP Lower (Off, EXP 1, EXP 2, EXP 3), both Off by default.
+The stock shows only the built-in pedal's, over the pedal. Global Settings > LoXtra > EXP Display: Home EXP Upper and Home EXP Lower (Off, EXP 1, EXP 2,
+EXP 3, Auto), both Off by default. Both on Auto: EXP 1 over EXP 2; with a pedal in the EXP 3 jack EXP 3 below, and above it the one of EXP 1
+and EXP 2 the built-in pedal is not on.
 
 What it shows is the controller's value, not a jack's: with the toe switch on EXP 2 the built-in pedal moves EXP 2, and MIDI CC 1-3
 move EXP 1-3. After a preset, and with EXP Position Snapsht after a snapshot too, the assigned parameters stand at stored values until
@@ -16,7 +18,9 @@ How the firmware runs the pedals (stock 3.80.0, from its code): the pedal task 0
 and posts {6, k, 0, x} for a change, k 0..2 for EXP 1..3 (the built-in pedal's is 1 while the toe switch is on EXP 2); a MIDI CC 1-3
 posts the same (0x2808c140). The listener 0x280900d8 drives controller k + 1's assignments (DRIVE), unless Learn takes the event. A
 preset's load restores the controllers' stored values (RESTORE) and under EXP Position Global drives them again; a snapshot's recall
-is SNAPSHOT. EXP Position is the settings 66, 71, 72 (0 Snapsht, 1 Preset, 2 Global).
+is SNAPSHOT. EXP Position is the settings 66, 71, 72 (0 Snapsht, 1 Preset, 2 Global). A record's byte 18 is 1 while a pedal is in the jack
+of EXP 2 or 3 (30 readings of 10 ms under 1000 set it, one from 1000 up clears it); the toe switch's state is byte 0x41 of 0x281854a0 (1 EXP 1,
+2 EXP 2; the task makes it 0 when a pedal comes into EXP 2's jack).
 
 After long_press, which checks DRIVE's first bytes, and every feature on the Home paint; before virtual and menu. Both bases, no DSP code.
 Checked in the emulator: tests/test_floor_exp_display.py. Run on a unit 2026-12-28 (NAM base, started from RAM);
@@ -33,7 +37,7 @@ from patch_floor_mirror import add_code, assemble, jump, offset
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_exp_display.s')
 NAME = 'exp_display'
-D_SIDE = 20                                          # in exp_data: the two settings as the last paint read them (floor_exp_display.s)
+D_SIDE = 20                                          # in exp_data: the two bars' controllers at the last paint, 0 for Off (floor_exp_display.s)
 
 # Device block: Helix Floor 3.80.0, Entry 0
 DRIVE, RESTORE, SNAPSHOT = 0x280a7950, 0x280aa838, 0x280db1ec
@@ -53,6 +57,9 @@ STOCK = (                                           # what the module calls or g
     (0x2808a060, '70b50e4e05463046', 'the redraw request'),
     (0x28091eac, '014b18787047', 'whether Home shows a single path'),
     (0x28091e88, '014b18787047', '... which'),
+    (0x28092844, '00487047a0541828', "where the toe switch's state is"),
+    (0x280b407e, '90f8410008bd', '... its byte'),
+    (0x2808c028, '145a1728', "the pedals' records"),
 )
 
 

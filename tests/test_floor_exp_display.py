@@ -36,7 +36,8 @@ FB, W, H = 0x285a3f50, 800, 480
 VIEW = 0x29f03000
 POSITIONS = 66, 71, 72
 SNAPSHT, PRESET, GLOBAL = range(3)
-OFF, EXP1, EXP2, EXP3 = range(4)
+OFF, EXP1, EXP2, EXP3, AUTO = range(5)
+PEDAL2, PEDAL3, ACTIVE = 0x28175a3a, 0x28175a4e, 0x281854e1         # a pedal in the jack of EXP 2, of EXP 3; the toe switch's state
 BARS = (84, 196), (200, 312)                    # upper, lower; x 794..799
 BOX = 755, 792                                  # the texts' columns
 # the texts' first rows, upper and lower: the name over the number, None for the upper one: under an arrow, the number alone from ALONE on
@@ -160,7 +161,11 @@ class Unit:
 
     @property
     def shown(self):
-        return [self.m.u32(ids.STORE + ids.RECORD * 57 + ids.VALUE) >> ids.field(f'exp_display.{k}')[2] & 7 for k in ('upper', 'lower')]
+        """The controllers the settings mean now"""
+        pedal3, exp2 = self.m.read(PEDAL3, 1) != b'\0', self.m.read(ACTIVE, 1) == b'\2'
+        auto = (EXP1 if exp2 else EXP2, EXP3) if pedal3 else (EXP1, EXP2)
+        raw = [self.m.u32(ids.STORE + ids.RECORD * 57 + ids.VALUE) >> ids.field(f'exp_display.{k}')[2] & 7 for k in ('upper', 'lower')]
+        return [a if v == AUTO else v for v, a in zip(raw, auto)]
 
     def cells(self, x0, y0, n, colour):
         """n glyphs of 3 x 5 cells of 2 x 2 pixels, read off the frame: every pixel of a cell the same, in the colour or black"""
@@ -338,6 +343,111 @@ def test_tiny_outlines(make):
         assert u.bar(0) == (rows, rows < 3)
 
 
+# ------------------------------------------------------------------ Auto
+AUTOS = [(0, 0, EXP1, EXP2), (0, 1, EXP1, EXP2), (0, 2, EXP1, EXP2),    # no pedal in the EXP 3 jack, whatever the toe switch
+         (1, 1, EXP2, EXP3), (1, 2, EXP1, EXP3), (1, 0, EXP2, EXP3)]    # one there: the one the built-in pedal is not on, and EXP 3
+VALUES = {EXP1: (0.25, '25'), EXP2: (0.5, '50'), EXP3: (0.75, '75')}
+
+
+def on_auto(make, pedal3=0, active=1, upper=AUTO, lower=AUTO):
+    u = make(upper, lower)
+    u.m.u8(PEDAL3, pedal3), u.m.u8(ACTIVE, active)
+    for ctl, (x, _) in VALUES.items():
+        u.drive(ctl, x)
+    u.paint()
+    return u
+
+
+@pytest.mark.parametrize('pedal3, active, upper, lower', AUTOS)
+def test_auto(make, pedal3, active, upper, lower):
+    u = on_auto(make, pedal3, active)
+    assert u.shown == [upper, lower]
+    assert u.shows() == [(f'EXP{c}', VALUES[c][1]) for c in (upper, lower)]
+    assert [u.bar(side) for side in (0, 1)] == [(round(112 * VALUES[c][0]), True) for c in (upper, lower)]
+    assert u.px() == on_fixed(make, upper, lower)
+    assert u.tick(50) == 0
+
+
+def on_fixed(make, upper, lower):
+    return on_auto(make, 0, 1, upper, lower).px()
+
+
+def test_auto_follows_the_jack_and_the_toe_switch(make):
+    """One repaint for each change that shows, no pedal moved; the frame is then the one with the two controllers set by hand."""
+    u = on_auto(make)
+    for pedal3, active, upper, lower, asks in ((0, 2, EXP1, EXP2, 0), (1, 2, EXP1, EXP3, 1), (1, 1, EXP2, EXP3, 1), (1, 0, EXP2, EXP3, 0),
+                                               (1, 2, EXP1, EXP3, 1), (0, 2, EXP1, EXP2, 1), (0, 1, EXP1, EXP2, 0)):
+        u.m.u8(PEDAL3, pedal3), u.m.u8(ACTIVE, active)
+        assert u.tick(5) == asks, (pedal3, active)
+        u.paint()
+        assert u.px() == on_fixed(make, upper, lower)
+        assert u.tick(20) == 0
+
+
+def test_auto_on_one_side(make):
+    """Each setting has its own Auto; Off and a pedal set by hand stay as they are."""
+    for pedal3, active, up, low in AUTOS:
+        for upper, lower, shown in ((AUTO, OFF, [up, OFF]), (OFF, AUTO, [OFF, low]), (AUTO, EXP3, [up, EXP3]), (EXP1, AUTO, [EXP1, low])):
+            u = on_auto(make, pedal3, active, upper, lower)
+            assert u.shown == shown and u.px() == on_fixed(make, *shown)
+
+
+def test_hand_set_pedals_ignore_the_jack(make):
+    u = on_auto(make, 0, 1, EXP1, EXP2)
+    before = u.px()
+    for pedal3, active in ((1, 1), (1, 2), (0, 0)):
+        u.m.u8(PEDAL3, pedal3), u.m.u8(ACTIVE, active)
+        assert u.tick(20) == 0
+        u.paint()
+        assert u.px() == before
+
+
+def test_auto_without_a_value(make):
+    """The pedal just plugged in has posted nothing yet: its name with --."""
+    u = make(AUTO, AUTO)
+    u.m.u8(PEDAL3, 1), u.m.u8(ACTIVE, 1)
+    u.paint()
+    assert u.shows() == [('EXP2', '--'), ('EXP3', '--')]
+    u.drive(EXP3, 1.0)
+    assert u.tick(5) == 1
+    u.paint()
+    assert u.shows() == [('EXP2', '--'), ('EXP3', '100')]
+
+
+TASK, RUNNING, READY = 0x2808b8ca, 0x28177add, 0x281802bc
+ADC, POST, SLEEP, TOE = 0x28156ab8, 0x2808b668, 0x28156af0, 0x280b4e44
+
+
+def test_the_stock_task_marks_the_jacks(make):
+    """The firmware's own pedal task, run on readings: it sets and clears the bytes Auto goes by."""
+    u = make(AUTO, AUTO)
+    m, readings, left = u.m, [500, 1023, 1023], [0]
+    m.stub(0x2808b7e0), m.stub(0x2808b6c0), m.stub(POST), m.stub(TOE), m.stub(0x280b5090)
+    m.stub(0x28156960, lambda m: m.reg('r0', 512))
+    m.stub(ADC, lambda m: m.reg('r0', readings[m.reg('r0') & 0xff]))
+
+    def sleep(m):
+        left[0] -= 1
+        m.u8(RUNNING, left[0] > 0)
+    m.stub(SLEEP, sleep)
+
+    def run(n):
+        left[0] = n
+        m.u8(RUNNING, 1), m.u8(READY, 1)
+        m.call(TASK)
+        return m.read(PEDAL2, 1)[0], m.read(PEDAL3, 1)[0]
+    assert run(40) == (0, 0)
+    readings[2] = 400
+    assert run(29) == (0, 0) and run(1) == (0, 1)               # 0.3 s
+    u.paint()
+    assert u.shown == [EXP2, EXP3]
+    readings[2] = 1023
+    assert run(1) == (0, 0)
+    readings[1] = 400
+    assert run(30) == (1, 0) and [c[1] for c in m.calls(TOE)] == [0]        # EXP 2's jack: the toe switch is off
+    assert u.tick(5) == 1
+
+
 # ------------------------------------------------------------------ the repaints
 def test_repaints_only_for_a_change(make):
     u = make()
@@ -502,6 +612,8 @@ def test_the_meter_beside_the_lower_text(make):
 def test_the_picture_ids(base):
     """The pictures of an output to path 2 are the tall ones, and the only ones."""
     import image_store
+    if im.base(base) is None:
+        pytest.skip(f'{im.VARS[base]} not set or no clang')
     e8 = kp.get_entry_swapped(im.base(base), 8)
     names = image_store.names(e8)
     assert [i for i, n in enumerate(names) if n.startswith(b'Block_OutPath2')] == list(range(0xa6, 0xb8))
