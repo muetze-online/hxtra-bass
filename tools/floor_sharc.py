@@ -17,7 +17,8 @@ takes all of that but 36 words, so there (nam(): the image has its heaps cut for
 The SHARC fetches from DDR2 through its 32-entry instruction cache (ADSP-214xx hardware reference, 4-49..4-51): a loop that fits
 runs at full speed after its first turn, straight code waits for the memory, about 3 core cycles an instruction and 22 a jump.
 The wrappers run some 50 times a block whether their feature is in use or not: with all four features some 10 % of a DSP
-without the guards (worked out from ssim's instructions and that cache), some 0.5 % with them. tests/test_floor_sharc.py; not run on a unit yet (2026-12-23)."""
+without the guards (worked out from ssim's instructions and that cache), some 0.5 % with them. tests/test_floor_sharc.py. On a unit beside NAM
+2026-12-25: click, di_blend, fx_gate and gate_sidechain measured as meant."""
 import hashlib
 import re
 import struct

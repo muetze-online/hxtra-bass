@@ -6,7 +6,8 @@ The model is a stereo effect: a copy of a stock stereo modulation's Entry 0 and 
 browser folder of its own, and a model blob (Entry 5) on a composite the caller names. A stereo block passes a stereo path
 unchanged and a mono one too (both channels alike), which a mono block does not.
 Checked 2026-12-23: tests/test_floor_phones.py, tests/test_floor_midi.py (built images, the firmware's own tables in the
-emulator); not yet on a unit."""
+emulator). On a unit 2026-12-25 (beside NAM): a Phones and a MIDI
+block on path 1 and 2 changed no level, and on path 1 no latency."""
 import struct
 
 import entry4_blob

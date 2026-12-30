@@ -8,7 +8,8 @@ value with those five, so with any other value every output takes the branch the
 value's range is its record's in Entry 4, its text the next row of the stock's list, which is empty and which nothing else reads.
 The headphones have a level of their own (the PHONES knob); with Headphone Follows Master the VOLUME knob still moves them.
 Checked 2026-12-23: tests/test_floor_volume_off.py (the parameter map evaluated for every value, the value text and the limits in the
-emulator); not yet on a unit. What a stock firmware does with a saved 6 after going back is not known: set the knob to another value first."""
+emulator). On a unit 2026-12-27: Off and HP Block stay over a
+cold start, and VOLUME does nothing with Off. What a stock firmware does with a saved 6 after going back is not known: set the knob to another value first."""
 import kit_patch_amp as kit
 import l6ia
 from floor_block import setting_max

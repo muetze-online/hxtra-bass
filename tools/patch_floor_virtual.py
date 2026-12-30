@@ -17,7 +17,8 @@ For a feature with virtual settings:
 A module that has to act on a change jumps over the setter 0x2814f448 after this feature; it gets the virtual ID there.
 
 After inst_level (setter, knob) and before menu, which finds the settings by this module's table (installed).
-Checked 2026-12-23: tests/test_floor_virtual.py (emulator, on the built images of both bases). Not yet run on a unit."""
+Checked 2026-12-23: tests/test_floor_virtual.py (emulator, on the built images of both bases). On a unit 2026-12-27 and -28
+(stock base, with virtual_test): the page, its knobs and presses, a cold start and a factory reset."""
 import os
 import struct
 

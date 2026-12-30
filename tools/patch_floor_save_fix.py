@@ -11,8 +11,8 @@ value writer 0x280f8ce4 writes nothing for a type it does not know, so every byt
 src/m4/floor/floor_save_fix.s, which sets the result to nil and goes on into the read.
 
 The module sits in the unused Entry 2 copy right under Long Press's window. Sites found 2026-12-23 (Ghidra; the Stomp's
-0x28de3924 side by side). Checked 2026-12-23: tests/test_floor_save_fix.py (emulator, on the built images of both bases). Not yet
-run on a unit."""
+0x28de3924 side by side). Checked 2026-12-23: tests/test_floor_save_fix.py (emulator, on the built images of both bases). On a unit
+2026-12-27 (stock base): presets saved on the unit and from HX Edit loaded again whole, five times each."""
 import hashlib
 import os
 
