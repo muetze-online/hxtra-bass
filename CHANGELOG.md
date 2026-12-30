@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-30
+
+- **Helix Floor: EXP Display has Auto** (development builds only): a fifth choice of Home EXP Upper and Home EXP Lower. With both on Auto a pedal in the EXP 3 jack always shows, below, and above it the one of EXP 1 and EXP 2 that the built-in pedal is not on; the display follows the toe switch and the jack by itself. Without a pedal there it shows EXP 1 and EXP 2. Off stays the default. Checked in the emulator, not on a unit yet.
+
 ## 2026-12-29
 
 - **BPM Display on the Helix Floor, fixed: Font Size XL is now the largest** (development builds only): XL drew the tempo in the firmware's small light font, smaller than L. The firmware numbers its fonts in another order than its image store lists them; XL now takes the big bold digits, 50 px high like L's.
