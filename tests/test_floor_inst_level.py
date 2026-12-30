@@ -515,8 +515,11 @@ def test_power_cut(m4emu, images):
         got = u.names()
         assert got in (old, ['New'] + DEFAULTS[1:]), cut
         seen.add(got[0])
-        u.save()                                                # and what the cut broke is whole again
-        assert Named(m4emu, e0, flash).names() == got
+        u.save()                                                # and what the cut broke is whole again: either file alone has the names
+        for file in (6, 7):
+            half = Flash()
+            half.bytes = {at: b for at, b in flash.bytes.items() if (at // 0x200 - FILES) // FILE_SECTORS != file}
+            assert Named(m4emu, e0, half).names() == got, (cut, file)
     assert seen == {'Old', 'New'}
 
 

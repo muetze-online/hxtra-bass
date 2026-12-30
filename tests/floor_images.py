@@ -11,7 +11,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
+import l6ia  # noqa: E402
 import m4asm  # noqa: E402
+import patch_floor_update_screen as update  # noqa: E402
 from patch_floor_mirror import offset  # noqa: E402
 
 VARS = {'stock': 'HELIX_FLOOR_HXF', 'unbound': 'HXTRA_FLOOR_BASE'}
@@ -23,6 +25,11 @@ def base(name):
     if not path or not os.path.exists(path) or not os.path.exists(m4asm.CLANG):
         return None
     return kp.load_l6ia_from_any(path)[0]
+
+
+def every(name):
+    """Every feature the base called name takes, a,b."""
+    return ','.join(f for f in fo.FEATURES if (f, name) != ('screen_mirror', 'unbound'))        # the Unbound base has its own mirror
 
 
 @functools.lru_cache(maxsize=None)
@@ -53,6 +60,23 @@ def rgb555(rgb):
 def read(e0, va, n):
     at = offset(e0, va, n)
     return bytes(e0[at:at + n])
+
+
+def home_paint(e0):
+    """The Home view's first paint of ours, behind the check of update_screen where the image has it."""
+    paint, = struct.unpack('<I', read(e0, update.PAINT_LIT, 4))
+    code, sym = m4asm.assemble_module(update.SRC)
+    at = paint - 1 - sym['us_home']
+    if paint != update.PAINT and read(e0, at, sym['us_else']) == bytes(code[:sym['us_else']]):
+        paint, = struct.unpack('<I', read(e0, at + sym['us_else'], 4))
+    return paint
+
+
+def poked(data, va):
+    """The image data with one bit of Entry 0's byte at va turned: what a patcher has to refuse where it counts on the stock's bytes."""
+    e0 = bytearray(kp.get_entry_swapped(data, 0))
+    e0[offset(e0, va, 1)] ^= 1
+    return l6ia.rebuild_archive(data, {0: bytes(e0)})[0]
 
 
 def target(e0, site):

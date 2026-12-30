@@ -9,6 +9,8 @@ import pytest
 
 import nam_lite
 
+pytest.register_assert_rewrite('midi_cases')       # tests in a file that is no test_*.py
+
 PACKS_MAX = 4 << 30                 # bytes of packed images kept between runs (packs_dir): the ones used last
 
 

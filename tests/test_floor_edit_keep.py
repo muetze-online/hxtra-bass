@@ -19,13 +19,13 @@ from test_floor_mirror import machine
 pytestmark = pytest.mark.firmware
 CASES = [('stock', 'edit_keep'), ('stock', 'click,dsp_meter,inst_level,long_press,save_fix,blocks_off,edit_keep'),
          ('stock', 'di_blend,fx_gate,gate_sidechain,gr,edit_keep'),       # DI Blend's jump at the record's apply before ours
-         ('unbound', 'edit_keep'), ('unbound', 'dsp_meter,inst_level,long_press,save_fix,edit_keep')]
+         ('unbound', 'edit_keep'), ('unbound', 'click,dsp_meter,inst_level,long_press,save_fix,blocks_off,edit_keep')]
 CONTEXT, BLOCK_INFO, PARAM_READ, MEMSET = 0x28114a1c, 0x28148ccc, 0x2814a834, 0x28155f34
 PARSE, LOCK, UNLOCK, MODEL_GET = 0x28106a24, 0x2813e63c, 0x281474dc, 0x281474c0
 LOOP_AT, RECORDS, KINDPATH, COUNT, MODEL = 0x29f00000, 0x29f10000, 0x29f08000, 0x29f08010, 0x29f09000
 SIZE = 0x122
 FLOAT, BOOL = 3, 1
-FX_LOOP, NOISE_GATE = 141, 123
+FX_LOOP, NOISE_GATE, NO_BLOCK = 141, 123, 0xffffffff
 EQU = dict(re.findall(r'^\.equ (\w+), (\d+)', open(ek.SRC).read(), re.M))
 FIRST, MOST, NOTES = int(EQU['FIRST']), int(EQU['MOST']), int(EQU['NOTES'])
 LOOP_SRC = f'''.syntax unified
@@ -85,9 +85,8 @@ class Unit:
         m.stub(ek.APPLY + 8, self.applied, code=bytes.fromhex('bdec028b bde8f08f'))
 
     def info(self, m):
-        block = self.blocks.get(m.reg('r1'))
-        if block is None:
-            return m.reg('r0', -1)
+        """As the firmware's: 0 at an empty position too, with the model -1."""
+        block = self.blocks.get(m.reg('r1'), (NO_BLOCK,))
         m.write(m.reg('r2') + 1, struct.pack('<I', block[0]))
         m.reg('r0', 0)
 
@@ -95,6 +94,7 @@ class Unit:
         request = m.reg('r2')
         assert m.u32(request) == 0xfffffffe and m.read(request + 8, 1) == b'\0', 'a parameter by its index, in the first list'
         assert m.stack_args(2) == [0, 0]
+        assert m.reg('r1') in self.blocks, 'an empty position has no values to read'
         vals, index = self.blocks[m.reg('r1')][1], m.u32(request + 4)
         if index >= len(vals):
             return m.reg('r0', -3)

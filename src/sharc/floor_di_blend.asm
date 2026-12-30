@@ -17,7 +17,9 @@
 // (DB_RING, RING_N, DL_MAX: di_blend.asm's, which tools/patch_floor_diblend.py checks; free between Heap 6's end 0x325df4 and
 // Heap c 0x328000, zero-filled by the build): once per capture whatever buses follow, so a second capture before an add (a silent
 // one) doesn't step the ring. Each block reads its 16 samples DB_DLY[o] back from the capture just written, through circular
-// addressing (B4/L4); 0 is the capture itself, still in DB_CAP.
+// addressing (B4/L4); 0 is the capture itself, still in DB_CAP. While every Output block is Off nothing is captured and the ring
+// stands still, so the control function that turns the last one off empties it (DB_WPOS < 0): on again, a delay starts with silence
+// and not with what was played before.
 // Level and target: USB Input Trim (usbInGain0_1, pid 1 of two Level gains 0x80 of DSP 0) carries a code for each Output block o,
 //   2^21 + (o << 19 | select << 15 | n),  n = 0 Off, else 100 * dB + 16001 (dB -160..+40)
 // select the block's target as its hidden parameter counts it (DB_TARGET: the buses it feeds), dB the DI Blend knob plus Output
@@ -59,6 +61,8 @@
 .equ DB_RING, 0x327800                  // the delay ring in DDR2 (di_blend.asm's)
 .equ RING_N,  976                       // 61 blocks: DL_MAX + BLOCK, so a capture never wraps
 .equ DL_MAX,  960                       // 20 ms at 48 kHz
+.equ EMPTY,   0xFFFFFC30                // -RING_N
+.equ ALL_BUSES, 0x3FFF
 
 .section dm DB_DM_BASE
 DB_ARM:    .space 1                     // Input 1A's meters still to come: 2 (L), 1 (R)
@@ -66,7 +70,8 @@ DB_DONE:   .word 0x3FFF                 // the buses that have this capture (bit
 DB_I0:     .space 1
 DB_I2:     .space 1
 DB_HELD:   .space 1                     // what DB_CAP holds: the DI this many samples late; < 0 a whole capture not in the ring yet
-DB_WPOS:   .space 1                     // where the next capture goes in the ring (a multiple of BLOCK)
+DB_WPOS:   .space 1                     // where the next capture goes in the ring (a multiple of BLOCK); less RING_N in the first turn
+                                        // after EMPTY, when only what is before it was written since
 DB_SAVE:   .space 11
 DB_ON:     .space 1                     // the buses an Output block that isn't Off feeds
 DB_OUT:    .space 8                     // Output blocks 1A 1B 2A 2B: {linear gain, the buses it feeds}
@@ -247,12 +252,16 @@ b_mix:                                  // F3 a block's gain, R2 its delay: its 
     IF GE JUMP b_load;
     I4 = DB_CAP;                        // the capture into the ring, once
     R1 = DM(DB_WPOS);
+    R2 = RING_N;
+    R1 = PASS R1;
+    IF LT R1 = R1 + R2;
     R2 = DB_RING;
     R2 = R1 + R2;
     I5 = R2;
     LCNTR = BLOCK, DO b_w UNTIL LCE;
       F2 = DM(I4, 1);
 b_w:  DM(I5, 1) = F2;
+    R1 = DM(DB_WPOS);
     R2 = BLOCK;
     R1 = R1 + R2;
     R2 = RING_N;
@@ -269,7 +278,9 @@ b_load:                                 // the ring's block R2 samples before th
     R2 = R2 - R1;
     IF GE JUMP b_pos;
     R1 = RING_N;
+b_turn:                                 // once, or twice in the first turn
     R2 = R2 + R1;
+    IF LT JUMP b_turn;
 b_pos:
     R1 = DB_RING;
     R2 = R2 + R1;
@@ -281,6 +292,22 @@ b_pos:
       F2 = DM(I4, 1);
 b_r1: DM(I5, 1) = F2;
     L4 = 0;
+    R1 = DM(DB_WPOS);
+    R1 = PASS R1;
+    IF GE JUMP b_held;
+    R2 = DM(DB_HELD);                   // the first turn: the samples from before it, R2 + BLOCK - (WPOS + RING_N) of them, are 0
+    R2 = R2 - R1;
+    R1 = DL_MAX;
+    R2 = R2 - R1;
+    IF LE JUMP b_held;
+    R1 = BLOCK;
+    COMP(R2, R1);
+    IF GT R2 = PASS R1;
+    I4 = DB_CAP;
+    R1 = 0;
+    LCNTR = R2, DO b_z UNTIL LCE;
+      NOP;
+b_z:  DM(I4, 1) = R1;
 b_held:
     I4 = DB_CAP;
     I5 = DM(DB_I2);
@@ -393,6 +420,13 @@ c_set:
       R1 = PASS R1;
 c_on: IF NE R0 = R0 OR R2;
     DM(DB_ON) = R0;
+    R0 = PASS R0;
+    IF NE JUMP c_ret;
+    DM(DB_ARM) = R0;                    // all Off: no capture is left for the next On, not in the ring either
+    R0 = ALL_BUSES;
+    DM(DB_DONE) = R0;
+    R0 = EMPTY;
+    DM(DB_WPOS) = R0;
 c_ret:
     R0 = 0;
     I12 = DM(M7, I6);

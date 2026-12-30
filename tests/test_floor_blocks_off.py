@@ -1,9 +1,9 @@
-"""floor_overlay feature blocks_off (tools/patch_floor_blocks_off.py, src/m4/floor/floor_blocks_off.s) on the stock Floor base, as
+"""floor_overlay feature blocks_off (tools/patch_floor_blocks_off.py, src/m4/floor/floor_blocks_off.s) on both Floor bases, as
 tests/test_blocks_off.py on the Stomp: the Metronome loads off and snapshots leave it alone.
 The built image's own Entry 0 runs in the emulator from what each of the six stock calls now goes to; the functions the module
 asks and the ones it goes on into are stubbed, the colour lookup is the image's own (with click's hook). The stock code
 around the six calls is checked by its bytes and calls.
-Not covered: a preset load, a snapshot, the menu on the unit (muetze's test). Checked 2026-12-26."""
+Not covered: a preset load, a snapshot, the menu on the unit (muetze's test). Checked 2026-12-30."""
 import struct
 
 import pytest
@@ -57,9 +57,14 @@ class Unit:
         return self.m.call(fi.target(self.e0, site), *args)
 
 
+@pytest.fixture(params=['stock', 'unbound'])
+def base(request):
+    return request.param
+
+
 @pytest.fixture(params=CASES, ids=('alone', 'with others'))
-def unit(request, m4emu):
-    return Unit(m4emu, fi.entry0('stock', request.param))
+def unit(request, m4emu, base):
+    return Unit(m4emu, fi.entry0(base, request.param))
 
 
 def record(typ, pid, on):
@@ -126,11 +131,11 @@ def test_its_menu_has_no_snapshot_bypass(unit, site):
     assert unit.at(site, HANDLE, 1) == 1 and not unit.m.calls(BLOCK_INFO)
 
 
-def test_the_stock_code_around_the_calls():
+def test_the_stock_code_around_the_calls(base):
     """The record is r2; the select's result is only tested for < 0; the paint's and the turn's Output test each guard the item: the
     paint goes on to draw knob 5 (0x280cde7c(4, 1)) with the text "Snapshot Bypass", the turn to the flag's setter
     0x280db14c(snapshots, block, on)."""
-    e0 = fi.entry0('stock')
+    e0 = fi.entry0(base)
     for site, fn, _, what in bo.SITES:
         assert fi.target(e0, site) == fn, what
     assert fi.read(e0, 0x280db33c, 2) == bytes.fromhex('041e'), 'subs r4, r0, #0 (then blt)'
@@ -142,13 +147,13 @@ def test_the_stock_code_around_the_calls():
     assert fi.target(e0, 0x280ae88a) == 0x280db14c
 
 
-def test_it_needs_the_metronome():
+def test_it_needs_the_metronome(base):
     with pytest.raises(SystemExit, match='needs the feature click'):
-        fi.entry0('stock', 'blocks_off')
+        fi.entry0(base, 'blocks_off')
 
 
-def test_only_the_calls_and_the_window_change():
-    runs = fi.changed(fi.entry0('stock', 'click'), fi.entry0('stock', 'click,blocks_off'))
+def test_only_the_calls_and_the_window_change(base):
+    runs = fi.changed(fi.entry0(base, 'click'), fi.entry0(base, 'click,blocks_off'))
     windows = [(bo.CODE_TOP - bo.ROOM, bo.CODE_TOP)] + [(site, site + 4) for site, *_ in bo.SITES]
     assert runs and all(any(lo <= x and y <= hi for lo, hi in windows) for x, y in runs), runs
 

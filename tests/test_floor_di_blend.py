@@ -487,6 +487,39 @@ def test_the_di_comes_d_samples_late(images, d, silent_first):
         assert got[b][0] == near(late(x, d, b)) and got[b][1] == near(late(x, d, b)), (d, b)
 
 
+@pytest.mark.parametrize('d', [0, 1, 17, 480, 960])
+def test_off_and_on_again_plays_nothing_old(images, d):
+    """Nothing is captured while every Output block is Off, and the delay ring stood still with it: up to 20 ms of what was played
+    before Off came at the next On. Now a delay starts with silence, wherever in the ring it was left and also when it is left in its
+    first turn; a block that stays on keeps its delay."""
+    dsp = Dsp(images[1])
+    for played in (70, 3, 61):
+        dsp.ctrl(dl(0, d)), dsp.ctrl(code(0, 2, 0.0))
+        got, x = delayed_run(dsp, played)
+        for b in range(played):
+            assert got[b][0] == near(late(x, d, b)) and got[b][1] == near(late(x, d, b)), (played, b)
+        dsp.capture()                                           # no bus takes this one before Off
+        dsp.ctrl(code(0, 2, None))
+        for _ in range(2):
+            dsp.capture([0.0] * 16, [0.0] * 16)
+            assert dsp.read(0) == [0.0] * 32
+        dsp.ctrl(code(0, 2, 0.0))
+        assert dsp.read(0) == [0.0] * 32                        # On between the input and the bus
+        for b in range(64):
+            dsp.capture([0.0] * 16, [0.0] * 16)
+            assert dsp.read(0) == [0.0] * 32, b
+        dsp.ctrl(code(0, 2, None))
+    dsp.ctrl(code(0, 2, 0.0)), dsp.ctrl(code(1, 3, 0.0)), dsp.ctrl(dl(1, d))
+    x = []
+    for b in range(70):
+        xl, xr = x_block(b)
+        x += [0.5 * (a + c) for a, c in zip(xl, xr)]
+        dsp.capture(xl, xr)
+        if b == 30:
+            dsp.ctrl(code(0, 2, None))                          # 1A off, 1B on: the ring runs on
+        assert dsp.read(1)[:16] == near(late(x, d, b)), b
+
+
 def test_two_blocks_two_delays_on_one_bus(images):
     """1A at -6 dB 0 samples and 2A at 0 dB 100 samples late, both on Multi's bus 4: each comes at its own time."""
     dsp = Dsp(images[1])

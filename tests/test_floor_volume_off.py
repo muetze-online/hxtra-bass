@@ -10,6 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_floor_phones import VARS, changed, check_setting, pair, params_changed, text_of, writers_of  # noqa: E402
 import patch_floor_volume_off as vo  # noqa: E402
+from floor_images import poked  # noqa: E402
 from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -28,6 +29,18 @@ def test_only_a_text_and_a_range(images):
     assert bytes(b.e0[diff[0]:diff[-1] + 1]) == b'Off' and len(diff) == 3
     assert sum(x != y for x, y in zip(a.e4, b.e4, strict=True)) == 1
     assert params_changed(a, b) == [(vo.APP, vo.NAME, 5, 6)]
+
+
+@pytest.mark.parametrize('row', range(len(vo.TEXTS_STOCK)))
+def test_another_list_is_refused(images, row):
+    with pytest.raises(SystemExit, match='the list at 0x2809a020 is not stock'):
+        vo.patch(poked(images[1].data, vo.TEXTS + vo.ROW * row))
+
+
+def test_another_range_is_refused(images):
+    """Its maximum is Off's already: setting_max, which the Phones block's Phones Monitor goes through too."""
+    with pytest.raises(SystemExit, match='masterVolSelect is not the stock one: type 2, 1..6'):
+        vo.setting_max(images[2].e4, vo.APP, vo.NAME, vo.OFF - 1, vo.OFF)
 
 
 def test_values(m4emu, images):

@@ -9,7 +9,7 @@ Covered (offline, no image):
 - click: the Floor assembles the Stomp's metronome.asm itself (same file), by its one placeholder.
 - tap_color / bpm: the Floor's colour tables are the Stomp module's objects, not copies.
 Not covered: M4 optics (Floor-specific by design), dist_mix (pinned by the Stomp MD5s in test_dist/test_firmware, one
-patch_dist for both devices), image-level behaviour (the test_floor_* image tests)."""
+patch_dist for both devices), the MIDI block (its M4 code is run on both units with the same cases: midi_cases.py), image-level behaviour (the test_floor_* image tests)."""
 import difflib
 import re
 import sys

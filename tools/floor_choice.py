@@ -90,6 +90,7 @@ AUTO = {                    # floor_overlay feature -> whether a build of these 
     'save_fix': lambda base, names: True,
     'store_repair': lambda base, names: True,
     'edit_keep': lambda base, names: True,
+    'update_screen': lambda base, names: True,          # does nothing without a feature on the Home paint
     'nam_title': lambda base, names: base == 'unbound',
     'blocks_off': lambda base, names: 'click' in names,
     'splash': lambda base, names: True,
@@ -215,8 +216,17 @@ def clashes(ids, bases):
     (The setup page's rule, tools/floor_cache.py: it cannot ask base_for before Python is loaded.)"""
     def taken(group):
         return any(fits(ordered(group), b) for b in bases)
-    limits = {i for group, _ in CLASHES for i in group}
-    takers = [c for c in ids if not CHOICES[c].build or c in limits or any(floor_budget.needs_on(room(b)).get(c) for b in bases)]
+    if not taken(()):                                   # what every build gets is too much already: nothing can be chosen
+        return [[c] for c in ordered(ids) if closure([c]) == [c]]
+    limits, names = {i for group, _ in CLASHES for i in group}, {*ids, *closure(ids), *AUTO}
+    short = {b: floor_budget.tight(room(b), names) for b in bases}      # every other resource suffices for all of ids: no group is about it
+
+    def takes(c, b):
+        """Whether c, or what AUTO adds for it, takes something short on b."""
+        with_c = {c, *(a for a, when in AUTO.items() if when(b, frozenset({c})) and not when(b, frozenset()))}
+        return any(floor_budget.needs_on(room(b)).get(n, {}).get(r) for n in with_c for r in short[b])
+    takers = closure([c for c in ids if not CHOICES[c].build or c in limits or any(takes(c, b) for b in bases)])
+    takers = [c for c in takers if c in ids]            # 2 ** n groups of them
     out = []
     for n in range(1, len(takers) + 1):
         for group in map(set, itertools.combinations(takers, n)):

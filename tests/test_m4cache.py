@@ -387,7 +387,7 @@ def test_release_makes_one_pass_payload_caches_and_checks_the_pack(monkeypatch, 
     monkeypatch.setattr(m4cache, "make", lambda stock, tag, n=None, unit=m4cache.UNIT, **kw:
                         made.append((stock, unit, kw)) or {"modules": {}, "features": []})
     monkeypatch.setattr(release, "pack_check", lambda stock, cache: checked.append((stock, cache)))
-    monkeypatch.setattr(sys, "argv", ["release.py", "s.hxf", "v9.9.9", "--xl-stock", "xl.hxf", "--commit", "abc", "--out", str(tmp_path)])
+    monkeypatch.setattr(sys, "argv", ["release.py", "s.hxf", "v9.9.9", "--xl-stock", "xl.hxf", "--no-floor", "--commit", "abc", "--out", str(tmp_path)])
     release.main()
     # the checkout is checked before each part and after the last
     assert made == ["abc", ("s.hxf", m4cache.UNIT, {"one_pass": True, "payload": True}), "abc", "abc",
@@ -400,7 +400,7 @@ def test_release_needs_node_and_npm(monkeypatch):
     import release
     monkeypatch.setattr(release, "check_version", lambda tag, text: None)
     monkeypatch.setattr(release.shutil, "which", lambda tool: None if tool == "npm" else "/bin/" + tool)
-    monkeypatch.setattr(sys, "argv", ["release.py", "s.hxf", "v9.9.9", "--xl-stock", "xl.hxf"])
+    monkeypatch.setattr(sys, "argv", ["release.py", "s.hxf", "v9.9.9", "--xl-stock", "xl.hxf", "--no-floor"])
     with pytest.raises(SystemExit, match="npm is needed"):
         release.main()
 
