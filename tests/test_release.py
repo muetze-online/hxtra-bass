@@ -25,6 +25,17 @@ def make(stock, release=None, n=None, unit=UNIT, **kw):
             'value': open(os.path.join(ROOT, 'tools', 'features', 'value.py')).read(), 'modules': {}, 'features': []}
 '''
 
+FLOOR_CACHE = '''
+import json
+def check_stock(path):
+    if not path.endswith('floor.hxf'):
+        raise SystemExit(f'{path} is not the stock file')
+def make(stock, release, jobs):
+    return {'unit': 'Helix_Floor', 'stock': stock}
+def write(cache, out):
+    open(out, 'w').write(json.dumps(cache))
+'''
+
 
 @pytest.fixture
 def repo(tmp_path):
@@ -41,7 +52,7 @@ def repo(tmp_path):
     assert text.count('    pack_check(a.stock, out)\n') == 1
     (root / 'tools/release.py').write_text(text.replace('    pack_check(a.stock, out)\n', ''))
     (root / 'tools/m4cache.py').write_text(M4CACHE)
-    (root / 'tools/floor_cache.py').write_text('')
+    (root / 'tools/floor_cache.py').write_text(FLOOR_CACHE)
     (root / 'tools/features/__init__.py').write_text('')
     (root / 'tools/features/splash.py').write_text(f'TEXT = "{TAG}"\n')
     (root / 'tools/features/value.py').write_text('committed\n')
@@ -55,8 +66,8 @@ def repo(tmp_path):
         return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', *args], cwd=cwd, env=env, check=True,
                               capture_output=True, text=True).stdout.strip()
 
-    def run(*args, **more):
-        return subprocess.run([sys.executable, 'tools/release.py', 'stomp.hxf', TAG, '--xl-stock', 'xl.hxf', *args], cwd=root,
+    def run(*args, floor=('--no-floor',), **more):
+        return subprocess.run([sys.executable, 'tools/release.py', 'stomp.hxf', TAG, '--xl-stock', 'xl.hxf', *floor, *args], cwd=root,
                               env=env | more, capture_output=True, text=True)
     git('init', '-q', '--bare', cwd=remote)
     git('init', '-q')
@@ -106,6 +117,15 @@ def test_a_changed_checkout_stops_the_release(repo, change):
     assert r.returncode and 'is no longer' in r.stderr and 'the caches were not built' in r.stderr
     assert repo.released() is None and not (repo.root / 'build/m4cache-xl.json').exists()      # it stops before the next part
     assert len(repo.git('worktree', 'list').splitlines()) == 1
+
+
+def test_the_floor_is_in_the_release_or_left_out_on_purpose(repo):
+    r = repo(floor=())
+    assert r.returncode == 2 and '--floor-stock --no-floor is required' in r.stderr and not (repo.root / 'build').exists()
+    r = repo(floor=('--floor-stock', 'floor.hxf'))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert json.loads((repo.root / 'build/m4cache-floor.json').read_text())['unit'] == 'Helix_Floor'
+    assert [os.path.basename(a) for a in repo.released()[3:6]] == ['m4cache.json', 'm4cache-xl.json', 'm4cache-floor.json']
 
 
 def test_a_dry_run_releases_nothing(repo):

@@ -446,7 +446,7 @@ def test_release_writes_both_unit_caches(tmp_path, monkeypatch):
     monkeypatch.setattr(release.m4cache, "make", lambda stock, tag, n=None, unit=m4cache.UNIT, **kw: {
         "unit": unit, "stock": stock, "release": tag, "modules": {}, "features": []})
     monkeypatch.setattr(release, "pack_check", lambda stock, cache: None)
-    monkeypatch.setattr(sys, "argv", ["release.py", "stomp.hxf", "v1.0.0", "--xl-stock", "xl.hxf", "--commit", "abc",
+    monkeypatch.setattr(sys, "argv", ["release.py", "stomp.hxf", "v1.0.0", "--xl-stock", "xl.hxf", "--no-floor", "--commit", "abc",
                                       "--out", str(tmp_path / "build")])
 
     release.main()
@@ -469,7 +469,7 @@ def test_release_attaches_both_unit_caches(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(release.subprocess, "run", lambda command, **kwargs: calls.append((command, kwargs)) or
                         subprocess.CompletedProcess(command, 0, "", ""))
-    monkeypatch.setattr(sys, "argv", ["release.py", "stomp.hxf", "v1.0.0", "--xl-stock", "xl.hxf"])
+    monkeypatch.setattr(sys, "argv", ["release.py", "stomp.hxf", "v1.0.0", "--xl-stock", "xl.hxf", "--no-floor"])
 
     release.main()
     command, kwargs = calls[-1]

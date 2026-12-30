@@ -3,7 +3,7 @@
 (tools/m4cache.py) attached, which the Pages workflow (.github/workflows/pages.yml) then publishes with the page.
 
 usage: release.py <HX_Stomp_v3.80.0_0x103966115.hxf> <tag> --xl-stock HX_Stomp_XL_v3.80.0_0x103966115.hxf
-                   [--floor-stock Helix_Floor_v3.80.0_0x7d01f5efb.hxf] [--notes "text"] [--dry-run] [--jobs N]
+                   (--floor-stock Helix_Floor_v3.80.0_0x7d01f5efb.hxf | --no-floor) [--notes "text"] [--dry-run] [--jobs N]
 
 Run it on a Mac (the code is assembled with clang) from a clean checkout of a pushed commit, usually main, with node and npm
 installed. The caches are built from a checkout of that commit alone (checkout()), by its own release.py (--commit), so what lies or
@@ -11,7 +11,8 @@ changes in your files meanwhile, hours on some Macs, gets into neither; before e
 commit. It refuses a tag the boot text doesn't show when that text is a version (tools/features/splash.py TEXT). Each cache is
 made with tools/m4cache.py --one-pass --payload, and the page's own Pyodide must pack the HX Stomp's default build to the same
 .hxf as build.py (pack_check). --dry-run makes the caches and stops before the release.
-With --floor-stock the page offers the Helix Floor too (tools/floor_cache.py).
+With --floor-stock the page offers the Helix Floor too (tools/floor_cache.py); the file is checked before anything is built. A
+release without the Floor takes it off the page, so it has to be asked for: --no-floor.
 """
 import argparse
 import contextlib
@@ -161,7 +162,9 @@ def main():
     ap.add_argument('stock', help='the stock HX Stomp 3.80.0 .hxf')
     ap.add_argument('tag', help='the release, e.g. v1.0.0')
     ap.add_argument('--xl-stock', required=True, help='the stock HX Stomp XL 3.80.0 .hxf')
-    ap.add_argument('--floor-stock', help='the stock Helix Floor 3.80.0 .hxf: the setup page then offers the Floor too')
+    floor = ap.add_mutually_exclusive_group(required=True)
+    floor.add_argument('--floor-stock', help='the stock Helix Floor 3.80.0 .hxf: the setup page then offers the Floor too')
+    floor.add_argument('--no-floor', action='store_true', help='the setup page of this release does not offer the Floor')
     ap.add_argument('--notes', help='the release notes (default: generated from the pull requests since the last one)')
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--jobs', type=m4cache.job_count, help=f'builds at once (default {m4cache.jobs()}: every core but two)')
@@ -185,7 +188,7 @@ def main():
     with checkout(sha) as tree:
         r = subprocess.run([sys.executable, os.path.join(tree, 'tools', 'release.py'), os.path.abspath(a.stock), a.tag, '--xl-stock',
                             os.path.abspath(a.xl_stock), '--commit', sha, '--out', out,
-                            *(['--floor-stock', os.path.abspath(a.floor_stock)] if a.floor_stock else []), *(['--jobs', str(a.jobs)] if a.jobs else [])],
+                            *(['--floor-stock', os.path.abspath(a.floor_stock)] if a.floor_stock else ['--no-floor']), *(['--jobs', str(a.jobs)] if a.jobs else [])],
                            cwd=tree)
         if r.returncode:
             raise SystemExit('release: the caches were not built')
