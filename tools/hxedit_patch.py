@@ -153,10 +153,16 @@ def _device(l6):
 
 
 def device_name(hxf):
-    """'HX Stomp' or 'Helix Floor' (the Floor has its model meta in Entry 4 and its partition table in Entry 0)."""
+    """The unit a .hxf is for. Line 6's own files are known by their MD5 (STOCK_MD5, HX Effects too), a build by its
+    Entry 0: the code segment of the HX Stomp's or the XL's, else _device's 'HX Stomp' or 'Helix Floor'."""
+    unit = STOCK_MD5.get(md5(hxf))
+    if unit:
+        return unit
     kp = _fw()
     l6, _ = kp.load_l6ia_from_any(hxf)
-    return _device(l6)['name']
+    segs = kp._parse_e0_segments(bytearray(kp.get_entry_swapped(l6, 0)))
+    dev = kp.E0_DEVICES.get(segs[6][3]) if len(segs) == 7 else None     # the Stomp and the XL: seven segments
+    return dev.NAME if dev else _device(l6)['name']
 
 
 def e3_models(hxf):
@@ -2511,7 +2517,7 @@ def main(argv=None):
                          '--from-case', str(rest[0][3].case)]
                 print('restart the unit with the same build, select the empty preset again, then:\n  python3 '
                       + shlex.join([sys.argv[0], *again]))
-            return 1 if bad or untested else 3 if rest else 0
+            return 1 if bad else 4 if untested else 3 if rest else 0     # 4: nothing dropped, but not all tested
     except PatchError as e:
         print(f'hxedit_patch: {e}', file=sys.stderr)
         return 2
