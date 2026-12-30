@@ -31,6 +31,7 @@ TEXTS = 0x28f40000
 EVENT = 0x28f41000
 GROUP_EVENT = 0x28f42000            # 0x28df02fc's 0x14-byte event: {group, code, 0, 0, setlist, preset, 0...}
 KNOBS = ('channel', 'type', 'number', 'on', 'off')
+LOADS = 3                           # midi_block.s: md_data + LOADS, the loads counted at {1,6}
 WRITING = 5 + 2 * 40                # midi_block.s: md_data + WRITING, 1 while HX Edit's edit-buffer write rebuilds the preset
 
 
@@ -44,7 +45,7 @@ class Unit:
     def __init__(self, m4emu, booted=True):
         code, self.sym = assemble(m4emu)
         self.m = m4emu.M4(code, CODE)
-        self.blocks, self.sent, self.rebuilding = {}, [], False
+        self.blocks, self.sent, self.rebuilding, self.during = {}, [], False, {}
         self.texts(b'01A', b'Clean')
         self.m.stub(MEMSET, self.memset)
         self.m.stub(ENGINE, lambda m: m.reg('r0', 0x2844adcc))
@@ -84,7 +85,13 @@ class Unit:
     def memset(self, m):
         m.write(m.reg('r0'), bytes([m.reg('r1') & 0xff]) * m.reg('r2'))
 
+    def now(self, call, m):
+        """What another task does at this call of the look for a MIDI block, once."""
+        if m.reg('r1') in self.blocks and call in self.during:
+            self.during.pop(call)()
+
     def block(self, m):
+        self.now('block', m)
         if self.rebuilding:                 # the unit's lookup during 0x28df2038's rebuild, at a block that stays
             if self.rebuilding == 'starts':     # the write began in another task while this look ran: its {3,0x10}, then the rebuild
                 m.write(CODE + self.sym['md_data'] + WRITING, b'\1')
@@ -98,6 +105,7 @@ class Unit:
         m.reg('r0', 0)
 
     def bypass(self, m):
+        self.now('bypass', m)
         b = self.blocks.get(m.reg('r1'))
         if b:
             m.write(m.reg('r2'), bytes([0 if b[1] else 1]))
@@ -106,6 +114,7 @@ class Unit:
     def param(self, m):
         req = struct.unpack('<iI', m.read(m.reg('r2'), 8))
         assert req[0] == -2, 'a parameter by its index'
+        self.now('param', m)
         value = self.blocks[m.reg('r1')][2][KNOBS[req[1]]]
         m.write(m.reg('r3'), bytes([2]) + struct.pack('<I', value))
         m.reg('r0', 0)
@@ -220,6 +229,30 @@ def test_a_look_in_the_middle_of_a_load_sends_nothing(m4emu):
     assert u.ticks(5 * RESCAN) == [] and not u.m.calls(BLOCK)
     u.load(1)
     assert u.ticks() == [(CC, 1, 64, 127)] and u.ticks(5 * RESCAN) == [], 'once'
+
+
+@pytest.mark.parametrize('call', ('block', 'bypass', 'param'))
+@pytest.mark.parametrize('done', (False, True))
+def test_a_preset_loaded_in_the_middle_of_a_look_sends_once(m4emu, call, done):
+    """The load comes from another task while the look is at a block: its {1,5} alone, or all of it up to {1,6}. The look after sends."""
+    u = Unit(m4emu)
+    u.blocks[3] = [mb.MIDI_PID, True, knobs()]
+    assert u.ticks() == [(CC, 1, 20, 127)]
+    data = CODE + u.sym['md_data']
+
+    def load():                         # what midi_block_loaded writes: the emulator is inside the look
+        u.blocks = {3: [mb.MIDI_PID, False, knobs(number=5, off=9)]}
+        if done:
+            u.m.write(data + LOADS, bytes([u.m.read(data + LOADS, 1)[0] + 1]))
+        else:
+            u.m.write(data + WRITING, b'\1')
+    u.blocks[3][1] = False
+    u.during[call] = load
+    assert u.ticks() == [] and not u.during
+    if not done:
+        u.load(1)
+    assert u.ticks() == [(CC, 1, 5, 9)]
+    assert u.ticks(5 * RESCAN) == [], 'once'
 
 
 def test_an_edit_buffer_write_sends_nothing_it_left_alone(m4emu):
@@ -505,8 +538,8 @@ def test_hx_edits_load_through_more_blocks_raises_the_flag_too(m4emu, callbacks)
 
 
 MIDI_BUILT_MD5 = {
-    'HX_MIDI_BLOCK': 'eb6880dcb928070d501ce2e0b7a0b1a1',
-    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': '232b5ee6f8e6d463ca76ec0e1a342646',  # beside every DSP option
+    'HX_MIDI_BLOCK': 'c387ba5686b2791314fa967a7c697c60',
+    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': '25db1324d57069b336ae23970c979a75',  # beside every DSP option
 }
 
 

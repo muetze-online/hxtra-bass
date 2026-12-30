@@ -175,9 +175,11 @@ md_look:
     ldrb r0, [r6]
     cmp r0, r7
     beq md_next
-    strb r7, [r6]
     cmp r0, #PLACED
-    beq md_next                     @ a block just placed: its default Num 0 with On 127 would be a Bank Select
+    bne md_turned
+    strb r7, [r6]                   @ a block just placed: its default Num 0 with On 127 would be a Bank Select
+    b md_next
+md_turned:
     mov r0, r5
     movs r1, #0
     bl md_param
@@ -199,6 +201,14 @@ md_look:
     and r3, r0, #0x7f               @ the value
     str r3, [sp, #4]
     and r10, r10, #0x7f
+    ldrb.w r0, [r11, #WRITING]      @ a preset came in the middle of this look: the look after it sends its block's message
+    cmp r0, #0
+    bne md_next
+    ldrb r0, [r11, #3]
+    ldrb r1, [r11, #2]
+    cmp r0, r1
+    bne md_next
+    strb r7, [r6]
     cmp r9, #0
     bne md_pc
     movs r9, #KIND_CC

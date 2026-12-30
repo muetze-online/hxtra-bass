@@ -120,3 +120,10 @@ def test_test_switch_keeps_dnt_and_gpc_off_a_local_copy(kw):
 @pytest.mark.parametrize("search", ["?count=testing", "?count=tes", "?recount=test"])
 def test_only_the_exact_test_switch_counts_off_the_live_page(search):
     assert run('countEvent("build");', host="localhost", search=search) == []
+
+
+def test_the_faq_says_nothing_is_counted_where_nothing_is():
+    """The counter runs on upstream's page only, so this fork's FAQ must not say that the page counts."""
+    assert 'location.hostname === "wisemandenny.github.io"' in TRACKER
+    answers = re.findall(r'"faq\.a2": "(.*)",', PAGE)
+    assert len(answers) == 10 and not any("GoatCounter" in a for a in answers)
