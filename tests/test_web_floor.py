@@ -171,6 +171,33 @@ def test_stomp_page_uses_the_floor_only_where_it_is_picked():
     assert 'floor' not in (ROOT / 'web/firmware-worker.js').read_text().lower()
 
 
+@pytest.mark.skipif(shutil.which('bash') is None, reason='no bash')
+@pytest.mark.parametrize('assets, broken, code, got', [
+    ('m4cache.json m4cache-xl.json m4cache-floor.json', '', 0, True), ('m4cache.json m4cache-xl.json', '', 0, False),
+    ('m4cache.json m4cache-floor.json.bak', '', 0, False),
+    ('m4cache.json m4cache-floor.json', 'download', 1, False), ('m4cache.json m4cache-floor.json', 'view', 1, False)])
+def test_the_site_has_the_floor_when_the_release_does(tmp_path, assets, broken, code, got):
+    """The Floor went off the page without a word when its file's download failed (`|| true`). Now a release without the file leaves
+    it out, and anything that fails stops the deployment: the step's own lines in GitHub's shell, with a gh that answers for one release."""
+    text = (ROOT / '.github/workflows/pages.yml').read_text()
+    step = re.search(r'^ +# the Helix Floor \(tools/floor_cache\.py\).*?\n(.*?^ +fi\n)', text, re.M | re.S).group(1)
+    (tmp_path / '_site').mkdir()
+    gh = tmp_path / 'gh'
+    gh.write_text(f'''#!/bin/bash
+[ "$2" = "{broken}" ] && [[ "$2" = view || "$*" = *m4cache-floor.json* ]] && {{ echo "HTTP 503" >&2; exit 1; }}
+case "$2" in
+  view) printf '%s\\n' {assets} ;;
+  download) echo cache > "${{@: -1}}/m4cache-floor.json" ;;
+esac
+''')
+    gh.chmod(0o755)
+    env = {**os.environ, 'PATH': f'{tmp_path}:{os.environ["PATH"]}', 'TAG': 'v1', 'GITHUB_REPOSITORY': 'a/b'}
+    r = subprocess.run(['bash', '-e', '-c', step], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode == code, r.stdout + r.stderr
+    assert (tmp_path / '_site/m4cache-floor.json').exists() == got
+    assert ('does not offer the Helix Floor' in r.stdout) == (code == 0 and not got)
+
+
 # ---- the build ----
 
 @clang

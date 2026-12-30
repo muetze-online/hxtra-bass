@@ -62,8 +62,13 @@ jobs:
           else
             gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p m4cache-xl.json -D _site || true
           fi
-          # the Helix Floor (tools/floor_cache.py): the page offers it only when the release has this file
-          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p m4cache-floor.json -D _site || true
+          # the Helix Floor (tools/floor_cache.py): the page offers it only when the release has this file; a failed look or download stops here
+          assets=$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          if grep -qx m4cache-floor.json <<< "$assets"; then
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p m4cache-floor.json -D _site
+          else
+            echo "::notice::$TAG has no m4cache-floor.json: the page does not offer the Helix Floor"
+          fi
           printf '<!doctype html><meta charset="utf-8"><script>location.replace("web/" + location.hash)</script><meta http-equiv="refresh" content="0; url=web/"><title>LoXtra Setup</title><a href="web/">LoXtra Setup</a>\n' > _site/index.html
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
