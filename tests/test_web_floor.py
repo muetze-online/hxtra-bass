@@ -184,10 +184,13 @@ def test_an_address_put_in_later_is_the_one_assembled():
 
 
 def site(root):
-    """A copy of the page's files: the sources of a cache made of a few choices, and no other file of the repository."""
-    ids = fcache.offered()
-    chosen = [(), tuple(fc.closure(['auto_gain'])), tuple(c for c in ids if c != 'nam'), ('nam', 'dist_mix'), tuple(ids)]
-    cache = fcache.make(STOCK, 'v0.0.0-test', 4, only=chosen, also=[tuple(c) for c in random_choices()])
+    """A copy of the page's files: the sources of a cache made of a few choices, and no other file of the repository. Its modules are
+    those of the smaller choices a release takes them from (fcache.make's quick ones, all of them would take minutes)."""
+    ids, quick = fcache.offered(), fcache.pinned(True)
+    chosen = [(), tuple(fc.closure(['auto_gain'])), tuple(c for c in ids if c != 'nam'), tuple(fc.closure(['nam', 'dist_mix'])), tuple(ids)]
+    also = [c for c in quick if len(c) < 4]
+    assert set(chosen) <= set(quick) and not set(also) & {tuple(c) for c in random_choices()}
+    cache = fcache.make(STOCK, 'v0.0.0-test', 4, only=chosen, also=also)
     for path in cache['sources']:
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / path, root / path)
@@ -203,7 +206,8 @@ def random_choices():
 @stock
 @clang
 def test_page_builds_the_commands_file(tmp_path):
-    """Without clang and from the page's files alone, for choices the cache was not made of too: byte for byte the command's file."""
+    """Without clang and from the page's files alone, for choices the cache was not made of too: byte for byte the command's file. A
+    module the released cache lacks (one that differs with what else is chosen) fails here."""
     root, cache = tmp_path, site(tmp_path)
     env = {k: v for k, v in os.environ.items() if not k.startswith(('HX_', 'HXTRA_', 'HELIX_'))}
 
