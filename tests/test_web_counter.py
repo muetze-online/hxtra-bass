@@ -19,13 +19,17 @@ def snippet(start, end):
 
 
 TRACKER = snippet('  var COUNTER = ', '  function markDone(n) {')
+COUNTER = re.search(r'var COUNTER = "(https://[a-z0-9-]+\.goatcounter\.com/count)";', TRACKER)[1]
+LIVE = re.search(r'var LIVE = "([^"]+)";', TRACKER)[1]
 COUNT_BUILD = snippet('  function countBuild(b) {', '  function slotsPicked() {')
 
 
-def run(js, host="wisemandenny.github.io", dnt=None, gpc=False, referrer="", search=""):
-    """Runs the page's tracker in node with a fake browser; returns each fetch as [url, options]."""
+def run(js, host=LIVE, dnt=None, gpc=False, referrer="", search=""):
+    """Runs the page's tracker in node with a fake browser; returns each fetch as [url, options].
+    Its timers run at once and in order; `waits` holds how long each was to wait."""
     env = f"""
-var sent = [];
+var sent = [], timers = [], waits = [];
+function setTimeout(f, ms) {{ timers.push(f); waits.push(ms); }}
 var location = {{ hostname: {json.dumps(host)}, origin: "https://" + {json.dumps(host)}, search: {json.dumps(search)} }};
 var navigator = {{ doNotTrack: {json.dumps(dnt)}, globalPrivacyControl: {json.dumps(gpc)} }};
 var document = {{ referrer: {json.dumps(referrer)} }};
@@ -35,14 +39,14 @@ function fetch(url, opts) {{ sent.push([url, opts]); return Promise.resolve(); }
 var lang = "de", release = "v1.2.0";
 """
     # a function scope, since node has its own global navigator
-    script = "(function () {" + env + TRACKER + COUNT_BUILD + js + "\nconsole.log(JSON.stringify(sent));\n})();"
+    script = "(function () {" + env + TRACKER + COUNT_BUILD + js + "\nwhile (timers.length) timers.shift()();\nconsole.log(JSON.stringify(sent));\n})();"
     r = subprocess.run(["node", "-e", script],
                        capture_output=True, text=True, check=True)
     return json.loads(r.stdout)
 
 
 def query(url):
-    assert url.startswith("https://hxtra.goatcounter.com/count?")
+    assert url.startswith(COUNTER + "?")
     q = url.split("?", 1)[1]
     assert re.search(r"&rnd=[0-9a-z]+$", q)
     return re.sub(r"&rnd=[0-9a-z]+$", "", q)
@@ -51,13 +55,14 @@ def query(url):
 @needs_node
 def test_event_sends_only_its_name():
     (url, opts), = run('countEvent("build/gr-on");')
-    assert query(url) == "p=build%2Fgr-on&e=true"
+    assert query(url) == "p=build%2Fgr-on&e=true&ns=true"
     assert opts == {"mode": "no-cors", "cache": "no-store", "credentials": "omit",
                     "referrerPolicy": "no-referrer", "keepalive": True}
 
 
 @needs_node
-@pytest.mark.parametrize("kw", [{"host": "localhost"}, {"host": "127.0.0.1"}, {"dnt": "1"}, {"gpc": True}])
+@pytest.mark.parametrize("kw", [{"host": "localhost"}, {"host": "127.0.0.1"}, {"host": "wisemandenny.github.io"},
+                                {"dnt": "1"}, {"gpc": True}])
 def test_nothing_sent_off_the_live_page_or_when_asked_not_to_track(kw):
     assert run('countEvent("build"); countVisit();', **kw) == []
 
@@ -70,17 +75,41 @@ def test_visit_sends_screen_and_only_the_referring_site():
 
 @needs_node
 def test_visit_from_the_page_itself_has_no_referrer():
-    (url, _), = run("countVisit();", referrer="https://wisemandenny.github.io/hxtra/web/#build")
+    (url, _), = run("countVisit();", referrer=f"https://{LIVE}/hxtra-bass/web/#build")
     assert query(url) == "p=%2Fweb%2F&s=1440,900,2"
 
 
 @needs_node
-def test_build_counts_every_choice_on_and_off():
-    sent = run('countBuild({ pinned: true, slots: 2, choices: [{ name: "gr", on: true }, '
+def test_a_repeated_event_counts_again_and_the_language_once():
+    """GoatCounter counts a name once per visitor in eight hours unless ns is set."""
+    sent = run('countEvent("build"); countEvent("build"); countEvent("lang-de", true);')
+    assert [query(u) for u, _ in sent] == ["p=build&e=true&ns=true"] * 2 + ["p=lang-de&e=true"]
+    assert 'countEvent("lang-" + lang, true);' in PAGE
+
+
+@needs_node
+def test_counts_wait_in_line():
+    """GoatCounter answers a fifth count within a second with 429 and drops it."""
+    waits = run('for (var i = 0; i < 9; i++) countEvent("e" + i);\n'
+                'var first = sent.length; while (timers.length) timers.shift()(); countEvent("later"); sent = [first, waits, sent.length];')
+    assert waits[0] == 1 and waits[2] == 10
+    assert len(waits[1]) == 10 and min(waits[1]) >= 250
+
+
+@needs_node
+@pytest.mark.parametrize("device, name", [("HX_Stomp", "stomp"), ("HX_Stomp_XL", "xl"), ("Helix_Floor", "floor")])
+def test_build_counts_every_choice_on_and_off(device, name):
+    sent = run('countBuild({ device: "' + device + '", pinned: true, slots: 2, choices: [{ name: "gr", on: true }, '
                '{ name: "click", on: false }, { name: "real-names", on: true }] });')
-    names = [re.match(r"p=([^&]*)&e=true$", query(u)).group(1).replace("%2F", "/").replace("%2B", "+") for u, _ in sent]
-    assert names == ["build", "build/verified", "build/nam-2", "build/gr-on", "build/click-off",
-                     "build/real-names-on", "build/set/nam-2+gr+real-names", "build/lang-de", "build/v1.2.0"]
+    names = [re.match(r"p=([^&]*)&e=true&ns=true$", query(u)).group(1).replace("%2F", "/").replace("%2B", "+") for u, _ in sent]
+    assert names == [name + "/" + n for n in (
+        "build", "build/set/nam-2+gr+real-names", "build/verified", "build/v1.2.0", "build/lang-de", "build/nam-2",
+        "build/gr-on", "build/click-off", "build/real-names-on")]
+
+
+def test_every_device_of_the_page_has_its_name():
+    """countUnit's names: a new device in the page needs a case above."""
+    assert set(re.findall(r'name="device"\s+value="(\w+)"', PAGE)) <= {"HX_Stomp", "HX_Stomp_XL", "Helix_Floor"}
 
 
 def test_download_counts_each_build_once():
@@ -88,13 +117,18 @@ def test_download_counts_each_build_once():
     assert re.search(r"if \(!built\.counted\)\s*\{\s*built\.counted = true;\s*countBuild\(built\);\s*\}", click)
 
 
+def test_download_counts_each_copy_of_hx_edit_once():
+    click = snippet('$("hxeSave").addEventListener("click"', "});")
+    assert 'if (!hxeZip.counted) { hxeZip.counted = true; countUnit(device, "hxedit-zip"); }' in click
+
+
 def test_choices_are_taken_when_the_build_starts():
     assert 'var picked = { choices: choices(), slots: dsp ? slotsPicked() : 3 };' in PAGE
-    assert re.search(r"choices: picked\.choices,\s*slots: picked\.slots,\s*pinned: m\.pinned,\s*stock: file\s*};", PAGE)
+    assert re.search(r"choices: picked\.choices,\s*slots: picked\.slots,\s*device: device,\s*pinned: m\.pinned,\s*stock: file\s*};", PAGE)
 
 
 def test_no_event_carries_a_file_or_unit():
-    calls = re.findall(r"countEvent\((.*?)\);", PAGE)
+    calls = re.findall(r"(?:countEvent|countUnit|\bcount)\((.*?)\);", PAGE)
     assert len(calls) >= 10
     for c in calls:
         assert not re.search(r"file|md5|unit|\.text|message|\.info|\.wav", c), c
@@ -105,7 +139,7 @@ def test_no_event_carries_a_file_or_unit():
                                 {"host": "localhost", "dnt": "1"}, {"host": "127.0.0.1", "gpc": True}])
 def test_test_switch_counts_under_test(kw):
     (e, _), (v, _) = run('countEvent("build/gr-on"); countVisit();', search="?lang=de&count=test", **kw)
-    assert query(e) == "p=test%2Fbuild%2Fgr-on&e=true"
+    assert query(e) == "p=test%2Fbuild%2Fgr-on&e=true&ns=true"
     assert query(v) == "p=%2Ftest%2Fweb%2F&s=1440,900,2"
 
 
@@ -122,8 +156,12 @@ def test_only_the_exact_test_switch_counts_off_the_live_page(search):
     assert run('countEvent("build");', host="localhost", search=search) == []
 
 
-def test_the_faq_says_nothing_is_counted_where_nothing_is():
-    """The counter runs on upstream's page only, so this fork's FAQ must not say that the page counts."""
-    assert 'location.hostname === "wisemandenny.github.io"' in TRACKER
+@needs_node
+def test_the_faq_says_what_is_counted_where_it_is():
+    """The page counts on LIVE, the host README sends people to, and there the FAQ has to say so, in every language."""
+    assert run('countEvent("build");')
+    assert f"https://{LIVE}/" in (Path(__file__).resolve().parent.parent / "README.md").read_text()
     answers = re.findall(r'"faq\.a2": "(.*)",', PAGE)
-    assert len(answers) == 10 and not any("GoatCounter" in a for a in answers)
+    assert len(answers) == 10
+    for a in answers:
+        assert all(word in a for word in ("GoatCounter", "HX Edit", "RAM", "IP")), a
