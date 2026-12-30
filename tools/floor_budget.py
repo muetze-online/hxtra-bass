@@ -105,6 +105,8 @@ NEEDS = {
     'edit_keep': dict(m4=4_432),
     # the preset store's repair (patch_floor_store_repair): its code behind segment 0 of Entry 0; measured 2026-12-23
     'store_repair': dict(m4=72),
+    # the update screen's check (patch_floor_update_screen): its code behind segment 0 of Entry 0; measured 2026-12-30
+    'update_screen': dict(m4=36),
     # the NAM block's title (patch_floor_nam_title), on the Unbound base only; measured 2026-12-25
     'nam_title': dict(m4=92),
     # DSP costs in the model browser (patch_floor_dsp_browser): its code and its list's widgets behind segment 0 of Entry 0

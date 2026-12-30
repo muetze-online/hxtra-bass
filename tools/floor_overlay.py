@@ -95,6 +95,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   exp_display  Global Settings > LoXtra > EXP Display > Home EXP Upper and Lower (tools/patch_floor_exp_display.py; the Stomp's EXP
              Display): the positions of two of EXP 1, 2 and 3 as bars at the Home screen's right edge, with names and 0..100. After
              long_press and every feature on the Home paint.
+  update_screen   an update started from normal use shows its text alone, not our Home displays beside it
+             (tools/patch_floor_update_screen.py). After every feature on the Home paint. No setting; both bases.
   virtual    virtual Global Settings (tools/patch_floor_virtual.py; the Stomp's engine): settings beyond the store's spare IDs, each a
              few bits of a saved record (tools/floor_setting_ids.py). Added by itself with a feature that has some. After
              inst_level and before menu.
@@ -171,6 +173,7 @@ import patch_floor_splash  # noqa: E402
 import patch_floor_store_repair  # noqa: E402
 import patch_floor_tap_color  # noqa: E402
 import patch_floor_tuner  # noqa: E402
+import patch_floor_update_screen  # noqa: E402
 import patch_floor_virtual  # noqa: E402
 import patch_floor_volume_off  # noqa: E402
 import patch_transient_shaper  # noqa: E402
@@ -234,6 +237,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
     'inst_level': patch_floor_inst_level.patch,       # after every feature with value texts: its value texts go before theirs
     'io_meter': patch_floor_iometer.patch,            # after di_blend, gate_sidechain, overload_guard (DSP), every Home paint and inst_level
     'exp_display': patch_floor_exp_display.patch,     # after long_press (it checks a function this enters) and every Home paint
+    'update_screen': patch_floor_update_screen.patch, # after every Home paint
     'virtual_test': lambda d: d,                      # two virtual settings on a page of their own, nothing else
     'virtual': patch_floor_virtual.patch,             # (with the features' names) after inst_level: the setter, the knob
     'auto_gain': patch_floor_auto_gain.patch,         # after dist_mix (its models' parameter), inst_level (its reset goes on to this one's) and virtual (the setting, the setter)
