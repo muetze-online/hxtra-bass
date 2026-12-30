@@ -398,6 +398,7 @@ def test_di_blend(slots, alone, test, args):
     ('test_stock_readers_run', ()), ('test_off_is_the_stock', ()), ('test_registers_with_the_di_on', ()),
     ('test_the_ring_is_zero_filled', ()), ('test_the_di_comes_d_samples_late', (17, False)),
     ('test_the_di_comes_d_samples_late', (960, True)), ('test_two_blocks_two_delays_on_one_bus', ()),
+    ('test_off_and_on_again_plays_nothing_old', (17,)), ('test_off_and_on_again_plays_nothing_old', (960,)),
     ('test_mono_buses_delay_too', ()), ('test_zero_delay_is_the_capture_itself', ())])
 def test_di_blend_against_the_base(slots, base, alone, test, args):
     getattr(td, test)([image(td, base), image(td, alone['di_blend'])], *args)
