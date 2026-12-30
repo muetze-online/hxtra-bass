@@ -17,7 +17,7 @@ What is in it:
   md5       the finished file's MD5 by choice: none, the ticked ones, all, each alone and all but each, all this with and without NAM, and each pair.
             The page says whether its file is the same; for another choice it can only check the checksums, as there are 2 ** n of them
 Every one of those files is built twice: the patches with clang, which gives the modules, then the whole file through them as the page
-does it (tools/floor_web.py). A module missing fails here. That the command floor_choice.py makes the same file: tests/test_floor_web.py.
+does it (tools/floor_web.py). A module missing fails here. That the command floor_choice.py makes the same file: tests/test_web_floor.py.
 """
 import argparse
 import concurrent.futures as cf
@@ -175,6 +175,8 @@ def make(stock, release=None, n=None, quick=False, only=None, also=None):
     Meter). 100 random choices needed no other module than the quick ones' 23 (2026-12-24)."""
     if os.environ.get(m4asm.CACHE):
         raise SystemExit(f'floor_cache: unset {m4asm.CACHE}: this assembles with clang')
+    if os.environ.get('HX_SPLASH_TEXT'):     # the page would show it as the boot text; its builds drop it (floor_web.OURS)
+        raise SystemExit('floor_cache: unset HX_SPLASH_TEXT: the page builds with the default boot text')
     stock = check_stock(stock)
     every, n = only or pinned(quick), n or m4cache.jobs()
     every = sorted(every, key=lambda c: BASES.index(fc.base_for(c)))     # so a process reads each base's image once

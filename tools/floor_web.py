@@ -2,7 +2,7 @@
 """floor_web.py - tools/floor_choice.py's build in one process and without clang: the setup page's (web/floor-worker.js, Pyodide,
 where no process can be started). It runs the very command, floor_choice.py IDS -o OUT --stock STOCK, and each Python script that one
 starts, here; their M4 code comes from the release's m4cache-floor.json (tools/floor_cache.py). So the page and the command make the
-same file (tests/test_floor_web.py).
+same file (tests/test_web_floor.py).
 
   floor_web.py IDS STOCK OUT CACHE [--sources FILE] [--nam FILE]
       --sources   the repository's files it read, a JSON list, for floor_cache.py
