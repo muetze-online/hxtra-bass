@@ -17,8 +17,8 @@ import floor_setting_ids as ids  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import patch_floor_looper as lo  # noqa: E402
 import patch_floor_virtual as vs  # noqa: E402
+from floor_images import machine  # noqa: E402
 from test_floor_menu import hx_pages, value_text  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 from test_floor_virtual import data_of  # noqa: E402
 
 pytestmark = pytest.mark.firmware

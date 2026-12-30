@@ -31,8 +31,8 @@ import patch_floor_auto_gain as fa  # noqa: E402
 import patch_floor_inst_level as il  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import pmap  # noqa: E402
+from floor_images import machine  # noqa: E402
 from test_floor_menu import hx_pages, limits, value_text  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 NO_AUTO = 'HD2_DistObsidian7000Mono'

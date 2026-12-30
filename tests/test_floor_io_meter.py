@@ -27,8 +27,8 @@ import test_click as tc
 import test_floor_bpm as tfb
 import test_floor_phones as tp
 import visa_dis
+from floor_images import machine
 from patch_autogain import registry_row
-from test_floor_mirror import machine
 
 pytestmark = pytest.mark.firmware
 DSP = 'click,di_blend,fx_gate,gate_sidechain,overload_guard'

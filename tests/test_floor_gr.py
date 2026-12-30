@@ -14,7 +14,6 @@ them at Middle only; Segment Size Small's 24 segments and Number, a 3-Band Comp'
 dB, Number) at its bars' end, as the settings' records in the store say.
 Stubbed, so not covered: the text's drawing (the stub draws the font's own dots; its width is the firmware's), the event getter, the subscribe's look at the block's own events, the knob getter, the locks, the stock paints, the redraw request. Not covered: the real
 events and their rate, the render task and the LCD on the unit, saving the knobs (muetze's test)."""
-import os
 import struct
 import sys
 from pathlib import Path
@@ -24,7 +23,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import home_paint, rgb555  # noqa: E402
+from floor_images import VARS as BASES, home_paint, machine, needed, rgb555, target as bl_target, written  # noqa: E402
 import floor_budget as bud  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import floor_setting_ids as ids  # noqa: E402
@@ -43,8 +42,6 @@ import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_preset_color as fpc  # noqa: E402
 from features import gr  # noqa: E402
 from test_floor_bpm import GLYPHS, fonts, width  # noqa: E402
-from test_floor_label_color import bl_target  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 ALL = ','.join(fo.FEATURES)
 CASES = ('gr', 'gr,breathing_line', ALL)
@@ -63,7 +60,6 @@ A_NC, A_NS, A_TAB, ENT, EVS, SLOT = 0, 4, 8, 32, 72, 0x78               # gr.s's
 S_REC, S_SUB, S_VAL, S_AGE = 0x10, 0x50, 0x70, 0x74
 BAR, NBAR = 32, 6
 TEXT, TEXT_SIZE = 0x2808c760, 0x2808c4d0
-BASES = {'stock': 'HELIX_FLOOR_HXF', 'unbound': 'HXTRA_FLOOR_BASE'}
 FRAMES = 64                                                             # a repaint is asked for at most this often, in ticks (1 ms)
 EQUATES = dict(A_NC=A_NC, A_NS=A_NS, A_TAB=A_TAB, EVS=EVS, SLOT=SLOT, S_REC=S_REC, S_SUB=S_SUB, S_VAL=S_VAL, S_AGE=S_AGE,
                NBAR=NBAR, BAR=BAR)
@@ -98,8 +94,8 @@ def test_a_change_that_no_longer_matches_is_refused():
 
 # ------------------------------------------------------------------ the image
 class Image:
-    def __init__(self, path):
-        self.l6ia = kp.load_l6ia_from_any(path)[0]
+    def __init__(self, l6ia_bytes):
+        self.l6ia = l6ia_bytes
         self.entries = [kp.get_entry_swapped(self.l6ia, i) for i in range(10)]
         self.e0, self.e3, self.e4 = self.entries[0], self.entries[4], self.entries[5]
         self.info = kp.parse_entry3_full(self.e3)
@@ -120,19 +116,11 @@ class Image:
 @pytest.fixture(scope='module', params=BASES)
 def images(request, tmp_path_factory):
     """{features: Image} on a base, the base itself under ''; every feature but screen_mirror on Unbound's, which has its own"""
-    base = os.environ.get(BASES[request.param])
-    if not base or not os.path.exists(base) or not os.path.exists(m4asm.CLANG):
-        pytest.skip(f'{BASES[request.param]} not set or no clang')
-    out = {'': Image(base)}
+    base = needed(request.param)
+    out = {'': Image(kp.load_l6ia_from_any(base)[0])}
     for names in CASES:
-        path, argv = str(tmp_path_factory.mktemp('floor') / 'out.hxf'), sys.argv
         built = [n for n in names.split(',') if request.param == 'stock' or n != 'screen_mirror']
-        sys.argv = ['floor_overlay.py', base, '-o', path, '--features', ','.join(built)]
-        try:
-            fo.main()
-        finally:
-            sys.argv = argv
-        out[names] = Image(path)
+        out[names] = Image(written(base, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), ','.join(built)))
     out[''].base, out[''].all = request.param, built
     return out
 

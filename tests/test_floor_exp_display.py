@@ -21,8 +21,8 @@ import floor_setting_ids as ids  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import patch_floor_exp_display as ep  # noqa: E402
 import test_floor_bpm as tfb  # noqa: E402
+from floor_images import machine  # noqa: E402
 from patch_floor_mirror import jump  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 ONE = 'exp_display'

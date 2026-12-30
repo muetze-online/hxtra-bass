@@ -20,7 +20,7 @@ import patch_floor_overload as po
 import sasm
 import ssim
 import visa_dis
-from test_floor_mirror import machine
+from floor_images import machine
 
 pytestmark = pytest.mark.firmware
 BASES = ('stock', 'unbound')

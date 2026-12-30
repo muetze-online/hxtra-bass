@@ -8,7 +8,6 @@ only notes what reached it. The gate's algorithm itself is tests/test_gate.py's 
 Not covered: the UI (the knobs on the Floor's screen), saving, Snapshots, the unit (Prüfliste F).
 Checked 2026-12-17."""
 import math
-import os
 import random
 import struct
 import sys
@@ -25,7 +24,6 @@ import floor_budget as bud  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import l6ia  # noqa: E402
-import m4asm  # noqa: E402
 import patch_amp as pa  # noqa: E402
 import patch_comp as pc  # noqa: E402
 import patch_dist as pd  # noqa: E402
@@ -36,6 +34,7 @@ import patch_gate as pg  # noqa: E402
 import sasm  # noqa: E402
 import ssim  # noqa: E402
 import visa_dis  # noqa: E402
+from floor_images import archives  # noqa: E402
 from patch_autogain import registry_row  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -77,18 +76,9 @@ class Image:
 @pytest.fixture(scope='module')
 def images(tmp_path_factory):
     """(stock, fx_gate alone, click + di_blend + fx_gate)"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    base = kp.load_l6ia_from_any(stock)[0]
-    alone = fo.overlay(base, ['fx_gate'])
-    out, argv = str(tmp_path_factory.mktemp('floor') / 'out.hxf'), sys.argv
-    sys.argv = ['floor_overlay.py', stock, '-o', out, '--features', 'click,di_blend,fx_gate']
-    try:
-        fo.main()
-    finally:
-        sys.argv = argv
-    return Image(base), Image(alone), Image(kp.load_l6ia_from_any(out)[0])
+    names = 'click,di_blend,fx_gate'
+    images = archives(tmp_path_factory, [names])
+    return Image(images['']), Image(fo.overlay(images[''], ['fx_gate'])), Image(images[names])
 
 
 # ------------------------------------------------------------------ the image

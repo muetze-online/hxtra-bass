@@ -10,8 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_floor_phones import VARS, changed, check_setting, pair, params_changed, text_of, writers_of  # noqa: E402
 import patch_floor_volume_off as vo  # noqa: E402
-from floor_images import poked  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
+from floor_images import machine, poked  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 TEXTS = [b'Multi', b'1/4" + XLR', b'1/4"', b'XLR', b'Digital', b'Off']

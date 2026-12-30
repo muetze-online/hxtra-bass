@@ -6,7 +6,6 @@ else of the boot code changed; a text of another length, one too long and one no
 tools/splash_loxtra_floor.png, black at its top and bottom edge, with the logo's white and blue as red-green-blue from the top bit; every
 other byte of Entry 9 as before.
 Not covered: the boot on a unit (muetze's test: the picture and the line under it during the boot)."""
-import os
 import struct
 import sys
 from pathlib import Path
@@ -17,11 +16,10 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import read as rd  # noqa: E402
+from floor_images import archives, read as rd  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import image_store  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
-import m4asm  # noqa: E402
 import patch_floor_splash as fs  # noqa: E402
 import patch_splash as ps  # noqa: E402
 
@@ -31,25 +29,10 @@ CASES = ('splash', ALL)
 BOOT = (0x28115300, 0x28115500)                 # the boot code around the text
 
 
-def build(stock, path, names):
-    argv, sys.argv = sys.argv, ['floor_overlay.py', stock, '-o', path, '--features', names]
-    try:
-        fo.main()
-    finally:
-        sys.argv = argv
-    return kp.load_l6ia_from_any(path)[0]
-
-
 @pytest.fixture(scope='module')
 def images(tmp_path_factory):
     """{features: the L6IA}, stock under ''"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out = {'': kp.load_l6ia_from_any(stock)[0]}
-    for names in CASES:
-        out[names] = build(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names)
-    return out
+    return archives(tmp_path_factory, CASES)
 
 
 def picture(l6ia_bytes):

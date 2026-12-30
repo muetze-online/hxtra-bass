@@ -25,11 +25,10 @@ import patch_floor_midi  # noqa: E402
 import patch_floor_phones as ph  # noqa: E402
 import test_click as tc  # noqa: E402
 import test_firmware_tables as ft  # noqa: E402
-from floor_images import poked  # noqa: E402
+from floor_images import machine, poked  # noqa: E402
 from patch_floor_menu import TEXT_FN  # noqa: E402
 from test_floor_menu import OUT, VALUE  # noqa: E402
 from patch_floor_mirror import offset  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 DB = kp.FLOOR_DB

@@ -8,7 +8,6 @@ tools/features/tap_color.py's rainbow at each beat and the refresh keeps its col
 same twice in a row; the external clock's blue stays stock. The firmware's limits function gives 0..11, default 0 (stock 0..14);
 the page function, the long label and the value text show the setting, and the other features' and the stock texts still come.
 Not covered: the LED driver on the unit, the beat task's timing, saving the setting (muetze's test)."""
-import os
 import struct
 import sys
 from pathlib import Path
@@ -18,16 +17,13 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import built as build, read as rd  # noqa: E402
-import kit_patch_amp as kp  # noqa: E402
+from floor_images import entries0, machine, read as rd, target as bl_target  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_auto_gain as fa  # noqa: E402
 import patch_floor_dsp_meter as dm  # noqa: E402
 import patch_floor_tap_color as tc  # noqa: E402
 from features import tap_color as stomp  # noqa: E402
-from test_floor_label_color import bl_target  # noqa: E402
-from test_floor_menu import hx_pages, text_next  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
+from test_floor_menu import hx_pages, text_next, value_text as text  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 ALL = 'click,dist_mix,auto_gain,di_blend,dsp_meter,tap_color,label_color,screen_mirror'
@@ -43,13 +39,7 @@ NAMES = (b'Red', b'Dark Orange', b'Light Orange', b'Yellow', b'Green', b'Turquoi
 @pytest.fixture(scope='module')
 def images(tmp_path_factory):
     """{features: Entry 0}, stock under ''"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out = {'': kp.get_entry_swapped(kp.load_l6ia_from_any(stock)[0], 0)}
-    for names in CASES:
-        out[names] = build(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names)
-    return out
+    return entries0(tmp_path_factory, CASES)
 
 
 def module(e0):
@@ -190,14 +180,4 @@ def test_settings_page(m4emu, images, names):
     if names == ALL:                                                    # and Auto-Gain's and the meter's
         assert (text(m, fa.ID, 1), text(m, fa.ID, 0), text(m, 122, 2)) == (b'On', b'Off', b'Numbers')
 
-
-def text(m, sid, value, size=0x20):
-    """The value text of value, typed as the firmware's limits type sid."""
-    m.write(OBJ, bytes(0x28))
-    m.u32(OBJ + 4, sid)
-    assert m.call(LIMITS, OBJ) == 0
-    m.write(VALUE, struct.pack('<2I', m.read(OBJ + 8, 1)[0], value))
-    m.write(OUT, b'\xee' * 64)
-    assert m.call(tc.TEXT_FN, sid, VALUE, OUT, size) == 0
-    return m.read(OUT, 64).split(b'\0')[0]
 

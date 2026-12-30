@@ -13,18 +13,31 @@ import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import l6ia  # noqa: E402
 import m4asm  # noqa: E402
+import partition_guard as pg  # noqa: E402
 import patch_floor_update_screen as update  # noqa: E402
 from patch_floor_mirror import offset  # noqa: E402
 
 VARS = {'stock': 'HELIX_FLOOR_HXF', 'unbound': 'HXTRA_FLOOR_BASE'}
 
 
+def base_file(name):
+    """The path of the base called name, None without it or without clang."""
+    path = os.environ.get(VARS[name])
+    return path if path and os.path.exists(path) and os.path.exists(m4asm.CLANG) else None
+
+
+def needed(name='stock'):
+    """The path of the base called name; skips without it."""
+    path = base_file(name)
+    if path is None:
+        pytest.skip(f'{VARS[name]} not set or no clang')
+    return path
+
+
 @functools.lru_cache(maxsize=None)
 def base(name):
-    path = os.environ.get(VARS[name])
-    if not path or not os.path.exists(path) or not os.path.exists(m4asm.CLANG):
-        return None
-    return kp.load_l6ia_from_any(path)[0]
+    path = base_file(name)
+    return path and kp.load_l6ia_from_any(path)[0]
 
 
 def every(name):
@@ -41,15 +54,41 @@ def entry0(name, features=''):
     return bytes(kp.get_entry_swapped(fo.overlay(data, features.split(',')) if features else data, 0))
 
 
-def built(stock, path, names):
-    """Entry 0 of the image tools/floor_overlay.py writes to path from the file stock with the features names (a,b), run as from
-    the command line."""
+def written(stock, path, names):
+    """The image tools/floor_overlay.py writes to path from the file stock with the features names (a,b), run as from the command
+    line."""
     argv, sys.argv = sys.argv, ['floor_overlay.py', stock, '-o', path, '--features', names]
     try:
         fo.main()
     finally:
         sys.argv = argv
-    return kp.get_entry_swapped(kp.load_l6ia_from_any(path)[0], 0)
+    return kp.load_l6ia_from_any(path)[0]
+
+
+def built(stock, path, names):
+    """Its Entry 0."""
+    return kp.get_entry_swapped(written(stock, path, names), 0)
+
+
+def archives(tmp_path_factory, cases, name='stock'):
+    """{features: the image written with them}, the base called name itself under ''; skips without its file."""
+    stock = needed(name)
+    return {'': base(name)} | {names: written(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names) for names in cases}
+
+
+def entries0(tmp_path_factory, cases, name='stock'):
+    """The same of Entry 0."""
+    return {names: kp.get_entry_swapped(data, 0) for names, data in archives(tmp_path_factory, cases, name).items()}
+
+
+def machine(m4emu, e0):
+    """The emulator with Entry 0's segments where the boot puts them, all of it allowed to run."""
+    m = m4emu.M4(b'\0\0', 0x28ff8000)
+    for base, size in ((0x10010000, 0xf0000), (0x20000000, 0x100000), (0x29000000, 0x1000000), (0x40008000, 0x1000)):
+        m.map(base, size)
+    for p, n, dst in pg._segments(e0):
+        m.load(dst, e0[p:p + n])
+    return m
 
 
 def rgb555(rgb):

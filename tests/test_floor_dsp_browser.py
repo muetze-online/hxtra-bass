@@ -3,7 +3,6 @@ model browser) on the stock Floor base (HELIX_FLOOR_HXF), alone and with dsp_met
 The image: the module behind segment 0, the browser's paint literal on db_paint. The M4: db_paint in the emulator with the
 stock list functions (init, row text, visibility, colour) running; the browser's paint, the model list's lookups, the
 setting and the list's erase and draw stubbed. Not covered: how it looks on the unit (font, place, the stock's erase)."""
-import os
 import struct
 import sys
 from pathlib import Path
@@ -13,13 +12,10 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import read as rd  # noqa: E402
-import floor_overlay as fo  # noqa: E402
-import kit_patch_amp as kp  # noqa: E402
+from floor_images import entries0, machine, read as rd  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_dsp_browser as db  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 STOCK_PAINT, LEVEL, COUNT, ITEM, COST = 0x280cb84c, 0x281043e8, 0x2814781c, 0x28126c70, 0x28134fb4
@@ -31,19 +27,7 @@ MODELS = 0x13fc
 @pytest.fixture(scope='module')
 def images(tmp_path_factory):
     """{features: Entry 0} for stock, dsp_browser, dsp_meter + dsp_browser"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out, argv = {'': kp.get_entry_swapped(kp.load_l6ia_from_any(stock)[0], 0)}, sys.argv
-    for names in ('dsp_browser', 'dsp_meter,dsp_browser'):
-        path = str(tmp_path_factory.mktemp('floor') / 'out.hxf')
-        sys.argv = ['floor_overlay.py', stock, '-o', path, '--features', names]
-        try:
-            fo.main()
-        finally:
-            sys.argv = argv
-        out[names] = kp.get_entry_swapped(kp.load_l6ia_from_any(path)[0], 0)
-    return out
+    return entries0(tmp_path_factory, ('dsp_browser', 'dsp_meter,dsp_browser'))
 
 
 def test_image(images):

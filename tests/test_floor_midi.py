@@ -13,12 +13,11 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from floor_images import poked  # noqa: E402
+from floor_images import machine, poked  # noqa: E402
 from test_floor_phones import (VARS, base, changed, check_model, check_needs, check_tables, knob_ways, kp, pair)  # noqa: E402
 import patch_floor_midi as fmidi  # noqa: E402
 from midi_cases import *  # noqa: E402,F401,F403 - its tests run here
 from midi_cases import CC, KNOBS, LOOKS, knobs, midi  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 TICK, GROUP, BOOTED = (va for va, *_ in fmidi.JUMPS)

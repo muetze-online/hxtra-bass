@@ -17,7 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import rgb555  # noqa: E402
+from floor_images import machine, rgb555, target as bl_target  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import floor_setting_ids as ids  # noqa: E402
 import image_store  # noqa: E402
@@ -27,9 +27,7 @@ import patch_floor_dsp_meter as dm  # noqa: E402
 import patch_floor_virtual as vs  # noqa: E402
 from features import bpm as stomp_bpm  # noqa: E402
 from features import tap_color as stomp  # noqa: E402
-from test_floor_label_color import bl_target  # noqa: E402
 from test_floor_menu import hx_pages, rd  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 from test_floor_virtual import data_of  # noqa: E402
 
 pytestmark = pytest.mark.firmware

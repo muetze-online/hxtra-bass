@@ -10,7 +10,6 @@ Entry 4), locks, log, the preset entry's two callees (they go straight on to the
 End to end: the codes the M4 sends set the bus gains of the DSP.
 Not covered: the graph itself (its order is checked in the data), the UI, saving, Snapshots, the unit (muetze's test).
 Checked 2026-12-13."""
-import os
 import struct
 import sys
 from pathlib import Path
@@ -20,6 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
+import e2_compact  # noqa: E402
 import entry4_blob as eb  # noqa: E402
 import floor_budget as bud  # noqa: E402
 import floor_overlay as fo  # noqa: E402
@@ -31,8 +31,8 @@ import patch_floor_diblend as fd  # noqa: E402
 import sasm  # noqa: E402
 import ssim  # noqa: E402
 import visa_dis  # noqa: E402
+from floor_images import archives, machine  # noqa: E402
 from patch_autogain import registry_row  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 
@@ -59,16 +59,7 @@ class Image:
 @pytest.fixture(scope='module')
 def images(tmp_path_factory):
     """(stock, di_blend)"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out, argv = str(tmp_path_factory.mktemp('floor') / 'out.hxf'), sys.argv
-    sys.argv = ['floor_overlay.py', stock, '-o', out, '--features', 'di_blend']
-    try:
-        fo.main()
-    finally:
-        sys.argv = argv
-    return [Image(kp.load_l6ia_from_any(p)[0]) for p in (stock, out)]
+    return [Image(data) for data in archives(tmp_path_factory, ['di_blend']).values()]
 
 
 # ------------------------------------------------------------------ the image
@@ -468,9 +459,9 @@ def test_the_ring_is_the_stomps():
 
 
 def test_the_ring_is_zero_filled(images):
-    blocks = [b for b in ldr_blocks(images[1].entries[2]) if b[2] == RING]
+    blocks = [b[:3] for b in e2_compact.blocks(images[1].entries[2])[1] if b[2] == RING]
     assert blocks == [(1, RING_N, RING)]
-    assert not [b for b in ldr_blocks(images[0].entries[2]) if b[2] == RING]
+    assert not [b for b in e2_compact.blocks(images[0].entries[2])[1] if b[2] == RING]
 
 
 @pytest.mark.parametrize('silent_first', [False, True])
@@ -625,17 +616,6 @@ def pa_assemble():
     return fd.pa.sasm.assemble(fd.dsp_asm(dm, pm), 'floor_di_blend.asm')
 
 
-def ldr_blocks(e2):
-    """(tag, count, address) of each LDR block of Entry 2 up to FINAL_INIT."""
-    w = struct.unpack('<%dI' % (len(e2) // 4), e2)
-    i, out = 384, []
-    while i + 3 <= len(w) and w[i]:
-        tag, cnt, addr = w[i:i + 3]
-        out.append((tag, cnt, addr))
-        i += 3 + {5: ((cnt + 1) & ~1) * 3 // 2, 4: cnt, 3: (cnt + 1) // 2, 6: cnt * 2, 10: cnt, 9: cnt}.get(tag, 0)
-    return out
-
-
 @pytest.fixture(scope='module')
 def image_all(images):
     """Every stock-base feature, Image F's set."""
@@ -653,7 +633,7 @@ def test_no_code_names_the_free_ddr2_the_ring_takes(images, image_all, which):
     lo, hi = pd.FLOOR_E2[43536][1] + 1, 0x328000
     img = images[0] if which == 'stock' else image_all
     e2 = img.entries[2]
-    assert not [b for b in ldr_blocks(e2) if b[2] < hi and b[2] + b[1] > lo and b != (1, RING_N, RING)]
+    assert not [b for b in e2_compact.blocks(e2)[1] if b[2] < hi and b[2] + b[1] > lo and b[:3] != (1, RING_N, RING)]
     e = visa_dis.parse_entry2(e2)
     inside = lambda v: lo <= v < hi and not (which == 'all' and RING <= v <= RING + RING_N)   # DI Delay names its ring
     assert not [a for a, w in e.dm.items() if inside(w) or inside(a)]

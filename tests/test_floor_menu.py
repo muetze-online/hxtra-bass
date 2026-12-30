@@ -9,7 +9,6 @@ category; the change handler repaints the knob that shows a changed setting, in 
 entered as their jumps enter them, the firmware's widget functions stubbed: knob turn and press, title, the cell's init, paint, show
 and highlight. The grid: the stock move code's column and row for all seven cells and the empty eighth.
 Stubbed, so not covered: the widgets' drawing, the store's write to flash, the icon on the LCD (muetze's test)."""
-import os
 import struct
 import sys
 from pathlib import Path
@@ -19,8 +18,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import read as rd  # noqa: E402
-import floor_overlay as fo  # noqa: E402
+from floor_images import archives as written_archives, machine, read as rd  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_breathing_line as bl  # noqa: E402
@@ -28,7 +26,6 @@ import patch_floor_gr as gr  # noqa: E402
 import patch_floor_menu as mn  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_virtual as vs  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 ALL = 'click,dist_mix,auto_gain,di_blend,dsp_meter,tap_color,bpm,tuner,gr,breathing_line,label_color,screen_mirror'
@@ -101,19 +98,7 @@ def limits(m, sid):
 @pytest.fixture(scope='module')
 def archives(tmp_path_factory):
     """{features: the image}, stock under ''"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out = {'': kp.load_l6ia_from_any(stock)[0]}
-    for names in (*CASES, 'screen_mirror'):
-        path, argv = str(tmp_path_factory.mktemp('floor') / 'out.hxf'), sys.argv
-        sys.argv = ['floor_overlay.py', stock, '-o', path, '--features', names]
-        try:
-            fo.main()
-        finally:
-            sys.argv = argv
-        out[names] = kp.load_l6ia_from_any(path)[0]
-    return out
+    return written_archives(tmp_path_factory, (*CASES, 'screen_mirror'))
 
 
 @pytest.fixture(scope='module')

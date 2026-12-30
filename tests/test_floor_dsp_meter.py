@@ -7,7 +7,6 @@ The paint: a block that moves, with the render task's copy of the painted buffer
 Not covered: how it looks (checked live on the unit 2026-12-17, Image D with the module poked into RAM: block costs,
 P1/P2 bars and numbers), saving the settings. HXtra's Blocks order Off, On: the replaced test alone in the emulator."""
 import hashlib
-import os
 import re
 import struct
 import sys
@@ -18,15 +17,12 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import read as rd  # noqa: E402
-import floor_overlay as fo  # noqa: E402
-import kit_patch_amp as kp  # noqa: E402
+from floor_images import entries0, machine, read as rd  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_dsp_meter as dm  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_virtual as vs  # noqa: E402
 from test_floor_menu import text_next  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 VALUE, OUT = 0x29f01000, 0x29f02000
@@ -42,19 +38,7 @@ def test_unbounds_bytes():
 @pytest.fixture(scope='module')
 def images(tmp_path_factory):
     """{features: Entry 0} for stock, dsp_meter, and dist_mix + auto_gain with and without dsp_meter"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out, argv = {'': kp.get_entry_swapped(kp.load_l6ia_from_any(stock)[0], 0)}, sys.argv
-    for names in ('dsp_meter', 'dist_mix,auto_gain', 'dist_mix,auto_gain,dsp_meter'):
-        path = str(tmp_path_factory.mktemp('floor') / 'out.hxf')
-        sys.argv = ['floor_overlay.py', stock, '-o', path, '--features', names]
-        try:
-            fo.main()
-        finally:
-            sys.argv = argv
-        out[names] = kp.get_entry_swapped(kp.load_l6ia_from_any(path)[0], 0)
-    return out
+    return entries0(tmp_path_factory, ('dsp_meter', 'dist_mix,auto_gain', 'dist_mix,auto_gain,dsp_meter'))
 
 
 def module_at(e0):

@@ -14,7 +14,7 @@ import pytest
 
 import floor_images as fi
 import test_floor_inst_level as ti
-from test_floor_mirror import machine
+from floor_images import machine
 
 pytestmark = pytest.mark.firmware
 CASES = ('store_repair', 'store_repair,' + ti.ALL)

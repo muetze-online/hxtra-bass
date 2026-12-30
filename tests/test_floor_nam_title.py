@@ -10,8 +10,7 @@ import pytest
 
 import floor_images as fi
 import patch_floor_nam_title as pt
-from floor_images import fo, kp
-from test_floor_mirror import machine
+from floor_images import fo, kp, machine
 
 pytestmark = pytest.mark.firmware
 ALL = ','.join(n for n in fo.FEATURES if n != 'screen_mirror')

@@ -11,7 +11,7 @@ import pytest
 
 import floor_images as fi
 import patch_floor_save_fix as sf
-from test_floor_mirror import machine
+from floor_images import machine
 
 pytestmark = pytest.mark.firmware
 CASES = [('stock', 'save_fix'), ('stock', 'click,save_fix,blocks_off,long_press,edit_keep'), ('unbound', 'save_fix'),

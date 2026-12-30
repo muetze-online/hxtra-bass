@@ -9,7 +9,6 @@ given), its control function (VISA code ssim doesn't run), the bus writer and th
 is the stock one; tests/test_gate_sc.py runs the Stomp's wrapper.
 Not covered: the UI (the knob on the Floor's screen), saving, Snapshots, the unit (Prüfliste F).
 Checked 2026-12-17."""
-import os
 import struct
 import sys
 from pathlib import Path
@@ -25,7 +24,6 @@ import floor_budget as bud  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import l6ia  # noqa: E402
-import m4asm  # noqa: E402
 import patch_amp as pa  # noqa: E402
 import patch_comp as pc  # noqa: E402
 import patch_dist as pd  # noqa: E402
@@ -35,6 +33,7 @@ import patch_floor_sidechain as fs  # noqa: E402
 import sasm  # noqa: E402
 import ssim  # noqa: E402
 import visa_dis  # noqa: E402
+from floor_images import archives, needed  # noqa: E402
 from patch_autogain import registry_row  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -80,18 +79,9 @@ class Image:
 @pytest.fixture(scope='module')
 def images(tmp_path_factory):
     """(stock, gate_sidechain alone, click + di_blend + fx_gate + gate_sidechain)"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    base = kp.load_l6ia_from_any(stock)[0]
-    alone = fo.overlay(base, ['gate_sidechain'])
-    out, argv = str(tmp_path_factory.mktemp('floor') / 'out.hxf'), sys.argv
-    sys.argv = ['floor_overlay.py', stock, '-o', out, '--features', 'click,di_blend,fx_gate,gate_sidechain']
-    try:
-        fo.main()
-    finally:
-        sys.argv = argv
-    return Image(base), Image(alone), Image(kp.load_l6ia_from_any(out)[0])
+    names = 'click,di_blend,fx_gate,gate_sidechain'
+    images = archives(tmp_path_factory, [names])
+    return Image(images['']), Image(fo.overlay(images[''], ['gate_sidechain'])), Image(images[names])
 
 
 # ------------------------------------------------------------------ the image
@@ -256,10 +246,7 @@ def test_graph(images):
 def test_input_blocks_and_bus_writers():
     """Input Sidechain's other assumptions, on the stock image's models: the Input blocks are only these two models; the bus
     writer's blocks are the root graphs, Send, FX Loop and Output (their buses are the Sends' 0..3, not 7 or 8: INFERRED)."""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock):
-        pytest.skip('HELIX_FLOOR_HXF not set')
-    img = Image(kp.load_l6ia_from_any(stock)[0])
+    img = Image(kp.load_l6ia_from_any(needed())[0])
     b0 = eb.blob(img.w4, 0)
     has = {}
     for m in img.info['models']:

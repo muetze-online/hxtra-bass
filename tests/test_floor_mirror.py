@@ -20,6 +20,7 @@ import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import partition_guard as pg  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
+from floor_images import machine, needed, written  # noqa: E402
 
 UNBOUND_SHA256 = '6db707f7d64b4f8bea991311f3ca56357ce745800a705c4c05f36be2f136fd99'    # its m4/floor_mirror.bin, 9a20bfccab9d
 TABLE, STRIDE = 0x281c927c, 20          # the editor's command table: {.., handler at +4, check at +8, ..}
@@ -44,27 +45,9 @@ def test_code_is_unbounds():
 @pytest.fixture(scope='module')
 def built(tmp_path_factory):
     """(stock Entry 0, built Entry 0, live.json, the images) of stock + screen_mirror, built through floor_overlay's main."""
-    stock = env('HELIX_FLOOR_HXF')
-    if not os.path.exists(m4asm.CLANG):
-        pytest.skip('no clang')
-    out = tmp_path_factory.mktemp('floor') / 'out.hxf'
-    argv, sys.argv = sys.argv, ['floor_overlay.py', stock, '-o', str(out), '--features', 'screen_mirror']
-    try:
-        fo.main()
-    finally:
-        sys.argv = argv
-    a, b = (kp.load_l6ia_from_any(str(p))[0] for p in (stock, out))
+    stock, out = needed(), str(tmp_path_factory.mktemp('floor') / 'out.hxf')
+    a, b = kp.load_l6ia_from_any(stock)[0], written(stock, out, 'screen_mirror')
     return kp.get_entry_swapped(a, 0), kp.get_entry_swapped(b, 0), json.loads(Path(f'{out}.live.json').read_text()), a, b
-
-
-def machine(m4emu, e0):
-    """The emulator with Entry 0's segments where the boot puts them, all of it allowed to run."""
-    m = m4emu.M4(b'\0\0', 0x28ff8000)
-    for base, size in ((0x10010000, 0xf0000), (0x20000000, 0x100000), (0x29000000, 0x1000000), (LCD, 0x1000)):
-        m.map(base, size)
-    for p, n, dst in pg._segments(e0):
-        m.load(dst, e0[p:p + n])
-    return m
 
 
 def commands(m):

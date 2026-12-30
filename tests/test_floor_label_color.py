@@ -4,7 +4,6 @@ through floor_overlay's main. The image: both calls' bl on their modules, the mo
 those with a label the stock image has empty, the parameters those the stock image's models have not. The M4, in the emulator
 with the stock functions stubbed: Teal for HXtra's settings and parameters, white for the others, a Teal left over taken back.
 Without a feature that has either the build refuses. Not covered: the paints on the unit."""
-import os
 import struct
 import sys
 from pathlib import Path
@@ -14,15 +13,13 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import read as rd  # noqa: E402
-import floor_overlay as fo  # noqa: E402
+from floor_images import archives, machine, needed, read as rd, target as bl_target, written  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_dist  # noqa: E402
 import patch_floor_label_color as lc  # noqa: E402
 import patch_floor_menu as menu  # noqa: E402
 import patch_floor_virtual as vs  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 VIRTUAL = tuple(s[0] for s in vs.BPM)      # the module knows these by their range
@@ -34,17 +31,7 @@ CASES = {'dsp_meter,label_color': (74, 122), 'dist_mix,auto_gain,dsp_meter,label
          'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,breathing_line,label_color': (58, 59, 60, 74, 121, 122, 125, 129, 131)}
 
 
-def build(stock, path, names):
-    argv, sys.argv = sys.argv, ['floor_overlay.py', stock, '-o', path, '--features', names]
-    try:
-        fo.main()
-    finally:
-        sys.argv = argv
-    return entries(path)
-
-
-def entries(path):
-    l6 = kp.load_l6ia_from_any(path)[0]
+def entries(l6):
     META[(e0 := bytes(kp.get_entry_swapped(l6, 0)))] = kp.get_entry_swapped(l6, 4)
     return e0
 
@@ -55,22 +42,7 @@ META = {}               # Entry 0 -> the same image's Entry 4
 @pytest.fixture(scope='module')
 def images(tmp_path_factory):
     """{features: Entry 0}, stock under ''"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out = {'': entries(stock)}
-    for names in CASES:
-        out[names] = build(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names)
-    return out
-
-
-def bl_target(e0, site):
-    hw1, hw2 = struct.unpack('<2H', rd(e0, site, 4))
-    assert hw1 >> 11 == 0x1e and hw2 >> 14 == 3 and hw2 & 0x1000, f'{site:#x} is no BL: {hw1:04x} {hw2:04x}'
-    s = (hw1 >> 10) & 1
-    i1, i2 = ~((hw2 >> 13) & 1 ^ s) & 1, ~((hw2 >> 11) & 1 ^ s) & 1
-    off = (s << 24) | (i1 << 23) | (i2 << 22) | ((hw1 & 0x3ff) << 12) | ((hw2 & 0x7ff) << 1)
-    return site + 4 + off - (1 << 25 if s else 0)
+    return {names: entries(data) for names, data in archives(tmp_path_factory, CASES).items()}
 
 
 def test_site_and_module(images):
@@ -186,8 +158,6 @@ def test_param_labels(m4emu, images):
 
 
 def test_needs_a_feature_with_settings(tmp_path):
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
+    stock = needed()
     with pytest.raises(SystemExit, match='nothing to colour'):
-        build(stock, str(tmp_path / 'out.hxf'), 'label_color')
+        written(stock, str(tmp_path / 'out.hxf'), 'label_color')

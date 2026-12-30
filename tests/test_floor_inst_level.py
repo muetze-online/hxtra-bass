@@ -24,8 +24,8 @@ import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_inst_level as il  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
+from floor_images import machine  # noqa: E402
 from test_floor_menu import hx_pages, limits, value_text  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 ALL = 'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,gr,breathing_line,preset_color,long_press,inst_level'

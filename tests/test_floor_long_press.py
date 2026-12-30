@@ -17,7 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import read as rd  # noqa: E402
+from floor_images import machine, read as rd  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import floor_setting_ids as ids  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
@@ -25,7 +25,6 @@ import patch_floor_long_press as lp  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_virtual as vs  # noqa: E402
 from test_floor_menu import hx_pages, limits, value_text  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 from test_floor_virtual import data_of  # noqa: E402
 
 pytestmark = pytest.mark.firmware

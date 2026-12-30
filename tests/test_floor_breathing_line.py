@@ -10,7 +10,6 @@ models (tests/test_breathing_line.py) at the phase the clock and Speed or the te
 skips a hidden rect, and at Off marks both rects for the stock draw and stops a paint later. Size's rows go on black pixels only,
 marked by bit 15, and the next paint takes them off again. The settings on their page: test_floor_menu.py.
 Not covered: the render task, the frame copy and the LCD on the unit, the beat task's timing, saving the settings (muetze's test)."""
-import os
 import struct
 import sys
 from pathlib import Path
@@ -20,15 +19,12 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import built as build, read as rd, rgb555  # noqa: E402
-import kit_patch_amp as kp  # noqa: E402
+from floor_images import entries0, machine, read as rd, rgb555, target as bl_target  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_bpm as bp  # noqa: E402
 import patch_floor_breathing_line as bl  # noqa: E402
 from test_breathing_line import RATES, TEMPO, colour, dim, f32, level, lift, mix, tempo_rate  # noqa: E402
-from test_floor_label_color import bl_target  # noqa: E402
 from test_floor_menu import hx_pages, limits, value_text  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 ALL = 'click,dist_mix,auto_gain,di_blend,dsp_meter,tap_color,bpm,tuner,breathing_line,label_color,screen_mirror'
@@ -48,13 +44,7 @@ M32 = 0xffffffff
 @pytest.fixture(scope='module')
 def images(tmp_path_factory):
     """{features: Entry 0}, stock under ''"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out = {'': kp.get_entry_swapped(kp.load_l6ia_from_any(stock)[0], 0)}
-    for names in CASES:
-        out[names] = build(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names)
-    return out
+    return entries0(tmp_path_factory, CASES)
 
 
 def module(e0):

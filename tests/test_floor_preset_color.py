@@ -17,7 +17,6 @@ function gives 0..9 and 0..10, default 0, Global Settings > LoXtra a page "Prese
 palette's names (and None).
 Not covered: the stock serializers, file system and LED driver themselves (stubbed), which callers of 0x280b3970 run on which
 events, the time 8 file reads a bank take, and whether the boot fills the store before it loads the preset (muetze's test)."""
-import os
 import struct
 import sys
 from pathlib import Path
@@ -27,18 +26,15 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import built as build, read as rd  # noqa: E402
+from floor_images import entries0, machine, read as rd, target as bl_target  # noqa: E402
 import floor_overlay as fo  # noqa: E402
-import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_label_color as lc  # noqa: E402
 import patch_floor_menu as mn  # noqa: E402
 import patch_floor_preset_color as pc  # noqa: E402
 import patch_floor_tap_color as tc  # noqa: E402
 from features import tap_color as stomp  # noqa: E402
-from test_floor_label_color import bl_target  # noqa: E402
 from test_floor_menu import hx_pages  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 from test_floor_tap_color import text  # noqa: E402
 
 pytestmark = pytest.mark.firmware
@@ -55,13 +51,7 @@ VIEW, FRAME = 0x28f80000, 0x28f90000
 @pytest.fixture(scope='module')
 def images(tmp_path_factory):
     """{features: Entry 0}, stock under ''"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out = {'': kp.get_entry_swapped(kp.load_l6ia_from_any(stock)[0], 0)}
-    for names in CASES:
-        out[names] = build(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names)
-    return out
+    return entries0(tmp_path_factory, CASES)
 
 
 def u32(e0, va):

@@ -11,7 +11,7 @@ import pytest
 import floor_images as fi
 import patch_floor_blocks_off as bo
 import patch_floor_click as click
-from test_floor_mirror import machine
+from floor_images import machine
 
 pytestmark = pytest.mark.firmware
 CASES = ['click,blocks_off', 'click,gate_sidechain,long_press,save_fix,blocks_off,edit_keep,label_color']

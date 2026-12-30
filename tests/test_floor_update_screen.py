@@ -22,7 +22,7 @@ import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_update_screen as us  # noqa: E402
 import test_floor_bpm as tfb  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
+from floor_images import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 VIEW = 0x29f03000                               # as test_floor_bpm's stock paint expects it

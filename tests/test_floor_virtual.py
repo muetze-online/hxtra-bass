@@ -21,8 +21,8 @@ import patch_floor_label_color as lc  # noqa: E402
 import patch_floor_menu as mn  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_virtual as vs  # noqa: E402
+from floor_images import machine, target as bl_target  # noqa: E402
 from test_floor_menu import CHANGED, KNOB, LOCK, OUT, UNLOCK, VALUE, hx_pages, rd, value_text  # noqa: E402
-from test_floor_mirror import machine  # noqa: E402
 
 CHOICE, SWITCH = (s[0] for s in vs.TEST_SETTINGS)
 ALONE, OTHERS = ('virtual_test', 'label_color'), ('dsp_meter', 'tuner', 'inst_level', 'virtual_test')
@@ -300,7 +300,7 @@ def test_page_and_paint(unit):
 
 @pytest.mark.firmware
 def test_teal(m4emu, images):
-    from test_floor_label_color import LABEL_COLOUR, TEAL, WHITE, bl_target
+    from test_floor_label_color import LABEL_COLOUR, TEAL, WHITE
     m = machine(m4emu, images[ALONE])
     m.stub(LABEL_COLOUR)
     fn = bl_target(images[ALONE], lc.SITE)

@@ -14,7 +14,7 @@ import pytest
 import floor_images as fi
 import m4asm
 import patch_floor_edit_keep as ek
-from test_floor_mirror import machine
+from floor_images import machine
 
 pytestmark = pytest.mark.firmware
 CASES = [('stock', 'edit_keep'), ('stock', 'click,dsp_meter,inst_level,long_press,save_fix,blocks_off,edit_keep'),
