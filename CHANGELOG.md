@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-30
+
+- **The features page says how Hold Sustain differs from the stock Poly Sustain** ([web/features.html](web/features.html)): why the block exists, a table of the two side by side, and what it leaves out of a bass's lowest notes. In all ten languages.
+
 ## 2026-12-29
 
 - **HXtra bass Edit has a window for the unit's Global Settings, on a Mac** ([docs/hx-edit.md](docs/hx-edit.md#global-settings-on-the-mac)): HX Edit has no page for them. A copy made with `tools/hxedit_patch.py patch` gets **Global Settings…** in its Window menu: Line 6's settings and those the build adds, with the names and values the unit shows. A change is on the unit at once, the window writes that one setting and reads all of them back. Back Up… saves every setting to a file, the instruments' names included, and Restore… brings them back. On an HX Stomp the settings HXtra adds need a firmware with this change as well: before, it took them from its own menu only. The window needs `pip install unicorn` and Apple's command line tools; without them the copy is made without it, and copies from the setup page and for Windows don't have it. Ran on an HX Stomp with the firmware installed: values changed, backed up and restored, and still there after a restart.

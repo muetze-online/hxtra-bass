@@ -426,6 +426,7 @@ Up to 16 blocks a preset, on the two rows of eight the Edit view already has: th
 - Turn the block on and the sound you just played rings on, as if frozen; turn it off and it fades out.
 - **Attack** (0.01 … 4 s) and **Release** (0.05 … 10 s): how long the held sound takes to come in and to fade out.
 - **FX Level** and **Dry Level** (−60 … +6 dB): the held sound's volume, and your signal's while it plays.
+- The stock Poly Sustain holds a sound too, with pitch shift and modulation, but counts 40% toward the DSP limit; Hold Sustain has its own dry level and always opens off, so the first press holds.
 - The block counts 8.0% toward the DSP limit, whether it is on or off, and fits in a build with 1 NAM A2 Lite block or none.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#hold-sustain"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
