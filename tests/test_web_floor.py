@@ -299,6 +299,7 @@ def test_release_attaches_the_floors_file(tmp_path, monkeypatch):
     monkeypatch.setattr(release, 'git', lambda *a: '' if a[0] == 'status' or a[0] == 'rev-parse' and '-q' in a else
                         'https://github.com/example/hxtra.git' if a[0] == 'remote' else 'ready')
     monkeypatch.setattr(release.m4cache, 'make', lambda *a, **k: {'modules': {}, 'features': []})
+    monkeypatch.setattr(release.floor_cache, 'check_stock', os.path.abspath)
     monkeypatch.setattr(release.floor_cache, 'make', lambda stock, tag, n: {'stock': stock, 'release': tag, 'choices': [], 'modules': {},
                                                                           'md5': {}})
     calls = []

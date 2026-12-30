@@ -161,15 +161,21 @@ def built(stock, ids, cache, nam=None):
             return hashlib.md5(f.read()).hexdigest(), json.load(g)
 
 
+def check_stock(path):
+    """path, absolute; anything but the stock Helix Floor file is refused."""
+    path = os.path.abspath(path)
+    if not os.path.isfile(path) or fo.md5(path) != fo.BASES['stock']['md5']:
+        raise SystemExit(f'floor_cache: {path} is not the stock Helix Floor 3.80.0 file')
+    return path
+
+
 def make(stock, release=None, n=None, quick=False, only=None, also=None):
     """m4cache-floor.json's content, n processes at once. only: the choices to know the MD5 of (default: pinned). also: choices whose
     modules it holds too (default: the quick ones), as one can differ with what else is chosen (the Breathing Line's beside the GR
     Meter). 100 random choices needed no other module than the quick ones' 23 (2026-12-24)."""
     if os.environ.get(m4asm.CACHE):
         raise SystemExit(f'floor_cache: unset {m4asm.CACHE}: this assembles with clang')
-    stock = os.path.abspath(stock)
-    if fo.md5(stock) != fo.BASES['stock']['md5']:
-        raise SystemExit(f'floor_cache: {stock} is not the stock Helix Floor 3.80.0 file')
+    stock = check_stock(stock)
     every, n = only or pinned(quick), n or m4cache.jobs()
     every = sorted(every, key=lambda c: BASES.index(fc.base_for(c)))     # so a process reads each base's image once
     mods, sources = {}, set()

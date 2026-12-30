@@ -174,6 +174,8 @@ def main():
     if a.commit:
         return build_caches(a)
     check_version(a.tag, splash.TEXT)
+    if a.floor_stock:
+        floor_cache.check_stock(a.floor_stock)
     for tool in ('node', 'npm'):
         if not shutil.which(tool):
             raise SystemExit(f"release: {tool} is needed to check the page's Pyodide pack (pack_check)")

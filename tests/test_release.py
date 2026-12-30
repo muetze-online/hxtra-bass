@@ -147,3 +147,9 @@ def test_an_unpushed_commit_and_a_taken_tag_are_refused(repo):
     repo.git('commit', '-q', '--allow-empty', '-m', 'two')
     assert 'push this commit first' in repo().stderr
     assert not (repo.root / 'build').exists()
+
+
+def test_a_wrong_floor_file_is_refused_before_any_cache(repo):
+    r = repo(floor=('--floor-stock', 'other.hxf'))
+    assert r.returncode and 'other.hxf is not the stock file' in r.stderr
+    assert not (repo.root / 'build').exists() and repo.released() is None
