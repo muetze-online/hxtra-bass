@@ -1,5 +1,6 @@
 """floor_overlay feature auto_gain (tools/patch_floor_auto_gain.py, src/m4/floor/floor_auto_gain.s, patch_dist's hidden_ag) on
-the stock Floor base (HELIX_FLOOR_HXF), built through floor_overlay's main beside the same build without it.
+the stock Floor base (HELIX_FLOOR_HXF) and Unbound's (HXTRA_FLOOR_BASE), built through floor_overlay's main beside the same build
+without it.
 
 The data: each auto-gain distortion has the hidden parameter last, all its other parameters, saved counts and costs are the
 build's without the feature, and its mixer's expressions give with 1.0 (On) what they gave without the setting (always on), with 0.0 Off, the default.
@@ -9,9 +10,11 @@ loader (they answer from the image's Entry 4), locks, log, the setter's notices.
 Gegenproben: the stock image's setter, reset and loader send nothing; amps, dynamics and a distortion without auto gain get nothing.
 Not covered: the DSPs themselves, the boot's order, saving the setting, the unit (muetze's test).
 Checked 2026-12-13."""
+import functools
 import os
 import struct
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -19,9 +22,9 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
+import floor_images as fi  # noqa: E402
 import floor_setting_ids as ids  # noqa: E402
 import patch_dist as pd  # noqa: E402
 import patch_floor_auto_gain as fa  # noqa: E402
@@ -57,29 +60,35 @@ class Image:
         return c, k
 
 
-@pytest.fixture(scope='module')
-def images(tmp_path_factory):
-    """(stock, dist_mix, dist_mix + auto_gain)"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    out, argv = [stock], sys.argv
-    for names in ('dist_mix', 'dist_mix,auto_gain'):
-        out.append(str(tmp_path_factory.mktemp('floor') / 'out.hxf'))
-        sys.argv = ['floor_overlay.py', stock, '-o', out[-1], '--features', names]
-        try:
-            fo.main()
-        finally:
-            sys.argv = argv
-    return [Image(kp.load_l6ia_from_any(p)[0]) for p in out]
+@pytest.fixture(params=['stock', 'unbound'])
+def base(request):
+    if fi.base(request.param) is None:
+        pytest.skip(f'{fi.VARS[request.param]} not set or no clang')
+    return os.environ[fi.VARS[request.param]]
+
+
+@functools.lru_cache(maxsize=None)
+def built(base):
+    out = [base]
+    with tempfile.TemporaryDirectory() as d:
+        for names in ('dist_mix', 'dist_mix,auto_gain'):
+            out.append(os.path.join(d, f'{len(out)}.hxf'))
+            fi.built(base, out[-1], names)
+        return [Image(kp.load_l6ia_from_any(p)[0]) for p in out]
+
+
+@pytest.fixture
+def images(base):
+    """(the base, dist_mix, dist_mix + auto_gain), on the stock base and on Unbound's, where the code lies elsewhere."""
+    return built(base)
 
 
 def auto_models(image):
     return [n for n, m in image.models.items() if m['params'] and m['params'][-1]['name'] == pd.AG_PARAM]
 
 
-def test_needs_dist_mix(images):
-    data = kp.load_l6ia_from_any(os.environ['HELIX_FLOOR_HXF'])[0]
+def test_needs_dist_mix(base):
+    data = kp.load_l6ia_from_any(base)[0]
     with pytest.raises(SystemExit, match='feature dist_mix'):
         fa.patch(data, log=lambda *_: None)
 
@@ -315,17 +324,11 @@ def test_setting_reaches_every_block(m4emu, images):
     assert u.value() == OFF
 
 
-def test_reset_behind_instrument_level(m4emu, tmp_path):
+def test_reset_behind_instrument_level(m4emu, tmp_path, base):
     """With inst_level its il_reset stays the first at the reset (it knows its caller by lr) and goes on to ag_reset: every block
     gets Off."""
-    stock, out, argv = os.environ.get('HELIX_FLOOR_HXF'), str(tmp_path / 'out.hxf'), sys.argv
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    sys.argv = ['floor_overlay.py', stock, '-o', out, '--features', 'dist_mix,auto_gain,inst_level']
-    try:
-        fo.main()
-    finally:
-        sys.argv = argv
+    out = str(tmp_path / 'out.hxf')
+    fi.built(base, out, 'dist_mix,auto_gain,inst_level')
     image = Image(kp.load_l6ia_from_any(out)[0])
     code, sym = m4asm.assemble_module(il.SRC)
     first = fm.offset(image.e0, RESET, 8)

@@ -5,6 +5,9 @@ build fits it as well. These tests need files that are not in the repository and
 
   HX_STOMP_HXF        the stock HX Stomp 3.80.0 file
   HX_EDIT_APP         an unpatched HX Edit (3.82), e.g. /Applications/HX Edit.app; only read, never changed
+  HELIX_FLOOR_HXF     the stock Helix Floor 3.80.0 file
+  HXTRA_FLOOR_BASE    HX Unbound Floor's base (floor_overlay.BASES)
+  HXTRA_FLOOR_HXF     a Floor build to test in place of the two made here, one on each base with every feature it takes
   HXTRA_TEST_IMAGES   built images, separated by the path separator (:), e.g. an upstream build and a bass build
 
 Each image is patched into a copy of HX Edit's catalog files in a temporary folder (not signed), then checked."""
@@ -14,6 +17,7 @@ import shutil
 
 import pytest
 
+import floor_images as fi
 import hxedit_patch as hp
 
 pytestmark = pytest.mark.firmware
@@ -38,6 +42,20 @@ def image(request):
     if not os.path.exists(request.param):
         pytest.fail(f'HXTRA_TEST_IMAGES: {request.param} does not exist')
     return request.param
+
+
+@pytest.fixture(scope='module', params=['stock', 'unbound'])
+def floor_image(request, tmp_path_factory):
+    """HXTRA_FLOOR_HXF, or a Floor build from floor_overlay on each base."""
+    if os.environ.get('HXTRA_FLOOR_HXF'):
+        if request.param == 'unbound':
+            pytest.skip('HXTRA_FLOOR_HXF is the one image')
+        return _need('HXTRA_FLOOR_HXF')
+    if fi.base(request.param) is None:
+        pytest.skip(f'{fi.VARS[request.param]} not set or no clang')
+    path = str(tmp_path_factory.mktemp('floor') / f'{request.param}.hxf')
+    fi.built(os.environ[fi.VARS[request.param]], path, fi.every(request.param))
+    return path
 
 
 @pytest.fixture
@@ -180,12 +198,12 @@ def test_keep_xenomorph(copy, image, stock, hxedit):
 FLOOR_NEW = {'HD2_AmpNAMLite': 380, 'HD2_ClickMetronomeMono': 381, 'HD2_Phone': 605, 'HD2_Midi': 518}
 
 
-def test_floor_copy_holds_the_builds_features(copy):
-    """A Floor build (HXTRA_FLOOR_HXF, floor_overlay) patched from the stock Floor (HELIX_FLOOR_HXF): the copy gets the
+def test_floor_copy_holds_the_builds_features(copy, floor_image):
+    """A Floor build (floor_overlay) patched from the stock Floor (HELIX_FLOOR_HXF): the copy gets the
     build's knobs, models and DSP loads and nothing of the Stomp, no Metronome on preset ID 181 (the Floor's output
     block), no donor relabel on 555. A Stomp stock against a Floor build is refused: a copy patched for the Stomp drops
     every block the Floor is sent (HX Edit bass.5 on the Floor, 2026-12-11)."""
-    image, stock = _need('HXTRA_FLOOR_HXF'), _need('HELIX_FLOOR_HXF')
+    image, stock = floor_image, _need('HELIX_FLOOR_HXF')
     assert hp.device_name(image) == hp.device_name(stock) == 'Helix Floor'
     before = symbols(copy)
     plan = patched(copy, image, stock)
@@ -200,9 +218,9 @@ def test_floor_copy_holds_the_builds_features(copy):
             hp.plan_inputs(stomp, image)
 
 
-def test_floor_nam_as_an_amp(copy):
+def test_floor_nam_as_an_amp(copy, floor_image):
     """The Floor's NAM A2 Lite in the copy has the form of HX Edit's own amps, not the mono form of the effects."""
-    image, stock = _need('HXTRA_FLOOR_HXF'), _need('HELIX_FLOOR_HXF')
+    image, stock = floor_image, _need('HELIX_FLOOR_HXF')
     if 'HD2_AmpNAMLite' not in {m['name'] for m in hp.e3_models(image)}:
         pytest.skip('this build has no NAM')
     patched(copy, image, stock)
@@ -224,10 +242,10 @@ def test_floor_nam_as_an_amp(copy):
         assert [s(m[K('id')]) for m in amp[2][K('models')]] == ['HD2_AmpNAMLite']
 
 
-def test_floor_guitar_pad(copy):
+def test_floor_guitar_pad(copy, floor_image):
     """The Guitar Pad's levels found in a Floor build with Instrument Level are the module's own, one text a value."""
     import patch_floor_inst_level as il
-    image, stock = _need('HXTRA_FLOOR_HXF'), _need('HELIX_FLOOR_HXF')
+    image, stock = floor_image, _need('HELIX_FLOOR_HXF')
     assert hp.pad_labels(stock) is None
     sites = {va: entry for va, _, entry, _, _ in il.JUMPS}
     assert [sites[va] for va in hp.FLOOR_PAD_JUMPS] == ['il_select', 'il_text']
@@ -239,8 +257,9 @@ def test_floor_guitar_pad(copy):
 
 
 def test_changed_base_as_stock_refused(copy):
-    """A Floor build measured against the changed base it sits on (HXTRA_FLOOR_BASE_HXF, Unbound's) hid the base's NAM."""
-    image, base = _need('HXTRA_FLOOR_HXF'), _need('HXTRA_FLOOR_BASE_HXF')
+    """A Floor build measured against the changed base it sits on (Unbound's) hid the base's NAM: refused by the base
+    alone, whatever the image."""
+    image = base = _need('HXTRA_FLOOR_BASE')
     with pytest.raises(hp.PatchError, match='not a 3.80.0 file from Line 6'):
         hp.patch_app(str(copy), image, base, sign=False, log=lambda *a: None)
     with pytest.raises(hp.PatchError, match='not a 3.80.0 file from Line 6'):
@@ -269,7 +288,7 @@ def test_windows_copy_patched_as_the_mac_copy(copy, image, stock, tmp_path, crlf
 
 def test_floor_factory_blocks():
     """The Floor's factory presets give the probe its block kinds (their entry is not the Stomp's)."""
-    image, stock = _need('HXTRA_FLOOR_HXF'), _need('HELIX_FLOOR_HXF')
-    pid = hp.model_pids(image, hp.e3_models(image))
+    stock = _need('HELIX_FLOOR_HXF')
+    pid = hp.model_pids(stock, hp.e3_models(stock))
     got = hp.factory_blocks(stock, {pid['HD2_AmpBritPlexiBrt'], pid['HD2_CompressorDeluxeCompMono']})
     assert {k for k, _ in got.values()} <= {1, 17, 18} and len(got) == 2

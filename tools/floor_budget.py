@@ -33,6 +33,7 @@ the budget, Featureliste Floor § NAM-Option): dsp_meter's M4 code added (was no
 the mirror resource added; tests/test_floor_overlay.py test_m4_needs builds each feature and checks its segment 0 growth.
 """
 import os
+import itertools
 import struct
 import sys
 
@@ -62,8 +63,9 @@ NEEDS = {
     # DI Blend (patch_floor_diblend): DSP code in Block 3 and its LDR blocks, M4 code, the knob's records; Entry 4's string
     # section is copied to its end once (105 KB, patch_comp.e3_add_strings): a later feature's strings only add to it.
     # With DI Delay (2026-12-18): Block 3 414 -> 495 W, Entry 2 +336 B (the ring's zero fill among them), Entry 4 +424 B (its
-    # record, meta and strings), M4 980 -> 1 196 B. The delayed block held on chip (2026-12-25): Block 3 526 W
-    'di_blend': dict(entry2=2_352, meta=105_856, block3=526, m4=1_196),
+    # record, meta and strings), M4 980 -> 1 196 B. The delayed block held on chip (2026-12-25): Block 3 526 W;
+    # the ring emptied at Off (2026-12-30): Entry 2 2 520 B, Block 3 568 W
+    'di_blend': dict(entry2=2_520, meta=105_856, block3=568, m4=1_196),
     # the Metronome (patch_floor_click): kernel in Block 3 and its LDR blocks, the model in Entry 4 (string section moved back
     # home), its blob and composite in Entry 5; measured 2026-12-15 on the stock base, alone and with every other feature
     # (Entry 5 +14 496 / +14 524 B, Blob 0 +3 274 / +3 281 W: the larger). Entry 0's tables go to SDRAM, not the M4 cave
@@ -91,24 +93,24 @@ NEEDS = {
     'bpm': dict(m4=420),
     # Long Press and the looper's footswitch (patch_floor_long_press, patch_floor_looper): their code behind segment 0 of Entry 0; measured
     # 2026-12-24 on both bases
-    'long_press': dict(m4=1_620),
+    'long_press': dict(m4=1_664),
     'looper': dict(m4=208),
     # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2026-12-23 on both bases
-    'inst_level': dict(m4=2_124),
+    'inst_level': dict(m4=2_148),
     # HXtra's category (patch_floor_menu): its texts, tables and titles behind segment 0 of Entry 0, 16 B a choice: every setting
     # of 2026-12-24 makes 2 500 B, the rest is for more
     'menu': dict(m4=3_000),
     # virtual settings (patch_floor_virtual): the engine and 40 B a setting, for up to 28 of them; 25 take 1 876 B (2026-12-27)
     'virtual': dict(m4=2_000),
-    # Edit Keep (patch_floor_edit_keep): its code and its 32 notes (3 968 B) behind segment 0 of Entry 0; measured 2026-12-23 on
+    # Edit Keep (patch_floor_edit_keep): its code and its 32 notes (3 968 B) behind segment 0 of Entry 0; measured 2026-12-30 on
     # both bases
-    'edit_keep': dict(m4=4_432),
-    # the preset store's repair (patch_floor_store_repair): its code behind segment 0 of Entry 0; measured 2026-12-23
-    'store_repair': dict(m4=72),
+    'edit_keep': dict(m4=4_440),
+    # the preset store's repair (patch_floor_store_repair): its code behind segment 0 of Entry 0; measured 2026-12-30
+    'store_repair': dict(m4=132),
     # the update screen's check (patch_floor_update_screen): its code behind segment 0 of Entry 0; measured 2026-12-30
     'update_screen': dict(m4=36),
-    # the NAM block's title (patch_floor_nam_title), on the Unbound base only; measured 2026-12-25
-    'nam_title': dict(m4=92),
+    # the NAM block's title (patch_floor_nam_title), on the Unbound base only; measured 2026-12-30
+    'nam_title': dict(m4=168),
     # DSP costs in the model browser (patch_floor_dsp_browser): its code and its list's widgets behind segment 0 of Entry 0
     'dsp_browser': dict(m4=1_472),
     # the FX Loop gate (patch_floor_gate): DSP code in Block 3 and its LDR blocks, three knobs on twelve models in Entry 4
@@ -130,7 +132,7 @@ NEEDS = {
 # Beside the Unbound base's NAM (tools/floor_sharc.py): the DSP code in DDR2 instead of Block 3, with an on-chip guard's flag and
 # LDR block; measured 2026-12-23
 NAM_NEEDS = {
-    'di_blend': dict(entry2=2_352, block3=0),
+    'di_blend': dict(entry2=2_520, block3=0),
     'click': dict(entry2=908, block3=0),
     'fx_gate': dict(entry2=1_036, block3=0),
     'gate_sidechain': dict(entry2=1_284, block3=0),
@@ -212,6 +214,21 @@ def check(room, names, needs=None):
             who = ', '.join(f'{n} {v}' for n, v in want.items() if v)
             bad.append(f'{r}: {total} {unit} wanted ({who}), {room[r]} {unit} free')
     return bad
+
+
+def tight(room, names, needs=None):
+    """The resources some selection of names overdraws on a base with room (free()): for the features that share a copy (SHARED) each
+    selection of them is counted, for the others all that take something at once; what a feature gives back counts for nothing."""
+    needs = needs_on(room) if needs is None else needs
+    out = []
+    for r in UNITS:
+        sharing = [n for n in names if any(r == row[0] and n in (*row[2], *row[3]) for row in SHARED)]
+        rest = sum(max(0, needs.get(n, {}).get(r, 0)) for n in names if n not in sharing)
+        most = max(sum(needs.get(n, {}).get(r, 0) for n in some) - shared(r, some, room.get('strings_back', 0))
+                   for k in range(len(sharing) + 1) for some in itertools.combinations(sharing, k))
+        if rest + max(0, most) > room[r]:
+            out.append(r)
+    return out
 
 
 def report(room, names, needs=None):

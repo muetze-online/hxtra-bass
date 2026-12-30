@@ -106,7 +106,8 @@ def patch_dsp(l6ia_bytes, log=print):
     entry = syms.get('CUSTOM_AMP_ENTRY', pm)
     ldr = floor_sharc.install(e2, 'click', secs)[1] if nam else floor_sharc.pack(secs[0])
     ldr += kit.pack_init_l32(at, [want[0]] + TEMPLATE_ROW[1:5] + [entry] + TEMPLATE_ROW[6:])
-    log(f'[+] Helix Floor: Metronome kernel, {len(secs[0].words)} instructions at PM {pm:#x} ({'DDR2' if nam else f'{hi - lo} words of Block 3'}); '
+    where = 'DDR2' if nam else f'{hi - lo} words of Block 3'
+    log(f'[+] Helix Floor: Metronome kernel, {len(secs[0].words)} instructions at PM {pm:#x} ({where}); '
         f'primitive {want[0]:#06x} (row {at:#x}) enters {entry:#x}')
     return l6ia.swap32(kit.inject_sharc_ldr_blocks(e2, ldr))
 

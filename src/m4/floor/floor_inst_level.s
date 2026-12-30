@@ -669,7 +669,7 @@ il_save:                            @ the settings' task
 
 .thumb_func
 il_load:                            @ the boot; Global Settings' own reset comes here too
-    push {r4, lr}
+    push {r4-r6, lr}
     bl load_stock
     mov r4, r0
     adr r1, il_loaded
@@ -677,21 +677,29 @@ il_load:                            @ the boot; Global Settings' own reset comes
     cbnz r0, 1f
     movs r0, #1
     strb r0, [r1]
+    movs r0, #0                     @ the second first: a whole first one's names go over its
+    movs r1, #FILE + 1
+    bl file
+    mov r5, r0
+    adr r0, il_store
+    bl check
+    mov r6, r0
     movs r0, #0
     movs r1, #FILE
     bl file
-    cmp r0, #0
-    bge 1f
-    movs r0, #0
-    movs r1, #FILE + 1
-    bl file
-    cmp r0, #0
-    blt 1f
-    adr r1, il_back                 @ the first again with the next save of the settings
+    ands r1, r0, r5
+    bmi 1f                          @ neither
+    orrs r0, r5
+    bmi 2f                          @ one of them
+    adr r0, il_store
+    bl check
+    cmp r0, r6
+    beq 1f                          @ both, and the same names
+2:  adr r1, il_back                 @ both again with the next save of the settings
     movs r0, #1
     strb r0, [r1, #3]
 1:  mov r0, r4
-    pop {r4, pc}
+    pop {r4-r6, pc}
 
 load_stock:
     push {r4-r7, lr}

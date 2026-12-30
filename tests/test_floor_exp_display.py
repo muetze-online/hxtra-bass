@@ -26,7 +26,6 @@ from test_floor_mirror import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 ONE = 'exp_display'
-ALL = 'dsp_meter,bpm,gr,preset_color,breathing_line,long_press,inst_level,overload_guard,io_meter,exp_display,label_color'
 TICK_LIT, HOME_LIT = ep.LITERALS[0][0], ep.LITERALS[1][0]
 TICK, HOME = ep.LITERALS[0][1] & ~1, ep.LITERALS[1][1] & ~1
 CLOCK, REDRAW, HOME_VIEW = 0x28156d10, 0x2808a060, 0x2818c21c
@@ -58,15 +57,28 @@ def f2u(x):
     return struct.unpack('<I', struct.pack('<f', x))[0]
 
 
+def before(e0, k):
+    """The function literal k's entry goes on to, in the built Entry 0 e0; asserts that the literal is this feature's, the
+    paint's behind update_screen."""
+    code, sym = ep.module()
+    lit, _, entry, goes_on, _ = ep.LITERALS[k]
+    first = im.home_paint(e0) if lit == HOME_LIT else struct.unpack('<I', im.read(e0, lit, 4))[0]
+    at = first - 1 - sym[entry]
+    assert im.read(e0, at + sym[entry], 8) == code[sym[entry]:sym[entry] + 8]
+    return struct.unpack('<I', im.read(e0, at + sym[goes_on], 4))[0] & ~1
+
+
 class Unit:
-    def __init__(self, m4emu, base, upper=EXP2, lower=EXP3, features=ONE, draw=None):
+    def __init__(self, m4emu, base, upper=EXP2, lower=EXP3, features=ONE, draw=None, alone=False):
+        """alone: the features before this one on the tick and the paint are stubbed in the stock functions' place."""
         self.e0 = im.entry0(base, features)
         self.m = m = machine(m4emu, self.e0)
         self.us, self.single, self.path, self.draw = 0x1000, 0, 0, draw
         m.stub(CLOCK, lambda m: m.reg('r0', self.us))
         m.stub(REDRAW)
-        m.stub(TICK)
-        m.stub(HOME, self.stock)
+        self.next_tick, home = (before(self.e0, k) for k in (0, 1)) if alone else (TICK, HOME)
+        m.stub(self.next_tick)
+        m.stub(home, self.stock)
         m.stub(ONE_PATH, lambda m: m.reg('r0', self.single))
         m.stub(THE_PATH, lambda m: m.reg('r0', self.path))
         m.stub(TEXT, self.text)
@@ -121,7 +133,7 @@ class Unit:
         for _ in range(n):
             self.us += 10_000
             self.m.call(self.m.u32(TICK_LIT) & ~1, 0x11, 0x22, 0x33, 0x44)
-            assert self.m.calls(TICK)[-1] == (0x11, 0x22, 0x33, 0x44)
+            assert self.m.calls(self.next_tick)[-1] == (0x11, 0x22, 0x33, 0x44)
         asked = self.m.calls(REDRAW)[k:]
         assert all(c[:2] == (1, 0) for c in asked)
         return len(asked)
@@ -215,12 +227,20 @@ def test_entry0(base):
         assert at % 4 == 0 and im.read(a, at, 8).hex() == stock and im.read(out, at, 4) == jump(0)[:4]
 
 
-def test_beside_every_other_feature(base):
-    e0, (_, sym) = im.entry0(base, ALL), ep.module()
-    for lit, stock, entry, goes_on, _ in ep.LITERALS:
-        at = struct.unpack('<I', im.read(e0, lit, 4))[0] - 1 - sym[entry]
-        before, = struct.unpack('<I', im.read(e0, at + sym[goes_on], 4))
-        assert before & 1 and before != stock and im.read(e0, at, 4).hex() == '2de9f04f'
+def test_beside_every_other_feature(make, base):
+    """With every feature the base takes: both literals are ours and go on to a feature before; a drive, the tick and the paint
+    as without them."""
+    e0 = im.entry0(base, im.every(base))
+    for k, (_, stock, *_) in enumerate(ep.LITERALS):
+        assert before(e0, k) != stock & ~1
+    u = make(features=im.every(base), alone=True)
+    u.paint()
+    u.drive(EXP2, 1.0)
+    u.drive(EXP3, 0.5)
+    assert u.tick(5) == 1               # a repaint is asked for every 45 ms until it is drawn
+    u.paint()
+    assert u.tick(5) == 0
+    assert u.shows() == [('EXP2', '100'), ('EXP3', '50')] and [u.bar(k) for k in (0, 1)] == [(112, True), (56, True)]
 
 
 # ------------------------------------------------------------------ what it shows
@@ -569,12 +589,12 @@ def test_a_layout_that_changes_during_a_paint(make):
 def test_the_meters_bars_unlit(m4emu, base):
     """Bars of the gain reduction meter that reach under the lower text (gr_top): it stays over path 2's output, lit or not, and does not move
     for bars that end below it, nor beside other outputs that leave it there anyway."""
-    u = Unit(m4emu, base, features=ALL)
-    top = u.m.u32(u.m.u32(HOME_LIT) - 1 - ep.module()[1]['exp_home'] + ep.module()[1]['exp_gr_top'])
+    u = Unit(m4emu, base, features=im.every(base))
+    at = im.home_paint(u.e0) - 1 - ep.module()[1]['exp_home']
+    top = u.m.u32(at + ep.module()[1]['exp_gr_top'])
     side = u.m.u32(top + 4)
     assert top and [u.m.u32(side + k) for k in (0, 4)] == [0, 0]            # gr_exp right behind it
-    first = u.m.u32(HOME_LIT) - 1 - ep.module()[1]['exp_home'] + ep.module()[1]['exp_next_home']
-    u.m.u32(first, HOME | 1)                                                # the stand-in for the paints before ours, the meter's too
+    u.m.u32(at + ep.module()[1]['exp_next_home'], HOME | 1)            # the stand-in for the paints before ours, the meter's too
     u.layout(*PLAIN)
     for row, place in ((0, 290), (320, 290), (319, 221), (314, 221), (308, 221), (0, 290)):
         u.m.u32(top, row)

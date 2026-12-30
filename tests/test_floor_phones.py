@@ -21,9 +21,11 @@ import floor_sharc  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import l6ia  # noqa: E402
 import patch_dist  # noqa: E402
+import patch_floor_midi  # noqa: E402
 import patch_floor_phones as ph  # noqa: E402
 import test_click as tc  # noqa: E402
 import test_firmware_tables as ft  # noqa: E402
+from floor_images import poked  # noqa: E402
 from patch_floor_menu import TEXT_FN  # noqa: E402
 from test_floor_menu import OUT, VALUE  # noqa: E402
 from patch_floor_mirror import offset  # noqa: E402
@@ -189,6 +191,58 @@ def test_only_the_headphones_buses_move(images):
 def test_a_blob_0_that_is_not_stock_is_refused(images):
     with pytest.raises(SystemExit, match='is on bus 6, not 10'):
         ph.patch_blob0(images[2].b0)
+
+
+def other_user_of_kept(b0):
+    """Blob 0's word of the first buffer a member of DSP 0's root outside the ramp's range writes, not one of the jack's three."""
+    r = next(r for k, r in ((k, ph.record(b0, ph.DSP0, k)) for k in range(ph.RAMP_AT)) if b0[r + 9])
+    return b0[r + 10], ph.KEPT
+
+
+def field(comp, member, word):
+    return lambda b0: (ph.record(b0, comp, member) + word, None)
+
+
+@pytest.mark.parametrize('where, message', [
+    (field(ph.DSP1, ph.MOVED[0][0], 6), 'member 138 of 0x600001 is not the stock 0x25e8 with a bus'),
+    (field(*ph.OUTPUTS[0], 14), 'member 7 of 0x60000b is not the stock one'),
+    (field(*ph.OUTPUTS[1], 14), 'member 7 of 0x600013 is not the stock one'),
+    (lambda b0: (b0[0x10] + 7 * (ph.RAMP - ph.DSP0), None), '0x60000a is not the stock one'),
+    (lambda b0: (b0[0x10], None), 'the root of DSP 0 has 40 switches'),
+    (field(ph.INPUT_BLOCK, 3, 6), '0x600002 is not the stock one'),
+    (field(ph.DSP0, ph.JACK_AT, 6), 'do not hand the guitar to DSP 1 as in stock'),
+    (other_user_of_kept, 'of DSP 0 uses buffer 14 or 13'),
+    (field(ph.DSP0, ph.RAMP_AT, 14), 'the root of DSP 0 is not the stock one'),
+])
+def test_another_word_of_blob_0_is_refused(images, where, message):
+    b0 = list(images[1].b0)
+    at, value = where(b0)
+    b0[at] = b0[at] + 1 if value is None else value
+    with pytest.raises(SystemExit, match=message):
+        ph.patch_blob0(b0)
+
+
+SITES = {**{ph.TEXTS + ph.ROW * k: 'the list at 0x280999f4' for k in range(ph.HP_BLOCK)}, ph.TEXTS_PTR: 'the list at 0x280999f4',
+         ph.SEND_AT + 7: 'the setter at 0x2814f8a4',
+         **{va + len(stock) - 1: f'the signal flow at {va:#x}' for va, (stock, _) in ph.ICONS.items()}}
+
+
+@pytest.fixture
+def no_model(monkeypatch):
+    """The patcher without its first steps, Blob 0 and the model: what it checks in Entry 0 comes after."""
+    monkeypatch.setattr(ph, 'patch_blob0', lambda b0: (b0, 0))
+    monkeypatch.setattr(ph, 'app0', lambda data: {})
+    monkeypatch.setattr(floor_block, 'add_block', lambda data, *a, **k: (data, None))
+
+
+@pytest.mark.parametrize('va', SITES)
+def test_other_bytes_at_a_site_are_refused(images, no_model, va):
+    with pytest.raises(SystemExit, match=f'{SITES[va]} is not stock'):
+        ph.patch(poked(images[1].data, va), lambda *_: None)
+
+
+def test_the_stocks_bytes_are_taken(images, no_model):
+    ph.patch(images[1].data, lambda *_: None)
 
 
 def test_the_composite(images):
@@ -472,9 +526,9 @@ def test_a_root_without_room_is_refused(images, monkeypatch):
 
 
 def test_together(images):
-    """With midi_block, volume_off, dist_mix and (stock) click: every ID once, the block as alone, the whole as the budget counts it."""
+    """With click, midi_block, volume_off and dist_mix: every ID once, both blocks as alone, the whole as the budget counts it."""
     name, a, alone = images
-    names = (['click'] if name == 'stock' else []) + ['phones', 'midi_block', 'volume_off', 'dist_mix']
+    names = ['click', 'phones', 'midi_block', 'volume_off', 'dist_mix']
     b = Image(fo.overlay(a.data, names))
     ids = [r[1] for r in ft.table1(b.e0, ft.FLOOR)]
     assert [ids.count(i) for i in (605, 518, 517)] == [1, 1, 0], 'preset IDs (517 is HX Unbound\'s NAM A2 Full)'
@@ -485,7 +539,8 @@ def test_together(images):
     assert len(b.b0) - len(a.b0) <= sum(bud.NEEDS[n].get('blob0', 0) for n in names)
     assert not bud.check(room, names)
 
-    def view(i):
-        m = i.model(ph.NAME)
-        return repr([{k: v for k, v in p.items() if k != 'off'} for p in m['params']]), m['meta'], knob_ways(i.blob(ph.NAME))
-    assert view(b) == view(alone)
+    def view(i, block):
+        m = i.model(block)
+        return repr([{k: v for k, v in p.items() if k != 'off'} for p in m['params']]), m['meta'], knob_ways(i.blob(block))
+    assert view(b, ph.NAME) == view(alone, ph.NAME)
+    assert view(b, patch_floor_midi.NAME) == view(Image(fo.overlay(a.data, ['midi_block'])), patch_floor_midi.NAME)

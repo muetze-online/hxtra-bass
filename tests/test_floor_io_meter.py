@@ -17,6 +17,7 @@ import floor_images as im
 import floor_setting_ids as ids
 import floor_sharc as fsh
 import kit_patch_amp as kp
+import patch_floor_exp_display as ep
 import patch_floor_inst_level as il
 import patch_floor_iometer as io
 import patch_floor_overload as po
@@ -736,18 +737,23 @@ def test_the_converters_full_scale_is_red_at_any_level(make, steps):
     assert u.bars()[0] == sum(amp(d) * amp(-steps / 2) <= 0.999 for d in io.DB)
 
 
-ALL = 'dsp_meter,bpm,gr,preset_color,breathing_line,inst_level,overload_guard,io_meter,label_color'
-
-
 def test_beside_every_other_display(base):
-    """All three literals are ours, and each goes on to the feature before."""
-    e0, (_, sym) = im.entry0(base, ALL), io.module()
-    at = struct.unpack('<I', im.read(e0, RX_LIT, 4))[0] - sym['io_frame'] - 1
+    """With every feature the base takes: all three literals are ours, or EXP Display's, which goes on to ours, and each of ours
+    goes on to the feature before."""
+    e0, (_, sym), (_, exp) = im.entry0(base, im.every(base)), io.module(), ep.module()
+
+    def word(at):
+        return struct.unpack('<I', im.read(e0, at, 4))[0]
+    at, later = word(RX_LIT) - sym['io_frame'] - 1, {lit: (entry, goes_on) for lit, _, entry, goes_on, _ in ep.LITERALS}
     for lit, stock, entry, goes_on, _ in io.LITERALS:
-        assert struct.unpack('<I', im.read(e0, lit, 4))[0] == at + sym[entry] | 1
-        before, = struct.unpack('<I', im.read(e0, at + sym[goes_on], 4))
+        got = im.home_paint(e0) if lit == HOME_LIT else word(lit)
+        if lit in later:
+            first, on = later[lit]
+            got = word(got - 1 - exp[first] + exp[on])
+        assert got == at + sym[entry] | 1
+        before = word(at + sym[goes_on])
         assert before & 1 and before != stock
-    assert struct.unpack('<I', im.read(e0, at + sym['io_total'], 4))[0] & 1
+    assert word(at + sym['io_total']) & 1
 
 
 def test_the_strip_starts_right_of_the_widest_tempo(base):

@@ -5,7 +5,7 @@
 @ load leaves the knobs past it at their defaults.
 @ ek_rebuild, at the entry of 0x15's rebuild of the preset (0x28106acc, its only caller): ek_arm, the stock function, ek_disarm.
 @ ek_arm: for each block position of the two paths' two rows it notes the block's model and the values of its first list, read one
-@ by one until a read fails.
+@ by one until a read fails. At an empty position the block's read gives 0 all the same, with the model -1.
 @ ek_record, at the entry of 0x28144f50(model, &{kind, path}, record), which applies one block's record: ek_apply, then the stock, or
 @ the feature's entry whose jump was there before (NEXT, set by the patch tool).
 @ ek_apply: while armed, an effect's record (type 6: the model's preset ID at +6, its values' count at +0x10, its first list's at
@@ -21,7 +21,7 @@
 .thumb
 
 .equ CONTEXT, 0x28114a1d            @ () -> the block model's context
-.equ BLOCK_INFO, 0x28148ccd         @ (context, position, &info[0x34]): < 0 for none; the model's preset ID at info + 1
+.equ BLOCK_INFO, 0x28148ccd         @ (context, position, &info[0x34]): < 0 for no such position; the model's preset ID at info + 1, -1 for no block
 .equ PARAM_READ, 0x2814a835         @ (context, position, &{-2, index, u8 list}, &{u8 type, u32 value}, [sp] 0, [sp + 4] 0)
 .equ MEMSET, 0x28155f35             @ (dst, byte, count)
 .equ REBUILD_REST, 0x28106ad5       @ the rebuild past its first 8 bytes
@@ -92,6 +92,9 @@ ek_arm:
     ldrb.w r0, [sp, #0x41]
     ldrb.w r1, [sp, #0x42]
     orr r0, r0, r1, lsl #8
+    movw r1, #0xffff
+    cmp r0, r1
+    beq 4f                          @ no block here
     strh r0, [r4]
     movs r7, #0                     @ the value's index
 2:  add r0, sp, #8

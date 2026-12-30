@@ -131,19 +131,29 @@ def test_a_new_feature_is_data_only(monkeypatch):
 
 # ---- the words ----
 
+# "step N" in the page's languages
+STEP = r'(?:step|schritt|étape|pas[so]|passaggi|шаг|ステップ|手順|第)\w*\s*[{n}]|[{n}]\s*(?:단계|步)'
+
+
 @node
 def test_words_name_the_floor_and_never_a_base():
-    en = json.loads(re.search(r'var EN = (\{.*?\n\});', PAGE, re.S).group(1))
+    """Every text of the page in each of its languages, as the Floor's page shows it."""
+    en, langs = (json.loads(re.search(rf'var {v} = (\{{.*?\n\}});', PAGE, re.S).group(1)) for v in ('EN', 'LANGS'))
+    assert len(langs) > 8 and all(re.search(STEP.format(n='67'), langs[lang]['fw.namText'], re.I) for lang in langs), 'STEP misses a language'
     words = js('''Floor.rules.load(args[0]); const out = {};
-for (const lang of ["en", "de", "fr"]) for (const k in args[1]) out[lang + " " + k] = Floor.words(lang, k, args[1][k]);
-console.log(JSON.stringify(out))''', data(), en)
+for (const lang in args[1]) for (const k in args[1].en) out[lang + " " + k] = Floor.words(lang, k, args[1][lang][k] || args[1].en[k]);
+console.log(JSON.stringify(out))''', data(), {'en': en, **langs})
+    assert len(words) == len(en) * (1 + len(langs))
     hidden = ('ram.', 'hxe.', 's5.kMid', 's5.kCut', 'feat.', 'dsp.', 'opt.o', 'device.', 'nav.', 's1.c1', 's3.li7', 'rec.xl', 'faq.q7',
               'faq.a7', 'faq.a8', 'xl.warn')            # xl.warn is about the HX Stomp XL on every unit's page
     for k, text in words.items():
-        if not k.split()[1].startswith(hidden):
-            assert not re.search(r'HX Stomp|HX_Stomp|Page ›|Xenomorph|page 3|(step|Schritt) [67]|\{(file|boot)\}', text), k
-            assert k.split()[1] in ('s5.li2', 'fw.namText') or not re.search(r'(step|Schritt) 5', text), k     # the converter
-        assert not re.search(r'unbound|stock base|\bbase\b|\bBasis\b', text, re.I), k
+        lang, key = k.split()
+        if not key.startswith(hidden):
+            assert not re.search(r'HX[ _-]?Stomp|Page ›|Xenomorph|page 3|\{(file|boot)\}', text), k
+            assert not re.search(STEP.format(n='67'), text, re.I), k
+            assert key in ('s5.li2', 'fw.namText') or not re.search(STEP.format(n='5'), text, re.I), k     # the converter
+        assert not re.search(r'unbound|stock base', text, re.I), k
+        assert lang not in ('en', 'de') or not re.search(r'\bbase\b|\bBasis\b', text, re.I), k          # an everyday word elsewhere
     about = ' '.join(t for a in fcache.ABOUT.values() for t in a.values()) + ' '.join(c.title for c in fc.CHOICES.values())
     assert not re.search(r'unbound|\bbase\b|\bBasis\b', about, re.I)
 
@@ -171,6 +181,33 @@ def test_stomp_page_uses_the_floor_only_where_it_is_picked():
     assert 'floor' not in (ROOT / 'web/firmware-worker.js').read_text().lower()
 
 
+@pytest.mark.skipif(shutil.which('bash') is None, reason='no bash')
+@pytest.mark.parametrize('assets, broken, code, got', [
+    ('m4cache.json m4cache-xl.json m4cache-floor.json', '', 0, True), ('m4cache.json m4cache-xl.json', '', 0, False),
+    ('m4cache.json m4cache-floor.json.bak', '', 0, False),
+    ('m4cache.json m4cache-floor.json', 'download', 1, False), ('m4cache.json m4cache-floor.json', 'view', 1, False)])
+def test_the_site_has_the_floor_when_the_release_does(tmp_path, assets, broken, code, got):
+    """The Floor went off the page without a word when its file's download failed (`|| true`). Now a release without the file leaves
+    it out, and anything that fails stops the deployment: the step's own lines in GitHub's shell, with a gh that answers for one release."""
+    text = (ROOT / '.github/workflows/pages.yml').read_text()
+    step = re.search(r'^ +# the Helix Floor \(tools/floor_cache\.py\).*?\n(.*?^ +fi\n)', text, re.M | re.S).group(1)
+    (tmp_path / '_site').mkdir()
+    gh = tmp_path / 'gh'
+    gh.write_text(f'''#!/bin/bash
+[ "$2" = "{broken}" ] && [[ "$2" = view || "$*" = *m4cache-floor.json* ]] && {{ echo "HTTP 503" >&2; exit 1; }}
+case "$2" in
+  view) printf '%s\\n' {assets} ;;
+  download) echo cache > "${{@: -1}}/m4cache-floor.json" ;;
+esac
+''')
+    gh.chmod(0o755)
+    env = {**os.environ, 'PATH': f'{tmp_path}:{os.environ["PATH"]}', 'TAG': 'v1', 'GITHUB_REPOSITORY': 'a/b'}
+    r = subprocess.run(['bash', '-e', '-c', step], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode == code, r.stdout + r.stderr
+    assert (tmp_path / '_site/m4cache-floor.json').exists() == got
+    assert ('does not offer the Helix Floor' in r.stdout) == (code == 0 and not got)
+
+
 # ---- the build ----
 
 @clang
@@ -184,10 +221,13 @@ def test_an_address_put_in_later_is_the_one_assembled():
 
 
 def site(root):
-    """A copy of the page's files: the sources of a cache made of a few choices, and no other file of the repository."""
-    ids = fcache.offered()
-    chosen = [(), tuple(fc.closure(['auto_gain'])), tuple(c for c in ids if c != 'nam'), ('nam', 'dist_mix'), tuple(ids)]
-    cache = fcache.make(STOCK, 'v0.0.0-test', 4, only=chosen, also=[tuple(c) for c in random_choices()])
+    """A copy of the page's files: the sources of a cache made of a few choices, and no other file of the repository. Its modules are
+    those of the smaller choices a release takes them from (fcache.make's quick ones, all of them would take minutes)."""
+    ids, quick = fcache.offered(), fcache.pinned(True)
+    chosen = [(), tuple(fc.closure(['auto_gain'])), tuple(c for c in ids if c != 'nam'), tuple(fc.closure(['nam', 'dist_mix'])), tuple(ids)]
+    also = [c for c in quick if len(c) < 4]
+    assert set(chosen) <= set(quick) and not set(also) & {tuple(c) for c in random_choices()}
+    cache = fcache.make(STOCK, 'v0.0.0-test', 4, only=chosen, also=also)
     for path in cache['sources']:
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / path, root / path)
@@ -203,7 +243,8 @@ def random_choices():
 @stock
 @clang
 def test_page_builds_the_commands_file(tmp_path):
-    """Without clang and from the page's files alone, for choices the cache was not made of too: byte for byte the command's file."""
+    """Without clang and from the page's files alone, for choices the cache was not made of too: byte for byte the command's file. A
+    module the released cache lacks (one that differs with what else is chosen) fails here."""
     root, cache = tmp_path, site(tmp_path)
     env = {k: v for k, v in os.environ.items() if not k.startswith(('HX_', 'HXTRA_', 'HELIX_'))}
 
@@ -258,6 +299,7 @@ def test_release_attaches_the_floors_file(tmp_path, monkeypatch):
     monkeypatch.setattr(release, 'git', lambda *a: '' if a[0] == 'status' or a[0] == 'rev-parse' and '-q' in a else
                         'https://github.com/example/hxtra.git' if a[0] == 'remote' else 'ready')
     monkeypatch.setattr(release.m4cache, 'make', lambda *a, **k: {'modules': {}, 'features': []})
+    monkeypatch.setattr(release.floor_cache, 'check_stock', os.path.abspath)
     monkeypatch.setattr(release.floor_cache, 'make', lambda stock, tag, n: {'stock': stock, 'release': tag, 'choices': [], 'modules': {},
                                                                           'md5': {}})
     calls = []

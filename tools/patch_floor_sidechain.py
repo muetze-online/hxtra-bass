@@ -129,7 +129,8 @@ def patch_dsp(l6ia_bytes, log=print):
             if r == rid:
                 row[k] = syms.get('G_' + entry, syms[entry])
         ldr += pa.pack_init_l32(addr, row)
-    log(f'[+] Helix Floor: Input Sidechain, DSP code at PM {pm:#x}, data at DM {dm:#x}: {'in DDR2' if nam else f'{hi - lo} words of Block 3'}; '
+    where = 'in DDR2' if nam else f'{hi - lo} words of Block 3'
+    log(f'[+] Helix Floor: Input Sidechain, DSP code at PM {pm:#x}, data at DM {dm:#x}: {where}; '
         + ', '.join(f'{n[5:].lower()} -> {v:#x}' for n, v in nexts.items()))
     return l6ia.rebuild_archive(l6ia_bytes, {2: l6ia.swap32(pa.inject_sharc_ldr_blocks(e2, ldr))})[0]
 

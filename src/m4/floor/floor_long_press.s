@@ -153,6 +153,8 @@ lp_event:                           @ r0 the event, r1 the controller
     strb r1, [r3, r7]
     cmp r0, #HELD
     bne pass
+    bl still_stomp
+    beq pass                        @ the mode changed while held: only the release goes on, as after a hold
     bl replay
     b pass
 press:
@@ -180,7 +182,9 @@ hold:
     cbz r0, out
     bl blink_start
     b out
-hold_lost:                          @ no action any more (the mode changed while held): the held-back press after all
+hold_lost:                          @ no action any more (its command or block changed while held): the held-back press after all
+    bl still_stomp
+    beq out                         @ in another mode it would be a press of what the footswitch does there: a preset, a bank
     bl replay
     b out
 touch:                              @ a touch hold of a footswitch held back or acted on: no "Assign block to FS?"
@@ -199,6 +203,20 @@ pass:
 out:
     add sp, #12
     pop {r4-r7, pc}
+
+still_stomp:                        @ Z set where footswitch r7 is no Stomp footswitch now, or in Customize (r5 the controller): its held-back press is dropped
+    push {r3, lr}
+    CALL LAYOUT
+    add.w r0, r0, r7, lsl #1
+    ldrb r0, [r0, #4]
+    subs r0, #STOMP
+    clz r0, r0
+    lsrs r0, r0, #5                 @ 1 for Stomp
+    ldrb.w r1, [r5, #CUSTOMIZE]
+    cbz r1, 1f
+    movs r0, #0
+1:  cmp r0, #0
+    pop {r3, pc}
 
 replay:                             @ footswitch r7's press through the stock handler (r5 the controller)
     push {lr}

@@ -1,5 +1,5 @@
 """tools/floor_choice.py: the choice of Floor features, the base it leads to, and what is said when it cannot be built.
-Without firmware: every feature alone, every pair and every selection of the features that take room (2 ** n of them) is resolved;
+Without firmware: every feature alone, every pair and a few thousand selections of the features that take room are resolved;
 the conflicts named are real and as small as they get; no text names a
 base. Gegenproben with made-up data: a feature with a need, a clash, too much room, freed room (what a new feature enters).
 With the base images (HELIX_FLOOR_HXF, HXTRA_FLOOR_BASE): ROOM is what the images have, and each base's largest choice is
@@ -7,6 +7,7 @@ built through the command line. Every pair as a real build: Werkzeuge/Firmware/f
 Not covered: the unit."""
 import itertools
 import os
+import random
 import sys
 from pathlib import Path
 
@@ -74,25 +75,60 @@ def test_singles_and_pairs(ids):
     assert ("screen_mirror" in plan.features) == ("screen_mirror" in ids and "nam" not in ids)
 
 
-def test_every_selection_that_takes_room():
-    """All selections of NAM and the features with NEEDS: built on the stock base where they fit without NAM, else on the Unbound
-    one where they fit, else refused, by floor_budget.check on the features written out here. (The other features take nothing,
-    so they change no answer.)"""
-    ids = [c for c in fc.CHOICES if c == "nam" or c in fb.NEEDS]
+def test_selections_that_take_room():
+    """Selections of NAM and the features with NEEDS, those of up to three, all but up to three, and 2 000 between (every one of them
+    would be twice as many with each new feature): built on the stock base where they fit without NAM, else on the Unbound one
+    where they fit, else refused, by floor_budget.check on the features written out here. (The other features take nothing, so
+    they change no answer.)"""
+    ids, rng = [c for c in fc.CHOICES if c == "nam" or c in fb.NEEDS], random.Random(3)
 
     def over(names, base):
         return bool(fb.check(fc.room(base), sorted(names)))
-    seen = {True: 0, False: 0}
-    for n in range(len(ids) + 1):
-        for sel in itertools.combinations(ids, n):
-            closed = set(sel) | ({"dist_mix"} if "auto_gain" in sel else set())
-            base = fc.base_for(sel)
-            seen[base is not None] += 1
-            stock_ok = "nam" not in closed and not over(closed, "stock")
-            unbound_ok = not over(closed - {"nam", "screen_mirror"}, "unbound")
-            assert base == ("stock" if stock_ok else "unbound" if unbound_ok else None), sel
-    beside_nam = len(ids) - 1 - len(BLOCK3)
-    assert seen == {True: 2 ** (len(ids) - 1) + 2 ** beside_nam, False: 2 ** (len(ids) - 1) - 2 ** beside_nam}
+    few = [set(c) for n in range(4) for c in itertools.combinations(ids, n)]
+    for sel in few + [set(ids) - c for c in few] + [set(rng.sample(ids, rng.randint(4, len(ids) - 4))) for _ in range(2000)]:
+        closed = sel | ({"dist_mix"} if "auto_gain" in sel else set())
+        base = fc.base_for(sel)
+        stock_ok = "nam" not in closed and not over(closed, "stock")
+        unbound_ok = not over(closed - {"nam", "screen_mirror"}, "unbound")
+        assert base == ("stock" if stock_ok else "unbound" if unbound_ok else None), sel
+        assert (base is None) == ("nam" in sel and bool(sel & BLOCK3)), sel
+
+
+@pytest.mark.parametrize("bases", [("stock",), ("unbound",), ("stock", "unbound")], ids="+".join)
+def test_clashes_leave_no_group_out(new, monkeypatch, bases):
+    """fc.clashes looks only at the features that take what is short; here against every selection of ten, some of which share a copy,
+    with less and less room."""
+    new("a", dict(block3=20, m4=900))
+    new("b", dict(block3=20), needs=("a",))
+    new("c", dict(meta=30_000, m4=1_500))
+    new("d", {}, needs=("c",))
+    new("freed", dict(meta=-8_000), auto=lambda base, names: base == "unbound")
+    ids, rng, found = ["nam", "click", "fx_gate", "gr", "auto_gain", "dist_mix", "a", "b", "c", "d"], random.Random(4), []
+    ids, pinned = fc.ordered(ids), {b: fc.room(b) for b in fo.BASES}
+    every = [frozenset(s) for n in range(1, len(ids) + 1) for s in itertools.combinations(ids, n)]
+    every = [s for s in every if set(fc.closure(s)) == s]
+    for _ in range(40):
+        less = {b: {r: v if isinstance(v, bool) or r == "strings_back" else int(v * rng.choice((1, 1, 0.5, 0.1, 0.02))) for r, v in pinned[b].items()}
+                for b in pinned}
+        monkeypatch.setattr(fc, "room", less.get)
+        good = {s for s in every if any(fc.fits(fc.ordered(s), b) for b in bases)}
+        if any(s < g for g in good for s in set(every) - good):
+            continue                            # one more feature makes room (click beside gr, floor_budget.SHARED): no groups say that
+        groups = [set(g) for g in fc.clashes(ids, bases)]
+        assert not any(g < h for g in groups for h in groups)
+        for s in every:
+            assert (s in good) == (not any(g <= s for g in groups)), (less, s)
+        found.append(len(groups))
+    assert len(found) > 9 and len(set(found)) > 3
+
+
+def test_clashes_take_no_time_where_nothing_is_short(monkeypatch):
+    """What every feature takes at once fits on the base with NAM: a handful of looks, not one for each selection."""
+    looks, fits = [], fc.fits
+    monkeypatch.setattr(fc, "fits", lambda *a: looks.append(a) or fits(*a))
+    assert fc.fits(fc.ordered(fc.CHOICES), "unbound"), "something is short now: count anew"
+    looks.clear()
+    assert fc.clashes(list(fc.CHOICES), ("stock", "unbound")) == [] and len(looks) < 50
 
 
 def test_conflicts_are_all_named(new):

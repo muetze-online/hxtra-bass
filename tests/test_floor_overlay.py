@@ -220,17 +220,24 @@ def test_dist_mix(monkeypatch, tmp_path, base):
 WITH = {"auto_gain": ["dist_mix"], "menu": ["tuner"], "label_color": ["tuner"], "virtual": ["virtual_test"], "blocks_off": ["click"]}     # what a feature needs before it
 
 
+@pytest.mark.parametrize("base", ["stock", "unbound"])
 @pytest.mark.parametrize("feature", [n for n in fo.FEATURES])
-def test_m4_needs(feature):
-    """Each feature built alone on the stock base (with what it needs, WITH) grows segment 0 of Entry 0, the M4 cave, by no
-    more than floor_budget.NEEDS counts for it and what it needs: a module there that NEEDS leaves out is caught (dsp_meter's
-    1 988 B were, 2026-12-21)."""
-    data = kp.load_l6ia_from_any(need("stock"))[0]
+def test_m4_needs(feature, base):
+    """Each feature built alone (with what it needs, WITH) takes no more of the M4 cave than floor_budget.NEEDS counts for it and
+    what it needs, on the stock base what segment 0 of Entry 0 grows by, on the Unbound base what it takes of the hole: a module
+    that NEEDS leaves out is caught (dsp_meter's 1 988 B were, 2026-12-21; nam_title's, on the Unbound base only, 2026-12-30)."""
+    if (feature, base) == ("screen_mirror", "unbound"):
+        pytest.skip("the base has its own mirror")
+    data = kp.load_l6ia_from_any(need(base))[0]
     names = WITH.get(feature, []) + [feature]
-    seg0 = lambda d: kp._parse_e0_segments(kp.get_entry_swapped(d, 0))[0][2]  # noqa: E731
-    grown = seg0(fo.overlay(data, names)) - seg0(data)
+
+    def used(d):
+        e0 = kp.get_entry_swapped(d, 0)
+        free = pm.hole(e0)
+        return -free[1] if free else kp._parse_e0_segments(e0)[0][2]
+    grown = used(fo.overlay(data, names)) - used(data)
     counted = sum(fb.NEEDS.get(n, {}).get("m4", 0) for n in fo.with_menu(names))
-    assert grown <= counted, f"{feature}: segment 0 +{grown} B, NEEDS {counted} B"
+    assert grown <= counted, f"{feature}: {grown} B on the {base} base, NEEDS {counted} B"
 
 
 HOLE_FEATURES = ["phones", "midi_block", "dist_mix", "auto_gain", "dsp_meter", "dsp_browser", "inst_level", "virtual_test", "edit_keep"]          # those with M4 code by add_code (and menu, virtual with them)
