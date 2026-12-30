@@ -220,6 +220,14 @@ def test_dist_mix(monkeypatch, tmp_path, base):
 WITH = {"auto_gain": ["dist_mix"], "menu": ["tuner"], "label_color": ["tuner"], "virtual": ["virtual_test"], "blocks_off": ["click"]}     # what a feature needs before it
 
 
+def used(d):
+    """The M4 cave's bytes taken in the image d: the hole's on the Unbound base (counted down, only differences mean anything), segment
+    0's length on the stock base."""
+    e0 = kp.get_entry_swapped(d, 0)
+    free = pm.hole(e0)
+    return -free[1] if free else kp._parse_e0_segments(e0)[0][2]
+
+
 @pytest.mark.parametrize("base", ["stock", "unbound"])
 @pytest.mark.parametrize("feature", [n for n in fo.FEATURES])
 def test_m4_needs(feature, base):
@@ -230,11 +238,6 @@ def test_m4_needs(feature, base):
         pytest.skip("the base has its own mirror")
     data = kp.load_l6ia_from_any(need(base))[0]
     names = WITH.get(feature, []) + [feature]
-
-    def used(d):
-        e0 = kp.get_entry_swapped(d, 0)
-        free = pm.hole(e0)
-        return -free[1] if free else kp._parse_e0_segments(e0)[0][2]
     grown = used(fo.overlay(data, names)) - used(data)
     counted = sum(fb.NEEDS.get(n, {}).get("m4", 0) for n in fo.with_menu(names))
     assert grown <= counted, f"{feature}: {grown} B on the {base} base, NEEDS {counted} B"
@@ -287,14 +290,31 @@ def test_all_on_unbound(monkeypatch, tmp_path):
     """Every feature the Unbound base has room for, together, through main: budget, integrity check, partition guard."""
     names = [n for n in fo.FEATURES if n != "screen_mirror"]      # the base has its own mirror
     out = tmp_path / "out.hxf"
+    took = {}                                                     # the M4 cave's bytes of the two that grow with every setting
+
+    def measured(name):
+        build = fo.FEATURES[name]
+
+        def patch(data, *a):
+            done = build(data, *a)
+            took[name] = used(done) - used(data)
+            return done
+        monkeypatch.setitem(fo.FEATURES, name, patch)
+    measured("virtual")
+    measured("menu")
     run(monkeypatch, need("unbound"), out, names)
+    for name, size in took.items():                               # with every setting there is
+        assert 0 < size <= fb.NEEDS[name]["m4"], (name, size)
+    assert len(took) == 2
     a, b = kp.load_l6ia_from_any(need("unbound"))[0], kp.load_l6ia_from_any(str(out))[0]
     room = fb.free(a, fo.BASES["unbound"])
     assert not fb.check(room, ["gr"]) and not fb.check(room, names)
     names = fo.with_menu(names)
-    for r, i in (("meta", 4), ("db", 5)):
-        counted = sum(fb.NEEDS.get(n, {}).get(r, 0) for n in names) - fb.shared(r, names, room["strings_back"])
+    needs = fb.needs_on(room)                                      # with NAM: NAM_NEEDS' Entry 2
+    for r, i in (("entry2", 2), ("meta", 4), ("db", 5)):
+        counted = sum(needs.get(n, {}).get(r, 0) for n in names) - fb.shared(r, names, room["strings_back"])
         assert len(kp.get_entry_swapped(b, i)) - len(kp.get_entry_swapped(a, i)) <= counted, r
+    assert 0 < used(b) - used(a) <= sum(needs.get(n, {}).get("m4", 0) for n in names)
     wa, wb = state_words(a), state_words(b)
     assert all(wb[n][:len(v)] == v for n, v in wa.items())          # the base's records as they are (its NAM block's eight: the Stomp's word)
     new = [w for n, v in wb.items() for w in v[len(wa.get(n, ())):]]

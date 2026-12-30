@@ -1,9 +1,10 @@
-"""ssim's number helpers."""
+"""ssim's number helpers, and the flow of a program in internal RAM and in DDR2 (VISA)."""
 import json
 from pathlib import Path
 
 import pytest
 
+import sasm
 import ssim
 
 
@@ -37,3 +38,43 @@ def test_recips_is_close_to_one_over_x():
     for x in (1.0, 1.5, 3.0, 100.0, -0.25):
         r = ssim.b2f(ssim.recips_hw(ssim.f2b(x)))
         assert r == pytest.approx(1 / x, rel=1 / 128)
+
+
+# a counted loop with a call and a delayed call in it, then a delayed jump: R0..R3 count what ran
+FLOW = """
+.section pm {at:#x}
+    R0 = 0;
+    R1 = 0;
+    R2 = 0;
+    R3 = 0;
+    LCNTR = 5, DO last UNTIL LCE;
+    CALL sub;
+    CALL sub (DB);
+    R0 = R0 + 1;
+    R0 = R0 + 1;
+    R1 = R1 + 1;
+    NOP;
+    NOP;
+last:
+    R1 = R1 + 1;
+    JUMP done (DB);
+    R2 = R2 + 1;
+    R2 = R2 + 1;
+    R3 = R3 + 1;
+done:
+    RTS;
+sub:
+    R2 = R2 + 1;
+    RTS;
+"""
+
+
+@pytest.mark.parametrize("blocks", (False, True))
+@pytest.mark.parametrize("at", (0x90000, sasm.DDR_VISA), ids=("on-chip", "ddr2"))
+def test_loop_call_and_delayed_branches(monkeypatch, at, blocks):
+    """In DDR2 an instruction takes three addresses: the loop's end, the return addresses and the delay slots count by them."""
+    monkeypatch.setattr(ssim, "BLOCKS", blocks)
+    s = ssim.Sim()
+    s.load(sasm.assemble(FLOW.format(at=at))[0])
+    s.call(at, limit=1000)
+    assert s.u[:4] == [10, 10, 12, 0]

@@ -24,7 +24,7 @@ from floor_images import machine
 
 pytestmark = pytest.mark.firmware
 BASES = ('stock', 'unbound')
-EVERY = 'click,di_blend,fx_gate,gate_sidechain,overload_guard'
+EVERY = ','.join(n for n, need in bud.NEEDS.items() if need.get('block3'))      # every feature with DSP code
 
 
 @pytest.fixture(scope='module', params=BASES)
