@@ -21,6 +21,7 @@ import floor_sharc  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import l6ia  # noqa: E402
 import patch_dist  # noqa: E402
+import patch_floor_midi  # noqa: E402
 import patch_floor_phones as ph  # noqa: E402
 import test_click as tc  # noqa: E402
 import test_firmware_tables as ft  # noqa: E402
@@ -525,9 +526,9 @@ def test_a_root_without_room_is_refused(images, monkeypatch):
 
 
 def test_together(images):
-    """With midi_block, volume_off, dist_mix and (stock) click: every ID once, the block as alone, the whole as the budget counts it."""
+    """With click, midi_block, volume_off and dist_mix: every ID once, both blocks as alone, the whole as the budget counts it."""
     name, a, alone = images
-    names = (['click'] if name == 'stock' else []) + ['phones', 'midi_block', 'volume_off', 'dist_mix']
+    names = ['click', 'phones', 'midi_block', 'volume_off', 'dist_mix']
     b = Image(fo.overlay(a.data, names))
     ids = [r[1] for r in ft.table1(b.e0, ft.FLOOR)]
     assert [ids.count(i) for i in (517, 518)] == [1, 1], 'preset IDs'
@@ -538,7 +539,8 @@ def test_together(images):
     assert len(b.b0) - len(a.b0) <= sum(bud.NEEDS[n].get('blob0', 0) for n in names)
     assert not bud.check(room, names)
 
-    def view(i):
-        m = i.model(ph.NAME)
-        return repr([{k: v for k, v in p.items() if k != 'off'} for p in m['params']]), m['meta'], knob_ways(i.blob(ph.NAME))
-    assert view(b) == view(alone)
+    def view(i, block):
+        m = i.model(block)
+        return repr([{k: v for k, v in p.items() if k != 'off'} for p in m['params']]), m['meta'], knob_ways(i.blob(block))
+    assert view(b, ph.NAME) == view(alone, ph.NAME)
+    assert view(b, patch_floor_midi.NAME) == view(Image(fo.overlay(a.data, ['midi_block'])), patch_floor_midi.NAME)
