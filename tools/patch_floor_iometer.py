@@ -22,7 +22,8 @@ digital output's level, and behind the DSP Mic/Line and Instrument/Line.
 After di_blend, gate_sidechain and overload_guard (rows, Block 3), after every feature on the Home paint (dsp_meter, bpm, gr, preset_color)
 and after inst_level, whose level function it finds; before virtual and menu.
 Checked 2026-12-26: tests/test_floor_io_meter.py (both emulators, on the built images of both bases). A Helix Floor
-boots its Entry 2 beside NAM (from RAM); the meters' readings are not checked on a unit yet."""
+boots its Entry 2 beside NAM (from RAM). Checked on a unit 2026-12-30, from RAM: a clipped Guitar In fills the IN bar to its
+red top at Instrument Level 0, -3, -6 and -12 dB."""
 import hashlib
 import math
 import os
