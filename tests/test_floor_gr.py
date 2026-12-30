@@ -24,7 +24,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import rgb555  # noqa: E402
+from floor_images import home_paint, rgb555  # noqa: E402
 import floor_budget as bud  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import floor_setting_ids as ids  # noqa: E402
@@ -171,12 +171,12 @@ def test_image(images, names):
     at = sym['gr_else']
     if 'exp_display' in names:          # EXP Display's word: where its settings are
         side, (_, ep_sym) = sym['gr_exp'], ep.module()
-        assert img.words(va + side) == (img.words(g.PAINT_LIT)[0] - 1 - ep_sym['exp_home'] + ep_sym['exp_data'] + ep.D_SIDE,)
-        assert img.words(img.words(g.PAINT_LIT)[0] - 1 - ep_sym['exp_home'] + ep_sym['exp_gr_top']) == (va + sym['gr_top'],) and side == sym['gr_top'] + 4
+        assert img.words(va + side) == (home_paint(img.e0) - 1 - ep_sym['exp_home'] + ep_sym['exp_data'] + ep.D_SIDE,)
+        assert img.words(home_paint(img.e0) - 1 - ep_sym['exp_home'] + ep_sym['exp_gr_top']) == (va + sym['gr_top'],) and side == sym['gr_top'] + 4
         code = code[:side] + img.rd(va + side, 4) + code[side + 4:]
     if 'io_meter' in names:             # I/O Meters' word: where its setting is
         _, io_sym = io.module()
-        home = img.words(g.PAINT_LIT)[0]
+        home = home_paint(img.e0)
         if 'exp_display' in names:
             home = img.words(home - 1 - ep_sym['exp_home'] + ep_sym['exp_next_home'])[0]
         word = sym['gr_io']
@@ -184,7 +184,7 @@ def test_image(images, names):
         code = code[:word] + img.rd(va + word, 4) + code[word + 4:]
     assert img.rd(va, at) == code[:at] and img.rd(va + at + 12, len(code) - at - 12) == code[at + 12:]
     assert img.rd(g.ENTRIES, 20) == fm.jump(va + sym['gr_tick']) + fm.jump(va + sym['gr_panel']) + struct.pack('<I', va + sym['gr_covered'])
-    first = img.words(g.PAINT_LIT)[0]
+    first = home_paint(img.e0)
     if 'exp_display' in names:          # EXP Display's paint runs the ones before it first
         _, ep_sym = ep.module()
         first = img.words(first - 1 - ep_sym['exp_home'] + ep_sym['exp_next_home'])[0]
