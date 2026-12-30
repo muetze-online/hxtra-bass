@@ -612,6 +612,8 @@ def test_the_meter_beside_the_lower_text(make):
 def test_the_picture_ids(base):
     """The pictures of an output to path 2 are the tall ones, and the only ones."""
     import image_store
+    if im.base(base) is None:
+        pytest.skip(f'{im.VARS[base]} not set or no clang')
     e8 = kp.get_entry_swapped(im.base(base), 8)
     names = image_store.names(e8)
     assert [i for i, n in enumerate(names) if n.startswith(b'Block_OutPath2')] == list(range(0xa6, 0xb8))
