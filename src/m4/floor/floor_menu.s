@@ -74,6 +74,7 @@
 .equ DIM_ICON, 690
 .equ VIRTUAL, 0xcc                  @ floor_setting_ids.VIRTUAL_IDS: a change of one is told as its container's
 .equ VIRTUAL_COUNT, 0xfa - VIRTUAL
+.equ HX_NAME_LENGTH, 6              @ of hx_name, without its 0
 
 
 .thumb_func
@@ -293,7 +294,7 @@ clear7:
     blx r3
     mov r0, r5
     adr.w r1, hx_name
-    movs r2, #5
+    movs r2, #HX_NAME_LENGTH
     ldr r3, =SET_TEXT
     blx r3
     pop {r4, r5, r6, pc}
@@ -523,6 +524,9 @@ hx_titles:
 mn_hx_name:
 hx_name:
     .asciz "LoXtra"
+.if . - hx_name - 1 - HX_NAME_LENGTH
+.error "HX_NAME_LENGTH is not the name's length"
+.endif
     .align 3
 .global mn_w7
 mn_w7:                              @ HXtra's cell's image and label widgets

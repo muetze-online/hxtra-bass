@@ -22,7 +22,7 @@
 @ a level in steps of 0.5 dB, two's complement: all zero is instrument 1 and 0 dB everywhere. The records hold this XOR the
 @ stock's default of their ID (100 and 1), which every unit has in its saved settings before it first runs this.
 @ Each enters through an 8-byte jump over a firmware function's first instructions, which are replayed here, or goes on to the feature that
-@ had the place before (il_set_else, il_reset_else, il_text_else: the build writes them).
+@ had the place before (il_reset_else, il_text_else: the build writes them; nothing has the setter before this one).
 .syntax unified
 .thumb
 .fpu fpv4-sp-d16
@@ -162,10 +162,6 @@ il_set:
     pop {r4, r5, pc}
 
 set_before:
-    ldr r12, il_set_else
-    cmp.w r12, #0
-    it ne
-    bxne r12
     push.w {r4-r11, lr}
     mov r5, r1
     sub sp, #0x34
@@ -949,9 +945,7 @@ db:                                 @ (steps, out): "0.0dB", "+6.5dB", "-12.0dB"
 .balign 4
 il_names:                           @ the Entry 3 strings of inputGain.0 and .1 (the build writes them)
     .word 0, 0
-il_set_else:                        @ 0, or the build writes the function that had the place before (Thumb)
-    .word 0
-il_reset_else:
+il_reset_else:                      @ 0, or the build writes the function that had the place before (Thumb)
     .word 0
 il_text_else:
     .word 0

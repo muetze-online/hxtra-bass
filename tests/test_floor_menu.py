@@ -315,7 +315,7 @@ def test_cell(m4emu, images):
     label = w + 0x50
     assert by['label_init'][:2] == (label, label + 0x30) and by['label_pos'][:3] == (label, 490, 283)
     assert by['set_colour'][:2] == (label, 0x666666) and by['label_buffer'][:2] == (label, label + 0x58)
-    assert by['set_text'][0] == label and cstr(m, by['set_text'][1]) == b'LoXtra' and by['set_text'][2] == 5
+    assert by['set_text'][0] == label and cstr(m, by['set_text'][1]) == b'LoXtra' and by['set_text'][2] == len(b'LoXtra')
     assert [m.reg(f'r{k}') for k in range(4, 12)] == regs
 
     h.enter('mn_paint7', struct.pack('<8I', *regs[:7], RETURN | 1), r4=0x400)

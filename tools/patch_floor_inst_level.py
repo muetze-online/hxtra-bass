@@ -38,7 +38,7 @@ PAD_TOP = 50                                    # the Guitar Pad's last value, +
 LABELS, LABEL_LEN = (0x28097c58, 0x28098acc), 27    # long and short labels, IDs 0..0x88
 JUMPS = (                                       # a firmware function's start, its first bytes, our entry, where one before us goes
     (0x28118c88, '2de9f04184b01646', 'il_select', None, "a path's source to the app"),
-    (0x2814f448, '2de9f04f0d468db0', 'il_set', 'il_set_else', "the Global Settings' setter"),
+    (0x2814f448, '2de9f04f0d468db0', 'il_set', None, "the Global Settings' setter"),
     (0x28150efc, 'f8b50f480f4c05f0', 'il_reset', 'il_reset_else', 'every Global Setting to its default'),
     (0x28150cb0, '2de9f04196b00e46', 'il_turn', None, "a setting's knob"),
     (0x28150930, '10b5882982b01346', 'il_click', None, 'a setting to its default'),
