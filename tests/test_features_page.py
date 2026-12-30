@@ -44,9 +44,12 @@ def test_page_files_exist():
 
 def test_every_demo_slot_has_sized_media():
     # Sized media keep the layout still while the demos load, so an anchor lands on its section.
-    slots = re.findall(r'<!-- demo: [^>]*-->\n\s*<div class="demos[^"]*">(.*?)</div>', page(), re.S)
+    # A slot's first group follows its comment; the Helix Floor's group, where there is one, follows that.
+    slots = re.findall(r'<!-- demo: [^>]*-->\n\s*<div class="demos[^>]*>', page())
     assert len(slots) == page().count("<!-- demo:") > 0
-    for slot in slots:
+    groups = re.findall(r'<div class="demos[^>]*>(.*?)</div>', page(), re.S)
+    assert len(groups) >= len(slots)
+    for slot in groups:
         media = re.findall(r"<(?:img|video)\s+[^>]*>", slot)
         assert media and all(re.search(r'width="\d+"', m) and re.search(r'height="\d+"', m) for m in media)
 
