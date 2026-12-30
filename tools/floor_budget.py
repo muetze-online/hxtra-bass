@@ -94,7 +94,7 @@ NEEDS = {
     'long_press': dict(m4=1_664),
     'looper': dict(m4=208),
     # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2026-12-23 on both bases
-    'inst_level': dict(m4=2_124),
+    'inst_level': dict(m4=2_148),
     # HXtra's category (patch_floor_menu): its texts, tables and titles behind segment 0 of Entry 0, 16 B a choice: every setting
     # of 2026-12-24 makes 2 500 B, the rest is for more
     'menu': dict(m4=3_000),
