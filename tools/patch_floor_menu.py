@@ -21,7 +21,8 @@ The category half of the module, the addresses, the stock bytes and the grid's n
 settings.py and m4/settings.s at a8e57c1 (github.com/Suddl3/hx-unbound-floor, by headnoodle, GPL-3.0). The module sits in the unused
 Entry 2 copy right under the GR Meter's entries (patch_floor_gr.ENTRIES), its table, texts, pages and titles behind segment 0 or in the
 Unbound base's hole (patch_floor_mirror.add_code): they grow with every setting, the window does not.
-Checked 2026-12-20: tests/test_floor_menu.py (emulator, on the built image). Not yet run on a unit."""
+Checked 2026-12-20: tests/test_floor_menu.py (emulator, on the built image). On a unit 2026-12-29 (beside
+NAM, by hand): the category LoXtra as meant."""
 import hashlib
 import math
 import os
@@ -48,6 +49,8 @@ RANGES = {sid: (top, default) for sid, _, top, default in il.SETTINGS}     # ran
 for sid, _, choices, default in vs.settings(vs.SETTINGS):     # the virtual settings: either
     (RANGES if isinstance(choices, int) else INTS)[sid] = choices, default
 RANGES[il.PAD] = (il.PAD_TOP, 0)                # the stock's own setting, wider with inst_level (table)
+WITH_SETTINGS = ('dsp_meter', 'tap_color', 'tuner', 'gr', 'breathing_line', 'preset_color', 'inst_level')   # features with settings in
+# spare store IDs; those of patch_floor_virtual.SETTINGS have virtual ones
 PAGES = (                                       # title, IDs (at most six)
     (b'LoXtra: Breathing Line', tuple(s[0] for s in bl.SETTINGS)),
     (b'LoXtra: Meters', tuple(s[0] for s in gr.SETTINGS + dm.SETTINGS + vs.IO_SETTINGS)),
@@ -256,8 +259,8 @@ def patch(l6ia_bytes, log=print):
     ids = own(rd)
     show = pages(set(ids) - placed(rd))
     if not show:
-        raise SystemExit('patch_floor_menu.py: the image has no setting for the category (menu goes with auto_gain, dsp_meter, '
-                         'tap_color, bpm, tuner, gr, breathing_line, preset_color, long_press or inst_level)')
+        raise SystemExit('patch_floor_menu.py: the image has no setting for the category (menu goes with '
+                         f'{", ".join([*vs.SETTINGS, *WITH_SETTINGS])})')
 
     size = len(data(ids, show, 0)[0])
     out, at = add_code(bytes(e0), b'\xff' * size)     # its place, then what depends on it
@@ -278,6 +281,6 @@ def patch(l6ia_bytes, log=print):
         put(site, struct.pack('<I', va + sym[name]))
     e9 = draw_icon(kp.get_entry_swapped(l6ia_bytes, E_INDEX), kp.get_entry_swapped(l6ia_bytes, E_PIXELS))
     log(f'[+] Helix Floor: Global Settings > LoXtra, {len(code)} B of M4 code at {va:#x}, {size} B of texts and tables at {at:#x}; '
-        + '; '.join(f'{t.decode()[7:]}: {", ".join(map(str, p))}' for t, p in show)
+        + '; '.join(f'{t.decode().split(": ", 1)[1]}: {", ".join(map(str, p))}' for t, p in show)
         + f'; value text {"before " + hex(before_text) if before_text else "jump"}')
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0), E_PIXELS: e9})[0]

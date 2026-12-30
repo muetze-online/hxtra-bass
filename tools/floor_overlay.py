@@ -5,12 +5,13 @@ The Floor build is a layer of features on a base, chosen by the file passed (BAS
   stock    Line 6's Helix Floor 3.80.0 (the default, muetze 2026-12-11): the SHARC's Block 3 keeps 3 430 words free
            per DSP for the features' DSP code
   unbound  an image built by HX Unbound Floor (github.com/Suddl3/hx-unbound-floor), for NAM: its NAM A2 Lite for the
-           Floor's two DSPs fills Block 3 but 36 words, so features with DSP code do not fit there. tools/floor_unbound.py
+           Floor's two DSPs fills Block 3 but 36 words, so DSP code goes to DDR2 there. tools/floor_unbound.py
            makes it from the stock file (the images of that project's own setup page carry its metronome and browsing
            settings, whose settings menu takes the places and store IDs of ours: refused)
 Any other base is refused, so the addresses each feature checks hold.
 On the Unbound base (NAM) every feature builds but screen_mirror (it has its own), all together too: the DSP code of click,
-di_blend, fx_gate and gate_sidechain goes to DDR2 there (tools/floor_sharc.py; 2026-12-23, not yet run on a unit).
+di_blend, fx_gate, gate_sidechain, overload_guard and io_meter goes to DDR2 there (tools/floor_sharc.py; run on a unit
+2026-12-25 and -26).
 
   floor_overlay.py <base.hxf> -o <out.hxf> [--features a,b]   (HX_FLOOR_FEATURES: the same list)
 
@@ -255,7 +256,7 @@ FEATURES = {          # name -> function(l6ia bytes) -> l6ia bytes, applied in t
 }
 
 
-WITH_SETTINGS = ('dsp_meter', 'tap_color', 'tuner', 'gr', 'breathing_line', 'preset_color', 'inst_level')      # these bring menu with them
+WITH_SETTINGS = patch_floor_menu.WITH_SETTINGS      # these bring menu with them
 
 
 def with_menu(names):
