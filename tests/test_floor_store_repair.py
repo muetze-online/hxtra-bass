@@ -46,11 +46,12 @@ def images():
 
 class Disk:
     """The eMMC and the pool of sector buffers under the sector file code. after_read: what another task does while the store
-    waits for a read; .used, .most: pool buffers out now and at most."""
+    waits for a read; .fails: reads until one fails; .free, .most: the pool's buffers left, and at most out."""
     READ, WRITE, GET, PUT, SIZE = 0x1000504c, 0x10005194, 0x10004a5c, 0x10004a88, 0x200
 
     def __init__(self):
         self.bytes, self.written, self.after_read, self.free, self.most = {}, set(), None, [POOL + i * 0x200 for i in range(10)], 0
+        self.fails = 0
 
     def on(self, m):
         m.stub(self.READ, self.read)
@@ -65,6 +66,10 @@ class Disk:
 
     def read(self, m):
         to, at, n = m.reg('r0'), m.reg('r1') * 0x200, m.reg('r2') * 0x200
+        if self.fails:
+            self.fails -= 1
+            if not self.fails:
+                return m.reg('r0', -5)
         m.write(to, bytes(self.bytes.get(at + i, 0) for i in range(n)))
         if self.after_read:
             self.after_read(m)
@@ -214,8 +219,73 @@ def test_a_write_that_ends_during_the_open(m4emu, images, names):
     assert s.m.call(SIZE, STORE, FILE) == len(OLD) and s.m.u32(WRITERS) == 0 and not s.flash.written
 
 
+OPENS = {'size': lambda s: s.m.call(SIZE, STORE, FILE), 'check': lambda s: s.m.call(CHECK, STORE, FILE),
+         'read': lambda s: s.m.call(OPEN, STORE, FILE, 0, OTHER), 'write': lambda s: s.m.call(OPEN, STORE, FILE, 1, OTHER)}
+
+
+def spoil(s, copy):
+    for i in range(12):
+        s.flash.bytes[s.header(FILE, copy) + i] = 0x5a
+
+
+@pytest.mark.parametrize('names', CASES)
+@pytest.mark.parametrize('how', OPENS)
+@pytest.mark.parametrize('broken', [None, 0, 1])
+def test_a_failed_open_gives_its_buffer_back(m4emu, images, names, how, broken):
+    """The k-th read of an open fails, for every k until it goes through, with both copies good or one to repair: the error comes
+    back, a good copy's header stays (the stock repair writes the bad one's with its first sector), the pool has all its buffers,
+    and the file opens after it. But for the second read of a repair: the stock repair opens the file a second time with a buffer
+    of the pool and keeps that when this open fails, with our code or without."""
+    s, failed, good = Store(m4emu, images[names]), 0, [c for c in (0, 1) if c != broken]
+    for k in range(1, 80):
+        if broken is not None:
+            spoil(s, broken)
+        s.flash.fails, before = k, [bytes(s.flash.bytes[s.header(FILE, c) + i] for i in range(12)) for c in good]
+        r = OPENS[how](s)
+        if s.flash.fails:                       # it needed fewer reads
+            s.flash.fails = 0
+            break
+        assert r >= 0x80000000, k
+        failed += 1
+        assert len(s.flash.free) == 10 - (k == 2 and broken is not None) and s.m.u32(WRITERS) == 0, k
+        s.flash.free = [POOL + i * 0x200 for i in range(10)]
+        assert before == [bytes(s.flash.bytes[s.header(FILE, c) + i] for i in range(12)) for c in good], k
+    else:
+        pytest.fail('no open went through')
+    assert failed >= (1 if broken is None else 3)
+    if how in ('read', 'write'):
+        s.m.call(CLOSE, OTHER)
+    s.write(FILE, NEW)
+    assert s.read(FILE) == NEW and len(s.flash.free) == 10
+
+
+@pytest.mark.parametrize('names', CASES)
+def test_failed_opens_do_not_use_up_the_pool(m4emu, images, names):
+    s = Store(m4emu, images[names])
+    for _ in range(12):
+        s.flash.fails = 1
+        assert s.m.call(SIZE, STORE, FILE) >= 0x80000000
+    assert s.ok(SIZE, STORE, FILE) == len(OLD)
+    left, s.flash.free = s.flash.free, []       # the pool is empty: the open fails, and gives nothing back
+    assert s.m.call(SIZE, STORE, FILE) >= 0x80000000 and not s.flash.free
+    s.flash.free = left
+    assert s.ok(SIZE, STORE, FILE) == len(OLD) and len(s.flash.free) == 10
+
+
+def test_the_stock_repair_keeps_a_buffer(m4emu, images):
+    """The one buffer our code leaves out of the pool is lost in the stock image as well: at the repair's own open."""
+    lost = []
+    for k in range(1, 6):
+        s = Store(m4emu, images[''])
+        spoil(s, 0)
+        s.flash.fails = k
+        assert s.m.call(SIZE, STORE, FILE) >= 0x80000000
+        lost.append(10 - len(s.flash.free))
+    assert lost == [0, 1, 0, 0, 0]
+
+
 def test_only_the_open_changes(images):
-    """The store's code but for the two jumps and the one instruction is stock."""
+    """The store's code but for the three jumps and the one instruction is stock."""
     import patch_floor_mirror as fm
     import patch_floor_store_repair as sr
     lo, n = 0x28111000, 0x2000
