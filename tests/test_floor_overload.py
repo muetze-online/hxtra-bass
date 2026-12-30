@@ -138,8 +138,8 @@ class Clock(ssim.Sim):
         super().wr(a, v)
 
 
-def wait(built, bucket, third=True, worker_busy=False, frame0=F0, lengths=(10, 10), role=0, packets=0):
-    """(sim, symbols, releases) after the guard was called with the semaphore's count at 1: stopped where the audio task runs, or
+def wait(built, bucket, third=True, worker_busy=False, frame0=F0, lengths=(10, 10), role=0, packets=0, count=1):
+    """(sim, symbols, releases) after the guard was called with the semaphore's count: stopped where the audio task runs, or
     sleeps."""
     name, _, image = built
     secs, syms = po.assembled(*place(name))
@@ -164,7 +164,7 @@ def wait(built, bucket, third=True, worker_busy=False, frame0=F0, lengths=(10, 1
     s.u[M5], s.u[M6], s.u[M7], s.u[M13], s.u[M14], s.u[MODE1] = 0, 1, 0xFFFFFFFF, 0, 1, IRPTEN
     s.u[EMU] = 2_000_000
     s.wr(syms['AY_L'], 1_850_000)
-    s.wr(SEM, 1), s.wr(SEM + 1, 1)
+    s.wr(SEM, count), s.wr(SEM + 1, 1)
     s.wr(READY + 2, 0xc4cf8), s.wr(0xc4cf8, 0x5a)
     s.wr(WORKER_Q, WORKER_Q if worker_busy else 0xc4d06)
     s.wr(READY, 0xc4cfa), s.wr(0xc4cfa, 0xc7660), s.wr(0xc7660, 0xc1002 if third else READY), s.wr(0xc1002, READY)
@@ -239,9 +239,23 @@ def test_nobody_waiting_resets_the_bucket(built):
     assert s.pc == RUN and signed(s.rd(syms['AY_B'])) == 160_000 and s.rd(syms['AY_N']) == 0
 
 
+def test_a_dropped_block_takes_the_releases_already_counted_with_it(built):
+    s, *_ = wait(built, 5, count=2)
+    assert s.pc == SLEEP and s.rd(SEM) == 0
+
+
+def test_the_bucket_is_capped(built):
+    s, syms, _ = wait(built, 2_000_000)
+    assert s.pc == RUN and s.rd(syms['AY_B']) == 1_280_000
+
+
 def test_worker_time_is_not_credited(built):
-    s, syms, _ = wait(built, 5, worker_busy=True)
-    assert s.pc == SLEEP and s.rd(syms['AY_N']) == 1
+    """The busy time before the wait costs 150000 / 16 = 9375: from 9360 the few cycles of the wait itself pay the rest, unless
+    the FFT worker was at work in them."""
+    s, syms, _ = wait(built, 9360)
+    assert s.pc == RUN and 0 < signed(s.rd(syms['AY_B'])) < 1000 and s.rd(syms['AY_N']) == 0
+    s, syms, _ = wait(built, 9360, worker_busy=True)
+    assert s.pc == SLEEP and signed(s.rd(syms['AY_B'])) == 9360 - 9375 and s.rd(syms['AY_N']) == 1
 
 
 # ------------------------------------------------------------------ the M4
