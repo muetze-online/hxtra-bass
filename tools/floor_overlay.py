@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""floor_overlay.py - HXtra bass features for the Helix Floor 3.80.0, laid over one of two pinned base images.
+"""floor_overlay.py - LoXtra features for the Helix Floor 3.80.0, laid over one of two pinned base images.
 
 The Floor build is a layer of features on a base, chosen by the file passed (BASES below, pinned by MD5):
   stock    Line 6's Helix Floor 3.80.0 (the default, muetze 2026-12-11): the SHARC's Block 3 keeps 3 430 words free

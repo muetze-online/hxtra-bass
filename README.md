@@ -6,7 +6,7 @@
 [![License: GPL-3.0](https://img.shields.io/github/license/muetze-online/hxtra-bass?style=flat-square&color=blue)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/muetze-online/hxtra-bass/bass?style=flat-square)](https://github.com/muetze-online/hxtra-bass/commits/bass)
 
-<p><a href="https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover"><img src="docs/assets/hxtra-bass-stomp.jpg" width="560" alt="muetze's blue HX Stomp running LoXtra: Global Settings, Distortion, Auto-Gain"></a></p>
+<p><a href="https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover"><img src="docs/assets/loxtra-stomp.jpg" width="560" alt="muetze's blue HX Stomp running LoXtra: Global Settings, Distortion, Auto-Gain"></a></p>
 
 </div>
 

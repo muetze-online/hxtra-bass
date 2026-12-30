@@ -63,7 +63,7 @@ def packs_dir():
     if os.environ.get("CI"):
         return None
     base = Path.home() / "Library/Caches" if sys.platform == "darwin" else Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    return base / "hxtra-bass" / "packs"
+    return base / "loxtra" / "packs"
 
 
 @pytest.hookimpl(trylast=True)              # after pytest's own, which makes the base directory's name

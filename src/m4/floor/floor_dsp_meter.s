@@ -1,4 +1,4 @@
-@ HXtra bass: HX Unbound Floor's m4/floor_dsp_meter.s (github.com/Suddl3/hx-unbound-floor, helix-floor/floor/m4, commit 9a20bfccab9d,
+@ LoXtra: HX Unbound Floor's m4/floor_dsp_meter.s (github.com/Suddl3/hx-unbound-floor, helix-floor/floor/m4, commit 9a20bfccab9d,
 @ GPL-3.0) unchanged below these lines, for tools/patch_floor_dsp_meter.py (feature dsp_meter, stock base).
 @
 @ floor_dsp_meter.s - Helix Floor DSP meter, ported from HXtra's dsp_meter.s (wisemandenny/hxtra, GPL-3.0).

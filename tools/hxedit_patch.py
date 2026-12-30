@@ -138,7 +138,7 @@ class PatchError(Exception):
 
 def _fw():
     if TOOLS is None:
-        raise PatchError('HXtra tools not found: set HXTRA_TOOLS to the tools/ folder of the hxtra-bass repo')
+        raise PatchError('HXtra tools not found: set HXTRA_TOOLS to the tools/ folder of the LoXtra repo')
     import kit_patch_amp as kp
     return kp
 
