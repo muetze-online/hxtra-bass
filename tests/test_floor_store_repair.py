@@ -1,5 +1,5 @@
-"""floor_overlay feature store_repair (tools/patch_floor_store_repair.py, src/m4/floor/floor_store_repair.s) on the stock Floor base
-(HELIX_FLOOR_HXF), alone and beside the features with settings.
+"""floor_overlay feature store_repair (tools/patch_floor_store_repair.py, src/m4/floor/floor_store_repair.s) on both Floor bases
+(HELIX_FLOOR_HXF: stock, HXTRA_FLOOR_BASE: HX Unbound Floor), alone and beside the features with settings.
 
 The built image's own store code and the sector file code under it run in the emulator: open, write, close, size, check and read
 of a file, with the store's shared buffer of 8 sectors as on the unit. Stubbed: the eMMC's sector reads and writes and the pool of
@@ -7,14 +7,14 @@ sector buffers (Disk), the locks, the log.
 Gegenprobe: in the stock image a read of another file in the middle of a write puts that file's sectors into the new preset, an
 open of the same file loses its start, and a repair takes the store's first file.
 Not covered: the tasks' real timing, HX Edit, the flash itself (muetze's test).
-Checked 2026-12-23."""
-import os
+Checked 2026-12-30."""
 import struct
 
 import pytest
 
+import floor_images as fi
 import test_floor_inst_level as ti
-from test_floor_inst_level import fo, kp, m4asm, machine
+from test_floor_mirror import machine
 
 pytestmark = pytest.mark.firmware
 CASES = ('store_repair', 'store_repair,' + ti.ALL)
@@ -33,15 +33,10 @@ def preset(seed, size):
 FIRST, OLD, NEW = preset(1, 7200), preset(2, 6729), preset(3, 7076)
 
 
-@pytest.fixture(scope='module')
-def images():
-    """{features: Entry 0}, stock under ''"""
-    stock = os.environ.get('HELIX_FLOOR_HXF')
-    if not stock or not os.path.exists(stock) or not os.path.exists(m4asm.CLANG):
-        pytest.skip('HELIX_FLOOR_HXF not set or no clang')
-    data = kp.load_l6ia_from_any(stock)[0]
-    return {'': kp.get_entry_swapped(data, 0),
-            **{names: kp.get_entry_swapped(fo.overlay(data, names.split(',')), 0) for names in CASES}}
+@pytest.fixture(scope='module', params=['stock', 'unbound'])
+def images(request):
+    """{features: Entry 0}, the base's under ''"""
+    return {names: fi.entry0(request.param, names) for names in ('',) + CASES}
 
 
 class Disk:

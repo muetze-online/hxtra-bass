@@ -19,7 +19,7 @@ from test_floor_mirror import machine
 pytestmark = pytest.mark.firmware
 CASES = [('stock', 'edit_keep'), ('stock', 'click,dsp_meter,inst_level,long_press,save_fix,blocks_off,edit_keep'),
          ('stock', 'di_blend,fx_gate,gate_sidechain,gr,edit_keep'),       # DI Blend's jump at the record's apply before ours
-         ('unbound', 'edit_keep'), ('unbound', 'dsp_meter,inst_level,long_press,save_fix,edit_keep')]
+         ('unbound', 'edit_keep'), ('unbound', 'click,dsp_meter,inst_level,long_press,save_fix,blocks_off,edit_keep')]
 CONTEXT, BLOCK_INFO, PARAM_READ, MEMSET = 0x28114a1c, 0x28148ccc, 0x2814a834, 0x28155f34
 PARSE, LOCK, UNLOCK, MODEL_GET = 0x28106a24, 0x2813e63c, 0x281474dc, 0x281474c0
 LOOP_AT, RECORDS, KINDPATH, COUNT, MODEL = 0x29f00000, 0x29f10000, 0x29f08000, 0x29f08010, 0x29f09000
