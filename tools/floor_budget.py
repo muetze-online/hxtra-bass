@@ -91,7 +91,7 @@ NEEDS = {
     'bpm': dict(m4=420),
     # Long Press and the looper's footswitch (patch_floor_long_press, patch_floor_looper): their code behind segment 0 of Entry 0; measured
     # 2026-12-24 on both bases
-    'long_press': dict(m4=1_620),
+    'long_press': dict(m4=1_664),
     'looper': dict(m4=208),
     # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2026-12-23 on both bases
     'inst_level': dict(m4=2_124),

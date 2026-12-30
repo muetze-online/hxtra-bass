@@ -350,11 +350,27 @@ def test_held_back(unit, kw):
     assert u.log == []
 
 
-def test_mode_changed(unit):
-    """The switch's function changed while held: the hold replays the press, the release follows."""
+@pytest.mark.parametrize('then', ((HOLD, RELEASE), (RELEASE,)), ids=('held', 'tapped'))
+@pytest.mark.parametrize('to', ('function', 'customize'))
+def test_mode_changed(unit, to, then):
+    """The mode changed while the switch is held (FS Mode on another one's hold, MODE, MIDI): its press is dropped, as in the new mode it
+    would choose a preset or a bank; the release alone goes on, as after a hold. The next press is the new mode's."""
     u = unit(dict(fs5=1))
     u.send(FS5, PRESS)
-    u.m.u8(LAYOUT + 4 + 2 * 4, 0xe)
+    at, value = (LAYOUT + 4 + 2 * 4, 0xe) if to == 'function' else (CTRL + 0x8f, 1)
+    u.m.u8(at, value)
+    for kind in then:
+        u.send(FS5, kind)
+    assert u.log == [(FS5, RELEASE)] and u.did() == {}
+    u.send(FS5, PRESS)
+    assert u.log[1:] == [(FS5, PRESS)]
+
+
+def test_command_changed(unit):
+    """Still a Stomp footswitch, but its hold is the stock's now: the hold replays the press, the release follows."""
+    u = unit(dict(fs5=1))
+    u.send(FS5, PRESS)
+    u.m.stub(FN['momentary'], lambda m: m.reg('r0', 1))
     u.send(FS5, HOLD)
     u.send(FS5, RELEASE)
     assert u.log == [(FS5, PRESS), (FS5, RELEASE)] and u.did() == {}
