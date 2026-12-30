@@ -194,10 +194,12 @@ def test_the_file_commands_are_registered_at_boot(files):
 @pytest.mark.parametrize('limit', [0x1000, 0x1c0])
 def test_a_read_lists_bank_b_from_more_snapshots_key(files, mark, names, limit):
     """The unit's own file: bank A's three in the list, bank B's records in More Snapshots' key. The stock writer writes the
-    entries of 4..6 from those records, the offsets after them move, and a file saved in bank B has its current snapshot there."""
+    entries of 4..6 from those records and the offsets after them move. The current snapshot stays the one of bank A, also in a
+    file saved in bank B: that save wrote the blocks with bank A live, and HX Edit takes the current snapshot's values from the
+    blocks, so 4..6 named there would get bank A's."""
     tail = names + bank_key(B, mark)
     out = files.get(preset_file(section(1, E[:3]), tail), limit=limit)
-    assert out == preset_file(section(1 + 3 * mark, E), tail)
+    assert out == preset_file(section(1, E), tail)
     assert sum(files.reads) == len(files.file) and files.m.u32(HANDLE + H_POS) == START
     assert [fields(r) for r in files.shadow()] != [fields(r) for r in B], 'the preset loaded is another: its bank B is not touched'
 
@@ -421,17 +423,23 @@ def test_the_unit_never_writes_the_features_key(files):
 # ---- there and back ----
 @pytest.mark.parametrize('mark', [0, 1])
 def test_a_file_read_and_written_back_loads_with_the_same_six(files, mark):
-    """The unit's file with bank B, read by the copy, written back by it and loaded: both banks as they were, the current
-    snapshot in its bank."""
-    assert files.get(preset_file(section(2, E[:3]), NAMES + bank_key(B, mark))) == preset_file(section(2 + 3 * mark, E),
-                                                                                              NAMES + bank_key(B, mark))
-    stored, result = files.put(preset_file(section(2 + 3 * mark, E), NAMES))      # as HX Edit sends it: without the key it does not know
+    """The unit's file with bank B, read by the copy, written back by it and loaded: both banks as they were. One saved in bank
+    B comes back on bank A's snapshot of the same number, the one its blocks were written for."""
+    assert files.get(preset_file(section(2, E[:3]), NAMES + bank_key(B, mark))) == preset_file(section(2, E), NAMES + bank_key(B, mark))
+    stored, result = files.put(preset_file(section(2, E), NAMES))      # as HX Edit sends it: without the key it does not know
     assert result == 0
-    assert files.get(stored) == preset_file(section(2 + 3 * mark, E), NAMES + our_key(E[3:], mark))
+    assert files.get(stored) == preset_file(section(2, E), NAMES + our_key(E[3:]))
     assert files.load(stored) == 0
     assert [fields(files.mgr.rec(i)) for i in range(3)] == [fields(r) for r in A]
     assert [fields(r) for r in files.shadow()] == [fields(r) for r in B]
-    assert (files.mgr.data(1), files.mgr.data(OPEN), files.mgr.cur()) == (1, mark, 2)
+    assert (files.mgr.data(1), files.mgr.data(OPEN), files.mgr.cur()) == (1, 0, 2)
+
+
+@pytest.mark.parametrize('cur', [3, 5])
+def test_a_file_hx_edit_wrote_on_4_to_6_is_read_with_that_snapshot(files, cur):
+    """HX Edit's own file with its current snapshot in bank B has bank B's values in its blocks: read again, it names 4..6."""
+    stored, result = files.put(preset_file(section(cur, E), NAMES))
+    assert result == 0 and files.get(stored) == preset_file(section(cur, E), NAMES + our_key(E[3:], 1))
 
 
 @pytest.mark.parametrize('names', [b'', NAMES])

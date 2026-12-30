@@ -950,6 +950,10 @@ six_data:                           @ REQ, DIALECT, NEST, BUMPED
 @ with a list of three, the only one the stock parser has room for, and its entries 4..6 under FILE_KEY as they came; a load reads
 @ them into bank B (six_parse_three). The unit's own save writes bank B as More Snapshots' key again and not FILE_KEY. The
 @ librarian's own numbers pass their files as they are.
+@ The current snapshot of a file read: a save on the unit in bank B flips to bank A for its serializer (snaps_saving), so that
+@ file's blocks hold bank A's snapshot of the same number, and it goes out with that one 0..2 as its current snapshot. HX Edit
+@ takes the current snapshot's values from the blocks; named 3..5, the file would give it bank A's values for a snapshot of bank
+@ B. A file HX Edit wrote with its current snapshot in 3..5 (FILE_KEY's mark) has bank B's values in its blocks and keeps 3..5.
 .equ LIB, 0x28458018                @ the librarian's transfer: its state,
 .equ LIB_STORE, 4                   @ the storage it writes to,
 .equ LIB_TOTAL, 0x60                @ the file's length as the host gave it,
@@ -1419,7 +1423,7 @@ sf_six:                             @ (file, length) -> the length with six snap
     cmp r0, #3
     bne sf_six_none
     bl sf_keys
-    mov.w r9, #0                    @ 1: the file's current snapshot is bank B's
+    mov.w r9, #0                    @ 1: the file's current snapshot is bank B's, which only FILE_KEY's mark says
     ldr.w r10, [r4, #S_K64]
     cmp.w r10, #0
     bne sf_six_records
@@ -1461,11 +1465,7 @@ sf_six_records:                     @ the stock writer's entries, from a manager
     blx r3
     cmp.w r10, #0
     beq sf_six_blank
-    ldrb.w r0, [r10, #5]
-    cmp r0, #1
-    it eq
-    moveq.w r9, #1
-    add.w r0, r11, #RECS
+    add.w r0, r11, #RECS            @ its mark of a save in bank B (byte 5) is not read: that save wrote the blocks with bank A live
     add.w r1, r10, #8
     movw r2, #3 * REC
     ldr r3, =MEMCPY
