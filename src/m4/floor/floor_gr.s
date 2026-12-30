@@ -18,7 +18,7 @@
 @ other one, so what a paint draws stays until something draws over it. So the pixels under each lit light are kept (SAVE), as the
 @ Stomp keeps its bars', and come back when it goes out. At Middle the line's rows are black under the lights; once no bar is left
 @ there the line's two rect widgets are marked and the panel painted again. Above the line the signal flow comes first: its lower
-@ blocks' icons and costs stay visible, with a gap in the light around them. A number is the firmware's text on a dark box: the box
+@ blocks' icons and costs stay visible, with a gap in the light around them that ends two rows above and below them. A number is the firmware's text on a dark box: the box
 @ keeps what it covered and what it drew (NUM_SAVE), is off again before the lights change, and gives back only what is still its
 @ own. Breathing Line marks its pixels in the rows above the line with bit 15: there they count as black, as its next paint clears
 @ them. Elsewhere bit 15 says nothing: the stock draws its names in 0xffff.
@@ -603,10 +603,12 @@ gr_px_next:
     cmp.w r8, #0
     beq gr_px_done
     cbnz r7, gr_px_done
-    ldm sp, {r0-r3}                 @ Middle's lights go behind what the signal flow has there, the costs under its lower blocks and
+    ldm sp, {r0-r3}
+    push {r8, r10}
+    bl gr_rows                      @ Middle's lights go behind what the signal flow has there, the costs under its lower blocks and
     movs r4, #0                     @ their icons: a column with a pixel that is not black under it, and two on either side, stay as
-    movs r5, #0                     @ they are. r4 the column looked at, r5 how many more to leave; drawn two columns behind
-gr_col:
+    movs r5, #0                     @ they are, but only from two rows above the light's first such pixel to two below its last.
+gr_col:                             @ r4 the column looked at, r5 how many more to leave; drawn two columns behind
     cmp r4, r2
     bhs gr_col_seen
     add.w r6, r1, r4, lsl #1
@@ -628,12 +630,17 @@ gr_col_seen:
     add.w r9, r0, r7, lsl #1
     mov r7, r3
 gr_col_draw:
-    ldrh lr, [r6]
-    add.w r6, r6, r2, lsl #1
-    cmp r5, #0
-    it eq
+    sub.w lr, r7, r8
+    cmp lr, r10
+    ite ls
+    movls lr, r5
+    movhi lr, #0
+    cmp.w lr, #0
+    ite ne
+    ldrhne.w lr, [r6]
     moveq lr, r12
     strh lr, [r9]
+    add.w r6, r6, r2, lsl #1
     add.w r9, r9, #W * 2
     subs r7, #1
     bne gr_col_draw
@@ -645,8 +652,36 @@ gr_col_on:
     subs r7, r4, r2
     cmp r7, #2
     bne gr_col
+    pop {r8, r10}
 gr_px_done:
     pop {r0-r7, r9, pc}
+
+gr_rows:                            @ r1 a light in SAVE, r2 w (even), r3 h -> r8 the rows left from its last one that is not all black,
+    push {lr}                       @ less 2, r10 how many more from its first one, plus 2; changes r4-r7
+    mov.w r8, #0
+    mov.w r10, #0
+    mov r6, r1
+    mov r7, r3
+gr_rows_row:
+    movs r4, #0
+    mov r5, r2
+gr_rows_px:
+    ldr lr, [r6], #4
+    orr.w r4, r4, lr
+    subs r5, #2
+    bne gr_rows_px
+    cbz r4, gr_rows_next
+    mov r8, r7
+    cmp.w r10, #0
+    it eq
+    moveq r10, r7
+gr_rows_next:
+    subs r7, #1
+    bne gr_rows_row
+    sub.w r10, r10, r8
+    add.w r10, r10, #4
+    sub.w r8, r8, #2
+    pop {pc}
 
 gr_light:                           @ r0 a layout, 0 for none, r1 a light 0..9 or a segment 0..23 -> r0 its colour (RGB555), 0 unlit;
     tst r0, #0x20000                @ keeps r4..
