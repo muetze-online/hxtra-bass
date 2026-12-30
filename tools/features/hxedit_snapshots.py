@@ -6,7 +6,8 @@ list longer than three, from any source, has its entries 4-6 read into bank B an
 for. The copy's librarian reads and writes preset files with commands of its own too: a file read lists six, its entries 4-6
 written from bank B as More Snapshots stores it in the file, and a file written with six is stored with a list of three and
 entries 4-6 under a preset key of this feature's, which a load reads into bank B. So no file ever lists more than the three stock
-firmware has room for. Nothing changes for a stock HX Edit. HX Stomp only, and only with More Snapshots."""
+firmware has room for. Nothing changes for a stock HX Edit. HX Stomp only, and only with More Snapshots; the web page builds both in every HX Stomp
+build."""
 import patch_menu as pm
 import usb_commands
 from features import more_snapshots as ms
@@ -14,7 +15,6 @@ from features import more_snapshots as ms
 FLAG = 'HX_EDIT_SNAPSHOTS'
 ORDER = 110                         # after More Snapshots: its module's addresses, and its handlers first on the hooks they share
 MENU = False
-WEB = False
 MODULE = 'src/m4/hxedit_snapshots.s'
 CMD_GET, CMD_SET, CMD_FILE_GET, CMD_FILE_PUT, CMD_FILE_PUT_NAMED = usb_commands.of('hxedit_snapshots')
 FILE_KEY = 0x66                     # entries 4-6 of a file the copy wrote: bin16 of "HX6E", 1, the bank it opens in and the entries

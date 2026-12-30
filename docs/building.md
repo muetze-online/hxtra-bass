@@ -44,6 +44,7 @@ To add features, set their switches (the [features page](https://muetze-online.g
 | [DSP Usage Display](https://muetze-online.github.io/hxtra-bass/web/features.html#dsp-usage-display) | `HX_DSP_METER=1` |
 | [Breathing Line](https://muetze-online.github.io/hxtra-bass/web/features.html#breathing-line) | `HX_BREATHING_LINE=1` |
 | [More Snapshots (4-6)](https://muetze-online.github.io/hxtra-bass/web/features.html#more-snapshots) | `HX_MORE_SNAPSHOTS=1` |
+| [Snapshots 4–6 in HXtra bass Edit](#snapshots-46-in-hx-edit) (HX Stomp, with More Snapshots) | `HX_EDIT_SNAPSHOTS=1` |
 | [TAP LED Color](https://muetze-online.github.io/hxtra-bass/web/features.html#tap-led-color) | `HX_TAP_COLOR=1` |
 | [Preset Mode LED Color](https://muetze-online.github.io/hxtra-bass/web/features.html#preset-led-color) | `HX_PRESET_COLOR=1` |
 | [Tap Command](https://muetze-online.github.io/hxtra-bass/web/features.html#tap-command) | `HX_CC_TAP=1` |
@@ -105,7 +106,7 @@ The page is published only for a release, never from `main`, so it always matche
 
 ## Snapshots 4–6 in HX Edit
 
-`HX_EDIT_SNAPSHOTS=1` (HX Stomp, with `HX_MORE_SNAPSHOTS=1`) adds five commands for a [patched copy of HX Edit](hx-edit.md#snapshots-46): two that read and write the edit buffer with all six snapshots, and three that read and write preset files with them (export, import, setlists). A preset file on the unit keeps its list of three; snapshots 4–6 go under a key of their own. Stock HX Edit is answered as before. It is not in the browser builder or the release builds yet.
+`HX_EDIT_SNAPSHOTS=1` (HX Stomp, with `HX_MORE_SNAPSHOTS=1`) adds five commands for a [patched copy of HX Edit](hx-edit.md#snapshots-46): two that read and write the edit buffer with all six snapshots, and three that read and write preset files with them (export, import, setlists). A preset file on the unit keeps its list of three; snapshots 4–6 go under a key of their own. Stock HX Edit is answered as before. The setup page builds it into every HX Stomp build.
 
 ## Developer USB tools
 
