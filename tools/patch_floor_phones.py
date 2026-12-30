@@ -25,7 +25,8 @@ DSP 0's has 12 left):
           the signal flow takes the picture of a Send/Return block from a table by the model's kind, Send, Return or FX Loop, and read
           the Phones block's out of the text in front of it (no picture): any kind before Send now is a Send (ICONS, in place)
 Differences from the Stomp's: the block is stereo; it is heard with every Phones Monitor value, over what that one carries (on the
-Stomp only in HP Block); Dry and Input have the PHONES knob for a level. Preset ID 517 (the Stomp's 381 is the Metronome here).
+Stomp only in HP Block); Dry and Input have the PHONES knob for a level. Preset ID 605 (the Stomp's 381 is the Metronome here).
+It was 517 in development builds until 2026-12-30, which HX Unbound's NAM A2 Full uses on the Floor; 605 no stock model has, on either unit.
 src/sharc/floor_di_blend.asm leaves bus 6 out of its Outputs' targets for the same reason, with or without this feature.
 Memory: the stock's root graphs take their heaps to the word (DSP 0's 20,155 words of DM), and a DSP whose root wants more does not
 start: the unit stops at its splash screen with an error code of the DSP's, ":-33" (2026-12-24, an image with 20,160: a jack reader of
@@ -45,7 +46,7 @@ from patch_floor_mirror import add_code, assemble, jump, offset
 
 NAME, DISPLAY = 'HD2_Phone', 'Phones'           # the Stomp's
 FOLDER = (17, 'Phones')                         # Send/Return > Phones
-PRESET_ID = 517                                 # fixed for ever: presets store it
+PRESET_ID = 605                                 # fixed for ever: presets store it
 DSP_COST = 130                                  # the stock's Send 1/2, the same gains and bus
 P = fx_block.param
 PARAMS = [P(1, 'Level', 1, 3, -120.0, 6.0, 0.0, [('displayType', 'db')]),

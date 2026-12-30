@@ -530,7 +530,7 @@ def test_together(images):
     names = ['click', 'phones', 'midi_block', 'volume_off', 'dist_mix']
     b = Image(fo.overlay(a.data, names))
     ids = [r[1] for r in ft.table1(b.e0, ft.FLOOR)]
-    assert [ids.count(i) for i in (517, 518)] == [1, 1], 'preset IDs'
+    assert [ids.count(i) for i in (605, 518, 517)] == [1, 1, 0], 'preset IDs (517 is HX Unbound\'s NAM A2 Full)'
     room = bud.free(a.data, fo.BASES[name])
     for r, k in (('meta', DB.META), ('db', DB.DB), ('entry2', 2)):
         counted = sum(bud.NEEDS[n].get(r, 0) for n in names) - bud.shared(r, names, room['strings_back'])
