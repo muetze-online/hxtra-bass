@@ -74,14 +74,14 @@ NEEDS = {
     # Entry 4 (a copy of the model table, SHARED), its blob in Entry 5 with, for Phones, two composites in Blob 0 and DSP 0's app
     # blob 9 KB longer (Dry and Input, 2026-12-24); M4: a list of texts, the module. Measured 2026-12-23 on both bases, alone, together and with every other feature
     'phones': dict(m4=208, meta=49_488, db=40_900, blob0=7_600),
-    'midi_block': dict(m4=772, meta=49_860, db=1_260),
+    'midi_block': dict(m4=796, meta=49_860, db=1_260),
     # Off for the VOLUME knob (patch_floor_volume_off): a range and a text in place, nothing to count
     'volume_off': dict(),
     # Overload Guard (patch_floor_overload): DSP code in Block 3 and its LDR blocks, the notice's M4 code; measured 2026-12-24
-    'overload_guard': dict(entry2=472, block3=113, m4=412),
+    'overload_guard': dict(entry2=472, block3=113, m4=396),
     # I/O Meters (patch_floor_iometer): DSP code in Block 3 and its LDR blocks, the display's M4 code, both DSP apps' blobs in Entry 5; measured
     # 2026-12-26
-    'io_meter': dict(entry2=900, block3=234, m4=2_600, db=21_800),
+    'io_meter': dict(entry2=900, block3=234, m4=2_612, db=21_800),
     # EXP Display (patch_floor_exp_display): its code behind segment 0 of Entry 0; measured 2026-12-29
     'exp_display': dict(m4=1_284),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
@@ -96,7 +96,7 @@ NEEDS = {
     'long_press': dict(m4=1_664),
     'looper': dict(m4=208),
     # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2026-12-23 on both bases
-    'inst_level': dict(m4=2_148),
+    'inst_level': dict(m4=2_132),
     # HXtra's category (patch_floor_menu): its texts, tables and titles behind segment 0 of Entry 0, 16 B a choice: every setting
     # of 2026-12-24 makes 2 500 B, the rest is for more
     'menu': dict(m4=3_000),

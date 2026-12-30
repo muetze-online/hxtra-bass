@@ -572,6 +572,22 @@ def test_an_app_built_anew_is_asked_again(make):
     assert not u.sent and u.bars() == [29, 29]
 
 
+def test_the_first_window_of_an_app_built_anew_does_not_count(make):
+    """The DSP keeps the window it was in when the app lost its bus and ends it once it has the bus again: blocks of the preset before."""
+    u = make()
+    u.play(4, (0.5, 0), (0.5, 0))
+    u.sent.clear()
+    while not u.sent:
+        before = u.redraws()
+        u.tick()
+        u.paint() if u.redraws() != before else None
+    assert u.sent == [(1, 2), (0, 2)] and u.bars() == [0, 0]
+    u.play(1, (1.0, 0), (1.0, 0)), u.play(4)
+    assert u.bars() == [0, 0]
+    u.play(3, (1.0, 0), (1.0, 0))
+    assert u.bars() == [SEGS, SEGS]
+
+
 def test_no_app_yet(make):
     u = make(show=0)
     u.setting('show', 1)

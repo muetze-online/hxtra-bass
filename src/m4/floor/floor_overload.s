@@ -4,7 +4,8 @@
 @ "Too many assignments!") for 2 s.
 @ ov_frame, before the DSP streams' receive callback: a whole frame (the magic in word 0) whose messages stop before word 252 and
 @ whose word 252 reads 0x0F5A in its high half carries that DSP's count of blocks given away in its low half (halfwords swapped, as
-@ every frame word); the last such count of each DSP is kept. It sends nothing and waits for nothing.
+@ every frame word); the last such count of each DSP is kept, 0 until one comes: a DSP counts from 0 and tells its count only once it
+@ gave a block away. It sends nothing and waits for nothing.
 @ ov_tick, before the short message's 100 Hz tick: every OV_WINDOW ticks each count's rise over the window is read, the larger
 @ one counts: OV_DROPS or more is an overloaded window. Once the Home screen has been up for OV_SETTLE windows in a row, an
 @ overloaded window while armed shows the notice; it is armed at first and again after OV_REARM windows in a row without overload.
@@ -128,14 +129,8 @@ ov_look:
     strd r0, r1, [r4, #D_BASE]
     subs r0, r0, r2
     uxth r0, r0                     @ the rise, modulo 2^16
-    tst.w r2, #0x10000
-    it eq
-    moveq r0, #0                    @ no count at the window's start
     subs r1, r1, r3
     uxth r1, r1
-    tst.w r3, #0x10000
-    it eq
-    moveq r1, #0
     cmp r0, r1
     it lo
     movlo r0, r1

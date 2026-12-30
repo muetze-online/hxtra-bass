@@ -285,8 +285,6 @@ class Notice:
         m.stub(HIDE, lambda m: m.u32(LEFT, 0))
         m.stub(SET_TEXT, lambda m: m.u32(m.reg('r0'), m.reg('r1')))     # the widget keeps the string's pointer
         m.u32(HOME_VIEW, 1), m.u8(DIALOG, 0), m.u32(LEFT, 0)
-        for k in (0, 1):
-            self.frame(k)
         for _ in range(SETTLE):
             self.window()
 
@@ -336,6 +334,17 @@ def test_an_overloaded_window_shows_the_notice_once(n, rise):
     assert n.shown() == 1 and n.text() == 'DSP Overload! Sound may glitch' and 0 < n.left() <= 202
     for _ in range(20):
         n.window(50, 0)
+    assert n.shown() == 1
+
+
+def test_nothing_is_known_of_a_dsp_that_gave_no_block_away(n):
+    """A DSP's first count comes with its first block given away: 5 of them in one window are an overload from the start, 4 none."""
+    assert not n.m.calls(RX_STOCK), 'no frame yet'
+    n.window(4)
+    assert n.shown() == 0
+    n.n[1] = 5
+    n.frame(1)
+    n.ticks(WINDOW)
     assert n.shown() == 1
 
 

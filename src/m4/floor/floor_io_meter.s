@@ -342,6 +342,9 @@ choose:                             @ r4 io_data, r0 the setting: its bus to bot
     mov.w r0, #-1
     str r0, [r4, #D_PRESET]         @ the loudness starts again, as in another preset
 2:  str.w r8, [r4, #D_ASKED]
+    movs r0, #0                     @ a new app's first window began before it lost the bus: it does not count either
+    str.w r0, [r4, #D_CH + C_BUS]
+    str.w r0, [r4, #D_CH + C_SIZE + C_BUS]
     ldr r3, =CTX
     blx r3
     cbz r0, 9f
