@@ -49,7 +49,7 @@
 .equ W, 800                         @ the frame: 800 x 480 RGB555, rows from the top
 .equ BAR_X, 794
 .equ BAR_Y, 84
-.equ BAR_H, 112
+.equ BAR_H, 108                     @ the lower one ends above METER_TOP
 .equ BAR_STEP, 116                  @ from the upper bar to the lower one
 .equ BAR_W, 6
 .equ BOX_X, 755                     @ the texts' columns, 755..791

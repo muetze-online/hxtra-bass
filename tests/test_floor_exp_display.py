@@ -37,7 +37,7 @@ POSITIONS = 66, 71, 72
 SNAPSHT, PRESET, GLOBAL = range(3)
 OFF, EXP1, EXP2, EXP3, AUTO = range(5)
 PEDAL2, PEDAL3, ACTIVE = 0x28175a3a, 0x28175a4e, 0x281854e1         # a pedal in the jack of EXP 2, of EXP 3; the toe switch's state
-BARS = (84, 196), (200, 312)                    # upper, lower; x 794..799
+BARS = (84, 192), (200, 308)                    # upper, lower; x 794..799
 BOX = 755, 792                                  # the texts' columns
 # the texts' first rows, upper and lower: the name over the number, None for the upper one: under an arrow, the number alone from ALONE on
 PLAIN_AT, SPLIT_AT, BARE, ALONE = (166, 290), (183, 255), (None, 255), 195
@@ -165,7 +165,7 @@ class Unit:
         colour = COLOUR[self.shown[side]]
         lit = [r for r in rows if colour in r]
         unlit = rows[:len(rows) - len(lit)]
-        assert unlit == [(MARK if y == 56 else TRACK,) * 6 for y in range(len(unlit))]
+        assert unlit == [(MARK if y == 54 else TRACK,) * 6 for y in range(len(unlit))]
         if all(set(r) == {colour} for r in lit):
             return len(lit), True
         assert set(lit[0]) == set(lit[-1]) == {colour} and set(lit[1:-1]) == {(colour, *[TRACK] * 4, colour)}
@@ -240,7 +240,7 @@ def test_beside_every_other_feature(make, base):
     assert u.tick(5) == 1               # a repaint is asked for every 45 ms until it is drawn
     u.paint()
     assert u.tick(5) == 0
-    assert u.shows() == [('EXP2', '100'), ('EXP3', '50')] and [u.bar(k) for k in (0, 1)] == [(112, True), (56, True)]
+    assert u.shows() == [('EXP2', '100'), ('EXP3', '50')] and [u.bar(k) for k in (0, 1)] == [(108, True), (54, True)]
 
 
 # ------------------------------------------------------------------ what it shows
@@ -248,8 +248,8 @@ def test_beside_every_other_feature(make, base):
 @pytest.mark.parametrize('side', (0, 1))
 def test_values(make, ctl, side):
     u = make(*((ctl, OFF) if side == 0 else (OFF, ctl)))
-    for x, number, rows in ((0.0, 0, 0), (1.0, 100, 112), (0.5, 50, 56), (0.004, 0, 0), (0.006, 1, 1), (0.996, 100, 112), (1e-20, 0, 0), (0x80000000, 0, 0),
-                            (1.5, 100, 112)):
+    for x, number, rows in ((0.0, 0, 0), (1.0, 100, 108), (0.5, 50, 54), (0.004, 0, 0), (0.006, 1, 1), (0.996, 100, 108), (1e-20, 0, 0), (0x80000000, 0, 0),
+                            (1.5, 100, 108)):
         u.drive(ctl, x)
         u.paint()
         assert u.bar(side) == (rows, True), x
@@ -262,7 +262,7 @@ def test_every_step(make):
     for k in range(0, 128):
         x = struct.unpack('<f', struct.pack('<f', k / 127))[0]
         u.drive(EXP1, x)
-        assert u.paint()[0][0] == str(int(x * 100 + 0.5)) and u.bar(0)[0] == int(x * 112 + 0.5)
+        assert u.paint()[0][0] == str(int(x * 100 + 0.5)) and u.bar(0)[0] == int(x * 108 + 0.5)
 
 
 def test_no_value_yet(make):
@@ -340,10 +340,10 @@ def test_stale(make, position, after_load, after_snapshot):
         u.tick(10)
         recall()
         assert u.tick(10) == (0 if whole else 2)
-        assert u.paint()[0][0] == '50' and u.bar(0) == (56, whole)
+        assert u.paint()[0][0] == '50' and u.bar(0) == (54, whole)
         u.drive(EXP3, 0.25)
         u.paint()
-        assert u.bar(0) == (28, True)
+        assert u.bar(0) == (27, True)
 
 
 def test_a_refused_snapshot_leaves_it(make):
@@ -351,13 +351,13 @@ def test_a_refused_snapshot_leaves_it(make):
     u.drive(EXP1, 0.5)
     u.snapshot(busy=1)
     u.paint()
-    assert u.bar(0) == (56, True)
+    assert u.bar(0) == (54, True)
 
 
 def test_tiny_outlines(make):
     u = make(EXP1, OFF)
     for rows in (0, 1, 2, 3, 4):
-        u.drive(EXP1, rows / 112)
+        u.drive(EXP1, rows / 108)
         u.load()
         u.paint()
         assert u.bar(0) == (rows, rows < 3)
@@ -383,7 +383,7 @@ def test_auto(make, pedal3, active, upper, lower):
     u = on_auto(make, pedal3, active)
     assert u.shown == [upper, lower]
     assert u.shows() == [(f'EXP{c}', VALUES[c][1]) for c in (upper, lower)]
-    assert [u.bar(side) for side in (0, 1)] == [(round(112 * VALUES[c][0]), True) for c in (upper, lower)]
+    assert [u.bar(side) for side in (0, 1)] == [(round(108 * VALUES[c][0]), True) for c in (upper, lower)]
     assert u.px() == on_fixed(make, upper, lower)
     assert u.tick(50) == 0
 

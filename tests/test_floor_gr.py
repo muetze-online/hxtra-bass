@@ -14,6 +14,7 @@ them at Middle only; Segment Size Small's 24 segments and Number, a 3-Band Comp'
 dB, Number) at its bars' end, as the settings' records in the store say.
 Stubbed, so not covered: the text's drawing (the stub draws the font's own dots; its width is the firmware's), the event getter, the subscribe's look at the block's own events, the knob getter, the locks, the stock paints, the redraw request. Not covered: the real
 events and their rate, the render task and the LCD on the unit, saving the knobs (muetze's test)."""
+import re
 import struct
 import sys
 from pathlib import Path
@@ -813,6 +814,25 @@ def test_the_row_the_exp_display_keeps_clear_of(m4emu, images):
     for db in (0.0, 26.0):
         u.show(*[db] * 6)
         assert u.at('gr_top') == 308
+
+
+@pytest.mark.firmware
+def test_middle_stays_below_the_exp_displays_bars(m4emu, images):
+    """Two 3-Band Comps at XL, the highest there is, with their numbers: nothing in the rows of the EXP display's lower bar."""
+    equ = {k: int(v) for k, v in re.findall(r'^\.equ (\w+), (\d+)', open(ep.SRC).read(), re.M)}
+    end = equ['BAR_Y'] + equ['BAR_STEP'] + equ['BAR_H']
+    assert end <= equ['METER_TOP']
+    top = set()
+    for ways in ((0, 0), (0, 1), (1, 0), (1, 1)):
+        for show in (0, 1):
+            u = Unit(m4emu, images['gr'])
+            u.setting(SHOW, show)
+            for (record, at), way in zip(((3, 4), (17, 22)), ways):
+                u.block(record, BANDS, at, events=(1, 2, 3), knobs=(0, way, 4))
+            for seg in (LARGE, SMALL, NUMBER):
+                u.setting(SEG, seg)
+                top.add(min(y for _, y in u.show(*[26.0] * 6)))
+    assert min(top) == equ['METER_TOP']
 
 
 @pytest.mark.firmware
