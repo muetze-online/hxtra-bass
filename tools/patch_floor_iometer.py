@@ -23,6 +23,7 @@ After di_blend, gate_sidechain and overload_guard (rows, Block 3), after every f
 and after inst_level, whose level function it finds; before virtual and menu.
 Checked 2026-12-26: tests/test_floor_io_meter.py (both emulators, on the built images of both bases). A Helix Floor
 boots its Entry 2 beside NAM (from RAM); the meters' readings are not checked on a unit yet."""
+import hashlib
 import math
 import os
 import re
@@ -36,6 +37,7 @@ import kit_patch_amp as kp
 import l6ia
 import m4asm
 import patch_amp as pa
+import patch_floor_gr
 import patch_floor_inst_level
 import patch_floor_overload
 import patch_floor_virtual
@@ -46,6 +48,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASM = os.path.join(ROOT, 'src', 'sharc', 'floor_io_meter.asm')
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_io_meter.s')
 NAME = 'io_meter'
+D_MODE = 12                                         # in io_data: the setting as this paint read it (floor_io_meter.s)
 BLOCK3 = patch_floor_overload.BLOCK3
 
 # Device block: Helix Floor 3.80.0
@@ -206,6 +209,17 @@ def app_blobs(l6ia_bytes):
     return out
 
 
+def gr_covered(rd, who):
+    """The address of the GR Meter's gr_covered, None without the meter. Before it lie the words the features behind it fill or read:
+    gr_io (this one's setting: at Top the meter's number is where the strip is not), gr_top and gr_exp (EXP Display's)."""
+    if hashlib.md5(rd(patch_floor_gr.ENTRIES, patch_floor_gr.ENTRIES_LEN)).hexdigest() == patch_floor_gr.ENTRIES_MD5:
+        return None
+    covered, = struct.unpack('<I', rd(patch_floor_gr.ENTRIES + 16, 4))
+    if not any(lo <= covered < hi for lo, hi in OURS) or rd(covered - 8, 12) != bytes(12):
+        raise SystemExit(f'{who}: no GR Meter at {covered:#x}')
+    return covered
+
+
 def head():
     """What goes before floor_io_meter.s."""
     values = {'STEP_DOWN': f32(10 ** (-1 / 40)), 'STEP_UP': f32(10 ** (1 / 40)), 'TENTHS': f32(100 * math.log10(2)),
@@ -256,8 +270,13 @@ def patch(l6ia_bytes, log=print):
         struct.pack_into('<I', code, sym[goes_on], got)
     level = level_function(rd)
     struct.pack_into('<I', code, sym['io_total'], level)
+    covered = gr_covered(rd, 'patch_floor_iometer.py')
     e0, va = add_code(e0, bytes(code))
     e0 = bytearray(e0)
+    if covered:
+        at = offset(e0, covered - 12, 4)
+        assert e0[at:at + 4] == bytes(4)
+        struct.pack_into('<I', e0, at, va + sym['io_data'] + D_MODE)
     for at, _, entry, _, _ in LITERALS:
         struct.pack_into('<I', e0, offset(e0, at, 4), va + sym[entry] | 1)
     log(f"[+] Helix Floor: I/O Meters, {len(code)} B of M4 code at {va:#x}{', with Instrument Level' if level else ''}")

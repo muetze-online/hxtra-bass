@@ -79,7 +79,7 @@ NEEDS = {
     'overload_guard': dict(entry2=472, block3=113, m4=412),
     # I/O Meters (patch_floor_iometer): DSP code in Block 3 and its LDR blocks, the display's M4 code, both DSP apps' blobs in Entry 5; measured
     # 2026-12-26
-    'io_meter': dict(entry2=900, block3=234, m4=2_588, db=21_800),
+    'io_meter': dict(entry2=900, block3=234, m4=2_600, db=21_800),
     # EXP Display (patch_floor_exp_display): its code behind segment 0 of Entry 0; measured 2026-12-29
     'exp_display': dict(m4=1_204),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
@@ -122,7 +122,7 @@ NEEDS = {
     # string section's copy, SHARED) and their blobs rewritten in Entry 5; measured 2026-12-20 on the stock base (Entry 4 alone
     # +115 876 B, after dist_mix +116 196 B, after di_blend, fx_gate or gate_sidechain +10 776 B). No DSP code;
     # 182 400 B of free SDRAM for the pixels under the lights (floor_gr.s, SAVE), not counted here
-    'gr': dict(m4=5_208, meta=116_196, db=119_832),
+    'gr': dict(m4=5_304, meta=116_196, db=119_832),
 }
 
 # Beside the Unbound base's NAM (tools/floor_sharc.py): the DSP code in DDR2 instead of Block 3, with an on-chip guard's flag and

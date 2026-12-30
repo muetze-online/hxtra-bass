@@ -19,7 +19,9 @@ Mtr Position: Middle (on the line), Top, Left, Bottom, Right. Global Settings > 
 "Show dB" Off (the default) or On (the bars and the reduction in whole dB). SETTINGS gives them to patch_floor_menu.py, which makes
 their limits, value texts and page. Each compressor has its own number, a 3-Band Comp its largest band's, at the end its bars fill
 toward; two at one Position move apart. At Left and Right they stand in the free rows between the paths' blocks, one above the other,
-as the Home view's input images say where the paths are; with Number at the edge itself.
+as the Home view's input images say where the paths are; with Number at the edge itself. At Top they stand under the title bar's
+snapshot icon in either Direction, two side by side, the first compressor's left. I/O Meters' strip has those rows while it shows:
+patch_floor_iometer.py writes where its setting is into gr_io, the word before gr_top, and the number stays at its bars' end then.
 
 With EXP Display in the firmware patch_floor_exp_display.py writes where its two settings are into gr_exp, the word before gr_covered:
 while one shows a pedal, Right's bars and numbers end left of its columns.

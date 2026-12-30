@@ -27,6 +27,7 @@ for d in ('tools', 'tools/sharc'):
 from floor_images import rgb555  # noqa: E402
 import floor_budget as bud  # noqa: E402
 import floor_overlay as fo  # noqa: E402
+import floor_setting_ids as ids  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import image_store  # noqa: E402
 import m4asm  # noqa: E402
@@ -173,6 +174,14 @@ def test_image(images, names):
         assert img.words(va + side) == (img.words(g.PAINT_LIT)[0] - 1 - ep_sym['exp_home'] + ep_sym['exp_data'] + ep.D_SIDE,)
         assert img.words(img.words(g.PAINT_LIT)[0] - 1 - ep_sym['exp_home'] + ep_sym['exp_gr_top']) == (va + sym['gr_top'],) and side == sym['gr_top'] + 4
         code = code[:side] + img.rd(va + side, 4) + code[side + 4:]
+    if 'io_meter' in names:             # I/O Meters' word: where its setting is
+        _, io_sym = io.module()
+        home = img.words(g.PAINT_LIT)[0]
+        if 'exp_display' in names:
+            home = img.words(home - 1 - ep_sym['exp_home'] + ep_sym['exp_next_home'])[0]
+        word = sym['gr_io']
+        assert word == sym['gr_top'] - 4 and img.words(va + word) == (home - 1 - io_sym['io_home'] + io_sym['io_data'] + io.D_MODE,)
+        code = code[:word] + img.rd(va + word, 4) + code[word + 4:]
     assert img.rd(va, at) == code[:at] and img.rd(va + at + 12, len(code) - at - 12) == code[at + 12:]
     assert img.rd(g.ENTRIES, 20) == fm.jump(va + sym['gr_tick']) + fm.jump(va + sym['gr_panel']) + struct.pack('<I', va + sym['gr_covered'])
     first = img.words(g.PAINT_LIT)[0]
@@ -479,9 +488,9 @@ def number(img, text, x, y, left):
     return {**out, **dots}
 
 
-def meter(img, *comps, seg=LARGE, show=0, right=W, row=187):
+def meter(img, *comps, seg=LARGE, show=0, right=W, row=187, strip=False):
     """The pixels of the compressors' meters, (Position, Reverse, Size, a reduction for each of its events) each, at most two. right: the
-    column behind Right's bars; row: the first one of Left's and Right's numbers."""
+    column behind Right's bars; row: the first one of Left's and Right's numbers; strip: I/O Meters shows, so Top's number is at the bars' end."""
     out, taken, spans = {}, {}, []
     if any(pos == 0 for pos, *_ in comps):
         out.update(LINE)
@@ -511,6 +520,8 @@ def meter(img, *comps, seg=LARGE, show=0, right=W, row=187):
             if seg == NUMBER:
                 lo, hi = right, 0
             boxes.append([text, hi + 1 if pos == 2 else lo - 1 - w, row + 9, pos == 2])
+        elif pos == 1 and not strip:
+            boxes.append([text, 799 - w, max(49, hi), False])
         else:
             last = 336 if pos == 0 else 461
             boxes.append([text, 1 if reverse else 799 - w, min(max((lo + hi - 1) // 2 - 9, 0), last), bool(reverse)])
@@ -518,6 +529,8 @@ def meter(img, *comps, seg=LARGE, show=0, right=W, row=187):
         pos, a, b = comps[0][0], *boxes
         if pos in (2, 4):
             a[2], b[2] = row, row + 19
+        elif pos == 1 and not strip:
+            a[1], a[2] = b[1] - w - 1, b[2]                 # the second one's bars are the lower ones
         elif comps[0][1] == comps[1][1]:
             up, down = (a, b) if pos == 1 else (b, a)
             shared = up[2] + 19 - down[2]
@@ -640,6 +653,72 @@ def test_two_numbers(m4emu, images):
                 boxes = {at for at in want if at not in LINE or want[at]}
                 assert len(boxes) == 2 * 74 * 19 and all(y < 355 for _, y in boxes if a == b == 0)
                 assert off_the_line(u.show(5.5, 26.1), a, b) == want, comps
+
+
+ICON = {(x, y) for x in range(742, 798) for y in range(10, 48)}         # the title bar's snapshot icon with its number
+PRESET = {(x, y) for x in range(80) for y in range(48)}                 # ... and its preset number
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('seg', (LARGE, SMALL, NUMBER))
+def test_top_numbers_leave_the_title_bar(m4emu, images, seg):
+    """At Top the numbers of one compressor or two, single or 3-Band, lie at the right under the snapshot icon in every Direction and Size: over
+    no icon, no preset number, no light at Top and none at Right, and at most 5 rows into a split path 1's blocks (from row 66), its last column."""
+    u = Unit(m4emu, images['gr'])
+    u.setting(SEG, seg)
+    u.setting(SHOW, 1)
+    w = 74 if seg == NUMBER else 59
+    for bands in ((0, 0), (0, BANDS), (BANDS, 0), (BANDS, BANDS)):
+        dbs = [(26.0,) if k == 0 else (1.5, 26.0, 3.5) for k in bands]
+        for at, block, k in zip((3, 17), (4, 22), bands):
+            u.block(at, k, block, events=(0,) if k == 0 else (1, 2, 3))
+        for size in (1, 2, 3, 4):
+            for ra, rb, second in ((0, 0, 1), (0, 1, 1), (1, 0, 1), (1, 1, 1), (0, 0, 0), (1, 0, 0)):
+                u.knobs.update({4: (1, ra, size), 22: (1, rb, size * second)})
+                comps = [(1, ra, size, *dbs[0]), (1, rb, size, *dbs[1])][:1 + second]
+                got = u.show(*dbs[0], *(dbs[1] if second else (0.0,) * len(dbs[1])))
+                assert got == meter(u.img, *comps, seg=seg, show=1), comps
+                bars = meter(u.img, *comps, seg=seg) if seg != NUMBER else {}
+                boxes = got.keys() - bars.keys()
+                assert len(boxes) == len(comps) * w * 19 and not boxes & (ICON | PRESET)
+                low = 52 if bands == (BANDS, BANDS) and size == 4 and second else 49
+                assert {y for _, y in boxes} == set(range(low, low + 19))
+                assert max(x for x, _ in boxes) == 798 and min(x for x, _ in boxes) == 799 - w - (w + 1) * second
+                assert low == 52 or not boxes & meter(u.img, (4, 0, 4, 26.0)).keys()
+
+
+@pytest.mark.firmware
+def test_top_numbers_beside_the_io_meters(m4emu, images):
+    """While I/O Meters shows its strip (rows 54 to 63) Top's numbers are at their bars' end; Off again, or on, the Home view's next paint moves
+    them, over no strip, and leaves nothing. Without the feature gr_io is zero."""
+    base, _, sym = images['gr'].module()
+    assert images['gr'].words(base + sym['gr_io']) == (0,)
+    u = Unit(m4emu, images[ALL])
+    for fn in (0x28125f98, 0x281043b4):                                     # I/O Meters': no DSP context, a preset
+        u.m.stub(fn, lambda m: m.reg('r0', 0))
+    word = u.at('gr_io')
+    assert word
+    u.setting(SHOW, 1)
+    u.block(3, 0, 4, knobs=(1, 0, 2))
+    u.block(17, BANDS, 22, events=(1, 2, 3), knobs=(1, 0, 3))
+    dbs = 7.0, 12.3, 3.5, 1.5
+    comps = (1, 0, 2, 7.0), (1, 0, 3, 12.3, 3.5, 1.5)
+    _, cid, bit, bits = ids.field('io_meter.show')
+    value = ids.STORE + ids.RECORD * cid + ids.VALUE
+    for k in range(2):
+        assert u.show(*dbs) == meter(u.img, *comps, show=1)
+        u.m.u32(value, 1 << bit)
+        u.home()
+        assert u.m.u32(word) == 1
+        got, strip = u.pixels(), {(x, y) for x in range(168, 796) for y in range(54, 64)}
+        want = meter(u.img, *comps, show=1, strip=True)
+        assert not want.keys() & strip and (k or strip <= got.keys())
+        assert {at: c for at, c in got.items() if at not in strip} == want
+        u.stock({at: 0 for at in strip})                                    # black is what the strip leaves, as the Floor's rows are
+        u.m.u32(value, 0)
+        u.home()
+        assert u.m.u32(word) == 0
+        assert u.pixels() == meter(u.img, *comps, show=1)
 
 
 @pytest.mark.firmware

@@ -5,7 +5,8 @@
 @             (src/sharc/floor_io_meter.asm); a new one's peak and sum go into its channel's rings. It calls nothing
 @   io_tick   before the short message's 100 Hz tick: every REQUEST_US the bars from the windows since; a repaint of the Home view when
 @             they, or the number, would draw something else. No setting read, no float
-@   io_home   the Home view's paint: the paint before ours, then the settings, the loudness, and the strip drawn as a whole. It also sends
+@   io_home   the Home view's paint: the settings, which the GR Meter's paint goes by, and once Off the strip's rows black; the paint
+@             before ours, then the loudness, and the strip drawn as a whole. It also sends
 @             the output's bus to both DSPs' apps (parameter BUS_SLOT) when the setting changes, 0 for Off, and once more every ASK_US
 @             while windows stay away: an app built anew has its default, Off. Each window names its bus, and only the wanted one counts
 @ The strip (rows ROW on) is drawn by nothing of the stock's: the title bar ends at row 51, a split's upper row of blocks starts at 66.
@@ -281,23 +282,28 @@ io_home:                            @ (frame, view) -> the result of the paint b
     push {r4-r11, lr}
     sub sp, #12
     mov r11, r0
-    ldr.w r3, io_next_home
-    blx r3
-    str r0, [sp, #8]
+    str r1, [sp, #8]
     adr.w r4, io_data
     VIRTUAL_GET r0, r1, IO_METER_SHOW
     VIRTUAL_GET r2, r1, IO_METER_NUMBER
     str r0, [r4, #D_MODE]
     str r2, [r4, #D_NMODE]
-    bl choose
-    ldr r0, [r4, #D_MODE]
     cbnz r0, 1f
     ldr r1, [r4, #D_DRAWN]
-    cbz r1, 9f
+    cbz r1, 1f
     str r0, [r4, #D_DRAWN]
-    bl wipe
-    b 9f
-1:  bl level
+    bl wipe                         @ ahead of the paint before ours: the GR Meter's number at Top goes into these rows then
+1:  mov r0, r11
+    ldr r1, [sp, #8]
+    ldr.w r3, io_next_home
+    blx r3
+    str r0, [sp, #8]
+    ldr r0, [r4, #D_MODE]
+    bl choose
+    ldr r0, [r4, #D_MODE]
+    cmp r0, #0
+    beq 9f
+    bl level
     bl wipe
     ldr r7, [r4, #D_WANT]
     str r7, [r4, #D_DRAWN]

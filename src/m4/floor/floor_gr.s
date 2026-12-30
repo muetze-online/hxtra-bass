@@ -4,7 +4,9 @@
 @ edge Mtr Position names. Further bars at the same Position stack up from the line or away from the edge. Global Settings > LoXtra:
 @ Segment Size Small draws 24 segments of 1 dB instead of the lights, Number none of them, only the reduction, in tenths of a dB;
 @ Show dB adds it to the bars in whole dB. A compressor has one number, its largest band's, at the end its bars fill toward; at Left
-@ and Right in the free rows between the paths' blocks, two one above the other. While EXP Display shows a pedal, Right is left of it.
+@ and Right in the free rows between the paths' blocks, two one above the other; at Top under the title bar's snapshot icon in either
+@ Direction, two side by side, but at the bars' end while I/O Meters shows its strip there. While EXP Display shows a pedal, Right is
+@ left of it.
 @   gr_tick    the beat task's 1 ms sleep, then frame: the bars from the events' last values, a repaint request on a change
 @   gr_panel   the block panel's paint, then sync and the lights
 @   gr_home    the Home view's paint, then the same (a preset load repaints both; whichever comes last draws over the stock)
@@ -75,6 +77,7 @@
 .equ NUM_DARK, 0x20                 @ its black, a green no eye sees, and its white: a stock paint under it reads as a change
 .equ NUM_WHITE, 0xfffff0
 .equ NUM_GAP, 187                   @ the upper one's row at Left and Right with neither path split (gr_gap)
+.equ NUM_UNDER, 49                  @ Top's number's row: under the snapshot icon (rows 13..44), above Right's lights (SIDE_Y)
 .equ EXP_EDGE, 752                  @ Right's edge beside the EXP display, whose texts start at column 755 (floor_exp_display.s: BOX_X)
 .equ INPUTS, HOME_VIEW + 0x9e4      @ path 1's first input image, path 2's 0x98 behind it, its middle's row at +0x10: a path's row, or its
 .equ IN_STEP, 0x98                  @ upper one while it is split
@@ -808,7 +811,22 @@ gr_num_side:
     add.w r2, r0, #NUM_H / 2
     mov r1, r10
     b gr_num_at
-gr_num_across:                      @ its middle on its bars' middle row, right of their end, in Reverse left
+gr_num_across:
+    cmp r0, #1
+    bne gr_num_end
+    bl gr_strip
+    cbnz r1, gr_num_end
+    bic r4, r4, #0x10000            @ Top: at the right in Reverse too, below its bars (two stacks at XL end at row 51)
+    add.w r12, sp, r9, lsl #4
+    str.w r4, [r12]
+    movs r2, #NUM_UNDER
+    cmp r3, r2
+    it hi
+    movhi r2, r3
+    movw r1, #W - 1
+    subs r1, r1, r7
+    b gr_num_at
+gr_num_end:                         @ its middle on its bars' middle row, right of their end, in Reverse left
     adds r2, r2, r3
     subs r2, #1
     asrs r2, r2, #1
@@ -835,8 +853,10 @@ gr_num_placed:
 
     ldr r4, [sp]                    @ two at one Position and end
     ldr r5, [sp, #16]
-    cbz r4, gr_num_draw
-    cbz r5, gr_num_draw
+    cmp r4, #0
+    it ne
+    cmpne r5, #0
+    beq gr_num_draw
     eor.w r0, r4, r5
     tst r0, #0xff00
     bne gr_num_draw
@@ -851,6 +871,22 @@ gr_num_placed:
     str r1, [sp, #24]
     b gr_num_draw
 gr_num_ends:
+    cmp r2, #1
+    bne gr_num_same
+    bl gr_strip
+    cbnz r1, gr_num_same
+    ldrd r1, r2, [sp, #4]           @ Top: the first left of the second, both in the lower one's row
+    ldr r3, [sp, #12]
+    subs r1, r1, r3
+    subs r1, #1
+    ldr r3, [sp, #24]
+    cmp r2, r3
+    it lo
+    movlo r2, r3
+    strd r1, r2, [sp, #4]
+    str r2, [sp, #24]
+    b gr_num_draw
+gr_num_same:
     tst r0, #0x10000
     bne gr_num_draw
     mov r0, r2
@@ -891,6 +927,14 @@ gr_num_done:
     bne gr_num_do
     add sp, #32
     pop {r4-r10, pc}
+
+gr_strip:                           @ -> r1 nonzero while I/O Meters shows its strip, rows 54..63; keeps the others
+    adr.w r1, gr_io
+    ldr r1, [r1]
+    cbz r1, gr_strip_none           @ not in this firmware
+    ldr r1, [r1]
+gr_strip_none:
+    bx lr
 
 gr_num_last:                        @ r4 a layout across -> r0 the last row a number's box may start at
     movw r0, #H - NUM_H
@@ -1154,6 +1198,8 @@ gr_unlinked:
 
 .ltorg
 .balign 4
+gr_io:                              @ right before gr_top: where I/O Meters has its setting as this paint read it, 0 without it
+    .word 0                         @ (tools/patch_floor_iometer.py)
 gr_top:                             @ right before gr_exp: the first row of the bars at Middle in Reverse, lit or not, 0 for none; the lower
     .word 0                         @ text of EXP Display keeps clear of it, so it stays where it is while they come and go
 gr_exp:                             @ right before gr_covered: where EXP Display has its two settings as last painted, 0 without it
