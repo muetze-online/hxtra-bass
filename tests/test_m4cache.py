@@ -373,6 +373,13 @@ def test_release_version(tag, text, ok):
             release.check_version(tag, text)
 
 
+@pytest.mark.parametrize("tag, name", [("v2.0.0", "LoXtra 2.0"), ("v2.1.0", "LoXtra 2.1"), ("v2.0.1", "LoXtra 2.0.1"),
+                                       ("v2.0.0-rc.1", "LoXtra 2.0-rc.1")])
+def test_release_title(tag, name):
+    import release
+    assert release.title(tag) == name
+
+
 def test_release_makes_one_pass_payload_caches_and_checks_the_pack(monkeypatch, tmp_path):
     import sys
     import release

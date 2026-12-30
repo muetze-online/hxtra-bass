@@ -17,6 +17,7 @@ A boot picture of your own, the boot line's text, and colour emoji in it. Status
 
 ## Images and unit results
 
+- **LoXtra's picture** (`tools/splash_loxtra.png`, the default since 2026-12-27, 320x181 on black), with the line `v2.0.0` (MD5 `1d51eefb5882a0c3e265db4a6eb1e74b`, 1 NAM slot). Result **[verified on unit]** (RAM run on an HX Stomp, 2026-12-28): the wordmark, the loading bar and the version line are right.
 - **Splash test card** image (`build.py --splash`, MD5 `3a70f780935dbfe32ccda0eac24cd41e`): a test card with corner squares, colour bars and "CUSTOM OS" text in place of `HXStomp_Splash`. Result **[verified on unit]** (RAM run): orientation and the column-major layout are right; red and blue were swapped (the card was packed red-on-top), which went unnoticed. `pixel()`/`pixel_rgb()` now pack blue on top; `splash_topo.py`'s palette phases were swapped so its picture packs to the same bytes as the image that ran.
 
 The stock boot screen: [m4/boot-screen.md](../m4/boot-screen.md). Fonts and glyphs: [m4/text-and-fonts.md](../m4/text-and-fonts.md). The image store: [formats/image-store.md](../formats/image-store.md).

@@ -643,7 +643,7 @@ static NSString *error_text(int rc, NSString *device) {
 
 - (NSURL *)safetyFolder {
     NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
-    return [base URLByAppendingPathComponent:@"HXtra bass Edit/Global Settings" isDirectory:YES];
+    return [base URLByAppendingPathComponent:@"LoXtra Edit/Global Settings" isDirectory:YES];
 }
 
 - (NSString *)fileName {

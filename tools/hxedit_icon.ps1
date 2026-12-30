@@ -2,11 +2,11 @@
 # LABEL, written as a .ico. Run by tools/hxedit_patch.py (brand_win) and by the setup page's Windows installer:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File hxedit_icon.ps1 <HX Edit.exe> <out.ico> <label>
 # Uses only Windows' own System.Drawing; the picture comes from the user's own HX Edit. The Mac's counterpart is
-# tools/hxedit_icon.js (same band: 80 % wide, 25 % high, 9 % above the bottom edge, orange, white bold label).
+# tools/hxedit_icon.js (same band: 80 % wide, 25 % high, 9 % above the bottom edge, blue, white bold label).
 param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$Label = 'bass'
+    [string]$Label = 'LoXtra'
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
@@ -42,7 +42,7 @@ foreach ($w in 256, 64, 48, 32, 24, 16) {
     $path.AddArc($bx + $bw - $d, $by + $bh - $d, $d, $d, 0, 90)
     $path.AddArc($bx, $by + $bh - $d, $d, $d, 90, 90)
     $path.CloseFigure()
-    $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 232, 84, 26))
+    $brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 0, 151, 228))
     $g.FillPath($brush, $path)
     $font = New-Object System.Drawing.Font 'Segoe UI', ([single]($bh * 0.72)), ([System.Drawing.FontStyle]::Bold),
                                            ([System.Drawing.GraphicsUnit]::Pixel)

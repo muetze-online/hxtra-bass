@@ -16,6 +16,7 @@ The repository's tools and the build switches. Status tags as in [conventions.md
 | `tools/patch_divider.py` | Home divider 2 px green. |
 | `tools/patch_comp.py` | GR knobs (Mtr Pos, Dir, Size) on the compressor models (every build; after add-model and add-fx-model). |
 | `tools/patch_splash.py` | Boot pictures: a 320x181 or full-screen 320x240 PNG as is, any other picture converted with macOS `sips` (fill or fit), packed for the image store; `export` saves the picture an image has now. The feature that builds them in, with the text and the renderer hook, is `tools/features/splash.py` (`build.py --splash`, `--splash-fit`, `--splash-text`; `hxsplash <picture> ["text"]` in the author's shell builds and RAM-runs it). |
+| `tools/loxtra_art.py` | Draws the logo: the SVGs in `docs/assets/` and, with `--boot`, the default boot pictures `tools/splash_loxtra.png` (HX Stomp, HX Stomp XL) and `tools/splash_loxtra_floor.png` (Helix Floor, for its port). |
 | `tools/splash_emoji.py` | Emoji for the boot line: text split into emoji, an emoji's picture as a glyph of `hx21_regularFont`; used by `tools/features/splash.py`. |
 | `tools/splash_topo.py` | A 320x240 boot picture: neon contour lines of a seeded random terrain. |
 | `tools/emoji_png.swift` | Renders one emoji (Apple Color Emoji, macOS) to a PNG for `tools/splash_emoji.py`. |

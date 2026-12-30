@@ -19,7 +19,7 @@
 //                 ram: { regions: [{ addr, label, bytes: ArrayBuffer }], checks } | { error } }
 //               { type: "error", text }
 //
-// HXtra bass Edit (web/hxedit-web.js): tools/hxedit_patch.py on HX Edit's catalog files, for the .hxf just built.
+// LoXtra Edit (web/hxedit-web.js): tools/hxedit_patch.py on HX Edit's catalog files, for the .hxf just built.
 // Message in:  { hxedit: { files: { "Contents/…" (Windows: "res/…", "HX Edit.exe"): ArrayBuffer } }, stock: ArrayBuffer,
 //               image: ArrayBuffer, name, keep: bool }
 // Messages out: progress and log as above, then
@@ -36,7 +36,7 @@ var STOCK_MD5 = {
   "329e3a26d60d3de1988b6785fa833ee1": "HX_Stomp_XL",
 };
 var BUILT_MD5 = {
-  "HX_Stomp": "09e7fe70ad64f15f0a11ffa4d10ca2fa",
+  "HX_Stomp": "8b357ffe4dd4e407acc450bc6a40d712",
 };
 
 // build.py's KERNEL, STEPS and E3_MAX (tests/test_web_build.py keeps them equal): the kernel
@@ -96,7 +96,7 @@ var SOURCES = [
   "tools/image_store.py",
   "tools/patch_splash.py",
   "tools/splash_emoji.py",
-  "tools/splash_hxtra.py",
+  "tools/splash_loxtra.png",
   "tools/setting_ids.py",
   "tools/usb_commands.py",
   "tools/numbox.py",
@@ -520,7 +520,7 @@ async function build(stock, flags, slots, requestedUnit) {
   else if (pin.pinned === false)
     post({ type: "log", text: ".hxf MD5 " + outMd5 + ", not the pinned " + pin.want + "\n" });
   var name =
-    "HXtra" +
+    "LoXtra" +
     (unit === "HX_Stomp_XL" ? "_XL" : "") +
     (cache && cache.release ? "_" + cache.release : "") +
     ".hxf";

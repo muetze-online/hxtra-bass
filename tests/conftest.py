@@ -61,7 +61,7 @@ def packs_dir():
     if os.environ.get("CI"):
         return None
     base = Path.home() / "Library/Caches" if sys.platform == "darwin" else Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    return base / "hxtra-bass" / "packs"
+    return base / "loxtra" / "packs"
 
 
 @pytest.hookimpl(trylast=True)              # after pytest's own, which makes the base directory's name
@@ -92,23 +92,6 @@ def pytest_collection_finish(session):
     unicorn test (below) goes over all of them, 30 ms every time."""
     gc.collect()
     gc.freeze()
-
-
-@pytest.fixture(scope="session", autouse=True)
-def relabelled_once():
-    """splash_hxtra.relabel (0.3 s) computes each picture once in a process: most features' tests build an Entry 0 with the same
-    stock picture. The key is all it reads, and every call gets rows of its own."""
-    import splash_hxtra
-    real, seen = splash_hxtra.relabel, {}
-
-    def relabel(rows, *args, **kw):
-        key = tuple(map(tuple, rows)), args, tuple(sorted(kw.items()))
-        if key not in seen:
-            seen[key] = real(rows, *args, **kw)
-        return [list(row) for row in seen[key]]
-    splash_hxtra.relabel = relabel
-    yield
-    splash_hxtra.relabel = real
 
 
 @pytest.fixture(scope="session", autouse=True)

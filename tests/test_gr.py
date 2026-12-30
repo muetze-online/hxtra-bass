@@ -132,8 +132,8 @@ def test_comp_patch_refuses_a_second_run(comp_patched):
 # ---- the whole GR build, pinned as tests/test_firmware.py pins the default one
 
 GR_BUILT_MD5 = {
-    'HX_GR': '09e7fe70ad64f15f0a11ffa4d10ca2fa',
-    'HX_GR HX_CLICK': '655131edefd1d1246aef3f38746cf93a',    # patch_click.py adds a model, which would drop knobs written before it
+    'HX_GR': '8b357ffe4dd4e407acc450bc6a40d712',
+    'HX_GR HX_CLICK': '8a2fbc4779df531fd139cacb194765fd',    # patch_click.py adds a model, which would drop knobs written before it
 }
 
 

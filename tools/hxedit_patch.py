@@ -8,7 +8,7 @@ the stock .hxf) to a COPY of HX Edit, and nothing else:
 
     plan   <image.hxf> --app <HX Edit.app>             what would be patched, per model (writes nothing)
     patch  <copy.app> <image.hxf> [--from <HX Edit.app>] [--labels own|stock] [--keep-xenomorph]
-                                                       [--name "HXtra bass Edit"]
+                                                       [--name "LoXtra Edit"]
     check  <copy.app> <image.hxf>                      check a patched copy against an image (reads only)
     probe  <image.hxf> [--slot 0:2] [--all] [--kind PID=K]  check on the unit that it runs this build (edit buffer only)
 
@@ -21,7 +21,7 @@ into the edit buffer of the current preset, with the patched count, and reads it
 
 On Windows HX Edit is a folder (C:\\Program Files (x86)\\Line6\\HX Edit: HX Edit.exe next to res\\, which holds the same
 catalog files); give that folder where a .app is named, and a copy outside Program Files (e.g.
-%LOCALAPPDATA%\\Programs\\HXtra bass Edit). The layout is told by the files (layout), not by the system this runs on.
+%LOCALAPPDATA%\\Programs\\LoXtra Edit). The layout is told by the files (layout), not by the system this runs on.
 
 What the patch changes, in Contents/Resources (Windows: res\\) of the copy (the original stays untouched; no Line 6 data in here,
 everything is read from the user's own files at patch time):
@@ -51,8 +51,8 @@ everything is read from the user's own files at patch time):
   HelixModelDefs.bin    for an image with Instrument Level a preset's Guitar Pad takes the image's values (Global, Off, On, then
   HelixControls.json    the levels in dB) instead of stock's three, as a list
   hxtra-knobs.json      a note what was patched for which image (makes patch idempotent)
-  Info.plist, Base.lproj/MainMenu.nib, HXtraBassEdit.icns   the copy's name "HXtra bass Edit" (--name) and its own icon
-                        (HX Edit's with a band "bass"), so it is never taken for HX Edit (brand_app)
+  Info.plist, Base.lproj/MainMenu.nib, LoXtraEdit.icns   the copy's name "LoXtra Edit" (--name) and its own icon
+                        (HX Edit's with a band "LoXtra"), so it is never taken for HX Edit (brand_app)
   Contents/MacOS/HX Edit  for an image whose More Blocks takes HX Edit's writes of the bottom row: 68 instructions of
                         the arm64 code and 63 of the x86_64 code, in place, so the copy shows and edits both rows on
                         Apple silicon and on Intel Macs (hxedit_rows.py); a code hxedit_rows does not know stays as it
@@ -71,7 +71,7 @@ display data have (dB, Hz with Off, seconds, on/off), and a list knob the stock 
 --labels own (default) makes a type for list knobs whose labels no stock type has (Full/Xover, meter positions);
 --labels stock takes a stock type with as many labels instead (wrong labels, e.g. Off/On for Full/Xover).
 On Windows HX Edit.exe keeps its name and window title (it changes for More Blocks only, above); the copy gets
-HXtraBassEdit.ico and a shortcut "HXtra bass Edit" in the copy and in the Start menu instead (brand_win).
+LoXtraEdit.ico and a shortcut "LoXtra Edit" in the copy and in the Start menu instead (brand_win).
 Then a Mac copy is signed ad hoc (codesign --force --deep -s -) after removing the quarantine flag.
 
 Never give the patched app to others; patch your own copy. How to use it: docs/hx-edit.md.
@@ -101,9 +101,9 @@ else:
     TOOLS = None
 
 MARKER = 'hxtra-knobs.json'
-APP_NAME = 'HXtra bass Edit'                          # what the patched copy is called (menu bar, Dock, window title)
-ICON_LABEL = 'bass'                                   # the band on the copy's icon
-ICON_FILE = 'HXtraBassEdit'                           # Contents/Resources/<ICON_FILE>.icns, on Windows <copy>/<ICON_FILE>.ico
+APP_NAME = 'LoXtra Edit'                          # what the patched copy is called (menu bar, Dock, window title)
+ICON_LABEL = 'LoXtra'                                 # the band on the copy's icon
+ICON_FILE = 'LoXtraEdit'                           # Contents/Resources/<ICON_FILE>.icns, on Windows <copy>/<ICON_FILE>.ico
 STOCK_NAME = 'HX Edit'
 WIN_EXE = STOCK_NAME + '.exe'                         # Windows: the program, next to res/ (changed for More Blocks only)
 WIN_UNINSTALLER = STOCK_NAME + ' Uninstaller.exe'     # only in the installed HX Edit, never in a copy
@@ -128,7 +128,7 @@ class PatchError(Exception):
 
 def _fw():
     if TOOLS is None:
-        raise PatchError('HXtra tools not found: set HXTRA_TOOLS to the tools/ folder of the hxtra-bass repo')
+        raise PatchError('HXtra tools not found: set HXTRA_TOOLS to the tools/ folder of the LoXtra repo')
     import kit_patch_amp as kp
     return kp
 
