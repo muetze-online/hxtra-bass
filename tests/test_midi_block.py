@@ -33,6 +33,7 @@ TEXTS = 0x28f40000
 EVENT = 0x28f41000
 GROUP_EVENT = 0x28f42000            # 0x28df02fc's 0x14-byte event: {group, code, 0, 0, setlist, preset, 0...}
 FLAG = 5 + 2 * 40                # midi_block.s: md_data + WRITING, 1 while HX Edit's edit-buffer write rebuilds the preset
+LOADS = 3                        # ... and the loads counted at {1,6}
 
 
 def assemble(m4emu):
@@ -46,7 +47,7 @@ class Unit:
     def __init__(self, m4emu, booted=True):
         code, self.sym = assemble(m4emu)
         self.m = m4emu.M4(code, CODE)
-        self.blocks, self.sent, self.failing, self.floats = {}, [], False, False
+        self.blocks, self.sent, self.failing, self.floats, self.during = {}, [], False, False, {}
         self.texts(b'01A', b'Clean')
         self.m.stub(MEMSET, self.memset)
         self.m.stub(ENGINE, lambda m: m.reg('r0', 0x2844adcc))
@@ -80,10 +81,16 @@ class Unit:
     def memset(self, m):
         m.write(m.reg('r0'), bytes([m.reg('r1') & 0xff]) * m.reg('r2'))
 
+    def now(self, call, m):
+        """What another task does at this call of the look for a MIDI block, once."""
+        if m.reg('r1') in self.blocks and call in self.during:
+            self.during.pop(call)()
+
     def block(self, m):
+        self.now('block', m)
         if self.failing:                    # the unit's lookup during 0x28df2038's rebuild, at a block that stays
             if self.failing == 'starts':        # the write began in another task while this look ran: its {3,0x10}, then the rebuild
-                m.write(CODE + self.sym['md_data'] + FLAG, b'\1')
+                self.raise_flag()
             m.reg('r0', -51)
             return
         b = self.blocks.get(m.reg('r1'))
@@ -94,6 +101,7 @@ class Unit:
         m.reg('r0', 0)
 
     def bypass(self, m):
+        self.now('bypassed', m)
         b = self.blocks.get(m.reg('r1'))
         if b:
             m.write(m.reg('r2'), bytes([0 if b[1] else 1]))
@@ -102,6 +110,7 @@ class Unit:
     def param(self, m):
         req = struct.unpack('<iI', m.read(m.reg('r2'), 8))
         assert req[0] == -2, 'a parameter by its index'
+        self.now('param', m)
         value = self.blocks[m.reg('r1')][2][KNOBS[req[1]]]
         m.write(m.reg('r3'), b'\3' + struct.pack('<f', value) if self.floats else b'\2' + struct.pack('<I', value))
         m.reg('r0', 0)
@@ -118,6 +127,15 @@ class Unit:
             self.m.write(EVENT, bytes([3, 0, 0, 0, 0, 0, 0, 0]))
             self.m.call(CODE + self.sym['midi_block_post'], EVENT)
         return self.sent
+
+    def raise_flag(self):
+        """What {3,0x10} and {1,5} from another task do while a look runs."""
+        self.m.write(CODE + self.sym['md_data'] + FLAG, b'\1')
+
+    def count_load(self):
+        """What {1,6} from another task does while a look runs."""
+        at = CODE + self.sym['md_data'] + LOADS
+        self.m.write(at, bytes([self.m.read(at, 1)[0] + 1 & 0xff]))
 
     def looked_at(self, looks=1):
         self.m.log.clear()
@@ -269,8 +287,8 @@ def test_hx_edits_load_through_more_blocks_raises_the_flag_too(m4emu, callbacks)
 
 
 MIDI_BUILT_MD5 = {
-    'HX_MIDI_BLOCK': '09b30ec2177465a9db20ffd670d680c1',
-    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': '7dc13915bf864ac75f27f7f853bbbf4b',  # beside every DSP option
+    'HX_MIDI_BLOCK': '3d54c5886bd54da6fe2b24aae7c869ba',
+    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': '33b6da22a26f8dac721a128d8958bf5f',  # beside every DSP option
 }
 
 

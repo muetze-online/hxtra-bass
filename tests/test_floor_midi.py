@@ -183,6 +183,10 @@ class Unit:
         """What {3,0x10} and {1,5} from another task do while a look runs."""
         self.data(FLAG, b'\1')
 
+    def count_load(self):
+        """What {1,6} from another task does while a look runs."""
+        self.data(LOADS, bytes([self.data(LOADS) + 1 & 0xff]))
+
     def data(self, at, new=None):
         code, sym = fmidi.assemble(fmidi.SRC, f'.equ MIDI_PID, {fmidi.PRESET_ID}\n')
         start = (self.m.u32(GROUP + 4) & ~1) - sym['fm_group']
@@ -200,26 +204,6 @@ class Unit:
 @pytest.fixture
 def new_unit(m4emu, images):
     return lambda booted=True: Unit(m4emu, images[2].e0, booted)
-
-
-@pytest.mark.parametrize('call', ('block', 'bypassed', 'param'))
-@pytest.mark.parametrize('done', (False, True))
-def test_a_preset_loaded_in_the_middle_of_a_look_sends_once(new_unit, call, done):
-    """The load comes from another task while the look is at a block: its {1,5} alone, or all of it up to {1,6}. The look after sends."""
-    u = new_unit()
-    u.blocks[3] = midi(u)
-    assert u.ticks() == [(CC, 1, 20, 127)]
-
-    def load():
-        u.blocks = {3: midi(u, number=5)}
-        u.raise_flag() if not done else u.data(LOADS, bytes([u.data(LOADS) + 1]))
-    u.blocks[3][1] = False
-    u.during[call] = load
-    assert u.ticks() == [] and not u.during
-    if not done:
-        u.post(*LOADED)
-    assert u.ticks() == [(CC, 1, 5, 127)]
-    assert u.ticks(LOOKS) == []
 
 
 def test_callbacks_taken_away_are_none(new_unit):

@@ -8,6 +8,8 @@ brings its own fixture new_unit, a function (booted=True) -> the device's Unit:
   post(group, code)     an event the stock's preset functions post, where the device hears it
   ticks(n)  n runs of the key task's 10 ms loop -> the messages sent [(kind, channel, d1, d2)]
   looked_at(looks)      the block positions looked up over that many looks
+  during    {'block' | 'bypassed' | 'param': function}: run once at that call of the look for a MIDI block, as another task
+  raise_flag(), count_load()    what that task's {1,5} or {3,0x10}, and its {1,6}, write while the look runs
 A case for the block's behaviour goes here, not into one device's file: so a change to one copy alone is red on the other."""
 import pytest
 
@@ -108,6 +110,25 @@ def test_a_look_in_the_middle_of_a_load_sends_nothing(unit):
     assert unit.looked_at(RESCAN) == [] and unit.sent == []
     unit.post(*LOADED)
     assert unit.ticks() == [(CC, 1, 64, 127)] and unit.ticks(LOOKS) == [], 'once'
+
+
+@pytest.mark.parametrize('call', ('block', 'bypassed', 'param'))
+@pytest.mark.parametrize('done', (False, True))
+def test_a_preset_loaded_in_the_middle_of_a_look_sends_once(unit, call, done):
+    """The load comes from another task while the look is at a block: its {1,5} alone, or all of it up to {1,6}. The look after sends."""
+    unit.blocks[3] = midi(unit)
+    assert unit.ticks() == [(CC, 1, 20, 127)]
+
+    def load():                         # the emulator is inside the look: what the load's handlers write
+        unit.blocks = {3: midi(unit, False, number=5, off=9)}
+        unit.count_load() if done else unit.raise_flag()
+    unit.blocks[3][1] = False
+    unit.during[call] = load
+    assert unit.ticks() == [] and not unit.during
+    if not done:
+        unit.post(*LOADED)
+    assert unit.ticks() == [(CC, 1, 5, 9)]
+    assert unit.ticks(LOOKS) == [], 'once'
 
 
 def test_a_failed_load_lets_the_looks_go_on(unit):
