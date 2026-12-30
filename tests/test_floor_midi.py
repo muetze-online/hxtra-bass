@@ -25,6 +25,7 @@ MODEL, BLOCK, BYPASSED, PARAM, SEND = 0x28114a1c, 0x28148ccc, 0x2813a7ec, 0x2814
 LOCK = 0x281567e0
 CTX, EVENT, PORT, GROUP_LOCK = 0x29f00000, 0x29f01000, 0x281803d0, 0x281f703c
 FLAG = 5 + 2 * 40                    # floor_midi.s: fm_data + WRITING
+LOADS = 3                            # ... and the loads counted at {1,6}
 
 
 @pytest.fixture(scope='module', params=VARS)
@@ -95,7 +96,7 @@ class Unit:
 
     def __init__(self, m4emu, e0, booted=True):
         self.m = m = machine(m4emu, e0)
-        self.blocks, self.sent, self.failing, self.scans, self.posts, self.floats = {}, [], False, 0, [], False
+        self.blocks, self.sent, self.failing, self.scans, self.posts, self.floats, self.during = {}, [], False, 0, [], False, {}
         m.stub(MODEL, lambda m: m.reg('r0', CTX))
         m.stub(BLOCK, self.block)
         m.stub(BYPASSED, self.bypassed)
@@ -131,6 +132,7 @@ class Unit:
 
     def block(self, m):
         assert m.reg('r0') == CTX and m.reg('r1') < 40
+        self.now('block', m)
         if self.failing:
             if self.failing == 'starts':
                 self.raise_flag()
@@ -143,7 +145,13 @@ class Unit:
         m.write(m.reg('r2'), b'\1' + struct.pack('<H', b[0]) + b'\xee' * 0x31)
         m.reg('r0', 0)
 
+    def now(self, call, m):
+        """What another task does at this call of the look for a MIDI block, once"""
+        if m.reg('r1') in self.blocks and call in self.during:
+            self.during.pop(call)()
+
     def bypassed(self, m):
+        self.now('bypassed', m)
         b = self.blocks.get(m.reg('r1'))
         if b:
             m.write(m.reg('r2'), bytes([not b[1]]))
@@ -152,6 +160,7 @@ class Unit:
     def param(self, m):
         by, index = struct.unpack('<iI', m.read(m.reg('r2'), 8))
         assert by == -2 and m.read(m.reg('r2') + 8, 0x28) == bytes(0x28) and m.stack_args(2) == [0, 0]
+        self.now('param', m)
         value = self.blocks[m.reg('r1')][2][KNOBS[index]]
         m.write(m.reg('r3'), b'\3' + struct.pack('<f', value) if self.floats else b'\2' + struct.pack('<I', value))
         m.reg('r0', 0)
@@ -171,11 +180,16 @@ class Unit:
         return self.sent
 
     def raise_flag(self):
-        """What {3,0x10} from another task does while a look runs."""
+        """What {3,0x10} and {1,5} from another task do while a look runs."""
+        self.data(FLAG, b'\1')
+
+    def data(self, at, new=None):
         code, sym = fmidi.assemble(fmidi.SRC, f'.equ MIDI_PID, {fmidi.PRESET_ID}\n')
         start = (self.m.u32(GROUP + 4) & ~1) - sym['fm_group']
         assert self.m.read(start + sym['fm_tick'], 8) == code[sym['fm_tick']:][:8]
-        self.m.write(start + sym['fm_data'] + FLAG, b'\1')
+        if new is not None:
+            self.m.write(start + sym['fm_data'] + at, new)
+        return self.m.read(start + sym['fm_data'] + at, 1)[0]
 
     def looked_at(self, looks=1):
         self.m.log.clear()
@@ -186,6 +200,26 @@ class Unit:
 @pytest.fixture
 def new_unit(m4emu, images):
     return lambda booted=True: Unit(m4emu, images[2].e0, booted)
+
+
+@pytest.mark.parametrize('call', ('block', 'bypassed', 'param'))
+@pytest.mark.parametrize('done', (False, True))
+def test_a_preset_loaded_in_the_middle_of_a_look_sends_once(new_unit, call, done):
+    """The load comes from another task while the look is at a block: its {1,5} alone, or all of it up to {1,6}. The look after sends."""
+    u = new_unit()
+    u.blocks[3] = midi(u)
+    assert u.ticks() == [(CC, 1, 20, 127)]
+
+    def load():
+        u.blocks = {3: midi(u, number=5)}
+        u.raise_flag() if not done else u.data(LOADS, bytes([u.data(LOADS) + 1]))
+    u.blocks[3][1] = False
+    u.during[call] = load
+    assert u.ticks() == [] and not u.during
+    if not done:
+        u.post(*LOADED)
+    assert u.ticks() == [(CC, 1, 5, 127)]
+    assert u.ticks(LOOKS) == []
 
 
 def test_callbacks_taken_away_are_none(new_unit):

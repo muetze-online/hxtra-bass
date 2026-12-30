@@ -192,9 +192,11 @@ fm_at:
     ldrb r0, [r6]
     cmp r0, r7
     beq fm_next
-    strb r7, [r6]
     cmp r0, #PLACED
-    beq fm_next                     @ a block just placed: its default Num 0 with On 127 would be a Bank Select
+    bne fm_turned
+    strb r7, [r6]                   @ a block just placed: its default Num 0 with On 127 would be a Bank Select
+    b fm_next
+fm_turned:
     movs r1, #0
     bl fm_param
     mov r8, r0                      @ Chan
@@ -212,6 +214,14 @@ fm_at:
     and r3, r0, #0x7f               @ the value
     str r3, [sp, #4]
     and r10, r10, #0x7f
+    ldrb.w r0, [r11, #WRITING]      @ a preset came in the middle of this look: the look after it sends its block's message
+    cmp r0, #0
+    bne fm_next
+    ldrb.w r0, [r11, #3]
+    ldrb.w r1, [r11, #2]
+    cmp r0, r1
+    bne fm_next
+    strb r7, [r6]
     cmp r9, #0
     bne fm_pc
     movs r0, #KIND_CC
