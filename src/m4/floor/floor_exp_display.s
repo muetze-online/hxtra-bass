@@ -8,6 +8,8 @@
 @   exp_tick      before the short message's 100 Hz tick: every REQUEST_US a repaint of the Home view when a bar would draw something
 @                 else. No setting's accessor, no float
 @   exp_home      the Home view's paint: what the last paint had of ours goes black, the paint before ours, then the two bars
+@ On Auto (sides) the two bars are EXP 1 over EXP 2, but with a pedal in the EXP 3 jack EXP 3 is the lower one and the upper one is the
+@ controller the built-in pedal is not on: the stock's own display over the pedal shows the other. The tick follows the toe switch and the jack.
 @ A stale controller's bar is an outline: what it moves is at the stored value, not where the pedal stands.
 @ Each text, EXP2 over the number in the firmware's font, takes the first of its bar's places that no output's image and nothing of the
 @ gain reduction meter touches (geometry), from the bar's lower end up; the upper one has a last place for the number alone. The meter's
@@ -33,6 +35,9 @@
 .equ EXP2_POSITION, 71
 .equ EXP3_POSITION, 72
 .equ GLOBAL, 2
+.equ PEDAL3, 0x28175a14 + 2 * 20 + 18   @ the pedal task's records, 20 bytes each: whether a pedal is in EXP 3's jack
+.equ ACTIVE, 0x281854a0 + 0x41      @ the toe switch: 1 the built-in pedal is EXP 1, 2 EXP 2, 0 it does not switch: EXP 1, EXP 2's jack has a pedal
+.equ AUTO, 4                        @ the two settings: 0 Off, 1..3 EXP 1..3, 4
 
 .equ OUTPUTS, 0xb14                 @ in the view: path 1's two output images, 0x4c apart, path 2's 0x98 behind them
 .equ I_Y, 0x10                      @ an image: its picture at 0, its middle's row, whether it shows
@@ -67,9 +72,10 @@
 .equ D_VAL, 0                       @ exp_data: each controller's value (float bits | bit 31), 0 for none yet
 .equ D_STALE, 12                    @ ... and a byte: stored values rule until it moves
 .equ D_LAST, 16                     @ the clock at the last look
-.equ D_SIDE, 20                     @ upper, lower: 0 or its controller, as the last paint read it
+.equ D_SIDE, 20                     @ upper, lower: 0 or its controller at the last paint (sides)
 .equ D_DRAWN, 28                    @ ... what it drew (state), 0 for nothing
 .equ D_BOX, 36                      @ upper, lower: its text's first row and its rows (u16), 0 for none drawn
+.equ D_SET, 44                      @ upper, lower: the setting as the last paint read it
 .equ S_NUMBER, 0                    @ state: 0..100, the bar's lit rows from bit 8, stale, valid
 .equ S_ROWS, 8
 .equ S_STALE, 30
@@ -146,6 +152,13 @@ exp_tick:                           @ the listener's arguments go on to the tick
     ldr r0, [r0]
     cmp r0, #1
     bne 9f
+    ldrd r0, r1, [r4, #D_SET]
+    bl sides
+    ldrd r2, r3, [r4, #D_SIDE]
+    cmp r0, r2
+    it eq
+    cmpeq r1, r3
+    bne 2f                          @ Auto: another pedal's turn
     movs r5, #0
 1:  add.w r6, r4, r5, lsl #2
     ldr r0, [r6, #D_SIDE]
@@ -164,6 +177,25 @@ exp_tick:                           @ the listener's arguments go on to the tick
 9:  add sp, #4
     pop {r0-r7, lr}
     ldr.w pc, exp_next_tick
+
+sides:                              @ r0 upper, r1 lower: a setting each -> its controller, 0 Off; uses r2, r3
+    ldr r2, =PEDAL3
+    ldrb r2, [r2]
+    cmp r0, #AUTO
+    bne 1f
+    movs r0, #1
+    cbz r2, 1f
+    ldr r3, =ACTIVE
+    ldrb r3, [r3]
+    cmp r3, #2
+    it ne
+    movne r0, #2
+1:  cmp r1, #AUTO
+    bne 2f
+    movs r1, #2
+    cbz r2, 2f
+    movs r1, #3
+2:  bx lr
 
 state:                              @ r0 a bar's controller, 0 Off, r4 exp_data -> r0 what it draws, 0 for Off; keeps r4-r7
     cbz r0, 9f
@@ -222,10 +254,11 @@ exp_home:                           @ (frame, view) -> the result of the paint b
     mov r11, r0
     mov r8, r1
     adr.w r4, exp_data
-    VIRTUAL_GET r0, r1, EXP_DISPLAY_UPPER
-    str r0, [r4, #D_SIDE]
-    VIRTUAL_GET r0, r1, EXP_DISPLAY_LOWER
-    str r0, [r4, #D_SIDE + 4]
+    VIRTUAL_GET r0, r2, EXP_DISPLAY_UPPER
+    VIRTUAL_GET r1, r2, EXP_DISPLAY_LOWER
+    strd r0, r1, [r4, #D_SET]
+    bl sides
+    strd r0, r1, [r4, #D_SIDE]
     mov.w r10, #0
     movs r7, #0
 2:  add.w r5, r4, r7, lsl #2
@@ -516,6 +549,6 @@ colours:                            @ EXP 1 red, EXP 2 green, as the pedal's lig
     .hword 0x7c00, 0x23e8, 0x035e
 .balign 4
 exp_data:
-    .space 44
+    .space 52
 .global exp_end
 exp_end:
