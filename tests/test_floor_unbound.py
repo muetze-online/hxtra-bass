@@ -34,6 +34,29 @@ def test_one_commit_everywhere():
         assert fu.COMMIT in (ROOT / path).read_text(), path
 
 
+@pytest.mark.parametrize('pinned', (False, True))
+def test_only_the_pinned_base_reaches_the_target(tmp_path, monkeypatch, pinned):
+    """A result with another MD5 is not left under the target's name, and what was there stays; their scripts are stand-ins."""
+    stock, out = tmp_path / 'stock.hxf', tmp_path / 'base.hxf'
+    out.write_bytes(b'from before')
+
+    def run(script, *args):                             # each writes its output file, the last one the result
+        if script.endswith('l6ia_verify.py'):
+            return 'ALL OK'
+        Path(args[2] if script.endswith('hxf.py') else args[1]).write_bytes(b'result')
+        return ''
+    monkeypatch.setattr(fu, 'run', run)
+    good = {str(stock): fo.BASES['stock']['md5']}
+    monkeypatch.setattr(fo, 'md5', lambda p: good.get(str(p), fo.BASES['unbound']['md5'] if pinned else 'another'))
+    if pinned:
+        fu.make(str(stock), str(out))
+        assert out.read_bytes() == b'result'
+    else:
+        with pytest.raises(SystemExit, match='not the pinned one'):
+            fu.make(str(stock), str(out))
+        assert out.read_bytes() == b'from before'
+
+
 @pytest.mark.skipif(not STOCK or not os.path.exists(STOCK), reason='HELIX_FLOOR_HXF not set')
 def test_makes_the_pinned_base(tmp_path):
     out, other = tmp_path / 'base.hxf', tmp_path / 'other.hxf'

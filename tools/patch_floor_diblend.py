@@ -4,7 +4,8 @@ of the four Output blocks (path 1A, 1B, 2A, 2B), as the HX Stomp's on its one (t
 bottom, the default). It adds the unprocessed Input 1A, (L + R) / 2 before the input's gate, to what that block sends on, at the
 knob plus Output Level, wherever the block sends to (Multi, path 2, XLR, 1/4", Send, Digital, USB).
 
-  Entry 2  src/sharc/floor_di_blend.asm at the top of the SHARC's free Block 3 (place()). Both DSPs boot it, only DSP 0 captures
+  Entry 2  src/sharc/floor_di_blend.asm at the top of the SHARC's free Block 3 (place()), beside NAM in DDR2 (tools/floor_sharc.py).
+           Both DSPs boot it, only DSP 0 captures
            and adds (its docstring says how). 0x25e6, 0x2390, 0x261a and 0x2618 enter it with their process code, 0x80 with
            its control function; it hands on to what they entered before. DI Delay's ring in DDR2, the HX Stomp's
            (patch_diblend.ring(): same address and size, free on the Floor too between Heap 6's end and Heap c), zero-filled

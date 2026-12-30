@@ -292,6 +292,13 @@ def test_choice_defaults():
     assert {f.name: f.default for f in dataclasses.fields(fc.Choice)}.items() >= {'web': True, 'ticked': True}.items()
 
 
+def test_no_cache_with_a_boot_text_of_ones_own(monkeypatch):
+    """The page would show it, and the file built there has the default one."""
+    monkeypatch.setenv('HX_SPLASH_TEXT', 'mine')
+    with pytest.raises(SystemExit, match='unset HX_SPLASH_TEXT'):
+        fcache.make('no-stock.hxf')
+
+
 def test_release_attaches_the_floors_file(tmp_path, monkeypatch):
     import release
     monkeypatch.setattr(release, 'ROOT', str(tmp_path))

@@ -23,12 +23,6 @@ import kit_patch_amp as kp  # noqa: E402
 VARS = {"stock": "HELIX_FLOOR_HXF", "unbound": "HXTRA_FLOOR_BASE"}
 
 
-def needs(base):
-    """What the features take on base: floor_budget.NEEDS, or its own table for the base with NAM once there is one."""
-    return fb.needs_on(fc.room(base)) if hasattr(fb, "needs_on") else fb.NEEDS
-
-
-BLOCK3 = {n for n, need in needs("unbound").items() if need.get("block3", 0) > fo.BASES["unbound"]["block3"]}    # not beside NAM
 PAIRS = [c for n in (1, 2) for c in itertools.combinations(fc.CHOICES, n)]
 
 
@@ -60,13 +54,9 @@ def test_no_choice_brings_the_test_page():
 
 @pytest.mark.parametrize("ids", PAIRS, ids=lambda c: "choice-" + "+".join(c))      # a bare "nam" is conftest's marker
 def test_singles_and_pairs(ids):
-    """NAM leads to the Unbound base, everything else to the stock one; only NAM with DSP code in Block 3 is refused."""
+    """NAM leads to the Unbound base, everything else to the stock one; none is refused (beside NAM the DSP code goes to DDR2)."""
     plan = fc.resolve(list(ids))
-    refused = "nam" in ids and set(ids) & BLOCK3
-    assert plan.ok == (not refused)
-    if refused:
-        assert plan.conflicts == [list(ids)] and not plan.features
-        return
+    assert plan.ok
     assert plan.base == ("unbound" if "nam" in ids else "stock")
     assert set(plan.chosen) == set(ids) | ({"dist_mix"} if "auto_gain" in ids else set())
     assert set(plan.added) == set(plan.chosen) - set(ids)
@@ -78,7 +68,7 @@ def test_singles_and_pairs(ids):
 def test_selections_that_take_room():
     """Selections of NAM and the features with NEEDS, those of up to three, all but up to three, and 2 000 between (every one of them
     would be twice as many with each new feature): built on the stock base where they fit without NAM, else on the Unbound one
-    where they fit, else refused, by floor_budget.check on the features written out here. (The other features take nothing, so
+    where they fit, by floor_budget.check on the features written out here; none is refused. (The other features take nothing, so
     they change no answer.)"""
     ids, rng = [c for c in fc.CHOICES if c == "nam" or c in fb.NEEDS], random.Random(3)
 
@@ -91,7 +81,7 @@ def test_selections_that_take_room():
         stock_ok = "nam" not in closed and not over(closed, "stock")
         unbound_ok = not over(closed - {"nam", "screen_mirror"}, "unbound")
         assert base == ("stock" if stock_ok else "unbound" if unbound_ok else None), sel
-        assert (base is None) == ("nam" in sel and bool(sel & BLOCK3)), sel
+        assert base is not None, sel
 
 
 @pytest.mark.parametrize("bases", [("stock",), ("unbound",), ("stock", "unbound")], ids="+".join)
@@ -135,7 +125,7 @@ def test_conflicts_are_all_named(new):
     """Everything chosen: one line for each feature that has to go beside NAM; without them the choice is built."""
     new("big", dict(block3=100))
     new("other", dict(block3=100))
-    plan, out = fc.resolve(list(fc.CHOICES)), BLOCK3 | {"big", "other"}
+    plan, out = fc.resolve(list(fc.CHOICES)), {"big", "other"}
     assert not plan.ok and {tuple(sorted(c)) for c in plan.conflicts} == {tuple(sorted(("nam", c))) for c in out}
     assert fc.resolve([c for c in fc.CHOICES if c not in out]).base == "unbound"
     assert fc.resolve([c for c in fc.CHOICES if c != "nam"]).base == "stock"
@@ -144,7 +134,7 @@ def test_conflicts_are_all_named(new):
 def test_blocked(new):
     """What a page greys out: with NAM the features it leaves no room, with one of them NAM, else nothing."""
     new("big", dict(block3=100))
-    assert fc.blocked(["nam", "gr"]) == {c: ["nam", c] for c in fc.CHOICES if c in BLOCK3 | {"big"}}
+    assert fc.blocked(["nam", "gr"]) == {c: ["nam", c] for c in fc.CHOICES if c == "big"}
     assert fc.blocked(["big", "gr"]) == {"nam": ["nam", "big"]}
     assert fc.blocked(["gr"]) == {} == fc.blocked([])
 
@@ -248,7 +238,7 @@ def test_largest_choice_builds(new, monkeypatch, tmp_path, capsys, base):
     """The largest choice of each base through the command line: floor_overlay's budget, integrity check and partition guard
     pass, and what is printed names no base."""
     image("stock"), image("unbound")
-    ids = [c for c in fc.CHOICES if (c not in BLOCK3 if base == "unbound" else c != "nam")]
+    ids = [c for c in fc.CHOICES if base == "unbound" or c != "nam"]
     out = tmp_path / "out.hxf"
     monkeypatch.setattr(sys, "argv", ["floor_choice.py", ",".join(ids), "-o", str(out)])
     fc.main()

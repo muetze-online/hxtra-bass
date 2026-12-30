@@ -33,7 +33,8 @@ start: the unit stops at its splash screen with an error code of the DSP's, ":-3
 its own in the ramp). So the feeds' two words come out of the Output blocks' writers; room() checks every heap.
 M4: the list of Phones Monitor's texts has another list right behind it, so it moves behind segment 0 with the new rows.
 Checked 2026-12-24: tests/test_floor_phones.py (the image, the bus users in every composite, every list of buffers in a
-row, both apps' parameter maps, value text, limits, the pictures, what the setter sends in the emulator); Input heard on a unit 2026-12-25; Dry as it is now not yet."""
+row, both apps' parameter maps, value text, limits, the pictures, what the setter sends in the emulator). On a unit 2026-12-25 (beside NAM):
+HP Block, Dry and Input as meant; 2026-12-27 (stock base): all six values of Phones Monitor, and the block's values saved in a preset."""
 import os
 import struct
 

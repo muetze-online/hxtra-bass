@@ -9,6 +9,7 @@ The steps are those of that repository's build_floor2.py for these settings, wit
 """
 import argparse
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -52,9 +53,11 @@ def make(stock, out):
         if 'ALL OK' not in run('tools/l6ia_verify.py', image(4)):
             sys.exit('floor_unbound.py: the image failed its check')
         stage(4, f'{FLOOR}stage_dsp_opt.py', os.path.join(UNBOUND, FLOOR, 'dsp_opt_floor.json'))
-        run(f'{FLOOR}floor_hxf.py', 'pack', image(5), out, '--donor', stock)
-    if floor_overlay.md5(out) != floor_overlay.BASES['unbound']['md5']:
-        sys.exit(f'floor_unbound.py: the result is not the pinned one (MD5 {floor_overlay.md5(out)})')
+        packed = os.path.join(d, 'base.hxf')     # at out only once it is the pinned one
+        run(f'{FLOOR}floor_hxf.py', 'pack', image(5), packed, '--donor', stock)
+        if floor_overlay.md5(packed) != floor_overlay.BASES['unbound']['md5']:
+            sys.exit(f'floor_unbound.py: the result is not the pinned one (MD5 {floor_overlay.md5(packed)})')
+        shutil.move(packed, out)
 
 
 def main():

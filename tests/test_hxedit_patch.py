@@ -67,6 +67,7 @@ SYM = [('HD2_FooMono', ['Gain', 'Level']), ('HD2_FooStereo', ['Gain', 'Level']),
 
 
 PAD_LABELS, REQUIRE_STOCK = hp.pad_labels, hp.require_stock           # fake_firmware replaces them
+DEVICE_NAME = hp.device_name                                          # this one too
 
 
 def z(s):
@@ -889,6 +890,36 @@ def test_check_and_probe_refuse_what_patch_refuses(new_app, monkeypatch, why):
     assert not sent
 
 
+def _entry0(code_at):
+    """A made-up Entry 0: the header and seven empty segments, the last one at code_at."""
+    e0, off = bytearray(0x34), 0x34
+    for dst in [0] * 6 + [code_at]:
+        off += 12
+        e0 += struct.pack('<3I', 0, dst, off)
+    struct.pack_into('<5I', e0, 0, 0x230b0c5e, len(e0), 0, 2, 7)
+    return e0
+
+
+@pytest.mark.parametrize('unit', ('HX Stomp XL', 'HX Effects'))
+def test_the_stock_of_the_xl_or_hx_effects_is_not_the_stomps(tmp_path, monkeypatch, unit):
+    """Both passed for the HX Stomp's. A stock file is the unit its MD5 names, an XL build is known by its Entry 0."""
+    kp = hp._fw()
+    files = {n: tmp_path / f'{n}.hxf' for n in ('stock', 'stomp', 'xl')}
+    for n, p in files.items():
+        p.write_bytes(n.encode())
+    builds = {str(files['stomp']): _entry0(0x28d8fa80), str(files['xl']): _entry0(0x28d92230)}
+    monkeypatch.setattr(kp, 'load_l6ia_from_any', lambda p: (str(p), None))
+    monkeypatch.setattr(kp, 'get_entry_swapped', lambda l6, i: builds[l6])
+    monkeypatch.setattr(hp, 'device_name', DEVICE_NAME)
+    monkeypatch.setattr(hp, 'require_stock', lambda hxf: None)         # the stub file is not Line 6's
+    monkeypatch.setitem(hp.STOCK_MD5, hp.md5(files['stock']), unit)
+    assert [hp.device_name(files[n]) for n in ('stomp', 'xl')] == ['HX Stomp', 'HX Stomp XL']
+    with pytest.raises(hp.PatchError, match=f'stock is a {unit} image, the build a HX Stomp image'):
+        hp.require_pair(files['stock'], files['stomp'])
+    if unit == 'HX Stomp XL':                                          # the XL's stock goes with an XL build
+        hp.require_pair(files['stock'], files['xl'])
+
+
 def test_only_line_6s_file_is_stock(tmp_path):
     p = tmp_path / 'base.hxf'
     p.write_bytes(b'a base with changes of its own')
@@ -1431,10 +1462,21 @@ def test_probe_tells_a_build_without_the_knobs_from_a_wrong_block(forty, monkeyp
 def test_probe_reports_an_unknown_kind_as_not_tested(forty, monkeypatch, capsys):
     monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})
     status, res, writes = forty(False)
-    assert (status, writes) == (1, 0) and all(r[3] is None for r in res)
+    assert (status, writes) == (4, 0) and all(r[3] is None for r in res)     # 4, not 1: nothing was dropped
     assert '0 of 40 accepted, 40 not tested' in capsys.readouterr().out
     status, res, writes = forty(False, '--kind', '103=1')
-    assert (status, writes) == (1, 1) and [r[0] for r in res if r[3]] == ['M03']
+    assert (status, writes) == (4, 1) and [r[0] for r in res if r[3]] == ['M03']
+    status, res, writes = forty(True, '--kind', '103=1')                    # a dropped block weighs more
+    assert (status, writes) == (1, 2) and [r[0] for r in res if r[3] is False] == ['M03']
+
+
+def test_probe_reports_an_untested_block_before_the_limit(forty, monkeypatch, capsys):
+    """Both at once: status 4, and the command that goes on from the limit is still printed."""
+    kinds = hp.block_kinds
+    monkeypatch.setattr(hp, 'block_kinds', lambda *a: {p: k for p, k in kinds(*a).items() if p != 100})     # M00's kind unknown
+    status, res, writes = forty(False, '--max-writes', '4')
+    assert status == 4 and res[0][3] is None and [r[3] for r in res[1:4]] == [True] * 3
+    assert isinstance(res[-1][3], hp.NotReached) and '--from-case' in capsys.readouterr().out
 
 
 def test_probe_stops_when_a_write_fails(forty, monkeypatch, capsys):

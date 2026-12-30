@@ -12,7 +12,8 @@ CC 60..66 and the Command Center's Looper commands stay stock: the stock firmwar
 How: the footswitch's state machine (MACHINE; its only calls are the footswitch handler's press, hold and release) starts with a jump to
 src/m4/floor/floor_looper.s, behind Entry 0's segment 0 or in the Unbound base's hole (patch_floor_mirror.add_code). It, the looper's
 tick and the object's fields are the Stomp's code (compared 2026-12-24). The settings are virtual (patch_floor_virtual.LOOPER).
-Checked 2026-12-24: tests/test_floor_looper.py (emulator, on the built images of both bases). Not yet run on a unit."""
+Checked 2026-12-24: tests/test_floor_looper.py (emulator, on the built images of both bases). On a unit 2026-12-25 (beside
+NAM): the footswitch with Press/Stock and with Release/Release, pressed over USB, not by foot."""
 import os
 
 import kit_patch_amp as kp

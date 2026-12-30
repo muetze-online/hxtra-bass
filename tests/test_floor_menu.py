@@ -9,6 +9,7 @@ category; the change handler repaints the knob that shows a changed setting, in 
 entered as their jumps enter them, the firmware's widget functions stubbed: knob turn and press, title, the cell's init, paint, show
 and highlight. The grid: the stock move code's column and row for all seven cells and the empty eighth.
 Stubbed, so not covered: the widgets' drawing, the store's write to flash, the icon on the LCD (muetze's test)."""
+import re
 import struct
 import sys
 from pathlib import Path
@@ -18,7 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import archives as written_archives, machine, read as rd  # noqa: E402
+from floor_images import archives as written_archives, machine, needed, read as rd, written  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_breathing_line as bl  # noqa: E402
@@ -136,6 +137,19 @@ def test_image_without_settings(images):
     """screen_mirror alone has no setting: the menu's code as in the stock image."""
     for site, n in [(mn.LIMITS, 10), (mn.TEXT_FN, 8)] + [(s, 8) for s in mn.HOOKS] + [(s, 24) for s in mn.GRID]:
         assert rd(images['screen_mirror'], site, n) == rd(images[''], site, n)
+
+
+def test_build_log_names_the_pages(tmp_path, capsys):
+    written(needed(), str(tmp_path / 'out.hxf'), 'breathing_line')
+    line = next(ln for ln in capsys.readouterr().out.splitlines() if 'Global Settings > LoXtra' in ln)
+    assert '; Breathing Line: 131, 58, 59, 60; value text' in line      # the group alone, without "LoXtra: "
+
+
+def test_menu_alone_names_what_it_goes_with(tmp_path):
+    with pytest.raises(SystemExit, match='menu goes with') as refused:
+        written(needed(), str(tmp_path / 'out.hxf'), 'menu')
+    for name in (*vs.SETTINGS, 'dsp_meter', 'tap_color', 'tuner', 'gr', 'breathing_line', 'preset_color', 'inst_level'):
+        assert re.search(rf'\b{name}\b', str(refused.value)), name
 
 
 def test_pictures(archives):

@@ -15,7 +15,6 @@ from patch_autogain import REGISTRY, registry_row
 
 pytestmark = pytest.mark.firmware
 QUIET = lambda *_: None  # noqa: E731
-ALL = 'click,phones,midi_block,di_blend,fx_gate,gate_sidechain,overload_guard,io_meter'.split(',')
 TO = re.compile(r'(?:IF (?P<cond>[\w ]+?) )?(?P<op>JUMP|RTS)\b(?: \(PC, (?P<rel>0x[0-9a-f]+)\)| (?P<abs>0x[0-9a-f]+))?(?P<mods>.*)')
 
 
@@ -27,14 +26,18 @@ def rows(e2):
 
 
 def returns(img, entry, old):
-    """[(address, text)] of the returns the code at entry reaches in its own frame, as far as it is not in the stock image's code `old`."""
-    todo, seen, out = [entry], set(), []
+    """[(address, text)] of the returns the code at entry reaches in its own frame, as far as it is not in the stock image's code `old`,
+    and the addresses where it goes on outside: there, in stock code or in none."""
+    todo, seen, out, left = [entry], set(), [], set()
     while todo:
         a = todo.pop()
         visa = a >= fsh.DDR_VISA
         mem, was, size = (img.sw, old.sw, 3) if visa else (img.pm, old.pm, 1)
         stock = all(mem.get(a + k) == was.get(a + k) for k in range(size))
-        if a in seen or a not in mem or (stock and a != entry):
+        if a not in mem or (stock and a != entry):
+            left.add(a)
+            continue
+        if a in seen:
             continue
         seen.add(a)
         ins = visa_dis.decode(img.sw, a) if visa else visa_dis.disasm_pm(img.pm, a, a + 1)[0]
@@ -48,7 +51,7 @@ def returns(img, entry, old):
             todo.append(int(to, 16))
         if not m or (m['cond'] and m['cond'] != 'TRUE'):
             todo.append(after)
-    return out
+    return out, left
 
 
 @pytest.fixture(scope='module', params=('stock', 'unbound'))
@@ -56,7 +59,7 @@ def images(request):
     a = im.base(request.param)
     if a is None:
         pytest.skip(f'{im.VARS[request.param]} not set or no clang')
-    return [fsh.entry2(x) for x in (a, fo.overlay(a, ALL))]
+    return [fsh.entry2(x) for x in (a, fo.overlay(a, im.every(request.param).split(',')))]      # every feature the base takes
 
 
 def test_process_code_returns_with_loop_reentry(images):
@@ -65,5 +68,7 @@ def test_process_code_returns_with_loop_reentry(images):
     ours = {rid: at for rid, at in now.items() if was.get(rid) != at}
     assert {0x25e6, 0x2390, 0x261a} <= set(ours)
     got = {rid: returns(new, at, old) for rid, at in ours.items()}
-    assert got[0x261a]
-    assert not [(hex(rid), hex(a), t) for rid, r in got.items() for a, t in r if 'LR)' not in t]
+    assert got[0x261a][0]
+    assert not [(hex(rid), hex(a)) for rid, (_, left) in got.items() for a in left if a != was.get(rid)]    # only into its stock code
+    assert not [hex(rid) for rid, (r, left) in got.items() if not (r or left)]     # each row of ours ends in a return or there
+    assert not [(hex(rid), hex(a), t) for rid, (r, _) in got.items() for a, t in r if 'LR)' not in t]
