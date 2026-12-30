@@ -168,7 +168,8 @@ def patch_dsp(l6ia_bytes, log=print):
     for rid, k, _, _, entry in ROWS:
         addr, row = rows[rid]
         ldr += pa.pack_init_l32(addr, row[:k] + [syms.get('G_' + entry, syms[entry])] + row[k + 1:])
-    log(f'[+] Helix Floor: DI Blend, DSP code at PM {pm:#x}, data at DM {dm:#x}: {'in DDR2' if nam else f'{BLOCK3[1] - dm} words of Block 3'}; '
+    where = 'in DDR2' if nam else f'{BLOCK3[1] - dm} words of Block 3'
+    log(f'[+] Helix Floor: DI Blend, DSP code at PM {pm:#x}, data at DM {dm:#x}: {where}; '
         f'{", ".join(f"{r[0]:#x}" for r in ROWS)} enter it; DI Delay ring, {n} words zero-filled @ DDR2 {at:#x}')
     return l6ia.rebuild_archive(l6ia_bytes, {2: l6ia.swap32(pa.inject_sharc_ldr_blocks(e2, ldr))})[0]
 
