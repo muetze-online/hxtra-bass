@@ -54,7 +54,7 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 
 ### <img src="docs/assets/icons/instrument-level.svg" width="28" height="28" align="top" alt=""> Instrument Level
 
-*Global Settings › Instrument. HX Stomp and Helix Floor*
+*Global Settings › LoXtra. HX Stomp and Helix Floor*
 
 **A global setting: one level per instrument, for all presets.** Set a level for each instrument once in the Global Settings and choose the one you are playing; the presets then get about the same input level from each. No block and no DSP needed.
 
@@ -89,7 +89,7 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 - Clean lows under a driven top, for bass and for parallel drive: only the input above Frequency goes into the drive, and the clean input is mixed back in after the block.
 - **Frequency** (Off, 20–1000 Hz) sets where the drive starts. **Mode** sets what the clean signal carries: the full range (Full) or only what lies below Frequency (Xover, a 4th-order Linkwitz-Riley crossover), so the clean lows and the driven top meet at Frequency.
 - **Mix** (0–100 %) sets the balance: 0 % is the clean input alone, 100 % the drive alone. The block's own Level still sets the volume of the whole block.
-- **Auto-Gain** is a global setting, On or Off for all presets (Global Settings > Distortion > Dist Mix Auto-Gain, **Off by default**, as in upstream HXtra). Off, the drive keeps its stock level. On, the block stays about as loud as its clean input, whatever Gain, Frequency and Mix are set to. How it works: a drive sounds louder than the clean input, and more so the higher its Gain. Mix lowers the drive by that much, measured on each block over its Gain knob and weighted by ear, so the block stays about as loud as its input at every Mix and Gain, and turning Mix or Gain changes the sound more than the volume. How far depends on the block (second graph); with Frequency on, the drive's share is raised again for the lows it no longer gets. Every block has its own curves: Gain, Frequency and Mix were measured on all 57 distortions with Auto-Gain, and the curves for Frequency and Mix also follow Gain.
+- **Auto-Gain** is a global setting, On or Off for all presets (Global Settings > LoXtra > Auto-Gain Dist Mix, **Off by default**, as in upstream HXtra). Off, the drive keeps its stock level. On, the block stays about as loud as its clean input, whatever Gain, Frequency and Mix are set to. How it works: a drive sounds louder than the clean input, and more so the higher its Gain. Mix lowers the drive by that much, measured on each block over its Gain knob and weighted by ear, so the block stays about as loud as its input at every Mix and Gain, and turning Mix or Gain changes the sound more than the volume. How far depends on the block (second graph); with Frequency on, the drive's share is raised again for the lows it no longer gets. Every block has its own curves: Gain, Frequency and Mix were measured on all 57 distortions with Auto-Gain, and the curves for Frequency and Mix also follow Gain.
 - At the defaults (Frequency Off, Mix 100 %, Full, Auto-Gain Off) a block sounds as on stock firmware. With Auto-Gain On it sits at the volume of its clean input: for the stock volume, turn its Level up by the drop in the second graph.
 - Where Auto-Gain is off the mark: between Gain 0 and 1.25 on Valve Driver, Pocket Fuzz, Classic Distortion and Deranged Master, whose drive is silent at Gain 0. With Mix in between, the block is quieter there than its input: at Gain 0.6 and Mix 50 % by about 2.5 dB with Frequency at 300 Hz in Full, and by about 9 dB at 200 Hz in Xover (Valve Driver and Pocket Fuzz, measured). And Auto-Gain is matched to a bass at playing level: played much softer, a drive distorts less and loses more to Frequency than Auto-Gain gives back. Pocket Fuzz at Drive 5 and Frequency 500 Hz loses 5 dB at playing level and 13.5 dB played 16 dB softer, and gets 5 dB back either way. Both are known and stay as they are.
 - **Dry Align** (LoXtra 2.0): the clean path of the Mix knob is delayed by the drive's own latency, fixed per block (a few samples), so clean and drive add in step and Mix makes no comb filter. Mix 0 % matches the stock block's delay; Mix 50 % is 0.5 dB quieter than in v1.2.1-bass.6, the ends are unchanged. No new knob.
@@ -143,17 +143,17 @@ HXtra has these too, some of them in its development version `next`. Each sectio
 
 ### <img src="docs/assets/icons/gr-meter.svg" width="28" height="28" align="top" alt=""> Compressor Gain Reduction Meter
 
-*In every build. New settings on the Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester, Red Squeeze and 3-Band compressors; Global Settings › GR Meter*
+*In every build. New settings on the Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester, Red Squeeze and 3-Band compressors; Global Settings › Meters*
 
 **Different from HXtra:** HXtra measures one compressor, the one whose meter was turned on last, with DSP code of its own. LoXtra reads the values the compressors report anyway: the DSP stays with your sound, two compressors get a bar each, and the 3-Band Comp has one too.
 
 - **Mtr Size** (Off, S, M, L, XL): the meter's thickness. Each size is an additional 5px; off disables the meter.
 - **Mtr Pos** (Middle, Top, Left, Bottom, Right): Location of the meter on the Home screen and on the compressor's edit screen. Middle takes the place of the line across the middle, and disables breathing line.
 - **Mtr Dir** (Normal, Reverse): Normal fills left to right or top to bottom; Reverse the other way. Useful for Left/Right position settings.
-- **Segment Size** (Large, Small, Number), in Global Settings › GR Meter: Large draws the ten lights; Small draws 24 evenly spaced segments of 1 dB; Number shows the reduction alone in tenths (e.g. -18.1dB), in the knob values' font, where the bar's end would be. Small and Number at Middle hide the middle line while they show; it comes back when they're off. The Breathing Line runs with them as with the lights: off at Middle, on at the other positions. On the Home screen and in the compressor's Edit view.
-- **Show dB** (Off, On), in Global Settings › GR Meter: adds the reduction in whole dB (e.g. -8dB), in the knob values' font, at the end of the compressor's bar: at Middle, Top and Bottom beside its right end (the left in Reverse), at Left and Right beside its bottom end (the top in Reverse), always on the screen. At Middle it hides the middle line, which comes back when it's off; at the other positions the Breathing Line keeps running.
-- Each compressor has its own number (Number or Show dB); a 3-Band Comp the largest reduction of its three bands. The Edit view shows the selected compressor's number alone. In the Edit view a number at Top sits at the middle line's end instead, as at Middle, since the page count holds the top row; the middle line and the Breathing Line give way to it there. Two numbers at the same position move apart just far enough not to touch; at Left or Right they sit side by side.
-- Segment Size and Show dB are HX Stomp only: the HX Stomp XL has no GR Meter section, and its meter always draws the ten lights.
+- **GR Meter Size** (Large, Small, Number), in Global Settings › Meters: Large draws the ten lights; Small draws 24 evenly spaced segments of 1 dB; Number shows the reduction alone in tenths (e.g. -18.1dB), in the knob values' font, where the bar's end would be. Small and Number at Middle hide the middle line while they show; it comes back when they're off. The Breathing Line runs with them as with the lights: off at Middle, on at the other positions. On the Home screen and in the compressor's Edit view.
+- **GR Meter dB** (Off, On), in Global Settings › Meters: adds the reduction in whole dB (e.g. -8dB), in the knob values' font, at the end of the compressor's bar: at Middle, Top and Bottom beside its right end (the left in Reverse), at Left and Right beside its bottom end (the top in Reverse), always on the screen. At Middle it hides the middle line, which comes back when it's off; at the other positions the Breathing Line keeps running.
+- Each compressor has its own number (Number or GR Meter dB); a 3-Band Comp the largest reduction of its three bands. The Edit view shows the selected compressor's number alone. In the Edit view a number at Top sits at the middle line's end instead, as at Middle, since the page count holds the top row; the middle line and the Breathing Line give way to it there. Two numbers at the same position move apart just far enough not to touch; at Left or Right they sit side by side.
+- GR Meter Size and GR Meter dB are HX Stomp only: the HX Stomp XL has no such settings, and its meter always draws the ten lights.
 
 The first two compressors in the preset each get their own bar when their Mtr Size is on, the 3-Band Comp one per band, six at most on the Home screen. The HX Stomp XL draws one bar, for the first compressor (not tested on an XL). The meter also shows while you edit the compressor, so you can dial in Threshold, Ratio, Attack and Release while you play.
 
@@ -161,7 +161,7 @@ The first two compressors in the preset each get their own bar when their Mtr Si
 
 ### <img src="docs/assets/icons/more-blocks.svg" width="28" height="28" align="top" alt=""> More Blocks
 
-*Global Settings › More Blocks; the Edit view; the Lower Knob on the Output or the Merge block. HX Stomp only*
+*Global Settings › Preferences, page 4; the Edit view; the Lower Knob on the Output or the Merge block. HX Stomp only*
 
 **Different from HXtra:** HXtra's `next` has More Blocks too, but HX Edit shows only the top row there. LoXtra Edit shows and edits both rows.
 
@@ -271,7 +271,7 @@ LoXtra's settings and block knobs have teal labels, so you can tell them from th
 
 ### <img src="docs/assets/icons/bpm.svg" width="40" height="28" align="top" alt=""> BPM Display
 
-*Global Settings › BPM Display*
+*Global Settings › Displays, page 3*
 
 - **Font size** (XL, L, M, S, Off): the size of the tempo text at the top left of the Home screen. Off hides it.
 - **Color** (White, Gray, Red, Orange, Yellow, Green, Cyan, Blue, Purple, Tempo): the tempo text's and the beat dot's colour. Tempo follows the TAP footswitch's colour (Tap LED Color).
@@ -281,7 +281,7 @@ LoXtra's settings and block knobs have teal labels, so you can tell them from th
 
 ### <img src="docs/assets/icons/breathing-line.svg" width="28" height="28" align="top" alt=""> Breathing Line
 
-*Global Settings › Breathing Line*
+*Global Settings › Displays, pages 4 and 5*
 
 - **Color** (White, Red, Green, Blue, Fire, Ice, Sunset, Ocean, Aurora, Neon, Rainbow): the colour or gradient of the divider.
 - **Type** (Off, Steady, Breathe, Cylon, Comet, Heart, Sparkle): how it moves; Off gives back the stock line.
@@ -293,7 +293,7 @@ LoXtra's settings and block knobs have teal labels, so you can tell them from th
 
 ### <img src="docs/assets/icons/dsp-usage.svg" width="32" height="32" align="top" alt=""> DSP Usage Display
 
-*Global Settings › DSP Usage Display*
+*Global Settings › Meters, page 2 (HX Stomp XL: page 1)*
 
 - Each block shows its share of the DSP, in the Edit view and in the model browser, and the top right corner the total.
 - **Model Browser** (On, Off): the shares in the model browser.
@@ -304,7 +304,7 @@ LoXtra's settings and block knobs have teal labels, so you can tell them from th
 
 ### <img src="docs/assets/icons/exp-display.svg" width="28" height="28" align="top" alt=""> EXP Display
 
-*Global Settings › Displays, pages 2 and 3. HX Stomp only*
+*Global Settings › EXP Pedals, page 2. HX Stomp only*
 
 - Shows where EXP 1 and EXP 2 are on the Home screen: a bar at each edge of the screen, from 0 at the bottom to 100 just under the line across the middle, and above that line, beside the signal flow, EXP1 or EXP2 over the value from 0 to 100, in the pedal's colour (EXP 1 red, EXP 2 green, as TogglEXP lights them).
 - **Home EXP Left** and **Home EXP Right** (Off, EXP 1, EXP 2): what each side shows; both Off to start with, so the Home screen stays stock until you turn a side on.
@@ -315,7 +315,7 @@ LoXtra's settings and block knobs have teal labels, so you can tell them from th
 
 ### <img src="docs/assets/icons/io-meter.svg" width="28" height="28" align="top" alt=""> I/O Meters
 
-*Global Settings › Displays, page 3*
+*Global Settings › Meters, page 3*
 
 - Two peak meters side by side, the input on the left and the Main output on the right, each 16 segments from −75 to 0 dBFS in 5 dB steps: green, yellow from −15 dBFS, red at 0 dBFS (a full-scale sample). A bar jumps up at once and falls at 30 dB a second, with no peak hold.
 - **I/O Meters** (Off, Home, Edit, Both): where they show: just under the line across the middle of the Home screen, between the blocks and the knobs in the Edit view, or both. Off to start with.
@@ -613,7 +613,7 @@ HXtra works the same way: one person, wisemandenny, chose every feature and deci
 **Not tested: muetze has not tested LoXtra on an HX Stomp XL, so use it there at your own risk.** There is a build for it, with fewer features than on the HX Stomp.
 
 - Pick HX Stomp XL in the setup page's first step and give it your own HX Stomp XL 3.80.0 firmware file. The page builds every feature the HX Stomp XL has, with 2 NAM A2 Lite blocks; Real block names is the one choice.
-- **On the HX Stomp XL**: NAM A2 Lite, BPM Display, Breathing Line, DSP Usage Display, the gain reduction meter (without its GR Meter section), Label Color, Foot Switch Long Press and Virtual Footswitches, More Snapshots (1–4 and 5–8), Lit Snapshot Switches, Preset Mode LED Color, Real Block Names, TAP LED Color, Tap Command, the tuner settings, Volume Off, USB & Send Routing, the Looper settings, the Metronome, FX Loop Noise Gate and Noise Gate Input Sidechain.
+- **On the HX Stomp XL**: NAM A2 Lite, BPM Display, Breathing Line, DSP Usage Display, the gain reduction meter (without its Global Settings), Label Color, Foot Switch Long Press and Virtual Footswitches, More Snapshots (1–4 and 5–8), Lit Snapshot Switches, Preset Mode LED Color, Real Block Names, TAP LED Color, Tap Command, the tuner settings, Volume Off, USB & Send Routing, the Looper settings, the Metronome, FX Loop Noise Gate and Noise Gate Input Sidechain.
 - **HX Stomp only**: EXP Display, I/O Meters, Footswitch View, More Blocks, the MIDI and Phones blocks, Hold Sustain, DI Blend, Instrument Level, Preset Input Level and Distortion Mix.
 - **Not tested by muetze**: LoXtra's HX Stomp XL builds are checked by automated tests only. For HXtra, HX Stomp XL owners report test runs on [#272](https://github.com/wisemandenny/hxtra/issues/272). Its open issues are under [Known issues](#known-issues).
 

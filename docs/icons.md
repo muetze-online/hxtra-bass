@@ -1,6 +1,6 @@
 # Icons: the icon library and a feature section's icon
 
-Each feature with settings is a section of its own in Global Settings, after Displays, with a title and an icon next to it, both from the feature; the strip of section icons across the top shows that icon too. The icon is one of the stock firmware's images, picked by name. This page says how to pick one, which images Global Settings itself uses, and how to see all of them. Status tags are as in [research/conventions.md](research/conventions.md).
+Each feature with settings is a section of its own in Global Settings, after Displays, with a title and an icon next to it, both from the feature; the strip of section icons across the top shows that icon too. `tools/menu_order.py` places most settings in the stock sections and in two sections of LoXtra's own, Meters and LoXtra, whose icons it draws itself; a feature it doesn't name still gets its own section as described here. The icon is one of the stock firmware's images, picked by name. This page says how to pick one, which images Global Settings itself uses, and how to see all of them. Status tags are as in [research/conventions.md](research/conventions.md).
 
 ## See every icon: the icon library
 

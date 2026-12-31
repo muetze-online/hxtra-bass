@@ -14,7 +14,7 @@ the selected block in its row. HX Edit's whole-preset write is refused while it 
 column, or a serial or tail preset), and so is its move onto a taken cell or, in a tail preset, from or to row B's tail; its preset
 select is run by the UI task, as a MIDI Program Change's. With DI Blend in the build the Output block keeps parallel, serial or
 tail as its value Rows too (tools/patch_diblend.py): HX Edit shows it, a turn there switches the preset, and .hlx files keep it, as
-they cannot keep the routing byte's flags. Global Settings > More Blocks (0xf5), Off by default: Off, a preset with
+they cannot keep the routing byte's flags. Global Settings > Preferences (0xf5), Off by default: Off, a preset with
 one block a column and no serial flag steps, moves and turns as stock, while a preset that needs both rows still shows and steps
 them and every preset opens and plays as saved. In every web page build. HX Stomp only: an HX Stomp XL build leaves it out
 (STOMP_ONLY)."""

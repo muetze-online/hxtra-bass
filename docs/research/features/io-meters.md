@@ -4,8 +4,8 @@ Two peak meters, the input and the Main output, on the Home screen, in the Edit 
 
 ## What it does
 
-- Global Settings > Displays > **I/O Meters**: Off (the default), Home, Edit, Both. Virtual ID `0xfd`, container 113 bits 16..17 (`tools/setting_ids.py`); bit 0 Home, bit 1 Edit. HX Stomp only: an HX Stomp XL build leaves it out (`STOMP_ONLY`).
-- Global Settings > Displays > **I/O Number**: Off (the default), Live, Max 10s. Virtual ID `0xfe`, container 113 bits 18..19. Shown wherever the meters show.
+- Global Settings > Meters > **I/O Meters**: Off (the default), Home, Edit, Both. Virtual ID `0xfd`, container 113 bits 16..17 (`tools/setting_ids.py`); bit 0 Home, bit 1 Edit. HX Stomp only: an HX Stomp XL build leaves it out (`STOMP_ONLY`).
+- Global Settings > Meters > **I/O Number**: Off (the default), Live, Max 10s. Virtual ID `0xfe`, container 113 bits 18..19. Shown wherever the meters show.
 - In every build, with no box on the setup page: its DSP code is always there, and the settings turn the display on.
 - Two meters of 16 segments, input on the left, Main output on the right. Segment k lights from −75 + 5k dBFS up, so the top one is 0 dBFS: a full-scale sample. Green to −20, yellow −15 to −5, red at 0 (`0x00d000`, `0xf0c000`, `0xff0000`); unlit segments `0x303030`.
 - Peak meters: a bar rises at once and falls at 30 dB/s, with no peak hold: every segment above the bar is unlit. A held peak segment drew as a lit segment over unlit ones while the bar fell, which read as missing segments, so it was taken out. With no window from the DSP for 250 ms (a DSP reset, a preset load) both go dark.

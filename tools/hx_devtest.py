@@ -48,6 +48,7 @@ LOOKALIKE = str.maketrans('АВСЕНКМОРТХаеорсху®#', 'ABCEHKMOPT
 DIGITS = str.maketrans('ЧчЗзбОо', '4433600')      # Vision's Cyrillic reads of the DSP meter's small digits
 TAP = re.compile(r'^(tap[/|il1]?(tuner)?|tuner)$')    # the TAP/TUNER label's lines, not a block or preset named Tape
 TAP_LABELS = (0, 130, 320, 60)      # Home's footswitch labels
+BPM_FONT, BREATHING_TYPE = re.compile(r'^(bpm)?font(size)?$'), re.compile(r'^(breathing)?type$')
 TAP_LED = re.compile(r'tapled(color)?$')            # Tap LED Color's label, its lines read apart or as one
 MODE_WAIT = 1.0                     # for the TAP label after a footswitch mode change
 FS_COLUMNS, FS_ROWS = (54, 162, 270), (113, 197)       # Footswitch View's tiles' middles
@@ -589,7 +590,7 @@ def t_bpm(u):
     finally:
         if old:
             taps(u, tap, old)
-    with setting(u, 'BPM Display', 1, 'Off', ('XL', 'L', 'M', 'S', 'Off')):
+    with setting(u, 'Displays', BPM_FONT, 'Off', ('XL', 'L', 'M', 'S', 'Off')):
         u.home()
         u.gone(re.compile(r'^\d{2,3}'), region)
 
@@ -625,7 +626,7 @@ def t_breathing_line(u):
     if not moving():
         raise Fail('the divider does not change in 0.5 s')
     types = ('Off', 'Steady', 'Breathe', 'Cylon', 'Comet', 'Heart', 'Sparkle')
-    with setting(u, 'Breathing Line', 2, 'Off', types):
+    with setting(u, 'Displays', BREATHING_TYPE, 'Off', types):
         u.home()
         u.s.wait(0.5)
         if moving():
@@ -1248,7 +1249,7 @@ def t_volume_off(u):
 ACTIVE_INSTR, INSTR_LEVEL = re.compile(r'^active(instr)?$'), re.compile(r'^(instr)?level$')
 
 
-@case('instrument_level', 'Instrument Level: Instrument > Instr. Level turns a step for the active instrument, Active Instr. moves to '
+@case('instrument_level', 'Instrument Level: LoXtra > Instr. Level turns a step for the active instrument, Active Instr. moves to '
       'another one and back to the same level, and the level goes back')
 def t_instrument_level(u):
     def step(knob, way):                            # a value takes 4 counts; at the end of the list the other way; -> the way it went
@@ -1258,7 +1259,7 @@ def t_instrument_level(u):
             if u.value(knob) != was:
                 return go
         raise Fail(f'knob {knob} stays at {was!r}')
-    u.global_settings('Instrument')
+    u.global_settings('LoXtra')
     active, level = label_knob(u, ACTIVE_INSTR), label_knob(u, INSTR_LEVEL)
     name, was = u.value(active), u.value(level)
 
@@ -1272,7 +1273,7 @@ def t_instrument_level(u):
             raise Fail(f'knob {knob} reads {u.value(knob)!r}, not {want!r}')
 
     def back():
-        u.global_settings('Instrument')
+        u.global_settings('LoXtra')
         seek(label_knob(u, ACTIVE_INSTR), name)     # first: the level is the active instrument's
         seek(label_knob(u, INSTR_LEVEL), was)
         u.home()
@@ -1283,7 +1284,7 @@ def t_instrument_level(u):
         if (u.value(active), u.value(level)) != (name, now):
             raise Fail(f'back at {u.value(active)!r} with {u.value(level)!r}, not {name!r} with {now!r}')
     finally:
-        undo(u, f'Instrument: {name}, Instr. Level {was}', back)
+        undo(u, f'LoXtra: {name}, Instr. Level {was}', back)
 
 
 def warn(what, why):

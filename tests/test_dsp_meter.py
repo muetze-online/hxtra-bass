@@ -7,6 +7,7 @@ import struct
 import pytest
 
 import features
+import menu_order
 import patch_amp as pa
 import patch_menu as pm
 import setting_ids
@@ -312,9 +313,7 @@ def test_xl_builds_edit_blocks_and_total_and_hooks_its_painter():
     assert patched(dsp_meter.XL_EDIT_PAINT_LIT, 4) != stock(dsp_meter.XL_EDIT_PAINT_LIT, 4)
     assert patched(dsp_meter.XL.browser_paint_lit, 4) != stock(dsp_meter.XL.browser_paint_lit, 4)
     assert patched(dsp_meter.XL.names_x, 2) == dsp_meter.XL.names_x_labelled
-    assert b'DSP Usage Display' in entries[0]
-    assert b'Browser\nModel' in entries[0] and b'Total' in entries[0]
-    assert b'Blocks\nEdit' in entries[0]
+    assert all(label in entries[0] for name, label in menu_order.LABELS.items() if name.startswith('dsp_meter.'))
 
 
 @pytest.mark.parametrize('cost, shown', [(0, '0'), (49, '0'), (50, '1'), (149, '1'), (150, '2'), (2345, '23'), (4000, '40'),
@@ -711,11 +710,12 @@ def test_browser_items_are_priced_as_the_model_table_says():
 
 @pytest.mark.firmware
 def test_build_has_the_dsp_settings():
-    """Meter and Total under their own DSP Usage Display section: the virtual settings engine hooks GET_VALUE."""
+    """Its three settings under Meters, with labels that say DSP: the virtual settings engine hooks GET_VALUE."""
     e0 = built_e0({'HX_DSP_METER': '1'})
     fn, stock = pm.VIRTUAL_HOOKS['get']
     assert reader(e0)(fn, len(stock)) != stock
-    assert b'DSP Usage Display' in e0 and b'Display\nDSP' not in e0
+    assert b'Meters\0' in e0 and b'DSP Usage Display' not in e0
+    assert all(menu_order.LABELS[f'dsp_meter.{s.key}'] in e0 for s in dsp_meter.SETTINGS)
 
 
 @pytest.mark.firmware

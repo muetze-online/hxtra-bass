@@ -1,7 +1,7 @@
 """In every build, no switch: the gain-reduction meter on the Home screen and a compressor's Edit view (src/m4/gr.s), set by each compressor block's own
 Mtr knobs (tools/patch_comp.py).
 
-Global Settings > GR Meter (HX Stomp only): Segment Size draws it, on Home and in the Edit view, as the ten lights (Large), as 24
+Global Settings > Meters (HX Stomp only): Segment Size draws it, on Home and in the Edit view, as the ten lights (Large), as 24
 segments of 1 dB (Small), or as the reduction alone in tenths, -18.1dB (Number); Show dB adds it in whole dB, -24dB. Each of the first
 two compressors has its own number (a 3-Band Comp the largest of its bands), at its bars' end, in a box of its own through numbox.s
 (tools/numbox.py). Nothing goes in the DSP: the meter subscribes to each compressor's own GainEvent* events, as the Helix Floor's

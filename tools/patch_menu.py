@@ -26,6 +26,7 @@ from dataclasses import dataclass, replace
 import features
 import image_store
 import l6ia
+import menu_order
 import patch_amp as pa
 import setting_ids
 
@@ -108,9 +109,12 @@ STRIP_LOOPS = {     # the loop's first instruction (the view in r6): (its stock 
 }
 STRIP_DIMMED = 0.39             # a stock strip icon's dim pixels are its lit ones times 0.36..0.44, 0.39 on average
 STRIP_SCALE = 1.6               # a stock strip icon is its section icon at 1.38..1.78 times the size, 1.6 on average
+DRAWN_ICON, DRAWN_STRIP = 28, 46    # the sides of a menu_order drawing by the title and in the strip: its frame as big as the stock icons'
+DRAWN_LEVEL = 0.68              # a stock section icon's brightest channel
 # Stock categories a feature's MENU may name: (category, its page table, as each dispatch's own literal loads it). The table is
 # copied with the features' settings in its trailing empty slots and on pages after it, since the next category's table follows it.
-STOCK_CATEGORIES = {'Ins/Outs': (0, 0x28e3b55c), 'Footswitches': (2, 0x28e3b550), 'Displays': (5, 0x28e3b540)}
+STOCK_CATEGORIES = {'Ins/Outs': (0, 0x28e3b55c), 'Footswitches': (2, 0x28e3b550), 'Displays': (5, 0x28e3b540),
+                    'Preferences': (1, 0x28e3b5a0), 'EXP Pedals': (3, 0x28e3b548)}
 TITLE_LEN = 64                   # the title setter 0x28dc5f20 copies at most 64 bytes
 ICONS = {   # the stock image index of each icon a feature may name (tests check them against Entry 7's names)
     'Icon_Displays': 0x48,       # a feature's section icon when it names none
@@ -243,6 +247,7 @@ class MenuLayout:
     strip_loops: dict
     categories: dict
     sites: dict
+    order: types.ModuleType = None      # menu_order, or None: every feature where its own module puts it
 
 
 STOMP_MENU = MenuLayout(
@@ -254,7 +259,8 @@ STOMP_MENU = MenuLayout(
     preset_buffer=PRESET_BUFFER_CALL,
     preset_get=0x28d92a98, preset_flag=0x28e026f0, nav_cmp=NAV_CMP, nav_wrap=NAV_WRAP,
     arrays=ARRAYS, strip_dim=STRIP_DIM, strip_lit=STRIP_LIT, strip_x=STRIP_X, strip_image=0x28e24c19,
-    strip_pos=0x28e24c69, strip_loops=STRIP_LOOPS, categories=STOCK_CATEGORIES, sites=SITES)
+    strip_pos=0x28e24c69, strip_loops=STRIP_LOOPS, categories=STOCK_CATEGORIES, sites=SITES,
+    order=menu_order)
 
 XL_MENU_SHIFT, XL_DATA_SHIFT = 0x5ab0, 0x66a4
 XL_STRIP_LOOPS = {}
@@ -278,7 +284,8 @@ XL_MENU = replace(
     arrays={name: (table + XL_DATA_SHIFT, tuple(ptr + XL_MENU_SHIFT for ptr in pointers)) for name, (table, pointers) in ARRAYS.items()},
     strip_dim=STRIP_DIM + XL_DATA_SHIFT, strip_lit=STRIP_LIT + XL_DATA_SHIFT, strip_x=STRIP_X + XL_DATA_SHIFT,
     strip_image=0x28e2ade1, strip_pos=0x28e2ae51, strip_loops=XL_STRIP_LOOPS,
-    categories={'Ins/Outs': (0, 0x28e41c00), 'Footswitches': (2, 0x28e41bec), 'Displays': (5, 0x28e41bdc)},
+    categories={'Ins/Outs': (0, 0x28e41c00), 'Footswitches': (2, 0x28e41bec), 'Displays': (5, 0x28e41bdc),
+                'Preferences': (1, 0x28e41c44), 'EXP Pedals': (3, 0x28e41be4)},
     sites={name: (site[0] + XL_MENU_SHIFT, *site[1:4], *(address + XL_MENU_SHIFT for address in site[4:])) for name, site in SITES.items()})
 
 # The globals the layouts above were built from: the engine never reads them again, so a write to one is refused.
@@ -469,9 +476,21 @@ def icon(feature):
     return ICONS[name]
 
 
+def section_image(p, icon):
+    """The image index of a section's icon by the title: icon itself, or a new image of a menu_order drawing."""
+    if not callable(icon):
+        return icon
+    return p.add_image(ICONS['Icon_Displays'], DRAWN_ICON, DRAWN_ICON, icon(DRAWN_ICON, DRAWN_ICON, DRAWN_LEVEL))
+
+
 def strip_pictures(p, icon):
     """(dim, lit, width) of a feature category's strip icon, from its section icon as the stock ones are: its picture without its
-    black border at STRIP_SCALE times the size, lit with its brightest channel at full and dim at STRIP_DIMMED of that."""
+    black border at STRIP_SCALE times the size, lit with its brightest channel at full and dim at STRIP_DIMMED of that. A drawing
+    (menu_order) is drawn at that size instead."""
+    if callable(icon):
+        dim, lit = (p.add_image(ICONS['Icon_Displays'], DRAWN_STRIP, DRAWN_STRIP, icon(DRAWN_STRIP, DRAWN_STRIP, level))
+                    for level in (STRIP_DIMMED, 1))
+        return dim, lit, DRAWN_STRIP
     e7, e8 = p.entry(7), p.entry(8)
     im = image_store.image_at(e7.data, e8.data, icon)
     if im.bpp != 16:
@@ -498,7 +517,8 @@ def strip_inc(cats, centres, set_image=0x28e24c19, set_pos=0x28e24c69):
 
 
 def add_strip(p, icons):
-    """The icon strip as a carousel over every category (6 on: one more for each of icons, their section icons' image indices)."""
+    """The icon strip as a carousel over every category (6 on: one more for each of icons, their section icons' image indices or
+    drawings)."""
     layout = getattr(p, 'layout', STOMP_MENU)
     for at, (stock, _) in layout.strip_loops.items():
         p.expect(at, stock, 'a loop of the icon strip')
@@ -1034,7 +1054,7 @@ def set_limits(p, pid, s):
     p.put(entry, struct.pack('<H', (at - tab) // 2), f'the limits entry of ID {pid}')
 
 
-def menu_entry0(e0, mods=None, env=os.environ, ids=None, others=None):
+def menu_entry0(e0, mods=None, env=os.environ, ids=None, others=None, layout=None):
     """Entry 0 with HXtra and the enabled features; others(n) gives the stock of another entry they read (a category's strip icons
     are new images in Entries 7 and 8), and without it only features that need Entry 0 alone build."""
     def load(n):
@@ -1044,7 +1064,7 @@ def menu_entry0(e0, mods=None, env=os.environ, ids=None, others=None):
             raise SystemExit(f'patch-menu: a feature needs Entry {n}: build with menu_entries(), which gives every entry')
         return others(n)
 
-    out, on = menu_entries(load, mods, env, ids)
+    out, on = menu_entries(load, mods, env, ids, layout=layout)
     return out[0], on
 
 
@@ -1069,17 +1089,27 @@ def menu_entries(load, mods=None, env=os.environ, ids=None, cwd=None, virtual=No
     extra = {}                  # stock category -> (ID, setting) on its pages after its own
     swaps = {}                  # stock category -> {stock ID: the ID that takes its slot}
     besides = {}                # stock category -> {stock ID: [the IDs in that setting's page's empty slots]}
+    order, ordered = layout.order, {}   # '<feature>.<key>' -> (ID, setting) of those the layout's order places
+    placed = set(order.placed()) if order else ()
     for m in on:
         mine = []
         for s in feature_settings(m, layout):
+            name = f'{features.name(m)}.{s.key}'
+            if name in placed and name in order.LABELS:
+                s = replace(s, label=order.LABELS[name])
             check_setting(features.name(m), s)
-            mine.append((p.id(f'{features.name(m)}.{s.key}'), s))
+            mine.append((p.id(name), s))
+            if name in placed:
+                ordered[name] = mine[-1]
         stored += mine
+        if ordered:
+            mine = [x for x in mine if x not in ordered.values()]
         menu = getattr(m, 'MENU', True)
         if isinstance(menu, str) and menu not in layout.categories:
             raise SystemExit(f'patch-menu: {features.name(m)}: MENU is True, False or one of {", ".join(STOCK_CATEGORIES)}')
         if isinstance(menu, str):
-            extra.setdefault(layout.categories[menu][0], []).extend(mine)
+            if mine:
+                extra.setdefault(layout.categories[menu][0], []).extend(mine)
             if getattr(m, 'REPLACES', None) is not None and mine:
                 swaps.setdefault(layout.categories[menu][0], {})[m.REPLACES] = mine[0][0]
             if getattr(m, 'BESIDE', None) is not None and mine:
@@ -1090,6 +1120,8 @@ def menu_entries(load, mods=None, env=os.environ, ids=None, cwd=None, virtual=No
             raise SystemExit(f'patch-menu: {features.name(m)}: BESIDE needs MENU to name a stock category')
         elif menu and mine:
             sections.append((check_title(m), icon(m), mine + [(EMPTY_SLOT, None)] * (-len(mine) % 3)))
+    if ordered:
+        place_ordered(layout, ordered, sections, extra)
 
     for tab in (layout.names_long, layout.names_short):
         if p.read(tab + NAME_LEN * 22, 8) != b'Main LCD':
@@ -1139,6 +1171,29 @@ def menu_entries(load, mods=None, env=os.environ, ids=None, cwd=None, virtual=No
     add_preset_keys(p)
     p.finish_chains()
     return p.output(), on
+
+
+class NewPage(int):
+    """In an ID's place among a stock category's added settings: the next ones start a page, unless the last one has this many slots free."""
+
+
+def place_ordered(layout, ordered, sections, extra):
+    """Adds the settings ordered ({'<feature>.<key>': (ID, setting)}) to sections and extra as the layout's order (menu_order) has
+    them, without those the build lacks."""
+    order = layout.order
+    for name, groups in order.STOCK.items():
+        for group in groups:
+            mine = [ordered[key] for key in group if key in ordered]
+            if mine:
+                start = [] if group[0] == order.JOIN else [(NewPage(len(mine) if group[0] == order.FIT else 3), None)]
+                extra.setdefault(layout.categories[name][0], []).extend(start + mine)
+    for title, drawing, groups in order.SECTIONS:
+        mine = []
+        for group in groups:
+            mine += [ordered[key] for key in group if key in ordered]
+            mine += [(EMPTY_SLOT, None)] * (-len(mine) % 3)
+        if mine:
+            sections.append((title.encode(), drawing, mine))
 
 
 def virtual_inc(virt, packing, stocks, addresses=VIRTUAL_ADDRESSES, buffer_key=PRESET_BUFFER_KEY):
@@ -1256,12 +1311,13 @@ def add_preset_keys(p):
 
 
 def add_category(p, sections, virt=None, extra=None, swaps=None, besides=None, widened=None):
-    """A Global Settings category from 6 on for each of sections ((title, icon image index, [(ID, setting)] in page order, three to a
-    page)), the settings extra ({stock category: [(ID, setting)]}) adds to a stock category from its first trailing empty slot on,
-    but for those swaps ({stock category: {stock ID: ID}}) puts in a stock setting's slot, which leaves the menu, the others then
-    starting on the next page as they did beside it, and those besides ({stock category: {stock ID: [ID]}}) puts in the empty slots of
-    that stock setting's page (or of the one in its slot); and their value text; virt, the virtual settings' module, takes the turn and
-    the click first; widened ({stock ID: setting}) only gets its value text here."""
+    """A Global Settings category from 6 on for each of sections ((title, icon image index or drawing, [(ID, setting)] in page order,
+    three to a page)), the settings extra ({stock category: [(ID, setting)]}) adds to a stock category from its first trailing
+    empty slot on (a NewPage among them can start a page), but for those swaps ({stock category: {stock ID: ID}}) puts in a stock
+    setting's slot, which leaves the menu, the others then starting on the next page as they did beside it, and those besides
+    ({stock category: {stock ID: [ID]}}) puts in the empty slots of that stock setting's page (or of the one in its slot); and
+    their value text; virt, the virtual settings' module, takes the turn and the click first; widened ({stock ID: setting}) only
+    gets its value text here."""
     extra, swaps, besides = extra or {}, swaps or {}, besides or {}
     layout = getattr(p, 'layout', STOMP_MENU)
     p.expect(layout.text_fn, TEXT_FN_STOCK, 'the value-text function')
@@ -1298,11 +1354,16 @@ def add_category(p, sections, virt=None, extra=None, swaps=None, besides=None, w
             ids.pop()
         if swaps.get(cat):          # the settings added after it keep the pages they had beside the stock setting
             ids += [EMPTY_SLOT] * (-len(ids) % 3)
-        ids += [pid for pid, _ in mine if pid not in placed]
+        for pid, _ in mine:
+            if isinstance(pid, NewPage):
+                free = -len(ids) % 3
+                ids += [EMPTY_SLOT] * (free if pid > free else 0)
+            elif pid not in placed:
+                ids.append(pid)
         grown[cat] = ids + [EMPTY_SLOT] * (-len(ids) % 3)
 
     # The per-category arrays with an entry for each section, and the page counts of the stock categories that grow
-    added = {'names': [p.add(title + b'\0') for title, _, _ in sections], 'vals': [icon for _, icon, _ in sections],
+    added = {'names': [p.add(title + b'\0') for title, _, _ in sections], 'vals': [section_image(p, icon) for _, icon, _ in sections],
              'pages': [len(mine) // 3 for _, _, mine in sections]}
     for key, (stock, lits) in layout.arrays.items():
         for lit in lits:
