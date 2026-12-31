@@ -595,7 +595,7 @@ var HXEDIT = [
   "    else:",
   "        version, layout = pe_version(files.get('HX Edit.exe', b'')), 'win'",
   "    return json.dumps({'changed': sorted(changed), 'report': out.getvalue(), 'problems': bad,",
-  "                       'version': version, 'layout': layout,",
+  "                       'version': version, 'layout': layout, 'name': H.copy_name(image),",
   "                       'md5': {r: hashlib.md5(b).hexdigest() for r, b in files.items()}})",
   "def pe_version(b):",
   "    # ProductVersion of HX Edit.exe's version resource: its UTF-16 key, padding, the value up to its NUL",
@@ -640,7 +640,7 @@ async function hxedit(m) {
     var b = p.FS.readFile(app + "/" + rel);
     return { path: rel, bytes: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };
   });
-  post({ type: "hxedit-done", files: files, md5: res.md5, version: res.version, layout: res.layout, report: res.report,
+  post({ type: "hxedit-done", files: files, md5: res.md5, version: res.version, layout: res.layout, name: res.name, report: res.report,
          problems: res.problems }, files.map(function (f) { return f.bytes; }));
 }
 

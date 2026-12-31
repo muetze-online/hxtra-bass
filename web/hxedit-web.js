@@ -2,19 +2,19 @@
 // of the user's own HX Edit (dropped on the page), firmware-worker.js patches them for the .hxf just built
 // (tools/hxedit_patch.py, the same bytes as the command line's patch), and this file packs a zip:
 //
-//   Install LoXtra Edit/
-//     Install LoXtra Edit.command   double-clicked once (macOS asks first: Privacy & Security > Open Anyway)
+//   Install LoXtra Edit Stomp/          the copy's name says its unit (hxedit_patch.copy_name), so each unit's copy is its own
+//     Install LoXtra Edit Stomp.command double-clicked once (macOS asks first: Privacy & Security > Open Anyway)
 //     files/Contents/…                  the patched files, with HX Edit's program (Contents/MacOS/HX Edit) for a build whose
 //                                       More Blocks takes both block rows or whose instruments have names
 //     icon.js                           draws the copy's icon on the Mac (tools/hxedit_icon.js)
 //
-// The script asks for a folder (suggested /Applications), copies HX Edit to LoXtra Edit.app there, lays the files into the copy, gives it its icon,
+// The script asks for a folder (suggested /Applications), copies HX Edit to LoXtra Edit Stomp.app there, lays the files into the copy, gives it its icon,
 // removes the quarantine flag and signs it ad hoc, as `hxedit_patch.py patch` does; then it opens the copy. It first
 // checks that HX Edit is the very one the page read (MD5 of each file), so a copy never mixes two HX Edit versions.
 //
 // On Windows HX Edit is a folder (HX Edit.exe next to res\, which holds the same catalog files), and the zip holds
-//     Install LoXtra Edit.cmd       double-clicked once after extracting the zip; runs install.ps1
-//     install.ps1                       the installer: copy to %LOCALAPPDATA%\Programs\LoXtra Edit, files, icon, shortcuts
+//     Install LoXtra Edit Stomp.cmd     double-clicked once after extracting the zip; runs install.ps1
+//     install.ps1                       the installer: copy to %LOCALAPPDATA%\Programs\LoXtra Edit Stomp, files, icon, shortcuts
 //     icon.ps1                          draws the icon with Windows' own System.Drawing (tools/hxedit_icon.ps1)
 //     files\res\…                       the patched files
 // The copy is told apart by its icon and Start-menu entry; its HX Edit.exe changes only for a build whose More Blocks
@@ -23,8 +23,13 @@
 "use strict";
 
 var HXEditWeb = (function () {
-  var NAME = "LoXtra Edit";
-  var DIR = "Install " + NAME;
+  var NAME = "LoXtra Edit";              // before the unit
+  // The name of the copy from the worker's message (hxedit_patch.copy_name); it goes into the scripts' quotes and paths.
+  function copyName(done) {
+    if (!/^LoXtra Edit( [A-Za-z0-9]+)+$/.test(done.name)) throw new Error("no name for the copy");
+    return done.name;
+  }
+  function dirName(done) { return "Install " + copyName(done); }
   // What hxedit_patch.py reads and may write, relative to the app (Catalog, brand_app); on Windows relative to the
   // HX Edit folder, with HX Edit.exe for its version and so the installer finds the very same HX Edit.
   var PROGRAM = "Contents/MacOS/HX Edit";
@@ -140,7 +145,7 @@ var HXEditWeb = (function () {
     ""].join("\n");
 
   // HX Edit's MD5 per file read ({ rel: md5 }), its version and the .hxf's name go into the script.
-  function installer(md5, version, image) {
+  function installer(md5, version, image, name) {
     var safe = function (v) { return String(v).replace(/[^\w.+() -]/g, "_"); };   // into the script's double quotes
     version = safe(version);
     image = safe(image);
@@ -148,13 +153,13 @@ var HXEditWeb = (function () {
     var checks = NEED.map(function (rel) { return "  " + md5[rel] + " '" + rel + "'"; }).join(" \\\n");
     return [
       "#!/bin/zsh",
-      "# Install LoXtra Edit - made by the LoXtra setup page for " + image + " and HX Edit " + version + ".",
-      "# Copies HX Edit to LoXtra Edit.app in a folder you choose (suggested: /Applications), lays in the patched files, draws the icon, removes the",
+      "# Install " + name + " - made by the LoXtra setup page for " + image + " and HX Edit " + version + ".",
+      "# Copies HX Edit to " + name + ".app in a folder you choose (suggested: /Applications), lays in the patched files, draws the icon, removes the",
       "# quarantine flag and signs the copy ad hoc (as tools/hxedit_patch.py patch does), then opens it.",
       "# HX Edit itself stays as it is. Keep the copy to yourself: it is Line 6's program.",
       "setopt pipefail",
       "here=${0:A:h}",
-      "name='" + NAME + "'",
+      "name='" + name + "'",
       "src=${HXE_SRC:-/Applications/HX Edit.app}",
       "dst=${HXE_DST:-/Applications/$name.app}",
       "fail() { print; print -- \"✗ $1\"; print; [[ -n ${HXE_NOWAIT:-} ]] || read -sk1 '?Press any key to close this window.'; exit 1 }",
@@ -303,7 +308,7 @@ var HXEditWeb = (function () {
     ""].join("\r\n");
   var INSTALL_CMD = [
     "@echo off",
-    "rem Install LoXtra Edit: runs install.ps1 next to this file (made by the LoXtra setup page).",
+    "rem Installs LoXtra Edit: runs install.ps1 next to this file (made by the LoXtra setup page).",
     "if not exist \"%~dp0install.ps1\" (",
     "  echo The installer is still inside the zip. Right-click the zip, choose Extract All, then double-click the installer in the extracted folder.",
     "  pause",
@@ -312,13 +317,13 @@ var HXEditWeb = (function () {
     "powershell -NoProfile -ExecutionPolicy Bypass -File \"%~dp0install.ps1\"",
     ""].join("\r\n");
   var INSTALL_PS1 = [
-    "# Install LoXtra Edit - made by the LoXtra setup page for @@IMAGE@@ and HX Edit @@VERSION@@.",
-    "# Copies HX Edit to %LOCALAPPDATA%\\Programs\\LoXtra Edit (or $env:HXE_DST), lays in the patched files, draws the icon",
+    "# Install @@NAME@@ - made by the LoXtra setup page for @@IMAGE@@ and HX Edit @@VERSION@@.",
+    "# Copies HX Edit to %LOCALAPPDATA%\\Programs\\@@NAME@@ (or $env:HXE_DST), lays in the patched files, draws the icon",
     "# and makes a Start-menu shortcut (as tools/hxedit_patch.py patch does on Windows), then starts the copy.",
     "# HX Edit itself stays as it is. Keep the copy to yourself: it is Line 6's program.",
     "$ErrorActionPreference = 'Stop'",
     "$here = Split-Path -Parent $MyInvocation.MyCommand.Path",
-    "$name = 'LoXtra Edit'",
+    "$name = '@@NAME@@'",
     "function Fail($text) {",
     "    Write-Host ''",
     "    Write-Host \"X $text\" -ForegroundColor Red",
@@ -399,11 +404,11 @@ var HXEditWeb = (function () {
     "if (-not $env:HXE_NOOPEN) { Start-Process -FilePath $exe -WorkingDirectory $dst }",
     "if (-not $env:HXE_NOWAIT) { [void](Read-Host 'Press Enter to close this window') }",
     ""].join("\r\n");
-  function installerWin(md5, version, image) {
+  function installerWin(md5, version, image, name) {
     var safe = function (v) { return String(v).replace(/[^\w.+() -]/g, "_"); };   // into the script's quotes, ASCII
     if (NEED_WIN.some(function (rel) { return !/^[0-9a-f]{32}$/.test(md5[rel]); })) throw new Error("no MD5 for HX Edit's files");
     var sums = NEED_WIN.map(function (rel) { return "    '" + rel + "' = '" + md5[rel] + "'"; }).join("\r\n");
-    return INSTALL_PS1.split("@@SUMS@@").join(sums).split("@@VERSION@@").join(safe(version)).split("@@IMAGE@@").join(safe(image));
+    return INSTALL_PS1.split("@@NAME@@").join(name).split("@@SUMS@@").join(sums).split("@@VERSION@@").join(safe(version)).split("@@IMAGE@@").join(safe(image));
   }
 
   // ---- a zip (stored, no compression) whose entries carry Unix modes, so the .command stays executable
@@ -451,7 +456,7 @@ var HXEditWeb = (function () {
 
   // The zip for firmware-worker.js's hxedit-done message (layout "win": the Windows installer) and the .hxf's name.
   function makeZip(done, image) {
-    var enc = new TextEncoder(), dirs = {}, entries = [];
+    var enc = new TextEncoder(), dirs = {}, entries = [], NAMED = copyName(done), DIR = dirName(done);
     function dir(path) {
       var parts = path.split("/");
       for (var i = 1; i <= parts.length; i++) {
@@ -462,10 +467,10 @@ var HXEditWeb = (function () {
     dir(DIR);
     if (done.layout === "win") {
       entries.push({ name: DIR + "/" + DIR + ".cmd", data: enc.encode(INSTALL_CMD), mode: 0o644 });
-      entries.push({ name: DIR + "/install.ps1", data: enc.encode(installerWin(done.md5, done.version, image)), mode: 0o644 });
+      entries.push({ name: DIR + "/install.ps1", data: enc.encode(installerWin(done.md5, done.version, image, NAMED)), mode: 0o644 });
       entries.push({ name: DIR + "/icon.ps1", data: enc.encode(ICON_PS1), mode: 0o644 });
     } else {
-      entries.push({ name: DIR + "/" + DIR + ".command", data: enc.encode(installer(done.md5, done.version, image)), mode: 0o755 });
+      entries.push({ name: DIR + "/" + DIR + ".command", data: enc.encode(installer(done.md5, done.version, image, NAMED)), mode: 0o755 });
       entries.push({ name: DIR + "/icon.js", data: enc.encode(ICON_JS), mode: 0o644 });
     }
     done.files.forEach(function (f) {
@@ -476,7 +481,7 @@ var HXEditWeb = (function () {
     return zip(entries);
   }
 
-  return { NAME: NAME, DIR: DIR, NEED: NEED, NEED_WIN: NEED_WIN, readDrop: readDrop, readPick: readPick,
+  return { NAME: NAME, dirName: dirName, NEED: NEED, NEED_WIN: NEED_WIN, readDrop: readDrop, readPick: readPick,
            installer: installer, installerWin: installerWin, makeZip: makeZip, zip: zip, crc32: crc32, ICON_JS: ICON_JS,
            ICON_PS1: ICON_PS1, INSTALL_CMD: INSTALL_CMD };
 })();

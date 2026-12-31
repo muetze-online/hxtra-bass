@@ -8,7 +8,7 @@ the stock .hxf) to a COPY of HX Edit, and nothing else:
 
     plan   <image.hxf> --app <HX Edit.app>             what would be patched, per model (writes nothing)
     patch  <copy.app> <image.hxf> [--from <HX Edit.app>] [--labels own|stock] [--keep-xenomorph]
-                                                       [--name "LoXtra Edit"]
+                                                       [--name "LoXtra Edit Stomp"]
     check  <copy.app> <image.hxf>                      check a patched copy against an image (reads only)
     probe  <image.hxf> [--slot 0:2] [--all] [--kind PID=K]  check on the unit that it runs this build (edit buffer only)
 
@@ -25,7 +25,7 @@ into the edit buffer of the current preset, with the patched count, and reads it
 
 On Windows HX Edit is a folder (C:\\Program Files (x86)\\Line6\\HX Edit: HX Edit.exe next to res\\, which holds the same
 catalog files); give that folder where a .app is named, and a copy outside Program Files (e.g.
-%LOCALAPPDATA%\\Programs\\LoXtra Edit). The layout is told by the files (layout), not by the system this runs on.
+%LOCALAPPDATA%\\Programs\\LoXtra Edit Stomp). The layout is told by the files (layout), not by the system this runs on.
 
 What the patch changes, in Contents/Resources (Windows: res\\) of the copy (the original stays untouched; no Line 6 data in here,
 everything is read from the user's own files at patch time):
@@ -55,8 +55,8 @@ everything is read from the user's own files at patch time):
   HelixModelDefs.bin    for an image with Instrument Level a preset's Guitar Pad takes the image's values (Global, Off, On, then
   HelixControls.json    the levels in dB) instead of stock's three, as a list
   hxtra-knobs.json      a note what was patched for which image (makes patch idempotent)
-  Info.plist, Base.lproj/MainMenu.nib, LoXtraEdit.icns   the copy's name "LoXtra Edit" (--name) and its own icon
-                        (HX Edit's with a band "LoXtra"), so it is never taken for HX Edit (brand_app)
+  Info.plist, Base.lproj/MainMenu.nib, LoXtraEdit.icns   the copy's name, "LoXtra Edit" and the unit it is for (copy_name; --name for
+                        another), and its own icon (HX Edit's with a band "LoXtra"), so it is never taken for HX Edit (brand_app)
   Contents/MacOS/HX Edit  for an image whose More Blocks takes HX Edit's writes of the bottom row: 68 instructions of
                         the arm64 code and 63 of the x86_64 code, in place, so the copy shows and edits both rows on
                         Apple silicon and on Intel Macs (hxedit_rows.py); a code hxedit_rows does not know stays as it
@@ -75,7 +75,7 @@ display data have (dB, Hz with Off, seconds, on/off), and a list knob the stock 
 --labels own (default) makes a type for list knobs whose labels no stock type has (Full/Xover, meter positions);
 --labels stock takes a stock type with as many labels instead (wrong labels, e.g. Off/On for Full/Xover).
 On Windows HX Edit.exe keeps its name and window title (it changes for More Blocks only, above); the copy gets
-LoXtraEdit.ico and a shortcut "LoXtra Edit" in the copy and in the Start menu instead (brand_win).
+LoXtraEdit.ico and a shortcut with the copy's name in the copy and in the Start menu instead (brand_win).
 Then a Mac copy is signed ad hoc (codesign --force --deep -s -) after removing the quarantine flag.
 
 Never give the patched app to others; patch your own copy. How to use it: docs/hx-edit.md.
@@ -105,7 +105,7 @@ else:
     TOOLS = None
 
 MARKER = 'hxtra-knobs.json'
-APP_NAME = 'LoXtra Edit'                          # what the patched copy is called (menu bar, Dock, window title)
+APP_NAME = 'LoXtra Edit'                          # what a patched copy is called (menu bar, Dock, window title), before its unit (copy_name)
 ICON_LABEL = 'LoXtra'                                 # the band on the copy's icon
 ICON_FILE = 'LoXtraEdit'                           # Contents/Resources/<ICON_FILE>.icns, on Windows <copy>/<ICON_FILE>.ico
 STOCK_NAME = 'HX Edit'
@@ -163,6 +163,12 @@ def device_name(hxf):
     segs = kp._parse_e0_segments(bytearray(kp.get_entry_swapped(l6, 0)))
     dev = kp.E0_DEVICES.get(segs[6][3]) if len(segs) == 7 else None     # the Stomp and the XL: seven segments
     return dev.NAME if dev else _device(l6)['name']
+
+
+def copy_name(image):
+    """What the copy for IMAGE is called: a copy fits one unit only, so its name says which (LoXtra Edit Stomp, Stomp XL
+    or Floor). Two copies then lie side by side, and neither installer takes the other's for its own old one."""
+    return f"{APP_NAME} {re.sub('^(HX|Helix) (?=Stomp|Floor)', '', device_name(image))}"
 
 
 def e3_models(hxf):
@@ -1629,8 +1635,8 @@ def check_settings(app):
     return [] if hxedit_settings.installed(program(app), resources(app)) else [f'{MARKER} says it has the window Global Settings, but parts are missing']
 
 
-def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=APP_NAME, shared='model', icon='make'):
-    """Patch the copy APP for IMAGE and name it NAME (brand_app; ICON as there). Returns the plan; a second call for
+def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=None, shared='model', icon='make'):
+    """Patch the copy APP for IMAGE and name it NAME (None: copy_name; brand_app, ICON as there). Returns the plan; a second call for
     the same image changes nothing."""
     res = resources(app)
     note = {'image': os.path.basename(image), 'image_md5': md5(image), 'labels': labels_mode, 'shared': shared}
@@ -1682,7 +1688,7 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=A
     note['slot_names'] = plan['slot_names']
     note['settings'] = plan['settings'] = patch_settings(app, image)
     note['snapshots'] = plan['snapshots'] = patch_snaps(app, image)
-    note['branded'] = brand_app(app, name, log, icon)
+    note['branded'] = brand_app(app, name or copy_name(image), log, icon)
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)
     if sign and layout(app) == 'mac' and sys.platform == 'darwin':
@@ -1731,7 +1737,7 @@ def make_shortcut(lnk, exe, ico, name):
 def brand_win(app, name=APP_NAME, log=print, icon='make'):
     """brand_app for a Windows copy. HX Edit.exe's resources stay as they are, so its window keeps the title HX Edit;
     the copy gets instead
-      <ICON_FILE>.ico   HX Edit's icon with a band 'bass' (make_icon_win; left out with a note if that fails)
+      <ICON_FILE>.ico   HX Edit's icon with a band 'LoXtra' (make_icon_win; left out with a note if that fails)
       <name>.lnk        a shortcut with that icon, in the copy and in the Start menu (win_shortcuts)
     Both need Windows; patching a Windows copy elsewhere leaves them out with a note. ICON 'later': the setup page's
     installer makes them (web/hxedit-web.js). Returns what was changed."""
@@ -1763,7 +1769,7 @@ def brand_app(app, name=APP_NAME, log=print, icon='make'):
                       status texts) and CFBundleDisplayName; CFBundleIconFile to the copy's icon, without
                       CFBundleIconName (that would take the icon from Assets.car, HX Edit's own)
       MainMenu.nib    the app menu: HX Edit, About/Hide/Quit HX Edit (help items keep HX Edit's name: its manual)
-      <ICON_FILE>.icns  HX Edit's icon with a band 'bass' (make_icon; left out with a note if that fails)
+      <ICON_FILE>.icns  HX Edit's icon with a band 'LoXtra' (make_icon; left out with a note if that fails)
     CFBundleIdentifier stays: macOS then never runs the copy and HX Edit at once (LSMultipleInstancesProhibited,
     one USB connection to the unit) and both keep HX Edit's settings. ICON 'later': no .icns here, Info.plist names it
     all the same (the setup page's installer draws it on the Mac, web/hxedit-web.js). Returns what was changed."""
@@ -2095,7 +2101,7 @@ def check(app, image, stock):
     if os.path.exists(info):
         with open(info, 'rb') as f:
             if plistlib.load(f).get('CFBundleName') == STOCK_NAME:
-                bad.append(f'Info.plist: the copy is called {STOCK_NAME} (patch names it {APP_NAME})')
+                bad.append(f'Info.plist: the copy is called {STOCK_NAME} (patch names it {copy_name(image)})')
     # DSP load: where the image's cost differs from stock, HX Edit counts at least what the unit reserves
     sc = dsp_costs(stock)
     for pid, cost in sorted(dsp_costs(image).items()):
@@ -2448,8 +2454,8 @@ def main(argv=None):
     a.add_argument('--labels', choices=('own', 'stock'), default='own')
     a.add_argument('--keep-xenomorph', action='store_true', help=KEEP_HELP)
     a.add_argument('--no-sign', action='store_true', help='leave it unsigned: sign it before its start')
-    a.add_argument('--name', default=APP_NAME, help=f'the copy\'s name in menu bar, Dock and window title '
-                                                    f'(default: {APP_NAME})')
+    a.add_argument('--name', help=f'the copy\'s name in menu bar, Dock and window title (default: {APP_NAME} and the '
+                                  'image\'s unit: Stomp, Stomp XL or Floor)')
     a = sp.add_parser('check', help='check a patched copy against an image (reads only)')
     a.add_argument('app')
     a.add_argument('image')

@@ -16,6 +16,8 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
   - **NAM A2 Lite declares all the DSP memory its kernel writes** with 1 and 2 slots.
   - HX Stomp XL: Play's snapshot tiles are laid out again after a bank change, and the tuner's Press mode looks at the right view.
 - **Edit Keep stops at the number of values the block gives** ([edit-keep.md](docs/research/features/edit-keep.md)): where the read went on past a block's first list, a preset written back whole could come back empty.
+- **LoXtra Edit is named after its unit** ([docs/hx-edit.md](docs/hx-edit.md#two-units-two-copies)): LoXtra Edit Stomp, LoXtra Edit Stomp XL or LoXtra Edit Floor, from the setup page and from `tools/hxedit_patch.py` (`--name` still picks another). A copy fits one unit only; now two lie side by side, and installing one leaves the other alone. A copy from before, called HXtra bass Edit, stays where it is.
+- **The setup page makes a copy for the Helix Floor too** ([web/index.html](web/index.html)), where it offers firmware for the Floor, and says in all ten languages what two units need: a copy each, never one with the other unit, and presets exchanged as `.hlx` files. That exchange is tested from the Floor to the HX Stomp, not the other way; a NAM A2 Lite block doesn't come along.
 
 ## 2026-12-30
 
