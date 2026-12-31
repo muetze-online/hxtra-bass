@@ -21,6 +21,7 @@
 .equ P2,      0x3E75FDF0
 .equ P3,      0x3D635847
 .equ K60,     0x3916E728                // ln 1000 / 48000: the decay coefficient is 1 - K60 / Decay (60 dB in Decay seconds)
+.equ DMIN,    0x3C23D70A                // the Decay knob's least, 10 ms; its most, 1 s, has ONE's bits
 
 .section dm GATE_DM_BASE
 G_I0:     .space 1
@@ -177,6 +178,10 @@ gc_have:
     COMP(R4, R2);
     IF NE JUMP gc_thr;
     DM(1, I4) = R1;                     // Gate: 0 or 1
+    R2 = ONE;                           // Off: no envelope and the gain open for the next On, whatever the entry held (a
+    R1 = PASS R1;                       // NaN stays for good). The reader writes neither while Gate is Off; On again while
+    IF EQ DM(4, I4) = R1;               // On changes neither
+    IF EQ DM(5, I4) = R2;
     JUMP gc_ret;
 gc_thr:
     R2 = GATE_PID + 1;
@@ -201,6 +206,10 @@ gc_thr:
     DM(2, I4) = F2;
     JUMP gc_ret;
 gc_dec:
+    R2 = DMIN;                          // held to the knob's range, the bits compared as integers: a negative one (-NaN too)
+    R1 = MAX(R1, R2);                   // is the least, a positive NaN or infinity the most, so 1 - K60 / Decay stays in (0, 1)
+    R2 = ONE;
+    R1 = MIN(R1, R2);
     F12 = RECIPS F1;                    // Decay in s -> 1 - K60 / Decay
     R0 = 0x40000000;
     F2 = F1 * F12;

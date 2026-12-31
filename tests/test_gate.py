@@ -172,6 +172,48 @@ def test_decay_becomes_a_coefficient_a_sample(decay):
     assert u2f(s.rd(syms['G_TAB'] + 3)) == pytest.approx(1 - math.log(1000) / 48000 / decay, rel=1e-6)
 
 
+@pytest.mark.parametrize('bits', [0x00000000, 0x80000000, 0x00000001, 0x3727C5AC, 0x38D1B717, 0xBF800000, 0x7F7FFFFF,
+                                  0x7F800000, 0xFF800000, 0x7FC00000, 0xFFC00000, 0x7FFFFFFF, 0xFFFFFFFF])
+def test_every_decay_bit_pattern_gives_a_safe_coefficient(bits):
+    """0, a denormal, 10 us, 100 us, -1, the largest float, both infinities and NaNs: the gain can only fall, or hold."""
+    s, syms = dsp()
+    rng = random.Random(6)
+    knobs(s, syms, 7, True, -30.0, 0.1)
+    ctrl(s, syms, 7, pg.GATE_PID + 2, bits)
+    assert 0.0 <= u2f(s.rd(syms['G_TAB'] + 3)) < 1.0
+    for _ in range(10):
+        out = block(s, syms, 7, hiss(rng))
+        assert all(math.isfinite(v) and abs(v) <= 0.01 for v in out)
+
+
+def test_turning_the_gate_on_starts_from_an_open_gate_and_no_envelope():
+    """Whatever the entry held, a NaN included: Gate Off, then On."""
+    s, syms = dsp()
+    knobs(s, syms, 7, True, -30.0, 0.1)
+    tab = syms['G_TAB']
+    s.wr(tab + 4, 0x7FC00000), s.wr(tab + 5, 0x7FC00000)
+    ctrl(s, syms, 7, pg.GATE_PID, 0)
+    ctrl(s, syms, 7, pg.GATE_PID, 1)
+    assert (s.rd(tab + 4), s.rd(tab + 5)) == (0, f2u(1.0))
+    x = tone(3)
+    assert block(s, syms, 7, x) == pytest.approx(x, rel=0.02, abs=1e-3)
+
+
+def test_on_again_while_on_keeps_the_gate_as_it_is():
+    """A knob write that repeats On (a preset's load, an edit) does not reopen a closed gate."""
+    s, syms = dsp()
+    rng = random.Random(7)
+    knobs(s, syms, 7, True, -30.0, 0.1)
+    for k in range(2):
+        block(s, syms, 7, tone(k))
+    for _ in range(300):
+        block(s, syms, 7, hiss(rng))
+    tab = syms['G_TAB']
+    held = s.rd(tab + 4), s.rd(tab + 5)
+    ctrl(s, syms, 7, pg.GATE_PID, 1)
+    assert (s.rd(tab + 4), s.rd(tab + 5)) == held and u2f(held[1]) < 0.01
+
+
 def test_each_reader_has_its_own_knobs():
     s, syms = dsp()
     rng = random.Random(5)
