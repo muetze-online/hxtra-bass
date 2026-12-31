@@ -10,12 +10,13 @@ By muetze. HXtra's unreleased `next` has Distortion Mix and DI Blend too, each i
 
 | Feature | Since |
 |---|---|
-| [Instrument Level: a level for each of up to seven instruments, and an input level of its own for each preset](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
-| [Transient Shaper: the hidden Dynamics block in the browser and in LoXtra Edit](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
-| [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [v1.2.1-bass.2](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2) |
+| [Instrument Level: a level for each of up to seven instruments](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
+| [Preset Input Level: an input level of its own for each preset, in dB](https://muetze-online.github.io/hxtra-bass/web/features.html#preset-input-level) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
+| [Distortion Mix + Auto-Gain](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [v1.2.1-bass.2](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2) |
 | [Dry Align: Distortion Mix's clean path delayed by the drive's latency, no comb filter](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
 | [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [v1.2.1-bass.4](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.4) |
 | [DI Delay: a knob on DI Blend's Output block that plays the DI 0 to 20 ms later](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
+| [Transient Shaper: the hidden Dynamics block in the browser and in LoXtra Edit](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
 | [LoXtra Edit: HX Edit with LoXtra knobs](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [v1.2.1-bass.3](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.3) |
 | [LoXtra Edit shows and edits both block rows of More Blocks](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
 

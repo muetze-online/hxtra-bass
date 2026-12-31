@@ -17,7 +17,7 @@
 
 > **LoXtra 2.0, by muetze** (called HXtra bass until v1.2.1-bass.6; from 2.0 on LoXtra counts its own versions, so LoXtra 2.0 is not HXtra v2.0.0)**:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `687a396`](https://github.com/wisemandenny/hxtra/commit/687a396) (2026-12-31, after v1.2.1). Three things set it apart:
 >
-> - **[LoXtra features](#loxtra-features):** [Instrument Level](#-instrument-level) (a global setting: one level per instrument for all presets), the [Transient Shaper](#-transient-shaper), a hidden block of the stock firmware, [Distortion Mix](#-distortion-mix) and [DI Blend](#-di-blend) with the clean and the processed sound lined up in time (HXtra's `next` has different, simpler versions of these two), and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), a copy of HX Edit that knows the new knobs.
+> - **[LoXtra features](#loxtra-features):** [Instrument Level](#-instrument-level) (a global setting: one level per instrument for all presets), [Preset Input Level](#-preset-input-level) (an input level of its own for each preset), [Distortion Mix + Auto-Gain](#-distortion-mix--auto-gain) and [DI Blend](#-di-blend) with the clean and the processed sound lined up in time (HXtra's `next` has different, simpler versions of these two), the [Transient Shaper](#-transient-shaper), a hidden block of the stock firmware, and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), a copy of HX Edit that knows the new knobs.
 > - **[Done differently](#done-differently-in-loxtra):** a [gain reduction meter](#-compressor-gain-reduction-meter) for two compressors at once, and [More Blocks](#-more-blocks) and [More Snapshots](#-more-snapshots-4-6) shown in full in LoXtra Edit.
 > - **The Helix Floor:** muetze ported all of it, [the features from HXtra](#from-hxtra-by-wisemandenny) included. NAM A2 Lite and DSP Usage Display there are from [Suddl3](https://github.com/Suddl3/hx-unbound-floor). The Floor's firmware has only about a quarter of the HX Stomp's free DSP memory for added features, so Hold Sustain doesn't fit; all the features offered for the Floor fit together, with NAM A2 Lite too. It comes with LoXtra 2.0.
 >
@@ -33,12 +33,13 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 | All features of HXtra v1.2.1, such as BPM Display, Metronome, More Snapshots and NAM A2 Lite | ✓ | ✓ | ✓ |
 | HXtra's newer features, such as More Blocks, EXP Display, I/O Meters, MIDI Block and Phones Block | – | ✓ | ✓ |
 | HX Stomp XL, with most of the features | – | ✓ | ✓ **not tested** |
-| [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | – | ✓ | ✓ and Dry Align (clean and drive line up in time); Auto-Gain measured again for Clawthorn Drive, Deez One Mod and Prize Drive |
+| [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | – | – | ✓ |
+| [Preset Input Level](https://muetze-online.github.io/hxtra-bass/web/features.html#preset-input-level) | – | – | ✓ |
+| [Distortion Mix + Auto-Gain](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | – | ✓ | ✓ and Dry Align (clean and drive line up in time); Auto-Gain measured again for Clawthorn Drive, Deez One Mod and Prize Drive |
 | [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | – | ✓ | ✓ and DI Delay, 0–20 ms |
+| [Transient Shaper](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper) | – | – | ✓ |
 | [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) | – | ✓, from muetze | ✓ |
 | [Gain reduction meter](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter) | one meter | one meter | one per compressor (the first two), 3-Band Comp included, with no DSP code of its own |
-| [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | – | – | ✓ |
-| [Transient Shaper](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper) | – | – | ✓ |
 | The added knobs in HX Edit, also in exports and imports | – | – | ✓ [LoXtra Edit](docs/hx-edit.md) |
 | HX Edit's Restore From Backup brings the added global settings back | – | – | ✓ |
 | An imported or pasted preset doesn't take knob values from the preset before it (Edit Keep) | no Edit Keep | – | ✓, but for a preset with exactly the same blocks |
@@ -53,30 +54,31 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 
 ### <img src="docs/assets/icons/instrument-level.svg" width="28" height="28" align="top" alt=""> Instrument Level
 
-*Global Settings › Instrument; Guitar Pad on the Input block. HX Stomp and Helix Floor*
+*Global Settings › Instrument. HX Stomp and Helix Floor*
 
-**A global setting: one level per instrument, for all presets.** Set a level for each instrument once in the Global Settings and choose the one you are playing; the presets then get about the same input level from each. Each preset can also have an input level of its own, in dB, with no Gain block and no DSP.
+**A global setting: one level per instrument, for all presets.** Set a level for each instrument once in the Global Settings and choose the one you are playing; the presets then get about the same input level from each. No block and no DSP needed.
 
 - A level from −15 to +15 dB for each of up to seven basses or guitars. Pick the one you play in **Active Instr.**, and every preset gets it at about the same level.
 - Press **Active Instr.** to name it, up to eight characters.
-- **Guitar Pad** of a preset also takes a level from −12 to +12 dB. It adds to the instrument's, to at most +20 dB. The installed HX Edit shows such a level as On and exports it as On; LoXtra Edit keeps it.
+- It adds to a preset's own [Preset Input Level](#-preset-input-level), to at most +20 dB.
 - Only the instrument input changes; Return, USB and the dry signal on USB 5/6 stay as they are. At 0 dB everything sounds as on stock firmware.
 - The I/O Meters show the input with the level, as the preset gets it; red still shows a clipped input at any level.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
-### <img src="docs/assets/icons/transient-shaper.svg" width="28" height="28" align="top" alt=""> Transient Shaper
+### <img src="docs/assets/icons/preset-input-level.svg" width="28" height="28" align="top" alt=""> Preset Input Level
 
-*Model browser: Dynamics > Mono and Dynamics > Stereo, after Autoswell*
+*Guitar Pad on the Input block. HX Stomp and Helix Floor*
 
-- A hidden block: the stock firmware 3.80 holds a complete Transient Shaper, Line 6's own code and knobs, but lists it in no browser. Line 6 has not enabled it, presumably for a reason; which one isn't known. On stock firmware it can't be added, and a preset that holds it doesn't load. LoXtra lists it (`tools/patch_transient_shaper.py`, Entry 0 data only).
-- Knobs as stock: Attack and Sustain −30 to +30 dB, Gain ±12 dB, Sensitivity, Mix, Level −60 to +6 dB. DSP as stock reserves it: 21.5 % mono, 39.5 % stereo.
-- LoXtra Edit shows it too (stock HX Edit's catalog hides it). Presets with it load on this build only. In every build; on the HX Stomp XL not yet tested on the unit.
-- **Stereo:** in muetze's measurements only the left channel is shaped; the right one passes 6 dB louder. That is how the stock block behaves, LoXtra only lists it. Use the mono version.
+**One input level per preset, saved with it.** Push the amp harder in one preset and back off in the next, with no Gain block and no DSP. A feature of its own beside [Instrument Level](#-instrument-level), which evens out your instruments for all presets; use either one or both.
 
-<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+- **Guitar Pad** goes on after Global, Off and On: from −12 to +12 dB. With a level the pad itself is off, even while the global Guitar Pad is on.
+- It adds to the instrument's level, to at most +20 dB, and works at the instrument input only.
+- The installed HX Edit shows such a level as On and exports it as On; LoXtra Edit keeps it.
 
-### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Mix
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#preset-input-level"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
+### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Mix + Auto-Gain
 
 *Frequency, Mode and Mix knobs on the mono distortions*
 
@@ -113,6 +115,17 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 - Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
+### <img src="docs/assets/icons/transient-shaper.svg" width="28" height="28" align="top" alt=""> Transient Shaper
+
+*Model browser: Dynamics > Mono and Dynamics > Stereo, after Autoswell*
+
+- A hidden block: the stock firmware 3.80 holds a complete Transient Shaper, Line 6's own code and knobs, but lists it in no browser. Line 6 has not enabled it, presumably for a reason; which one isn't known. On stock firmware it can't be added, and a preset that holds it doesn't load. LoXtra lists it (`tools/patch_transient_shaper.py`, Entry 0 data only).
+- Knobs as stock: Attack and Sustain −30 to +30 dB, Gain ±12 dB, Sensitivity, Mix, Level −60 to +6 dB. DSP as stock reserves it: 21.5 % mono, 39.5 % stereo.
+- LoXtra Edit shows it too (stock HX Edit's catalog hides it). Presets with it load on this build only. In every build; on the HX Stomp XL not yet tested on the unit.
+- **Stereo:** in muetze's measurements only the left channel is shaped; the right one passes 6 dB louder. That is how the stock block behaves, LoXtra only lists it. Use the mono version.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 ### LoXtra Edit: HX Edit with LoXtra knobs
 
@@ -599,7 +612,7 @@ HXtra works the same way: one person, wisemandenny, chose every feature and deci
 
 - Pick HX Stomp XL in the setup page's first step and give it your own HX Stomp XL 3.80.0 firmware file. The page builds every feature the HX Stomp XL has, with 2 NAM A2 Lite blocks; Real block names is the one choice.
 - **On the HX Stomp XL**: NAM A2 Lite, BPM Display, Breathing Line, DSP Usage Display, the gain reduction meter (without its GR Meter section), Label Color, Foot Switch Long Press and Virtual Footswitches, More Snapshots (1–4 and 5–8), Lit Snapshot Switches, Preset Mode LED Color, Real Block Names, TAP LED Color, Tap Command, the tuner settings, Volume Off, USB & Send Routing, the Looper settings, the Metronome, FX Loop Noise Gate and Noise Gate Input Sidechain.
-- **HX Stomp only**: EXP Display, I/O Meters, Footswitch View, More Blocks, the MIDI and Phones blocks, Hold Sustain, DI Blend, Instrument Level and Distortion Mix.
+- **HX Stomp only**: EXP Display, I/O Meters, Footswitch View, More Blocks, the MIDI and Phones blocks, Hold Sustain, DI Blend, Instrument Level, Preset Input Level and Distortion Mix.
 - **Not tested by muetze**: LoXtra's HX Stomp XL builds are checked by automated tests only. For HXtra, HX Stomp XL owners report test runs on [#272](https://github.com/wisemandenny/hxtra/issues/272). Its open issues are under [Known issues](#known-issues).
 
 &nbsp;
@@ -709,7 +722,7 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 - ✅ **Distortion Mix** (v1.2.1-bass.2, one Mix knob with Auto-Gain since v1.2.1-bass.3): drive above an adjustable frequency, the clean lows underneath. See [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover).
 - ✅ **LoXtra Edit** (v1.2.1-bass.3, on Windows since v1.2.1-bass.5, both rows of More Blocks since LoXtra 2.0): a copy of HX Edit that knows the added knobs. See [docs/hx-edit.md](docs/hx-edit.md).
 - ✅ **DI blend at the output** (v1.2.1-bass.4, DI Delay since LoXtra 2.0): the HX Stomp's input signal, unprocessed, mixed into the output at an adjustable level. See [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend).
-- ✅ **Input level per bass and per preset** (LoXtra 2.0): one level for each bass, which every preset follows, and one of its own for each preset. See [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level).
+- ✅ **Input level per bass and per preset** (LoXtra 2.0): one level for each bass, which every preset follows, and one of its own for each preset. See [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) and [Preset Input Level](https://muetze-online.github.io/hxtra-bass/web/features.html#preset-input-level).
 - ✅ **Transient Shaper** (LoXtra 2.0): the stock firmware's hidden block, in the browser. See [Transient Shaper](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper).
 
 ## Known issues

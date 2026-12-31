@@ -184,9 +184,9 @@
   <section class="lead" id="top">
     <p data-i18n="lead.p">LoXtra is firmware for the HX Stomp and the Helix Floor. It adds a level for each instrument, a gain reduction meter on the Home screen, drives that leave the lows clean, and more. You build it yourself in the browser, from Line 6’s original file.</p>
     <div class="hi">
-      <a href="#instrument-level"><img src="../docs/assets/icons/instrument-level.svg" width="28" height="28" alt=""><b data-i18n="instrument-level.name">Instrument Level + Preset Input Level</b><span data-i18n="lead.1">A global setting: one level per instrument, valid for all presets.</span></a>
+      <a href="#instrument-level"><img src="../docs/assets/icons/instrument-level.svg" width="28" height="28" alt=""><b data-i18n="instrument-level.name">Instrument Level</b><span data-i18n="lead.1">A global setting: one level per instrument, valid for all presets.</span></a>
       <a href="#gr-meter"><img src="../docs/assets/icons/gr-meter.svg" width="28" height="28" alt=""><b data-i18n="gr-meter.name">Compressor Gain Reduction Meter</b><span data-i18n="lead.2">Shows two compressors on the Home screen, each with its own bar.</span></a>
-      <a href="#distortion-crossover"><img src="../docs/assets/icons/dist-xover.svg" width="28" height="28" alt=""><b data-i18n="distortion-crossover.name">Distortion Mix</b><span data-i18n="lead.3">Distorts only the highs and mixes in the clean signal. Auto-Gain keeps the loudness about even.</span></a>
+      <a href="#distortion-crossover"><img src="../docs/assets/icons/dist-xover.svg" width="28" height="28" alt=""><b data-i18n="distortion-crossover.name">Distortion Mix + Auto-Gain</b><span data-i18n="lead.3">Distorts only the highs and mixes in the clean signal. Auto-Gain keeps the loudness about even.</span></a>
       <a href="#hx-edit"><img src="../docs/assets/icons/hx-edit.svg" width="28" height="28" alt=""><b data-i18n="hx-edit.name">LoXtra Edit: HX Edit with LoXtra knobs</b><span data-i18n="lead.4">A copy of HX Edit that shows and exports the added knobs.</span></a>
     </div>
   </section>
@@ -228,10 +228,28 @@
     <td data-i18n="cmp.floor">✓ ported by muetze</td>
     </tr>
     <tr>
-    <td><a href="#instrument-level" data-i18n="instrument-level.name">Instrument Level + Preset Input Level</a></td>
+    <td><a href="#instrument-level" data-i18n="instrument-level.name">Instrument Level</a></td>
     <td>–</td>
     <td>–</td>
     <td>✓</td>
+    </tr>
+    <tr>
+    <td><a href="#preset-input-level" data-i18n="preset-input-level.name">Preset Input Level</a></td>
+    <td>–</td>
+    <td>–</td>
+    <td>✓</td>
+    </tr>
+    <tr>
+    <td><a href="#distortion-crossover" data-i18n="distortion-crossover.name">Distortion Mix + Auto-Gain</a></td>
+    <td>–</td>
+    <td>✓</td>
+    <td data-i18n="cmp.dist">✓ and Dry Align: clean and drive line up in time</td>
+    </tr>
+    <tr>
+    <td><a href="#di-blend" data-i18n="di-blend.name">DI Blend</a></td>
+    <td>–</td>
+    <td>✓</td>
+    <td data-i18n="cmp.di">✓ and DI Delay, 0–20 ms</td>
     </tr>
     <tr>
     <td><a href="#transient-shaper" data-i18n="transient-shaper.name">Transient Shaper</a></td>
@@ -258,18 +276,6 @@
     <td data-i18n="cmp.gr2">One per compressor (the first two), 3-Band Comp included, with no DSP code of its own</td>
     </tr>
     <tr>
-    <td><a href="#distortion-crossover" data-i18n="distortion-crossover.name">Distortion Mix</a></td>
-    <td>–</td>
-    <td>✓</td>
-    <td data-i18n="cmp.dist">✓ and Dry Align: clean and drive line up in time</td>
-    </tr>
-    <tr>
-    <td><a href="#di-blend" data-i18n="di-blend.name">DI Blend</a></td>
-    <td>–</td>
-    <td>✓</td>
-    <td data-i18n="cmp.di">✓ and DI Delay, 0–20 ms</td>
-    </tr>
-    <tr>
     <td data-i18n="cmp.keep">The added knobs keep their values when HX Edit moves a block</td>
     <td>–</td>
     <td>✓</td>
@@ -292,10 +298,11 @@
     <p class="note" data-i18n="overview.note">XL: muetze has not tested LoXtra on an HX Stomp XL. (Floor): the Helix Floor has this from Line 6.</p>
     <h3 class="rel"><a href="#only-loxtra" data-i18n="only-loxtra.name">LoXtra features</a></h3>
     <ul class="ov">
-    <li><a href="#instrument-level" data-i18n="instrument-level.name">Instrument Level + Preset Input Level</a><span data-i18n="instrument-level.short">A global level per instrument, valid for all presets, and an input level per preset.</span><span class="devs"><span>Stomp</span><span>Floor</span></span></li>
-    <li><a href="#transient-shaper" data-i18n="transient-shaper.name">Transient Shaper</a><span data-i18n="transient-shaper.short">A hidden block by Line 6 that stock firmware doesn’t enable.</span><span class="devs"><span>Stomp</span><span class="un">XL</span><span>Floor</span></span></li>
-    <li><a href="#distortion-crossover" data-i18n="distortion-crossover.name">Distortion Mix</a><span data-i18n="distortion-crossover.short">Distort the highs, keep the lows clean, blend the two, at an even loudness with Auto-Gain.</span><span class="devs"><span>Stomp</span><span>Floor</span></span></li>
+    <li><a href="#instrument-level" data-i18n="instrument-level.name">Instrument Level</a><span data-i18n="instrument-level.short">A global level per instrument, valid for all presets.</span><span class="devs"><span>Stomp</span><span>Floor</span></span></li>
+    <li><a href="#preset-input-level" data-i18n="preset-input-level.name">Preset Input Level</a><span data-i18n="preset-input-level.short">An input level of its own for each preset, in dB, with no Gain block.</span><span class="devs"><span>Stomp</span><span>Floor</span></span></li>
+    <li><a href="#distortion-crossover" data-i18n="distortion-crossover.name">Distortion Mix + Auto-Gain</a><span data-i18n="distortion-crossover.short">Distort the highs, keep the lows clean, blend the two, at an even loudness with Auto-Gain.</span><span class="devs"><span>Stomp</span><span>Floor</span></span></li>
     <li><a href="#di-blend" data-i18n="di-blend.name">DI Blend</a><span data-i18n="di-blend.short">Your dry signal under the processed sound, delayed to match if need be.</span><span class="devs"><span>Stomp</span><span>Floor</span></span></li>
+    <li><a href="#transient-shaper" data-i18n="transient-shaper.name">Transient Shaper</a><span data-i18n="transient-shaper.short">A hidden block by Line 6 that stock firmware doesn’t enable.</span><span class="devs"><span>Stomp</span><span class="un">XL</span><span>Floor</span></span></li>
     <li><a href="#hx-edit" data-i18n="hx-edit.name">LoXtra Edit: HX Edit with LoXtra knobs</a><span data-i18n="hx-edit.short">A copy of HX Edit that shows all the new knobs and keeps them in exports and imports.</span><span class="devs"><span>Stomp</span><span class="un">XL</span><span>Floor</span></span></li>
     </ul>
     <h3 class="rel"><a href="#done-differently" data-i18n="done-differently.name">Done differently in LoXtra</a></h3>
@@ -340,19 +347,17 @@
     <h2 data-i18n="only-loxtra.name">LoXtra features</h2>
     <p class="note" data-i18n="only-loxtra.note">By muetze, on the HX Stomp and the Helix Floor. HXtra’s development version has Distortion Mix and DI Blend too, each in a different, simpler version.</p>
     <section class="card feat" id="instrument-level">
-      <h2><img class="ico" src="../docs/assets/icons/instrument-level.svg" width="28" height="28" alt=""><span data-i18n="instrument-level.name">Instrument Level + Preset Input Level</span></h2>
+      <h2><img class="ico" src="../docs/assets/icons/instrument-level.svg" width="28" height="28" alt=""><span data-i18n="instrument-level.name">Instrument Level</span></h2>
       <p class="devs"><span>HX Stomp</span><span>Helix Floor</span></p>
       <p class="say" data-i18n="instrument-level.p1"><strong>A global setting: one level per instrument, for all presets.</strong> Different instruments differ in output, and a drive or compressor reacts to that. You set a level for each instrument once in the Global Settings and choose there which one you are playing. It then applies to all presets, and no preset has to be changed. That way the presets get about the same input level from all instruments.</p>
       <ul class="points">
       <li data-i18n="instrument-level.pt1"><strong>Seven instruments,</strong> basses or guitars, each with its own name and −15 to +15 dB.</li>
-      <li data-i18n="instrument-level.pt2"><strong>In addition, one input level per preset:</strong> −12 to +12 dB, in the Input block and saved with the preset. It adds to the instrument’s level.</li>
       <li data-i18n="instrument-level.pt3"><strong>No block and no DSP needed.</strong> At 0 dB everything sounds as on stock firmware.</li>
       <li data-i18n="instrument-level.pt4"><strong>On the Helix Floor</strong> the settings are in Global Settings &gt; LoXtra, and the level works on every path that starts with Guitar or Multi.</li>
       </ul>
       <!-- demo: instrument-level -->
-      <div class="demos two" data-device="HX Stomp">
+      <div class="demos" data-device="HX Stomp">
         <figure><video src="https://github.com/user-attachments/assets/5266591e-ccdd-49ff-b01b-d988adf33442" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
-        <figure><video src="https://github.com/user-attachments/assets/199e5263-063b-40d3-8a62-bf0bc60bca04" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
       </div>
       <div class="demos" data-device="Helix Floor">
         <figure><video src="https://github.com/user-attachments/assets/6d3b3b4b-5ee8-4b4b-9e65-ceeef913ae9d" width="1600" height="644" controls preload="metadata" playsinline></video></figure>
@@ -361,15 +366,14 @@
       <summary data-i18n="more">Details, limits and settings</summary>
   <ul>
   <li data-i18n="instrument-level.li1"><strong>One level per instrument, for all your presets.</strong> Global Settings &gt; Instrument remembers seven basses or guitars, each with its own level from −15 to +15 dB. Pick one in <strong>Active Instr.</strong>, and every preset follows at once. Press the knob under <strong>Active Instr.</strong> to give it a name, up to eight characters.</li>
-  <li data-i18n="instrument-level.li2"><strong>One input level per preset, for all your instruments.</strong> On stock firmware, Guitar Pad on the Input block knows only Global, Off and On. Now it goes on in dB, from −12 to +12: push the amp harder in one preset, back off in the next, with no Gain block. The level is saved with the preset. With a level the pad itself is off, even if the global Guitar Pad is on.</li>
-  <li data-i18n="instrument-level.li3"><strong>They work as a team:</strong> both levels add up, to at most +20 dB, before the first block. A high level can overload blocks that clip, as a loud instrument does. It doesn't help when the instrument already overloads the input: use the pad for that.</li>
+  <li data-i18n="instrument-level.li3"><strong>Instrument Level and Preset Input Level</strong> add up, to at most +20 dB, before the first block. A high level can overload blocks that clip, as a loud instrument does. It doesn't help when the instrument already overloads the input: use the pad for that.</li>
   <li data-i18n="instrument-level.li4"><strong>Only the instrument input</strong> is changed. Return and USB inputs, and the dry signal on USB 5/6, stay as they are.</li>
   <li data-i18n="instrument-level.li5"><strong>The I/O Meters</strong> show the input with this level: its bar and its number are what the preset gets. Red still shows a clipped input, at any level.</li>
   </ul>
       <p class="floc"><strong data-i18n="th.floc">Feature location</strong>: <span data-i18n="instrument-level.floc">The instrument input</span></p>
       <div class="settings">
         <h3 data-i18n="settings">Settings</h3>
-        <p class="where" data-i18n="instrument-level.where">Global Settings &gt; Instrument; Guitar Pad on the Input block</p>
+        <p class="where" data-i18n="instrument-level.where">Global Settings &gt; Instrument</p>
         <div class="tbl"><table>
         <thead>
         <tr>
@@ -389,51 +393,59 @@
         <td>−15.0 … <strong>0.0</strong> … +15.0 dB</td>
         <td data-i18n="instrument-level.what2">The active instrument's level, in 0.5 dB steps. A press on the knob sets 0 dB.</td>
         </tr>
+        </tbody>
+        </table></div>
+      </div>
+      </details>
+    </section>
+    <section class="card feat" id="preset-input-level">
+      <h2><img class="ico" src="../docs/assets/icons/preset-input-level.svg" width="28" height="28" alt=""><span data-i18n="preset-input-level.name">Preset Input Level</span></h2>
+      <p class="devs"><span>HX Stomp</span><span>Helix Floor</span></p>
+      <p class="say" data-i18n="preset-input-level.p1"><strong>One input level per preset, saved with it.</strong> Push the amp harder in one preset and back off in the next, with no Gain block. You set it on the Input block: there, Guitar Pad now also goes from −12 to +12 dB.</p>
+      <ul class="points">
+      <li data-i18n="preset-input-level.pt1"><strong>Its own feature beside <a href="#instrument-level">Instrument Level</a>:</strong> that one evens out your instruments for all presets, this one belongs to a single preset. Use either one or both; the levels add up.</li>
+      <li data-i18n="instrument-level.pt3"><strong>No block and no DSP needed.</strong> At 0 dB everything sounds as on stock firmware.</li>
+      <li data-i18n="preset-input-level.pt3"><strong>On the Helix Floor</strong> it works on every path that starts with Guitar or Multi.</li>
+      </ul>
+      <!-- demo: preset-input-level -->
+      <div class="demos" data-device="HX Stomp">
+        <figure><video src="https://github.com/user-attachments/assets/199e5263-063b-40d3-8a62-bf0bc60bca04" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
+      <details class="more">
+      <summary data-i18n="more">Details, limits and settings</summary>
+  <ul>
+  <li data-i18n="preset-input-level.li1"><strong>One input level per preset, for all your instruments.</strong> On stock firmware, Guitar Pad on the Input block knows only Global, Off and On. Now it goes on in dB, from −12 to +12: push the amp harder in one preset, back off in the next, with no Gain block. The level is saved with the preset. With a level the pad itself is off, even if the global Guitar Pad is on.</li>
+  <li data-i18n="instrument-level.li3"><strong>Instrument Level and Preset Input Level</strong> add up, to at most +20 dB, before the first block. A high level can overload blocks that clip, as a loud instrument does. It doesn't help when the instrument already overloads the input: use the pad for that.</li>
+  <li data-i18n="instrument-level.li4"><strong>Only the instrument input</strong> is changed. Return and USB inputs, and the dry signal on USB 5/6, stay as they are.</li>
+  <li data-i18n="instrument-level.li5"><strong>The I/O Meters</strong> show the input with this level: its bar and its number are what the preset gets. Red still shows a clipped input, at any level.</li>
+  </ul>
+      <p class="floc"><strong data-i18n="th.floc">Feature location</strong>: <span data-i18n="instrument-level.floc">The instrument input</span></p>
+      <div class="settings">
+        <h3 data-i18n="settings">Settings</h3>
+        <p class="where" data-i18n="preset-input-level.where">Guitar Pad on the Input block</p>
+        <div class="tbl"><table>
+        <thead>
+        <tr>
+        <th data-i18n="th.setting">Setting</th>
+        <th data-i18n="th.values">Values</th>
+        <th data-i18n="th.what">What it does</th>
+        </tr>
+        </thead>
+        <tbody>
         <tr>
         <td><strong>Guitar Pad</strong></td>
         <td><strong>Global</strong>, Off, On, −12.0 … +12.0 dB</td>
-        <td data-i18n="instrument-level.what3">The preset's pad or level: Global follows the global Guitar Pad, On is the pad, a dB value is a level of its own. Saved with the preset.</td>
+        <td data-i18n="preset-input-level.what1">The preset's pad or level: Global follows the global Guitar Pad, On is the pad, a dB value is a level of its own. Saved with the preset.</td>
         </tr>
         </tbody>
         </table></div>
       </div>
       </details>
     </section>
-    <section class="card feat" id="transient-shaper">
-      <h2><img class="ico" src="../docs/assets/icons/transient-shaper.svg" width="28" height="28" alt=""><span data-i18n="transient-shaper.name">Transient Shaper</span></h2>
-      <p class="devs"><span>HX Stomp</span><span class="un" data-i18n="dev.xl">XL: not tested</span><span>Helix Floor</span></p>
-      <p class="say" data-i18n="transient-shaper.p1"><strong>Changes the attack and the decay of each note.</strong> It is a hidden block: firmware 3.80 holds a complete Transient Shaper by Line 6, but no block browser lists it. Line 6 has not enabled it, presumably for a reason; which one isn’t known. LoXtra adds it to the list.</p>
-      <ul class="points">
-      <li data-i18n="transient-shaper.pt1"><strong>Attack</strong> raises or lowers the start of each note, <strong>Sustain</strong> does the same for its decay, both by up to 30 dB.</li>
-      <li data-i18n="transient-shaper.pt2"><strong>Line 6’s own block,</strong> code and knobs included. You find it under Dynamics, at the end of the mono and stereo lists.</li>
-      <li data-i18n="transient-shaper.li5"><strong>Stereo:</strong> in muetze's measurements only the left channel is shaped and the right one passes 6 dB louder. The stock block behaves that way; LoXtra only lists it. Use the mono version.</li>
-      </ul>
-      <!-- demo: transient-shaper -->
-      <div class="demos" data-device="HX Stomp">
-        <figure><video src="https://github.com/user-attachments/assets/07cf4a70-ba9f-4c39-91cd-b31354842b02" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
-      </div>
-      <div class="demos" data-device="Helix Floor">
-        <figure><video src="https://github.com/user-attachments/assets/b74a5b4c-ff7a-432a-9317-64c91da077a4" width="1600" height="644" controls preload="metadata" playsinline></video></figure>
-      </div>
-      <p class="warn" data-i18n="transient-shaper.li4"><strong>Presets</strong> with the block load on this build only: the stock firmware drops them whole. Always on, in every build; on the HX Stomp XL not yet tested on the unit.</p>
-      <details class="more">
-      <summary data-i18n="more">Details, limits and settings</summary>
-  <ul>
-  <li data-i18n="transient-shaper.li1"><strong>Knobs:</strong> Attack and Sustain from −30 to +30 dB (more or less of each note's start and of its tail), Gain ±12 dB, Sensitivity, Mix, and Level from −60 to +6 dB.</li>
-  <li data-i18n="transient-shaper.li2"><strong>DSP:</strong> what the stock firmware reserves for it, 21.5 % of a DSP mono and 39.5 % stereo.</li>
-  <li data-i18n="transient-shaper.li3"><strong>HX Edit:</strong> stock HX Edit hides the block too; LoXtra Edit, patched for a build with it, shows it.</li>
-  </ul>
-      <p class="floc"><strong data-i18n="th.floc">Feature location</strong>: <span data-i18n="transient-shaper.floc">Dynamics &gt; Mono and Dynamics &gt; Stereo</span></p>
-      <div class="settings">
-        <h3 data-i18n="settings">Settings</h3>
-        <p class="where" data-i18n="transient-shaper.where">The block's Attack, Sustain, Gain, Sensitivity, Mix and Level knobs</p>
-      </div>
-      </details>
-    </section>
     <section class="card feat" id="distortion-crossover">
-      <h2><img class="ico" src="../docs/assets/icons/dist-xover.svg" width="28" height="28" alt=""><span data-i18n="distortion-crossover.name">Distortion Mix</span></h2>
+      <h2><img class="ico" src="../docs/assets/icons/dist-xover.svg" width="28" height="28" alt=""><span data-i18n="distortion-crossover.name">Distortion Mix + Auto-Gain</span></h2>
       <p class="devs"><span>HX Stomp</span><span>Helix Floor</span></p>
-      <p class="say" data-i18n="distortion-crossover.p1"><strong>Distorts the highs and leaves the lows clean.</strong> A bass often loses low end in a drive. With Distortion Mix only the part above an adjustable frequency goes into the drive. The clean signal runs beside it, and a knob sets the balance.</p>
+      <p class="say" data-i18n="distortion-crossover.p1"><strong>Distorts the highs and leaves the lows clean.</strong> A bass often loses low end in a drive. With Distortion Mix only the part above an adjustable frequency goes into the drive. The clean signal runs beside it, and a knob sets the balance. With Auto-Gain on, the loudness stays about even as you turn the knobs.</p>
       <ul class="points">
       <li data-i18n="distortion-crossover.pt1"><strong>Frequency</strong> sets where the drive starts, from 20 to 1000 Hz.</li>
       <li data-i18n="distortion-crossover.pt2"><strong>Mode</strong> picks what runs past the drive: your whole clean signal, or only the lows.</li>
@@ -555,6 +567,37 @@
         </tr>
         </tbody>
         </table></div>
+      </div>
+      </details>
+    </section>
+    <section class="card feat" id="transient-shaper">
+      <h2><img class="ico" src="../docs/assets/icons/transient-shaper.svg" width="28" height="28" alt=""><span data-i18n="transient-shaper.name">Transient Shaper</span></h2>
+      <p class="devs"><span>HX Stomp</span><span class="un" data-i18n="dev.xl">XL: not tested</span><span>Helix Floor</span></p>
+      <p class="say" data-i18n="transient-shaper.p1"><strong>Changes the attack and the decay of each note.</strong> It is a hidden block: firmware 3.80 holds a complete Transient Shaper by Line 6, but no block browser lists it. Line 6 has not enabled it, presumably for a reason; which one isn’t known. LoXtra adds it to the list.</p>
+      <ul class="points">
+      <li data-i18n="transient-shaper.pt1"><strong>Attack</strong> raises or lowers the start of each note, <strong>Sustain</strong> does the same for its decay, both by up to 30 dB.</li>
+      <li data-i18n="transient-shaper.pt2"><strong>Line 6’s own block,</strong> code and knobs included. You find it under Dynamics, at the end of the mono and stereo lists.</li>
+      <li data-i18n="transient-shaper.li5"><strong>Stereo:</strong> in muetze's measurements only the left channel is shaped and the right one passes 6 dB louder. The stock block behaves that way; LoXtra only lists it. Use the mono version.</li>
+      </ul>
+      <!-- demo: transient-shaper -->
+      <div class="demos" data-device="HX Stomp">
+        <figure><video src="https://github.com/user-attachments/assets/07cf4a70-ba9f-4c39-91cd-b31354842b02" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
+      <div class="demos" data-device="Helix Floor">
+        <figure><video src="https://github.com/user-attachments/assets/b74a5b4c-ff7a-432a-9317-64c91da077a4" width="1600" height="644" controls preload="metadata" playsinline></video></figure>
+      </div>
+      <p class="warn" data-i18n="transient-shaper.li4"><strong>Presets</strong> with the block load on this build only: the stock firmware drops them whole. Always on, in every build; on the HX Stomp XL not yet tested on the unit.</p>
+      <details class="more">
+      <summary data-i18n="more">Details, limits and settings</summary>
+  <ul>
+  <li data-i18n="transient-shaper.li1"><strong>Knobs:</strong> Attack and Sustain from −30 to +30 dB (more or less of each note's start and of its tail), Gain ±12 dB, Sensitivity, Mix, and Level from −60 to +6 dB.</li>
+  <li data-i18n="transient-shaper.li2"><strong>DSP:</strong> what the stock firmware reserves for it, 21.5 % of a DSP mono and 39.5 % stereo.</li>
+  <li data-i18n="transient-shaper.li3"><strong>HX Edit:</strong> stock HX Edit hides the block too; LoXtra Edit, patched for a build with it, shows it.</li>
+  </ul>
+      <p class="floc"><strong data-i18n="th.floc">Feature location</strong>: <span data-i18n="transient-shaper.floc">Dynamics &gt; Mono and Dynamics &gt; Stereo</span></p>
+      <div class="settings">
+        <h3 data-i18n="settings">Settings</h3>
+        <p class="where" data-i18n="transient-shaper.where">The block's Attack, Sustain, Gain, Sensitivity, Mix and Level knobs</p>
       </div>
       </details>
     </section>
@@ -2264,7 +2307,7 @@ var LANGS = {
     "lead.2": "Muestra dos compresores en la pantalla de inicio, cada uno con su propia barra.",
     "gr-meter.floc": "Pantalla de inicio y vista Edit del compresor",
     "gr-meter.where": "Las perillas Mtr Size, Mtr Pos y Mtr Dir del compresor, en los compresores Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester, Red Squeeze y 3-Band; Global Settings &gt; GR Meter",
-    "distortion-crossover.name": "Distortion Mix",
+    "distortion-crossover.name": "Distortion Mix + Auto-Gain",
     "lead.3": "Distorsiona solo los agudos y mezcla la señal limpia. Auto-Gain mantiene la sonoridad más o menos igual.",
     "distortion-crossover.floc": "Los bloques de distorsión mono",
     "distortion-crossover.where": "Los controles Frequency, Mode y Mix del bloque (Blend en Megaphone y Bitcrusher)",
@@ -2392,7 +2435,7 @@ var LANGS = {
     "overview.name": "Todas las funciones de un vistazo",
     "overview.note": "XL: muetze no ha probado LoXtra en un HX Stomp XL. (Floor): el Helix Floor lo trae de Line 6.",
     "only-loxtra.name": "Funciones de LoXtra",
-    "instrument-level.short": "Un nivel global por instrumento, válido para todos los presets, y un nivel de entrada por preset.",
+    "instrument-level.short": "Un nivel global por instrumento, válido para todos los presets.",
     "transient-shaper.short": "Un bloque oculto de Line 6 que el firmware original no activa.",
     "hx-edit.short": "Una copia de HX Edit que muestra todos los controles nuevos y los conserva al exportar e importar.",
     "done-differently.name": "Resuelto de otra manera en LoXtra",
@@ -2414,7 +2457,6 @@ var LANGS = {
     "only-loxtra.note": "De muetze, en el HX Stomp y el Helix Floor. La versión en desarrollo de HXtra también tiene Distortion Mix y DI Blend, cada uno en una versión distinta y más sencilla.",
     "instrument-level.p1": "<strong>Un ajuste global: un nivel por instrumento, para todos los presets.</strong> Los distintos instrumentos tienen distinto nivel de salida, y una distorsión o un compresor reaccionan a eso. Ajustas una vez un nivel para cada instrumento en Global Settings y eliges allí cuál estás tocando. Se aplica entonces a todos los presets, sin tener que cambiar ninguno. Así los presets reciben aproximadamente el mismo nivel de entrada de todos los instrumentos.",
     "instrument-level.pt1": "<strong>Siete instrumentos,</strong> bajos o guitarras, cada uno con su propio nombre y de −15 a +15 dB.",
-    "instrument-level.pt2": "<strong>Además, un nivel de entrada por preset:</strong> de −12 a +12 dB, en el bloque Input y guardado con el preset. Se suma al nivel del instrumento.",
     "instrument-level.pt3": "<strong>No hace falta ningún bloque ni DSP.</strong> A 0 dB todo suena como con el firmware original.",
     "instrument-level.pt4": "<strong>En el Helix Floor</strong> los ajustes están en Global Settings &gt; LoXtra, y el nivel actúa en todos los paths que empiezan con Guitar o Multi.",
     "more": "Detalles, límites y ajustes",
@@ -2452,7 +2494,7 @@ var LANGS = {
     "gr-meter.what3": "Normal llena de izquierda a derecha o de arriba abajo; Reverse, al revés.",
     "gr-meter.what4": "Large: las diez luces. Small: 24 segmentos de 1 dB, hasta 24 dB. En la pantalla de inicio y en la vista Edit. Number: solo la reducción como número en décimas, por ejemplo <code>-18.1dB</code>, con la fuente de los valores de los mandos donde estaría el extremo de la barra; Show dB no cambia nada. Small y Number en Middle ocultan la línea central, y Number también la Breathing Line, mientras se muestran; ambas vuelven al quitarlos.",
     "gr-meter.what5": "La reducción en dB enteros (hasta 35), por ejemplo <code>-8dB</code>, con la fuente de los valores de los mandos en el extremo de la barra del compresor, un número por cada compresor. En Middle la línea central se oculta mientras se muestra; la Breathing Line se oculta esté donde esté.",
-    "distortion-crossover.p1": "<strong>Distorsiona los agudos y deja limpios los graves.</strong> Un bajo suele perder graves en una distorsión. Con Distortion Mix solo entra en la distorsión la parte por encima de una frecuencia ajustable. La señal limpia va en paralelo y un control fija el equilibrio.",
+    "distortion-crossover.p1": "<strong>Distorsiona los agudos y deja limpios los graves.</strong> Un bajo suele perder graves en una distorsión. Con Distortion Mix solo entra en la distorsión la parte por encima de una frecuencia ajustable. La señal limpia va en paralelo y un control fija el equilibrio. Con Auto-Gain activado, la sonoridad se mantiene más o menos igual al girar los controles.",
     "distortion-crossover.pt1": "<strong>Frequency</strong> fija dónde empieza la distorsión, de 20 a 1000 Hz.",
     "distortion-crossover.pt2": "<strong>Mode</strong> elige qué esquiva la distorsión: toda tu señal limpia o solo los graves.",
     "distortion-crossover.pt3": "<strong>Mix</strong> va de todo limpio a todo distorsionado.",
@@ -2838,18 +2880,24 @@ var LANGS = {
     "more-blocks.pt3": "<strong>Tail:</strong> la fila de abajo continúa después del Mixer, para efectos en ambos paths.",
     "more-blocks.pt4": "<strong>Para activarlo,</strong> pon Global Settings &gt; More Blocks en On.",
     "more-blocks.diff": "<strong>Diferencia con HXtra:</strong> la versión en desarrollo de HXtra también tiene More Blocks, pero allí HX Edit muestra solo la fila de arriba. LoXtra Edit muestra y edita ambas filas, y en un build con DI Blend cambia entre Parallel, Serial y Tail.",
-    "instrument-level.name": "Instrument Level + Preset Input Level",
+    "instrument-level.name": "Instrument Level",
+    "preset-input-level.name": "Preset Input Level",
+    "preset-input-level.short": "Un nivel de entrada propio para cada preset, en dB, sin bloque Gain.",
+    "preset-input-level.p1": "<strong>Un nivel de entrada por preset, guardado con él.</strong> Aprieta más el ampli en un preset y afloja en el siguiente, sin bloque Gain. Se ajusta en el bloque Input: allí Guitar Pad va ahora también de −12 a +12 dB.",
+    "preset-input-level.pt1": "<strong>Una función aparte, junto a <a href=\"#instrument-level\">Instrument Level</a>:</strong> aquella iguala tus instrumentos para todos los presets, esta pertenece a un solo preset. Usa una de las dos o ambas; los niveles se suman.",
+    "preset-input-level.pt3": "<strong>En el Helix Floor</strong> actúa en todos los paths que empiezan con Guitar o Multi.",
+    "preset-input-level.where": "Guitar Pad en el bloque Input",
     "lead.1": "Un ajuste global: un nivel por instrumento, válido para todos los presets.",
     "instrument-level.floc": "La entrada de instrumento",
-    "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad en el bloque Input",
+    "instrument-level.where": "Global Settings &gt; Instrument",
     "instrument-level.li1": "<strong>Un nivel por instrumento, para todos tus presets.</strong> Global Settings &gt; Instrument recuerda siete bajos o guitarras, cada uno con su propio nivel de −15 a +15 dB. Elige uno en <strong>Active Instr.</strong> y todos los presets lo siguen al momento. Pulsa el control bajo <strong>Active Instr.</strong> para ponerle nombre, de hasta ocho caracteres.",
-    "instrument-level.li2": "<strong>Un nivel de entrada por preset, para todos tus instrumentos.</strong> En el firmware original, Guitar Pad, en el bloque Input, solo tiene Global, Off y On. Ahora sigue en dB, de −12 a +12: aprieta más el ampli en un preset y afloja en el siguiente, sin bloque Gain. El nivel se guarda con el preset. Con un nivel, el pad queda desactivado, aunque el Guitar Pad global esté activado.",
-    "instrument-level.li3": "<strong>Trabajan en equipo:</strong> los dos niveles se suman, hasta +20 dB como máximo, antes del primer bloque. Un nivel alto puede saturar los bloques que recortan, igual que un instrumento fuerte. No ayuda si el instrumento ya satura la entrada: para eso está el pad.",
+    "preset-input-level.li1": "<strong>Un nivel de entrada por preset, para todos tus instrumentos.</strong> En el firmware original, Guitar Pad, en el bloque Input, solo tiene Global, Off y On. Ahora sigue en dB, de −12 a +12: aprieta más el ampli en un preset y afloja en el siguiente, sin bloque Gain. El nivel se guarda con el preset. Con un nivel, el pad queda desactivado, aunque el Guitar Pad global esté activado.",
+    "instrument-level.li3": "<strong>Instrument Level y Preset Input Level</strong> se suman, hasta +20 dB como máximo, antes del primer bloque. Un nivel alto puede saturar los bloques que recortan, igual que un instrumento fuerte. No ayuda si el instrumento ya satura la entrada: para eso está el pad.",
     "instrument-level.li4": "<strong>Solo cambia la entrada de instrumento.</strong> Las entradas Return y USB, y la señal seca de USB 5/6, quedan como están.",
     "instrument-level.li5": "<strong>Los I/O Meters</strong> muestran la entrada con este nivel: la barra y el número son lo que recibe el preset. El rojo sigue indicando una entrada saturada, con cualquier nivel.",
     "instrument-level.what1": "El instrumento que estás tocando. Su nivel se aplica al momento, en todos los presets. Al pulsar el control se abre el editor de nombres.",
     "instrument-level.what2": "El nivel del instrumento activo, en pasos de 0,5 dB. Al pulsar el control vuelve a 0 dB.",
-    "instrument-level.what3": "El pad o el nivel del preset: Global sigue el Guitar Pad global, On es el pad y un valor en dB es un nivel propio. Se guarda con el preset.",
+    "preset-input-level.what1": "El pad o el nivel del preset: Global sigue el Guitar Pad global, On es el pad y un valor en dB es un nivel propio. Se guarda con el preset.",
     "dev.xl": "XL: no probado",
     "transient-shaper.p1": "<strong>Cambia el ataque y la caída de cada nota.</strong> Es un bloque oculto: el firmware 3.80 contiene un Transient Shaper completo de Line 6, pero ningún navegador de bloques lo muestra. Line 6 no lo ha activado, es de suponer que por algún motivo; cuál, no se sabe. LoXtra lo añade a la lista.",
     "transient-shaper.pt1": "<strong>Attack</strong> realza o reduce el inicio de cada nota, <strong>Sustain</strong> hace lo mismo con su caída, ambos hasta 30 dB.",
@@ -2938,7 +2986,7 @@ var LANGS = {
     "lead.2": "Mostra dois compressores na tela inicial, cada um com sua própria barra.",
     "gr-meter.floc": "Tela inicial e tela Edit do compressor",
     "gr-meter.where": "Os knobs Mtr Size, Mtr Pos e Mtr Dir do compressor, nos compressores Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester, Red Squeeze e 3-Band; Global Settings &gt; GR Meter",
-    "distortion-crossover.name": "Distortion Mix",
+    "distortion-crossover.name": "Distortion Mix + Auto-Gain",
     "lead.3": "Distorce só os agudos e mistura o sinal limpo. O Auto-Gain mantém o volume percebido mais ou menos igual.",
     "distortion-crossover.floc": "Os blocos de distorção mono",
     "distortion-crossover.where": "Os controles Frequency, Mode e Mix do bloco (Blend em Megaphone e Bitcrusher)",
@@ -3066,7 +3114,7 @@ var LANGS = {
     "overview.name": "Todos os recursos num relance",
     "overview.note": "XL: muetze não testou o LoXtra em um HX Stomp XL. (Floor): o Helix Floor já tem isso de fábrica, da Line 6.",
     "only-loxtra.name": "Recursos do LoXtra",
-    "instrument-level.short": "Um nível global por instrumento, válido para todos os presets, e um nível de entrada por preset.",
+    "instrument-level.short": "Um nível global por instrumento, válido para todos os presets.",
     "transient-shaper.short": "Um bloco oculto da Line 6 que o firmware original não ativa.",
     "hx-edit.short": "Uma cópia do HX Edit que mostra todos os novos controles e os mantém ao exportar e importar.",
     "done-differently.name": "Feito de outro jeito no LoXtra",
@@ -3088,7 +3136,6 @@ var LANGS = {
     "only-loxtra.note": "Por muetze, no HX Stomp e no Helix Floor. A versão em desenvolvimento do HXtra também tem o Distortion Mix e o DI Blend, cada um numa versão diferente e mais simples.",
     "instrument-level.p1": "<strong>Um ajuste global: um nível por instrumento, para todos os presets.</strong> Instrumentos diferentes têm níveis de saída diferentes, e uma distorção ou um compressor reagem a isso. Você define uma vez um nível para cada instrumento no Global Settings e escolhe ali qual está tocando. Vale então para todos os presets, sem precisar mudar nenhum. Assim os presets recebem aproximadamente o mesmo nível de entrada de todos os instrumentos.",
     "instrument-level.pt1": "<strong>Sete instrumentos,</strong> baixos ou guitarras, cada um com seu próprio nome e de −15 a +15 dB.",
-    "instrument-level.pt2": "<strong>Além disso, um nível de entrada por preset:</strong> de −12 a +12 dB, no bloco Input e salvo com o preset. Ele se soma ao nível do instrumento.",
     "instrument-level.pt3": "<strong>Não precisa de bloco nem de DSP.</strong> Em 0 dB tudo soa como no firmware original.",
     "instrument-level.pt4": "<strong>No Helix Floor</strong> os ajustes ficam em Global Settings &gt; LoXtra, e o nível atua em todo path que começa com Guitar ou Multi.",
     "more": "Detalhes, limites e ajustes",
@@ -3126,7 +3173,7 @@ var LANGS = {
     "gr-meter.what3": "Normal preenche da esquerda para a direita ou de cima para baixo; Reverse, no sentido contrário.",
     "gr-meter.what4": "Large: as dez luzes. Small: 24 segmentos de 1 dB, até 24 dB. Na tela inicial e na tela Edit. Number: só a redução como número em décimos, por exemplo <code>-18.1dB</code>, na fonte dos valores dos botões, onde ficaria a ponta da barra; Show dB não muda nada. Small e Number em Middle escondem a linha central, e Number também a Breathing Line, enquanto aparecem; as duas voltam quando saem.",
     "gr-meter.what5": "A redução em dB inteiros (até 35), por exemplo <code>-8dB</code>, na fonte dos valores dos botões, na ponta da barra do compressor, um número para cada compressor. Em Middle a linha central se esconde enquanto aparece; a Breathing Line se esconde onde quer que esteja.",
-    "distortion-crossover.p1": "<strong>Distorce os agudos e deixa os graves limpos.</strong> Um baixo costuma perder graves numa distorção. Com o Distortion Mix, só a parte acima de uma frequência ajustável entra na distorção. O sinal limpo corre ao lado, e um knob define o equilíbrio.",
+    "distortion-crossover.p1": "<strong>Distorce os agudos e deixa os graves limpos.</strong> Um baixo costuma perder graves numa distorção. Com o Distortion Mix, só a parte acima de uma frequência ajustável entra na distorção. O sinal limpo corre ao lado, e um knob define o equilíbrio. Com o Auto-Gain ligado, o volume percebido fica mais ou menos igual enquanto você gira os knobs.",
     "distortion-crossover.pt1": "<strong>Frequency</strong> define onde a distorção começa, de 20 a 1000 Hz.",
     "distortion-crossover.pt2": "<strong>Mode</strong> escolhe o que passa por fora da distorção: todo o seu sinal limpo ou só os graves.",
     "distortion-crossover.pt3": "<strong>Mix</strong> vai de totalmente limpo a totalmente distorcido.",
@@ -3512,18 +3559,24 @@ var LANGS = {
     "more-blocks.pt3": "<strong>Tail:</strong> a fileira de baixo continua depois do Mixer, para efeitos nos dois paths.",
     "more-blocks.pt4": "<strong>Para ativar,</strong> coloque Global Settings &gt; More Blocks em On.",
     "more-blocks.diff": "<strong>Diferente do HXtra:</strong> a versão em desenvolvimento do HXtra também tem o More Blocks, mas nela o HX Edit mostra só a fileira de cima. O LoXtra Edit mostra e edita as duas fileiras e, num build com DI Blend, alterna entre Parallel, Serial e Tail.",
-    "instrument-level.name": "Instrument Level + Preset Input Level",
+    "instrument-level.name": "Instrument Level",
+    "preset-input-level.name": "Preset Input Level",
+    "preset-input-level.short": "Um nível de entrada próprio para cada preset, em dB, sem bloco Gain.",
+    "preset-input-level.p1": "<strong>Um nível de entrada por preset, salvo com ele.</strong> Empurre mais o ampli em um preset e alivie no seguinte, sem bloco Gain. Você o ajusta no bloco Input: ali o Guitar Pad agora vai também de −12 a +12 dB.",
+    "preset-input-level.pt1": "<strong>Um recurso à parte, ao lado do <a href=\"#instrument-level\">Instrument Level</a>:</strong> aquele iguala os seus instrumentos para todos os presets, este pertence a um único preset. Use um dos dois ou ambos; os níveis se somam.",
+    "preset-input-level.pt3": "<strong>No Helix Floor</strong> ele atua em todo path que começa com Guitar ou Multi.",
+    "preset-input-level.where": "Guitar Pad no bloco Input",
     "lead.1": "Um ajuste global: um nível por instrumento, válido para todos os presets.",
     "instrument-level.floc": "A entrada de instrumento",
-    "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad no bloco Input",
+    "instrument-level.where": "Global Settings &gt; Instrument",
     "instrument-level.li1": "<strong>Um nível por instrumento, para todos os seus presets.</strong> Global Settings &gt; Instrument guarda sete baixos ou guitarras, cada um com seu próprio nível de −15 a +15 dB. Escolha um em <strong>Active Instr.</strong> e todos os presets o seguem na hora. Pressione o knob sob <strong>Active Instr.</strong> para dar um nome a ele, com até oito caracteres.",
-    "instrument-level.li2": "<strong>Um nível de entrada por preset, para todos os seus instrumentos.</strong> No firmware original, o Guitar Pad, no bloco Input, só tem Global, Off e On. Agora ele continua em dB, de −12 a +12: empurre mais o ampli em um preset e alivie no seguinte, sem bloco Gain. O nível é salvo com o preset. Com um nível, o pad fica desligado, mesmo com o Guitar Pad global ligado.",
-    "instrument-level.li3": "<strong>Eles jogam juntos:</strong> os dois níveis se somam, até no máximo +20 dB, antes do primeiro bloco. Um nível alto pode saturar blocos que clipam, como um instrumento forte faz. Não ajuda quando o instrumento já satura a entrada: para isso use o pad.",
+    "preset-input-level.li1": "<strong>Um nível de entrada por preset, para todos os seus instrumentos.</strong> No firmware original, o Guitar Pad, no bloco Input, só tem Global, Off e On. Agora ele continua em dB, de −12 a +12: empurre mais o ampli em um preset e alivie no seguinte, sem bloco Gain. O nível é salvo com o preset. Com um nível, o pad fica desligado, mesmo com o Guitar Pad global ligado.",
+    "instrument-level.li3": "<strong>Instrument Level e Preset Input Level</strong> se somam, até no máximo +20 dB, antes do primeiro bloco. Um nível alto pode saturar blocos que clipam, como um instrumento forte faz. Não ajuda quando o instrumento já satura a entrada: para isso use o pad.",
     "instrument-level.li4": "<strong>Só a entrada de instrumento</strong> muda. As entradas Return e USB, e o sinal seco em USB 5/6, ficam como estão.",
     "instrument-level.li5": "<strong>Os I/O Meters</strong> mostram a entrada com este nível: a barra e o número são o que o preset recebe. O vermelho continua indicando uma entrada saturada, com qualquer nível.",
     "instrument-level.what1": "O instrumento que você está tocando. O nível dele vale na hora, em todos os presets. Pressionar o knob abre o editor de nomes.",
     "instrument-level.what2": "O nível do instrumento ativo, em passos de 0,5 dB. Pressionar o knob volta a 0 dB.",
-    "instrument-level.what3": "O pad ou o nível do preset: Global segue o Guitar Pad global, On é o pad, um valor em dB é um nível próprio. É salvo com o preset.",
+    "preset-input-level.what1": "O pad ou o nível do preset: Global segue o Guitar Pad global, On é o pad, um valor em dB é um nível próprio. É salvo com o preset.",
     "dev.xl": "XL: não testado",
     "transient-shaper.p1": "<strong>Muda o ataque e o decaimento de cada nota.</strong> É um bloco oculto: o firmware 3.80 contém um Transient Shaper completo da Line 6, mas nenhum navegador de blocos o lista. A Line 6 não o ativou, provavelmente por algum motivo; qual, não se sabe. O LoXtra o acrescenta à lista.",
     "transient-shaper.pt1": "<strong>Attack</strong> aumenta ou reduz o início de cada nota, <strong>Sustain</strong> faz o mesmo com o decaimento, ambos em até 30 dB.",
@@ -3612,7 +3665,7 @@ var LANGS = {
     "lead.2": "Affiche deux compresseurs sur l'écran d'accueil, chacun avec sa propre barre.",
     "gr-meter.floc": "Écran d'accueil et vue Edit du compresseur",
     "gr-meter.where": "Les potentiomètres Mtr Size, Mtr Pos et Mtr Dir du compresseur, sur les compresseurs Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester, Red Squeeze et 3-Band ; Global Settings &gt; GR Meter",
-    "distortion-crossover.name": "Distortion Mix",
+    "distortion-crossover.name": "Distortion Mix + Auto-Gain",
     "lead.3": "Ne sature que les aigus et y mélange le signal clair. Auto-Gain garde le volume perçu à peu près constant.",
     "distortion-crossover.floc": "Les blocs de distorsion mono",
     "distortion-crossover.where": "Les réglages Frequency, Mode et Mix du bloc (Blend sur Megaphone et Bitcrusher)",
@@ -3740,7 +3793,7 @@ var LANGS = {
     "overview.name": "Toutes les fonctions en un coup d'œil",
     "overview.note": "XL : muetze n'a pas testé LoXtra sur un HX Stomp XL. (Floor) : sur le Helix Floor, cette fonction vient déjà de Line 6.",
     "only-loxtra.name": "Fonctions de LoXtra",
-    "instrument-level.short": "Un niveau global par instrument, valable pour tous les presets, et un niveau d'entrée par preset.",
+    "instrument-level.short": "Un niveau global par instrument, valable pour tous les presets.",
     "transient-shaper.short": "Un bloc caché de Line 6 que le firmware d'origine n'active pas.",
     "hx-edit.short": "Une copie de HX Edit qui affiche tous les nouveaux réglages et les conserve à l'export et à l'import.",
     "done-differently.name": "Fait autrement dans LoXtra",
@@ -3762,7 +3815,6 @@ var LANGS = {
     "only-loxtra.note": "Par muetze, sur le HX Stomp et le Helix Floor. La version de développement de HXtra a aussi Distortion Mix et DI Blend, chacun dans une version différente et plus simple.",
     "instrument-level.p1": "<strong>Un réglage global : un niveau par instrument, pour tous les presets.</strong> Les instruments n'ont pas tous le même niveau de sortie, et une distorsion ou un compresseur y réagit. Vous réglez une fois un niveau pour chaque instrument dans les Global Settings et vous y choisissez celui que vous jouez. Il s'applique alors à tous les presets, et aucun preset n'est à modifier. Les presets reçoivent ainsi à peu près le même niveau d'entrée de tous les instruments.",
     "instrument-level.pt1": "<strong>Sept instruments,</strong> basses ou guitares, chacun avec son propre nom et de −15 à +15 dB.",
-    "instrument-level.pt2": "<strong>En plus, un niveau d'entrée par preset :</strong> de −12 à +12 dB, dans le bloc Input et enregistré avec le preset. Il s'ajoute au niveau de l'instrument.",
     "instrument-level.pt3": "<strong>Ni bloc ni DSP nécessaires.</strong> À 0 dB, tout sonne comme avec le firmware d'origine.",
     "instrument-level.pt4": "<strong>Sur le Helix Floor,</strong> les réglages sont dans Global Settings &gt; LoXtra, et le niveau agit sur chaque path qui commence par Guitar ou Multi.",
     "more": "Détails, limites et réglages",
@@ -3800,7 +3852,7 @@ var LANGS = {
     "gr-meter.what3": "Normal remplit de gauche à droite ou de haut en bas ; Reverse dans l'autre sens.",
     "gr-meter.what4": "Large : les dix voyants. Small : 24 segments de 1 dB, jusqu'à 24 dB. Sur l'écran d'accueil et dans la vue Edit. Number : la réduction seule, en nombre au dixième, par exemple <code>-18.1dB</code>, dans la police des valeurs des boutons, là où serait le bout de la barre ; Show dB ne change rien. Small et Number en Middle masquent la ligne centrale, et Number aussi la Breathing Line, tant qu'ils s'affichent ; les deux reviennent ensuite.",
     "gr-meter.what5": "La réduction en dB entiers (jusqu'à 35), par exemple <code>-8dB</code>, dans la police des valeurs des boutons, au bout de la barre du compresseur, un nombre pour chaque compresseur. En Middle, la ligne centrale disparaît tant qu'il s'affiche ; la Breathing Line disparaît où qu'il soit.",
-    "distortion-crossover.p1": "<strong>Sature les aigus et laisse les graves clairs.</strong> Une basse perd souvent du grave dans une distorsion. Avec Distortion Mix, seule la partie au-dessus d'une fréquence réglable entre dans la distorsion. Le signal clair passe à côté, et un réglage fixe l'équilibre.",
+    "distortion-crossover.p1": "<strong>Sature les aigus et laisse les graves clairs.</strong> Une basse perd souvent du grave dans une distorsion. Avec Distortion Mix, seule la partie au-dessus d'une fréquence réglable entre dans la distorsion. Le signal clair passe à côté, et un réglage fixe l'équilibre. Avec Auto-Gain activé, le volume perçu reste à peu près constant quand vous tournez les réglages.",
     "distortion-crossover.pt1": "<strong>Frequency</strong> fixe à partir d'où la distorsion agit, de 20 à 1000 Hz.",
     "distortion-crossover.pt2": "<strong>Mode</strong> choisit ce qui passe à côté de la distorsion : tout votre signal clair, ou seulement les graves.",
     "distortion-crossover.pt3": "<strong>Mix</strong> va de tout clair à tout saturé.",
@@ -4186,18 +4238,24 @@ var LANGS = {
     "more-blocks.pt3": "<strong>Tail :</strong> la rangée du bas continue après le Mixer, pour des effets sur les deux paths.",
     "more-blocks.pt4": "<strong>Pour l'activer,</strong> mettez Global Settings &gt; More Blocks sur On.",
     "more-blocks.diff": "<strong>Différence avec HXtra :</strong> la version de développement de HXtra a aussi More Blocks, mais HX Edit n'y montre que la rangée du haut. LoXtra Edit affiche et modifie les deux rangées, et dans un build avec DI Blend, il permet de passer entre Parallel, Serial et Tail.",
-    "instrument-level.name": "Instrument Level + Preset Input Level",
+    "instrument-level.name": "Instrument Level",
+    "preset-input-level.name": "Preset Input Level",
+    "preset-input-level.short": "Un niveau d'entrée propre à chaque preset, en dB, sans bloc Gain.",
+    "preset-input-level.p1": "<strong>Un niveau d'entrée par preset, enregistré avec lui.</strong> Poussez l'ampli dans un preset et relâchez dans le suivant, sans bloc Gain. Il se règle dans le bloc Input : Guitar Pad y va maintenant aussi de −12 à +12 dB.",
+    "preset-input-level.pt1": "<strong>Une fonction à part, à côté d'<a href=\"#instrument-level\">Instrument Level</a> :</strong> celle-là met vos instruments au même niveau pour tous les presets, celle-ci appartient à un seul preset. Utilisez l'une, l'autre ou les deux ; les niveaux s'additionnent.",
+    "preset-input-level.pt3": "<strong>Sur le Helix Floor,</strong> il agit sur chaque path qui commence par Guitar ou Multi.",
+    "preset-input-level.where": "Guitar Pad sur le bloc Input",
     "lead.1": "Un réglage global : un niveau par instrument, valable pour tous les presets.",
     "instrument-level.floc": "L'entrée instrument",
-    "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad sur le bloc Input",
+    "instrument-level.where": "Global Settings &gt; Instrument",
     "instrument-level.li1": "<strong>Un niveau par instrument, pour tous vos presets.</strong> Global Settings &gt; Instrument retient sept basses ou guitares, chacune avec son propre niveau de −15 à +15 dB. Choisissez-en une dans <strong>Active Instr.</strong>, et chaque preset suit aussitôt. Appuyez sur le bouton sous <strong>Active Instr.</strong> pour lui donner un nom, huit caractères au plus.",
-    "instrument-level.li2": "<strong>Un niveau d'entrée par preset, pour tous vos instruments.</strong> Avec le firmware d'origine, Guitar Pad, sur le bloc Input, ne connaît que Global, Off et On. Il continue maintenant en dB, de −12 à +12 : poussez l'ampli dans un preset, relâchez dans le suivant, sans bloc Gain. Le niveau est enregistré avec le preset. Avec un niveau, le pad est désactivé, même si le Guitar Pad global est activé.",
-    "instrument-level.li3": "<strong>Ils font équipe :</strong> les deux niveaux s'additionnent, jusqu'à +20 dB au plus, avant le premier bloc. Un niveau élevé peut saturer les blocs qui écrêtent, comme le fait un instrument fort. Il n'aide pas quand l'instrument sature déjà l'entrée : utilisez le pad pour cela.",
+    "preset-input-level.li1": "<strong>Un niveau d'entrée par preset, pour tous vos instruments.</strong> Avec le firmware d'origine, Guitar Pad, sur le bloc Input, ne connaît que Global, Off et On. Il continue maintenant en dB, de −12 à +12 : poussez l'ampli dans un preset, relâchez dans le suivant, sans bloc Gain. Le niveau est enregistré avec le preset. Avec un niveau, le pad est désactivé, même si le Guitar Pad global est activé.",
+    "instrument-level.li3": "<strong>Instrument Level et Preset Input Level</strong> s'additionnent, jusqu'à +20 dB au plus, avant le premier bloc. Un niveau élevé peut saturer les blocs qui écrêtent, comme le fait un instrument fort. Il n'aide pas quand l'instrument sature déjà l'entrée : utilisez le pad pour cela.",
     "instrument-level.li4": "<strong>Seule l'entrée instrument</strong> change. Les entrées Return et USB, et le signal sec sur USB 5/6, restent tels quels.",
     "instrument-level.li5": "<strong>Les I/O Meters</strong> montrent l'entrée avec ce niveau : la barre et le nombre sont ce que reçoit le preset. Le rouge signale toujours une entrée saturée, quel que soit le niveau.",
     "instrument-level.what1": "L'instrument que vous jouez. Son niveau s'applique aussitôt, à tous les presets. Une pression sur le bouton ouvre l'éditeur de noms.",
     "instrument-level.what2": "Le niveau de l'instrument actif, par pas de 0,5 dB. Une pression sur le bouton remet 0 dB.",
-    "instrument-level.what3": "Le pad ou le niveau du preset : Global suit le Guitar Pad global, On est le pad, une valeur en dB est un niveau propre. Enregistré avec le preset.",
+    "preset-input-level.what1": "Le pad ou le niveau du preset : Global suit le Guitar Pad global, On est le pad, une valeur en dB est un niveau propre. Enregistré avec le preset.",
     "dev.xl": "XL : non testé",
     "transient-shaper.p1": "<strong>Modifie l'attaque et la décroissance de chaque note.</strong> C'est un bloc caché : le firmware 3.80 contient un Transient Shaper complet de Line 6, mais aucun navigateur de blocs ne le liste. Line 6 ne l'a pas activé, sans doute pour une raison ; laquelle, on l'ignore. LoXtra l'ajoute à la liste.",
     "transient-shaper.pt1": "<strong>Attack</strong> relève ou abaisse le début de chaque note, <strong>Sustain</strong> fait de même pour sa décroissance, les deux jusqu'à 30 dB.",
@@ -4277,10 +4335,10 @@ var LANGS = {
     "gr-meter.name": "Compressor Gain Reduction Meter",
     "gr-meter.floc": "Home-Bildschirm und die Edit-Ansicht des Kompressors",
     "gr-meter.where": "Die Regler Mtr Size, Mtr Pos und Mtr Dir des Kompressors, bei den Kompressoren Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester, Red Squeeze und 3-Band; Global Settings &gt; GR Meter",
-    "distortion-crossover.name": "Distortion Mix",
+    "distortion-crossover.name": "Distortion Mix + Auto-Gain",
     "distortion-crossover.floc": "Die Mono-Distortion-Blöcke",
     "distortion-crossover.where": "Die Regler Frequency, Mode und Mix des Blocks (Blend bei Megaphone und Bitcrusher)",
-    "distortion-crossover.p1": "<strong>Verzerrt die Höhen und lässt die Tiefen sauber.</strong> Ein Bass verliert in einem Drive oft an Tiefen. Mit Distortion Mix geht nur der Anteil über einer einstellbaren Frequenz in die Verzerrung. Das cleane Signal läuft daneben mit, und ein Regler bestimmt das Verhältnis.",
+    "distortion-crossover.p1": "<strong>Verzerrt die Höhen und lässt die Tiefen sauber.</strong> Ein Bass verliert in einem Drive oft an Tiefen. Mit Distortion Mix geht nur der Anteil über einer einstellbaren Frequenz in die Verzerrung. Das cleane Signal läuft daneben mit, und ein Regler bestimmt das Verhältnis. Mit eingeschaltetem Auto-Gain bleibt die Lautheit etwa gleich, wenn du an den Reglern drehst.",
     "distortion-crossover.li1": "<strong>Welche Blöcke:</strong> alle Mono-Verzerrer außer denen unter <em>Nicht unterstützt</em> weiter unten. Pillars hat schon einen eigenen Mode-Regler und nennt den neuen Crossover (Xover). Die 17 Legacy-Verzerrer sind dabei (Bronze Master behält zusätzlich sein eigenes Blend); die Stereo-Verzerrer bleiben, wie sie sind.",
     "distortion-crossover.li6": "<strong>Nicht unterstützt</strong> (bleiben wie mit der Original-Firmware): Kinky Boost und Vital Boost, saubere Boosts ohne Verzerrung, die sich abtrennen ließe, und Regal Bass DI, eine saubere Bass-DI. Xenomorph Fuzz bekommt die Regler nur in einem Build ohne NAM A2 Lite, das sonst seinen Platz einnimmt.",
     "distortion-crossover.li2": "<strong>Level</strong> (bei manchen Blöcken Volume) stellt die Lautstärke des ganzen Blocks ein, das cleane Signal eingeschlossen; <strong>Mix</strong> stellt das Verhältnis von Verzerrung und cleanem Signal ein.",
@@ -4673,18 +4731,24 @@ var LANGS = {
     "di-blend.li8": "<strong>DI Delay einstellen:</strong> Beginne mit der Summe der Latenzen aller eingeschalteten Blöcke, die in Path A hintereinander liegen. Typische Messwerte: Amp und Cab je etwa 0,3 ms, ein Verzerrer etwa 0,1 ms, die meisten EQs keine. Kompressor, Verzerrer, Amp und Cab hintereinander kamen auf 0,5 ms, genug für Phasenauslöschung um 1 kHz. In den Tiefen verzögern Amps und Cabs stärker, stelle deshalb nach Gehör an den tiefen Tönen nach; eine Verzögerung passt nur zu einem Bereich. Ein ausgeschalteter Block hat keine Latenz: Schaltest du einen ein oder aus, ändert sich die Summe. Stelle DI Delay dann neu ein oder gib ihm einen Wert pro Snapshot. Presets ohne den Regler laden mit 0 ms.",
     "di-blend.what1": "Der Pegel des unbearbeiteten Eingangssignals, das unter den Klang von Path A gemischt wird, in dB relativ zu Output Level. Off spielt keine DI, genau wie bei der Original-Firmware.",
     "di-blend.what2": "Wie viel später die DI spielt als der Eingang, aus dem sie kommt, um sie an die Blöcke von Path A anzugleichen. Bei 0 ms spielt sie wie ohne den Regler.",
-    "instrument-level.name": "Instrument Level + Preset Input Level",
+    "instrument-level.name": "Instrument Level",
+    "preset-input-level.name": "Preset Input Level",
+    "preset-input-level.short": "Ein eigener Eingangspegel für jedes Preset, in dB, ohne Gain-Block.",
+    "preset-input-level.p1": "<strong>Ein Eingangspegel je Preset, mit dem Preset gespeichert.</strong> Fahr den Amp in einem Preset heißer an und nimm im nächsten Druck raus, ganz ohne Gain-Block. Du stellst ihn am Input-Block ein: Guitar Pad geht dort jetzt auch von −12 bis +12 dB.",
+    "preset-input-level.pt1": "<strong>Ein eigenes Feature neben <a href=\"#instrument-level\">Instrument Level</a>:</strong> Jenes gleicht deine Instrumente für alle Presets an, dieses gehört zu einem einzelnen Preset. Nutze eins von beiden oder beide; die Pegel addieren sich.",
+    "preset-input-level.pt3": "<strong>Am Helix Floor</strong> wirkt er auf jeden Pfad, der mit Guitar oder Multi beginnt.",
+    "preset-input-level.where": "Guitar Pad am Input-Block",
     "instrument-level.floc": "Der Instrumenteneingang",
-    "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad am Input-Block",
+    "instrument-level.where": "Global Settings &gt; Instrument",
     "instrument-level.p1": "<strong>Eine globale Einstellung: ein Pegel je Instrument, für alle Presets.</strong> Verschiedene Instrumente sind unterschiedlich laut, und Drive und Kompressor reagieren darauf. In den Global Settings stellst du für jedes Instrument einmal einen Pegel ein und wählst aus, welches du gerade spielst. Das gilt dann für alle Presets, kein Preset muss geändert werden. Die Presets bekommen so von allen Instrumenten jeweils etwa den gleichen Eingangspegel.",
     "instrument-level.li1": "<strong>Ein Pegel pro Instrument, für alle Presets.</strong> Global Settings &gt; Instrument merkt sich sieben Bässe oder Gitarren, jede mit eigenem Pegel von −15 bis +15 dB. Wähl eins in <strong>Active Instr.</strong>, und jedes Preset folgt sofort. Ein Druck auf den Regler unter <strong>Active Instr.</strong> gibt ihm einen Namen mit bis zu acht Zeichen.",
-    "instrument-level.li2": "<strong>Ein Eingangspegel pro Preset, für alle Instrumente.</strong> In der Stock-Firmware kennt Guitar Pad am Input-Block nur Global, Off und On. Jetzt geht es in dB weiter, von −12 bis +12: Fahr den Amp in einem Preset heißer an und nimm im nächsten Druck raus, ganz ohne Gain-Block. Der Pegel wird mit dem Preset gespeichert. Mit einem Pegel ist das Pad selbst aus, auch wenn das globale Guitar Pad an ist.",
-    "instrument-level.li3": "<strong>Beide arbeiten zusammen:</strong> Die Pegel addieren sich, bis höchstens +20 dB, vor dem ersten Block. Ein hoher Pegel kann Blöcke übersteuern, die clippen, wie ein lautes Instrument es tut. Er hilft nicht, wenn das Instrument schon den Eingang übersteuert: Dafür ist das Pad da.",
+    "preset-input-level.li1": "<strong>Ein Eingangspegel pro Preset, für alle Instrumente.</strong> In der Stock-Firmware kennt Guitar Pad am Input-Block nur Global, Off und On. Jetzt geht es in dB weiter, von −12 bis +12: Fahr den Amp in einem Preset heißer an und nimm im nächsten Druck raus, ganz ohne Gain-Block. Der Pegel wird mit dem Preset gespeichert. Mit einem Pegel ist das Pad selbst aus, auch wenn das globale Guitar Pad an ist.",
+    "instrument-level.li3": "<strong>Instrument Level und Preset Input Level</strong> addieren sich, bis höchstens +20 dB, vor dem ersten Block. Ein hoher Pegel kann Blöcke übersteuern, die clippen, wie ein lautes Instrument es tut. Er hilft nicht, wenn das Instrument schon den Eingang übersteuert: Dafür ist das Pad da.",
     "instrument-level.li4": "<strong>Nur der Instrumenteneingang</strong> ändert sich. Return- und USB-Eingänge und das trockene Signal auf USB 5/6 bleiben, wie sie sind.",
     "instrument-level.li5": "<strong>Die I/O Meters</strong> zeigen den Eingang mit diesem Pegel: Balken und Zahl sind das, was das Preset bekommt. Rot zeigt weiterhin einen übersteuerten Eingang, bei jedem Pegel.",
     "instrument-level.what1": "Welches Instrument du spielst. Sein Pegel gilt sofort, für jedes Preset. Ein Druck auf den Regler öffnet den Namenseditor.",
     "instrument-level.what2": "Der Pegel des aktiven Instruments, in Schritten von 0,5 dB. Ein Druck auf den Regler setzt 0 dB.",
-    "instrument-level.what3": "Pad oder Pegel des Presets: Global folgt dem globalen Guitar Pad, On ist das Pad, ein dB-Wert ist ein eigener Pegel. Wird mit dem Preset gespeichert.",
+    "preset-input-level.what1": "Pad oder Pegel des Presets: Global folgt dem globalen Guitar Pad, On ist das Pad, ein dB-Wert ist ein eigener Pegel. Wird mit dem Preset gespeichert.",
     "save-fix.name": "Save Fix",
     "save-fix.floc": "Speichern eines Presets, am HX Stomp oder aus HX Edit",
     "save-fix.p1": "<strong>Behebt einen Fehler beim Speichern von Presets.</strong> Die Original-Firmware kann ein Preset um ein Byte zu kurz speichern, und dann lässt es sich nicht mehr laden. muetze hat den Fehler gefunden und behoben.",
@@ -4712,7 +4776,6 @@ var LANGS = {
     "dev.stock": "Floor: kann es ab Werk",
     "more": "Details, Grenzen und Einstellungen",
     "instrument-level.pt1": "<strong>Sieben Instrumente,</strong> Bässe oder Gitarren, jedes mit eigenem Namen und −15 bis +15 dB.",
-    "instrument-level.pt2": "<strong>Zusätzlich ein Eingangspegel je Preset:</strong> −12 bis +12 dB, im Input-Block und mit dem Preset gespeichert. Er kommt zum Pegel des Instruments hinzu.",
     "instrument-level.pt3": "<strong>Braucht keinen Block und kein DSP.</strong> Bei 0 dB klingt alles wie mit der Stock-Firmware.",
     "instrument-level.pt4": "<strong>Am Helix Floor</strong> stehen die Einstellungen in Global Settings &gt; LoXtra, und der Pegel wirkt auf jeden Pfad, der mit Guitar oder Multi beginnt.",
     "gr-meter.li5": "<strong>Mehr als zwei Kompressoren:</strong> Die ersten beiden im Preset bekommen einen Balken.",
@@ -4749,7 +4812,7 @@ var LANGS = {
     "from-hxtra.name": "Aus HXtra",
     "from-hxtra.note": "Ideen und HX-Stomp-Fassungen von wisemandenny und den HXtra-Mitwirkenden. Die Fassungen für den Helix Floor sind die Portierung von muetze.",
     "overview.note": "XL: muetze hat LoXtra nicht auf einem HX Stomp XL getestet. (Floor): Der Helix Floor kann das ab Werk.",
-    "instrument-level.short": "Ein globaler Pegel je Instrument, gültig für alle Presets, dazu ein Eingangspegel je Preset.",
+    "instrument-level.short": "Ein globaler Pegel je Instrument, gültig für alle Presets.",
     "transient-shaper.short": "Ein versteckter Block von Line 6, den die Original-Firmware nicht freischaltet.",
     "hx-edit.short": "Eine Kopie von HX Edit, die alle neuen Regler zeigt und in Export und Import behält.",
     "gr-meter.short": "Die Pegelreduktion zweier Kompressoren, jede auf einem eigenen Balken.",
@@ -4960,7 +5023,7 @@ var LANGS = {
     "lead.2": "Mostra due compressori nella schermata Home, ciascuno con la propria barra.",
     "gr-meter.floc": "Schermata Home e vista Edit del compressore",
     "gr-meter.where": "Le manopole Mtr Size, Mtr Pos e Mtr Dir del compressore, sui compressori Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester, Red Squeeze e 3-Band; Global Settings &gt; GR Meter",
-    "distortion-crossover.name": "Distortion Mix",
+    "distortion-crossover.name": "Distortion Mix + Auto-Gain",
     "lead.3": "Distorce solo gli acuti e vi mescola il segnale pulito. Auto-Gain mantiene il volume percepito più o meno costante.",
     "distortion-crossover.floc": "I blocchi di distorsione mono",
     "distortion-crossover.where": "I controlli Frequency, Mode e Mix del blocco (Blend su Megaphone e Bitcrusher)",
@@ -5088,7 +5151,7 @@ var LANGS = {
     "overview.name": "Tutte le funzioni a colpo d'occhio",
     "overview.note": "XL: muetze non ha testato LoXtra su un HX Stomp XL. (Floor): l'Helix Floor ha già questa funzione da Line 6.",
     "only-loxtra.name": "Funzioni di LoXtra",
-    "instrument-level.short": "Un livello globale per strumento, valido per tutti i preset, e un livello d'ingresso per preset.",
+    "instrument-level.short": "Un livello globale per strumento, valido per tutti i preset.",
     "transient-shaper.short": "Un blocco nascosto di Line 6 che il firmware originale non attiva.",
     "hx-edit.short": "Una copia di HX Edit che mostra tutti i nuovi controlli e li conserva in esportazione e importazione.",
     "done-differently.name": "Fatto diversamente in LoXtra",
@@ -5110,7 +5173,6 @@ var LANGS = {
     "only-loxtra.note": "Di muetze, sull'HX Stomp e sull'Helix Floor. Anche la versione di sviluppo di HXtra ha Distortion Mix e DI Blend, ciascuno in una versione diversa e più semplice.",
     "instrument-level.p1": "<strong>Un'impostazione globale: un livello per strumento, per tutti i preset.</strong> Strumenti diversi hanno livelli di uscita diversi, e un drive o un compressore ne risentono. Imposti una volta nelle Global Settings un livello per ogni strumento e lì scegli quale stai suonando. Vale poi per tutti i preset, e nessun preset va modificato. I preset ricevono così più o meno lo stesso livello d'ingresso da tutti gli strumenti.",
     "instrument-level.pt1": "<strong>Sette strumenti,</strong> bassi o chitarre, ognuno con un proprio nome e da −15 a +15 dB.",
-    "instrument-level.pt2": "<strong>In più, un livello d'ingresso per preset:</strong> da −12 a +12 dB, nel blocco Input e salvato con il preset. Si somma al livello dello strumento.",
     "instrument-level.pt3": "<strong>Non servono né blocchi né DSP.</strong> A 0 dB tutto suona come con il firmware originale.",
     "instrument-level.pt4": "<strong>Sull'Helix Floor</strong> le impostazioni sono in Global Settings &gt; LoXtra, e il livello agisce su ogni path che inizia con Guitar o Multi.",
     "more": "Dettagli, limiti e impostazioni",
@@ -5148,7 +5210,7 @@ var LANGS = {
     "gr-meter.what3": "Normal si riempie da sinistra a destra o dall'alto in basso; Reverse nel verso opposto.",
     "gr-meter.what4": "Large: le dieci luci. Small: 24 segmenti da 1 dB, fino a 24 dB. Nella schermata principale e nella vista Edit. Number: solo la riduzione come numero in decimi, ad es. <code>-18.1dB</code>, nel carattere dei valori delle manopole dove sarebbe l'estremità della barra; Show dB non cambia nulla. Small e Number in Middle nascondono la linea centrale, e Number anche la Breathing Line, finché sono visibili; poi tornano entrambe.",
     "gr-meter.what5": "La riduzione in dB interi (fino a 35), ad es. <code>-8dB</code>, nel carattere dei valori delle manopole all'estremità della barra del compressore, un numero per ogni compressore. In Middle la linea centrale sparisce finché è visibile; la Breathing Line sparisce ovunque sia.",
-    "distortion-crossover.p1": "<strong>Distorce gli acuti e lascia puliti i bassi.</strong> Un basso spesso perde le basse frequenze in un drive. Con Distortion Mix nel drive entra solo la parte sopra una frequenza regolabile. Il segnale pulito scorre accanto, e una manopola ne regola il bilanciamento.",
+    "distortion-crossover.p1": "<strong>Distorce gli acuti e lascia puliti i bassi.</strong> Un basso spesso perde le basse frequenze in un drive. Con Distortion Mix nel drive entra solo la parte sopra una frequenza regolabile. Il segnale pulito scorre accanto, e una manopola ne regola il bilanciamento. Con Auto-Gain attivo, il volume percepito resta più o meno costante mentre giri le manopole.",
     "distortion-crossover.pt1": "<strong>Frequency</strong> stabilisce da dove parte il drive, da 20 a 1000 Hz.",
     "distortion-crossover.pt2": "<strong>Mode</strong> sceglie cosa passa accanto al drive: tutto il tuo segnale pulito, o solo i bassi.",
     "distortion-crossover.pt3": "<strong>Mix</strong> va da tutto pulito a tutto drive.",
@@ -5534,18 +5596,24 @@ var LANGS = {
     "more-blocks.pt3": "<strong>Tail:</strong> la fila in basso continua dopo il Mixer, per effetti su entrambi i path.",
     "more-blocks.pt4": "<strong>Per attivarlo,</strong> imposta Global Settings &gt; More Blocks su On.",
     "more-blocks.diff": "<strong>Diverso da HXtra:</strong> anche la versione di sviluppo di HXtra ha More Blocks, ma lì HX Edit mostra solo la fila in alto. LoXtra Edit mostra e modifica entrambe le file, e in una build con DI Blend passa tra Parallel, Serial e Tail.",
-    "instrument-level.name": "Instrument Level + Preset Input Level",
+    "instrument-level.name": "Instrument Level",
+    "preset-input-level.name": "Preset Input Level",
+    "preset-input-level.short": "Un livello d'ingresso proprio per ogni preset, in dB, senza blocco Gain.",
+    "preset-input-level.p1": "<strong>Un livello d'ingresso per preset, salvato con il preset.</strong> Spingi di più l'ampli in un preset e alleggerisci nel successivo, senza blocco Gain. Si regola sul blocco Input: lì Guitar Pad ora va anche da −12 a +12 dB.",
+    "preset-input-level.pt1": "<strong>Una funzione a sé, accanto a <a href=\"#instrument-level\">Instrument Level</a>:</strong> quella porta i tuoi strumenti allo stesso livello per tutti i preset, questa appartiene a un singolo preset. Usa una delle due o entrambe; i livelli si sommano.",
+    "preset-input-level.pt3": "<strong>Sull'Helix Floor</strong> agisce su ogni path che inizia con Guitar o Multi.",
+    "preset-input-level.where": "Guitar Pad sul blocco Input",
     "lead.1": "Un'impostazione globale: un livello per strumento, valido per tutti i preset.",
     "instrument-level.floc": "L'ingresso strumento",
-    "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad sul blocco Input",
+    "instrument-level.where": "Global Settings &gt; Instrument",
     "instrument-level.li1": "<strong>Un livello per strumento, per tutti i tuoi preset.</strong> Global Settings &gt; Instrument ricorda sette bassi o chitarre, ognuno con il proprio livello da −15 a +15 dB. Scegline uno in <strong>Active Instr.</strong> e ogni preset lo segue subito. Premi la manopola sotto <strong>Active Instr.</strong> per dargli un nome, fino a otto caratteri.",
-    "instrument-level.li2": "<strong>Un livello d'ingresso per preset, per tutti i tuoi strumenti.</strong> Nel firmware originale Guitar Pad, sul blocco Input, conosce solo Global, Off e On. Ora prosegue in dB, da −12 a +12: spingi di più l'ampli in un preset e alleggerisci nel successivo, senza blocco Gain. Il livello si salva con il preset. Con un livello il pad è disattivato, anche se il Guitar Pad globale è attivo.",
-    "instrument-level.li3": "<strong>Lavorano in squadra:</strong> i due livelli si sommano, fino a un massimo di +20 dB, prima del primo blocco. Un livello alto può saturare i blocchi che clippano, come fa uno strumento forte. Non aiuta se lo strumento satura già l'ingresso: per quello usa il pad.",
+    "preset-input-level.li1": "<strong>Un livello d'ingresso per preset, per tutti i tuoi strumenti.</strong> Nel firmware originale Guitar Pad, sul blocco Input, conosce solo Global, Off e On. Ora prosegue in dB, da −12 a +12: spingi di più l'ampli in un preset e alleggerisci nel successivo, senza blocco Gain. Il livello si salva con il preset. Con un livello il pad è disattivato, anche se il Guitar Pad globale è attivo.",
+    "instrument-level.li3": "<strong>Instrument Level e Preset Input Level</strong> si sommano, fino a un massimo di +20 dB, prima del primo blocco. Un livello alto può saturare i blocchi che clippano, come fa uno strumento forte. Non aiuta se lo strumento satura già l'ingresso: per quello usa il pad.",
     "instrument-level.li4": "<strong>Cambia solo l'ingresso strumento.</strong> Gli ingressi Return e USB, e il segnale dry su USB 5/6, restano come sono.",
     "instrument-level.li5": "<strong>Gli I/O Meters</strong> mostrano l'ingresso con questo livello: la barra e il numero sono ciò che riceve il preset. Il rosso indica sempre un ingresso saturo, a qualsiasi livello.",
     "instrument-level.what1": "Lo strumento che stai suonando. Il suo livello vale subito, per ogni preset. Premendo la manopola si apre l'editor dei nomi.",
     "instrument-level.what2": "Il livello dello strumento attivo, a passi di 0,5 dB. Premendo la manopola torna a 0 dB.",
-    "instrument-level.what3": "Il pad o il livello del preset: Global segue il Guitar Pad globale, On è il pad, un valore in dB è un livello proprio. Si salva con il preset.",
+    "preset-input-level.what1": "Il pad o il livello del preset: Global segue il Guitar Pad globale, On è il pad, un valore in dB è un livello proprio. Si salva con il preset.",
     "dev.xl": "XL: non testato",
     "transient-shaper.p1": "<strong>Modifica l'attacco e il decadimento di ogni nota.</strong> È un blocco nascosto: il firmware 3.80 contiene un Transient Shaper completo di Line 6, ma nessun browser dei blocchi lo elenca. Line 6 non l'ha attivato, presumibilmente per un motivo; quale, non si sa. LoXtra lo aggiunge all'elenco.",
     "transient-shaper.pt1": "<strong>Attack</strong> alza o abbassa l'inizio di ogni nota, <strong>Sustain</strong> fa lo stesso con il suo decadimento, entrambi fino a 30 dB.",
@@ -5634,7 +5702,7 @@ var LANGS = {
     "lead.2": "二つのコンプレッサーをホーム画面にそれぞれのバーで表示します。",
     "gr-meter.floc": "ホーム画面と、コンプレッサーの Edit 画面",
     "gr-meter.where": "コンプレッサーの Mtr Size、Mtr Pos、Mtr Dir ノブ（Deluxe、LA Studio、Kinky、Ampeg Opto、Rochester、Red Squeeze、3-Band）、Global Settings &gt; GR Meter",
-    "distortion-crossover.name": "Distortion Mix",
+    "distortion-crossover.name": "Distortion Mix + Auto-Gain",
     "lead.3": "高音域だけを歪ませ、クリーン信号を混ぜます。Auto-Gain が音量をほぼ一定に保ちます。",
     "distortion-crossover.floc": "モノのディストーション・ブロック",
     "distortion-crossover.where": "ブロックの Frequency、Mode、Mix ノブ（Megaphone と Bitcrusher では Blend）",
@@ -5762,7 +5830,7 @@ var LANGS = {
     "overview.name": "全機能の一覧",
     "overview.note": "XL：muetze は HX Stomp XL で LoXtra をテストしていません。（Floor）：Helix Floor には Line 6 の標準でこの機能があります。",
     "only-loxtra.name": "LoXtra の機能",
-    "instrument-level.short": "楽器ごとのグローバルなレベル（すべてのプリセットに有効）と、プリセットごとの入力レベル。",
+    "instrument-level.short": "楽器ごとのグローバルなレベル。すべてのプリセットに有効です。",
     "transient-shaper.short": "純正ファームウェアでは有効になっていない、Line 6 の隠しブロック。",
     "hx-edit.short": "新しいノブをすべて表示し、書き出しと読み込みでも保持する HX Edit のコピー。",
     "done-differently.name": "LoXtra では別の方法で実現",
@@ -5784,7 +5852,6 @@ var LANGS = {
     "only-loxtra.note": "muetze 作。HX Stomp と Helix Floor 向け。HXtra の開発版にも Distortion Mix と DI Blend がありますが、それぞれ別の、より簡単なバージョンです。",
     "instrument-level.p1": "<strong>グローバル設定：楽器ごとに一つのレベルを、すべてのプリセットに。</strong>楽器によって出力は異なり、ドライブやコンプレッサーはそれに反応します。Global Settings で楽器ごとのレベルを一度設定し、いま弾いている楽器をそこで選びます。すると、すべてのプリセットに適用され、プリセットを変更する必要はありません。これでプリセットには、すべての楽器からそれぞれほぼ同じ入力レベルが届きます。",
     "instrument-level.pt1": "<strong>7 本の楽器、</strong>ベースまたはギターで、それぞれに名前と −15～+15 dB を設定できます。",
-    "instrument-level.pt2": "<strong>さらに、プリセットごとに一つの入力レベル：</strong>−12～+12 dB。Input ブロックにあり、プリセットに保存されます。楽器のレベルに加算されます。",
     "instrument-level.pt3": "<strong>ブロックも DSP も不要です。</strong>0 dB ではすべて純正ファームウェアと同じ音になります。",
     "instrument-level.pt4": "<strong>Helix Floor では</strong>設定は Global Settings &gt; LoXtra にあり、レベルは Guitar または Multi で始まるすべてのパスに効きます。",
     "more": "詳細、制限、設定",
@@ -5822,7 +5889,7 @@ var LANGS = {
     "gr-meter.what3": "Normal は左から右、または上から下へ伸び、Reverse はその逆です。",
     "gr-meter.what4": "Large：10 個のライト。Small：24 dB までの 1 dB ずつの 24 セグメント。ホーム画面と Edit 画面の両方。Number：リダクション量だけを <code>-18.1dB</code> のような 0.1 dB 単位の数値で、バーの端があるはずの位置にノブの値と同じフォントで表示。Show dB は関係しません。Middle の Small と Number は、表示中は中央の線を消し、Number は Breathing Line も消します。オフにすると両方とも戻ります。",
     "gr-meter.what5": "整数 dB のリダクション量（最大 35、<code>-8dB</code> など）を、コンプレッサーのバーの端にノブの値と同じフォントで、コンプレッサーごとに 1 つずつ表示。Middle では表示中は中央の線を消し、Breathing Line は位置に関係なく消します。",
-    "distortion-crossover.p1": "<strong>高音域を歪ませ、低音域はクリーンに保ちます。</strong>ベースはドライブを通すと低音が痩せがちです。Distortion Mix では、調整できる周波数より上の成分だけがドライブに入ります。クリーン信号はその横を通り、ノブでバランスを決めます。",
+    "distortion-crossover.p1": "<strong>高音域を歪ませ、低音域はクリーンに保ちます。</strong>ベースはドライブを通すと低音が痩せがちです。Distortion Mix では、調整できる周波数より上の成分だけがドライブに入ります。クリーン信号はその横を通り、ノブでバランスを決めます。Auto-Gain をオンにすると、ノブを回しても音量はほぼ一定に保たれます。",
     "distortion-crossover.pt1": "<strong>Frequency</strong> はドライブがかかり始める位置を 20～1000 Hz で設定します。",
     "distortion-crossover.pt2": "<strong>Mode</strong> はドライブの横を通すものを選びます。クリーン信号全体か、低音域だけかです。",
     "distortion-crossover.pt3": "<strong>Mix</strong> は完全なクリーンから完全な歪みまで変えます。",
@@ -6208,18 +6275,24 @@ var LANGS = {
     "more-blocks.pt3": "<strong>Tail：</strong>下段は Mixer の後に続き、両方のパスにかけるエフェクトに使えます。",
     "more-blocks.pt4": "<strong>有効にするには、</strong>Global Settings &gt; More Blocks を On にします。",
     "more-blocks.diff": "<strong>HXtra との違い：</strong>HXtra の開発版にも More Blocks がありますが、そちらでは HX Edit に上段しか表示されません。LoXtra Edit は両方の段を表示して編集でき、DI Blend を含むビルドでは Parallel、Serial、Tail を切り替えられます。",
-    "instrument-level.name": "Instrument Level + Preset Input Level",
+    "instrument-level.name": "Instrument Level",
+    "preset-input-level.name": "Preset Input Level",
+    "preset-input-level.short": "プリセットごとの独自の入力レベル（dB）。Gain ブロックは不要です。",
+    "preset-input-level.p1": "<strong>プリセットごとに一つの入力レベルを、プリセットと一緒に保存します。</strong>あるプリセットではアンプを強くプッシュし、次のプリセットでは抑える。Gain ブロックは要りません。設定は Input ブロックで行います。そこの Guitar Pad で、−12～+12 dB も選べるようになりました。",
+    "preset-input-level.pt1": "<strong><a href=\"#instrument-level\">Instrument Level</a> とは別の機能です：</strong>Instrument Level はすべてのプリセットに対して楽器の差を揃え、こちらは一つのプリセットに属します。どちらか一方でも、両方でも使えます。レベルは加算されます。",
+    "preset-input-level.pt3": "<strong>Helix Floor では</strong> Guitar または Multi で始まるすべてのパスに効きます。",
+    "preset-input-level.where": "Input ブロックの Guitar Pad",
     "lead.1": "グローバル設定です。楽器ごとに一つのレベルで、すべてのプリセットに有効です。",
     "instrument-level.floc": "楽器入力",
-    "instrument-level.where": "Global Settings &gt; Instrument; Input ブロックの Guitar Pad",
+    "instrument-level.where": "Global Settings &gt; Instrument",
     "instrument-level.li1": "<strong>楽器ごとに一つのレベルを、すべてのプリセットに。</strong> Global Settings &gt; Instrument はベースやギターを 7 本まで覚え、それぞれに −15～+15 dB のレベルを持たせます。<strong>Active Instr.</strong> で選べば、すべてのプリセットがすぐに従います。<strong>Active Instr.</strong> の下のノブを押すと、8 文字までの名前を付けられます。",
-    "instrument-level.li2": "<strong>プリセットごとに一つの入力レベルを、すべての楽器に。</strong> 純正ファームウェアでは、Input ブロックの Guitar Pad は Global、Off、On だけです。これからはその先に −12～+12 dB が続きます。あるプリセットではアンプを強くプッシュし、次のプリセットでは抑える。Gain ブロックは要りません。レベルはプリセットに保存されます。レベルを選ぶと、グローバルの Guitar Pad がオンでもパッド自体はオフになります。",
-    "instrument-level.li3": "<strong>二つは一緒に働きます。</strong> 両方のレベルは加算され、最初のブロックの前で最大 +20 dB になります。レベルが高いと、出力の大きい楽器と同じように、クリップするブロックが歪むことがあります。楽器がすでに入力を歪ませている場合には効果がないので、パッドを使ってください。",
+    "preset-input-level.li1": "<strong>プリセットごとに一つの入力レベルを、すべての楽器に。</strong> 純正ファームウェアでは、Input ブロックの Guitar Pad は Global、Off、On だけです。これからはその先に −12～+12 dB が続きます。あるプリセットではアンプを強くプッシュし、次のプリセットでは抑える。Gain ブロックは要りません。レベルはプリセットに保存されます。レベルを選ぶと、グローバルの Guitar Pad がオンでもパッド自体はオフになります。",
+    "instrument-level.li3": "<strong>Instrument Level と Preset Input Level</strong> は加算され、最初のブロックの前で最大 +20 dB になります。レベルが高いと、出力の大きい楽器と同じように、クリップするブロックが歪むことがあります。楽器がすでに入力を歪ませている場合には効果がないので、パッドを使ってください。",
     "instrument-level.li4": "<strong>変わるのは楽器入力だけです。</strong>Return と USB の入力、USB 5/6 のドライ信号はそのままです。",
     "instrument-level.li5": "<strong>I/O Meters</strong> はこのレベルを加えた入力を表示します。バーと数値はプリセットが受け取る信号です。入力のクリップは、どのレベルでも赤で示されます。",
     "instrument-level.what1": "弾いている楽器。そのレベルがすぐに、すべてのプリセットに適用されます。ノブを押すと名前の編集画面が開きます。",
     "instrument-level.what2": "選択中の楽器のレベル（0.5 dB 刻み）。ノブを押すと 0 dB に戻ります。",
-    "instrument-level.what3": "プリセットのパッドまたはレベル。Global はグローバルの Guitar Pad に従い、On はパッド、dB 値は独自のレベルです。プリセットに保存されます。",
+    "preset-input-level.what1": "プリセットのパッドまたはレベル。Global はグローバルの Guitar Pad に従い、On はパッド、dB 値は独自のレベルです。プリセットに保存されます。",
     "dev.xl": "XL：未テスト",
     "transient-shaper.p1": "<strong>各音のアタックと減衰を変えます。</strong>これは隠しブロックです。ファームウェア 3.80 には Line 6 の完全な Transient Shaper が入っていますが、どのブロックブラウザにも表示されません。Line 6 が有効にしていないのは、おそらく何か理由があるのでしょう。その理由は分かっていません。LoXtra はそれを一覧に追加します。",
     "transient-shaper.pt1": "<strong>Attack</strong> は各音の立ち上がりを持ち上げるか抑え、<strong>Sustain</strong> は減衰に対して同じことをします。どちらも最大 30 dB です。",
@@ -6308,7 +6381,7 @@ var LANGS = {
     "lead.2": "在主屏幕上显示两个压缩器，各有自己的表条。",
     "gr-meter.floc": "主屏幕和压缩器的 Edit 界面",
     "gr-meter.where": "压缩器的 Mtr Size、Mtr Pos 和 Mtr Dir 旋钮（Deluxe、LA Studio、Kinky、Ampeg Opto、Rochester、Red Squeeze 和 3-Band 压缩器）；Global Settings &gt; GR Meter",
-    "distortion-crossover.name": "Distortion Mix",
+    "distortion-crossover.name": "Distortion Mix + Auto-Gain",
     "lead.3": "只让高频失真，并混入干净信号。Auto-Gain 使响度大致保持一致。",
     "distortion-crossover.floc": "单声道失真模块",
     "distortion-crossover.where": "模块的 Frequency、Mode 和 Mix 旋钮（Megaphone 和 Bitcrusher 上叫 Blend）",
@@ -6436,7 +6509,7 @@ var LANGS = {
     "overview.name": "所有功能一览",
     "overview.note": "XL：muetze 没有在 HX Stomp XL 上测试过 LoXtra。（Floor）：Helix Floor 的此项功能由 Line 6 原厂提供。",
     "only-loxtra.name": "LoXtra 功能",
-    "instrument-level.short": "每件乐器一个全局电平，适用于所有预设，另有每个预设的输入电平。",
+    "instrument-level.short": "每件乐器一个全局电平，适用于所有预设。",
     "transient-shaper.short": "Line 6 的一个隐藏模块，原厂固件没有启用它。",
     "hx-edit.short": "一份 HX Edit 副本，显示所有新增旋钮，并在导出和导入时保留它们。",
     "done-differently.name": "LoXtra 的不同做法",
@@ -6458,7 +6531,6 @@ var LANGS = {
     "only-loxtra.note": "由 muetze 制作，适用于 HX Stomp 和 Helix Floor。HXtra 的开发版本也有 Distortion Mix 和 DI Blend，但都是不同的、更简单的版本。",
     "instrument-level.p1": "<strong>一项全局设置：每件乐器一个电平，适用于所有预设。</strong>不同乐器的输出各不相同，失真或压缩器会对此作出反应。你只需在 Global Settings 中为每件乐器设定一次电平，并在那里选择当前弹的是哪一件。之后它适用于所有预设，任何预设都无需改动。这样预设从所有乐器得到的输入电平就都大致相同。",
     "instrument-level.pt1": "<strong>七件乐器，</strong>贝斯或吉他均可，每件都有自己的名称和 −15 到 +15 dB。",
-    "instrument-level.pt2": "<strong>另外，每个预设还有一个输入电平：</strong>−12 到 +12 dB，位于 Input 模块中，随预设保存。它叠加在乐器电平之上。",
     "instrument-level.pt3": "<strong>无需模块，也不占 DSP。</strong>设为 0 dB 时，一切听起来与原厂固件相同。",
     "instrument-level.pt4": "<strong>在 Helix Floor 上，</strong>这些设置位于 Global Settings &gt; LoXtra，电平作用于所有以 Guitar 或 Multi 开头的路径。",
     "more": "详情、限制与设置",
@@ -6496,7 +6568,7 @@ var LANGS = {
     "gr-meter.what3": "Normal 从左到右或从上到下填充；Reverse 方向相反。",
     "gr-meter.what4": "Large：十个灯。Small：最多 24 dB 的 24 个 1 dB 段。主屏幕和 Edit 界面都适用。Number：只以 0.1 dB 为单位的数字显示压缩量，例如 <code>-18.1dB</code>，以旋钮数值的字体显示在那一条末端本应在的位置；Show dB 不起作用。Middle 位置的 Small 和 Number 显示时会隐藏中间线，Number 还会隐藏 Breathing Line，关闭后两者都会恢复。",
     "gr-meter.what5": "以整数 dB 显示压缩量（最多 35，例如 <code>-8dB</code>），以旋钮数值的字体显示在压缩器那一条的末端，每个压缩器一个数字。在 Middle 时，显示期间中间线会隐藏；Breathing Line 无论在哪个位置都会隐藏。",
-    "distortion-crossover.p1": "<strong>让高频失真，低频保持干净。</strong>贝斯经过失真常常会损失低频。使用 Distortion Mix 时，只有高于可调频率的部分进入失真。干净信号与之并行，一个旋钮调节两者的平衡。",
+    "distortion-crossover.p1": "<strong>让高频失真，低频保持干净。</strong>贝斯经过失真常常会损失低频。使用 Distortion Mix 时，只有高于可调频率的部分进入失真。干净信号与之并行，一个旋钮调节两者的平衡。打开 Auto-Gain 后，转动旋钮时响度大致保持不变。",
     "distortion-crossover.pt1": "<strong>Frequency</strong> 设定失真从哪个频率开始，范围 20 到 1000 Hz。",
     "distortion-crossover.pt2": "<strong>Mode</strong> 选择哪部分绕过失真：整个干净信号，还是只有低频。",
     "distortion-crossover.pt3": "<strong>Mix</strong> 从全干净到全失真。",
@@ -6882,18 +6954,24 @@ var LANGS = {
     "more-blocks.pt3": "<strong>Tail：</strong>下排在 Mixer 之后继续，用于作用在两条路径上的效果。",
     "more-blocks.pt4": "<strong>启用方法：</strong>将 Global Settings &gt; More Blocks 设为 On。",
     "more-blocks.diff": "<strong>与 HXtra 的不同：</strong>HXtra 的开发版本也有 More Blocks，但在那里 HX Edit 只显示上排。LoXtra Edit 可显示并编辑两排，在带 DI Blend 的构建中还能在 Parallel、Serial 和 Tail 之间切换。",
-    "instrument-level.name": "Instrument Level + Preset Input Level",
+    "instrument-level.name": "Instrument Level",
+    "preset-input-level.name": "Preset Input Level",
+    "preset-input-level.short": "每个预设各自的输入电平，以 dB 为单位，无需 Gain 模块。",
+    "preset-input-level.p1": "<strong>每个预设一个输入电平，随预设保存。</strong>这个预设把音箱推得更狠，下一个预设收一点，无需 Gain 模块。在 Input 模块中设置：那里的 Guitar Pad 现在还可以选 −12 到 +12 dB。",
+    "preset-input-level.pt1": "<strong>与 <a href=\"#instrument-level\">Instrument Level</a> 是两项独立的功能：</strong>前者为所有预设拉平各件乐器的电平，后者只属于单个预设。可以只用其中一个，也可以两个都用；电平会相加。",
+    "preset-input-level.pt3": "<strong>在 Helix Floor 上，</strong>它作用于所有以 Guitar 或 Multi 开头的路径。",
+    "preset-input-level.where": "Input 模块的 Guitar Pad",
     "lead.1": "一项全局设置：每件乐器一个电平，适用于所有预设。",
     "instrument-level.floc": "乐器输入",
-    "instrument-level.where": "Global Settings &gt; Instrument; Input 模块的 Guitar Pad",
+    "instrument-level.where": "Global Settings &gt; Instrument",
     "instrument-level.li1": "<strong>每件乐器一个电平，适用于所有预设。</strong> Global Settings &gt; Instrument 记住七把贝斯或吉他，每把都有自己的电平，从 −15 到 +15 dB。在 <strong>Active Instr.</strong> 中选一把，所有预设立即跟上。按下 <strong>Active Instr.</strong> 下方的旋钮即可为它命名，最多八个字符。",
-    "instrument-level.li2": "<strong>每个预设一个输入电平，适用于所有乐器。</strong> 在原厂固件中，Input 模块的 Guitar Pad 只有 Global、Off 和 On。现在后面还有 dB 值，从 −12 到 +12：这个预设把音箱推得更狠，下一个预设收一点，无需 Gain 模块。电平随预设保存。选择电平时衰减垫本身关闭，即使全局 Guitar Pad 已打开。",
-    "instrument-level.li3": "<strong>两者配合工作：</strong>两个电平相加，最多 +20 dB，位于第一个模块之前。电平过高会像输出很大的乐器一样，使会削波的模块过载。如果乐器已经使输入过载，它帮不上忙：请使用衰减垫。",
+    "preset-input-level.li1": "<strong>每个预设一个输入电平，适用于所有乐器。</strong> 在原厂固件中，Input 模块的 Guitar Pad 只有 Global、Off 和 On。现在后面还有 dB 值，从 −12 到 +12：这个预设把音箱推得更狠，下一个预设收一点，无需 Gain 模块。电平随预设保存。选择电平时衰减垫本身关闭，即使全局 Guitar Pad 已打开。",
+    "instrument-level.li3": "<strong>Instrument Level 和 Preset Input Level</strong> 相加，最多 +20 dB，位于第一个模块之前。电平过高会像输出很大的乐器一样，使会削波的模块过载。如果乐器已经使输入过载，它帮不上忙：请使用衰减垫。",
     "instrument-level.li4": "<strong>只改变乐器输入。</strong>Return 和 USB 输入以及 USB 5/6 上的干信号保持不变。",
     "instrument-level.li5": "<strong>I/O Meters</strong> 显示加上此电平后的输入：电平条和数字就是预设收到的信号。无论电平如何，输入削波仍显示红色。",
     "instrument-level.what1": "你正在弹的乐器。它的电平立即对所有预设生效。按下旋钮即可打开名称编辑器。",
     "instrument-level.what2": "当前乐器的电平，步进 0.5 dB。按下旋钮回到 0 dB。",
-    "instrument-level.what3": "预设的衰减垫或电平：Global 跟随全局 Guitar Pad，On 为衰减垫，dB 值为独立电平。随预设保存。",
+    "preset-input-level.what1": "预设的衰减垫或电平：Global 跟随全局 Guitar Pad，On 为衰减垫，dB 值为独立电平。随预设保存。",
     "dev.xl": "XL：未经测试",
     "transient-shaper.p1": "<strong>改变每个音的起音和衰减。</strong>这是一个隐藏模块：固件 3.80 中含有一个完整的 Line 6 Transient Shaper，但任何模块浏览器都没有列出它。Line 6 没有启用它，想必有其原因；具体是什么原因并不清楚。LoXtra 把它加入了列表。",
     "transient-shaper.pt1": "<strong>Attack</strong> 提升或降低每个音的起始部分，<strong>Sustain</strong> 对衰减部分做同样的处理，两者最多 30 dB。",
@@ -6982,7 +7060,7 @@ var LANGS = {
     "lead.2": "홈 화면에 두 컴프레서를 각각의 막대로 표시합니다.",
     "gr-meter.floc": "홈 화면과 컴프레서의 Edit 화면",
     "gr-meter.where": "컴프레서의 Mtr Size, Mtr Pos, Mtr Dir 노브 (Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester, Red Squeeze, 3-Band 컴프레서); Global Settings &gt; GR Meter",
-    "distortion-crossover.name": "Distortion Mix",
+    "distortion-crossover.name": "Distortion Mix + Auto-Gain",
     "lead.3": "고음만 디스토션을 걸고 클린 신호를 섞습니다. Auto-Gain이 음량을 거의 일정하게 유지합니다.",
     "distortion-crossover.floc": "모노 디스토션 블록",
     "distortion-crossover.where": "블록의 Frequency, Mode, Mix 노브 (Megaphone과 Bitcrusher에서는 Blend)",
@@ -7110,7 +7188,7 @@ var LANGS = {
     "overview.name": "모든 기능 한눈에 보기",
     "overview.note": "XL: muetze는 HX Stomp XL에서 LoXtra를 테스트하지 않았습니다. (Floor): Helix Floor에는 Line 6 순정 기능으로 있습니다.",
     "only-loxtra.name": "LoXtra 기능",
-    "instrument-level.short": "악기별 글로벌 레벨(모든 프리셋에 적용)과 프리셋별 입력 레벨.",
+    "instrument-level.short": "악기별 글로벌 레벨. 모든 프리셋에 적용됩니다.",
     "transient-shaper.short": "순정 펌웨어가 활성화하지 않은 Line 6의 숨겨진 블록.",
     "hx-edit.short": "새 노브를 모두 표시하고 내보내기와 가져오기에서 유지하는 HX Edit 사본.",
     "done-differently.name": "LoXtra에서는 다르게 해결",
@@ -7132,7 +7210,6 @@ var LANGS = {
     "only-loxtra.note": "muetze 제작, HX Stomp와 Helix Floor용. HXtra의 개발 버전에도 Distortion Mix와 DI Blend가 있지만, 각각 다른 더 간단한 버전입니다.",
     "instrument-level.p1": "<strong>글로벌 설정: 악기마다 하나의 레벨, 모든 프리셋에.</strong> 악기는 출력이 저마다 달라서 드라이브나 컴프레서가 그에 반응합니다. Global Settings에서 악기마다 레벨을 한 번 정해 두고, 지금 연주하는 악기를 거기서 고릅니다. 그러면 모든 프리셋에 적용되며, 어떤 프리셋도 바꿀 필요가 없습니다. 이렇게 프리셋은 모든 악기에서 각각 거의 같은 입력 레벨을 받습니다.",
     "instrument-level.pt1": "<strong>악기 일곱 대,</strong> 베이스나 기타이며, 각각 고유한 이름과 −15~+15 dB.",
-    "instrument-level.pt2": "<strong>추가로 프리셋마다 하나의 입력 레벨:</strong> −12~+12 dB, Input 블록에 있고 프리셋과 함께 저장됩니다. 악기 레벨에 더해집니다.",
     "instrument-level.pt3": "<strong>블록도 DSP도 필요 없습니다.</strong> 0 dB에서는 모든 것이 순정 펌웨어와 똑같이 들립니다.",
     "instrument-level.pt4": "<strong>Helix Floor에서는</strong> 설정이 Global Settings &gt; LoXtra에 있으며, 레벨은 Guitar나 Multi로 시작하는 모든 경로에 적용됩니다.",
     "more": "세부 사항, 제한, 설정",
@@ -7170,7 +7247,7 @@ var LANGS = {
     "gr-meter.what3": "Normal은 왼쪽에서 오른쪽, 위에서 아래로 채우고, Reverse는 반대로 채웁니다.",
     "gr-meter.what4": "Large: 열 개의 라이트. Small: 24 dB까지 1 dB씩 24개의 세그먼트. 홈 화면과 Edit 화면 모두. Number: 리덕션 양만 <code>-18.1dB</code> 같은 0.1 dB 단위 숫자로, 막대의 끝이 있을 자리에 노브 값과 같은 글꼴로 표시. Show dB는 영향이 없습니다. Middle의 Small과 Number는 표시되는 동안 가운데 선을 숨기고, Number는 Breathing Line도 숨기며, 끄면 둘 다 돌아옵니다.",
     "gr-meter.what5": "정수 dB의 리덕션 양(최대 35, 예: <code>-8dB</code>)을 컴프레서 막대의 끝에 노브 값과 같은 글꼴로, 컴프레서마다 숫자 하나씩 표시. Middle에서는 표시되는 동안 가운데 선을 숨기고, Breathing Line은 위치와 관계없이 숨깁니다.",
-    "distortion-crossover.p1": "<strong>고음은 디스토션을 걸고 저음은 깨끗하게 남깁니다.</strong> 베이스는 드라이브를 거치면 저음을 잃는 경우가 많습니다. Distortion Mix를 쓰면 조절 가능한 주파수 위의 성분만 드라이브로 들어갑니다. 클린 신호는 그 옆으로 흐르고, 노브 하나로 균형을 정합니다.",
+    "distortion-crossover.p1": "<strong>고음은 디스토션을 걸고 저음은 깨끗하게 남깁니다.</strong> 베이스는 드라이브를 거치면 저음을 잃는 경우가 많습니다. Distortion Mix를 쓰면 조절 가능한 주파수 위의 성분만 드라이브로 들어갑니다. 클린 신호는 그 옆으로 흐르고, 노브 하나로 균형을 정합니다. Auto-Gain을 켜면 노브를 돌려도 음량이 거의 일정하게 유지됩니다.",
     "distortion-crossover.pt1": "<strong>Frequency</strong>는 드라이브가 시작되는 지점을 정합니다. 20~1000 Hz입니다.",
     "distortion-crossover.pt2": "<strong>Mode</strong>는 드라이브를 우회하는 신호를 고릅니다. 클린 신호 전체 또는 저음만입니다.",
     "distortion-crossover.pt3": "<strong>Mix</strong>는 완전한 클린부터 완전한 드라이브까지 조절합니다.",
@@ -7556,18 +7633,24 @@ var LANGS = {
     "more-blocks.pt3": "<strong>Tail:</strong> 아래쪽 줄이 Mixer 뒤로 이어져, 두 경로 모두에 이펙트를 겁니다.",
     "more-blocks.pt4": "<strong>켜려면</strong> Global Settings &gt; More Blocks를 On으로 설정하세요.",
     "more-blocks.diff": "<strong>HXtra와 다른 점:</strong> HXtra의 개발 버전에도 More Blocks가 있지만, 거기서는 HX Edit이 위쪽 줄만 보여 줍니다. LoXtra Edit은 두 줄을 모두 표시하고 편집하며, DI Blend가 있는 빌드에서는 Parallel, Serial, Tail을 전환합니다.",
-    "instrument-level.name": "Instrument Level + Preset Input Level",
+    "instrument-level.name": "Instrument Level",
+    "preset-input-level.name": "Preset Input Level",
+    "preset-input-level.short": "프리셋마다 따로 정하는 입력 레벨(dB). Gain 블록이 필요 없습니다.",
+    "preset-input-level.p1": "<strong>프리셋마다 하나의 입력 레벨, 프리셋과 함께 저장됩니다.</strong> 한 프리셋에서는 앰프를 더 세게 밀고, 다음 프리셋에서는 힘을 빼세요. Gain 블록은 필요 없습니다. Input 블록에서 설정합니다. 이제 그곳의 Guitar Pad에서 −12~+12 dB도 고를 수 있습니다.",
+    "preset-input-level.pt1": "<strong><a href=\"#instrument-level\">Instrument Level</a>과는 별개의 기능입니다:</strong> Instrument Level은 모든 프리셋에 대해 악기 간 차이를 맞추고, 이 기능은 프리셋 하나에 속합니다. 하나만 써도, 둘 다 써도 됩니다. 레벨은 더해집니다.",
+    "preset-input-level.pt3": "<strong>Helix Floor에서는</strong> Guitar나 Multi로 시작하는 모든 경로에 적용됩니다.",
+    "preset-input-level.where": "Input 블록의 Guitar Pad",
     "lead.1": "글로벌 설정입니다: 악기마다 하나의 레벨이 모든 프리셋에 적용됩니다.",
     "instrument-level.floc": "악기 입력",
-    "instrument-level.where": "Global Settings &gt; Instrument; Input 블록의 Guitar Pad",
+    "instrument-level.where": "Global Settings &gt; Instrument",
     "instrument-level.li1": "<strong>악기마다 하나의 레벨, 모든 프리셋에.</strong> Global Settings &gt; Instrument는 베이스나 기타 일곱 대를 기억하고, 각각 −15~+15 dB의 레벨을 가집니다. <strong>Active Instr.</strong>에서 하나를 고르면 모든 프리셋이 바로 따라갑니다. <strong>Active Instr.</strong> 아래 노브를 누르면 최대 여덟 글자의 이름을 붙일 수 있습니다.",
-    "instrument-level.li2": "<strong>프리셋마다 하나의 입력 레벨, 모든 악기에.</strong> 순정 펌웨어에서 Input 블록의 Guitar Pad에는 Global, Off, On만 있습니다. 이제 그 뒤로 −12~+12 dB가 이어집니다. 한 프리셋에서는 앰프를 더 세게 밀고, 다음 프리셋에서는 힘을 빼세요. Gain 블록은 필요 없습니다. 레벨은 프리셋과 함께 저장됩니다. 레벨을 고르면 글로벌 Guitar Pad가 켜져 있어도 패드 자체는 꺼집니다.",
-    "instrument-level.li3": "<strong>둘은 함께 일합니다.</strong> 두 레벨은 더해지며 첫 블록 앞에서 최대 +20 dB입니다. 레벨이 높으면 출력이 큰 악기처럼 클리핑하는 블록을 과부하시킬 수 있습니다. 악기가 이미 입력을 과부하시키고 있다면 도움이 되지 않으니 패드를 쓰세요.",
+    "preset-input-level.li1": "<strong>프리셋마다 하나의 입력 레벨, 모든 악기에.</strong> 순정 펌웨어에서 Input 블록의 Guitar Pad에는 Global, Off, On만 있습니다. 이제 그 뒤로 −12~+12 dB가 이어집니다. 한 프리셋에서는 앰프를 더 세게 밀고, 다음 프리셋에서는 힘을 빼세요. Gain 블록은 필요 없습니다. 레벨은 프리셋과 함께 저장됩니다. 레벨을 고르면 글로벌 Guitar Pad가 켜져 있어도 패드 자체는 꺼집니다.",
+    "instrument-level.li3": "<strong>Instrument Level과 Preset Input Level</strong>은 더해지며 첫 블록 앞에서 최대 +20 dB입니다. 레벨이 높으면 출력이 큰 악기처럼 클리핑하는 블록을 과부하시킬 수 있습니다. 악기가 이미 입력을 과부하시키고 있다면 도움이 되지 않으니 패드를 쓰세요.",
     "instrument-level.li4": "<strong>악기 입력만</strong> 바뀝니다. Return과 USB 입력, USB 5/6의 드라이 신호는 그대로입니다.",
     "instrument-level.li5": "<strong>I/O Meters</strong>는 이 레벨이 적용된 입력을 표시합니다. 막대와 숫자는 프리셋이 받는 신호입니다. 입력이 클리핑되면 레벨과 관계없이 빨간색으로 표시됩니다.",
     "instrument-level.what1": "지금 연주하는 악기. 그 레벨이 모든 프리셋에 바로 적용됩니다. 노브를 누르면 이름 편집기가 열립니다.",
     "instrument-level.what2": "선택한 악기의 레벨, 0.5 dB 단위. 노브를 누르면 0 dB가 됩니다.",
-    "instrument-level.what3": "프리셋의 패드 또는 레벨. Global은 글로벌 Guitar Pad를 따르고, On은 패드, dB 값은 고유 레벨입니다. 프리셋과 함께 저장됩니다.",
+    "preset-input-level.what1": "프리셋의 패드 또는 레벨. Global은 글로벌 Guitar Pad를 따르고, On은 패드, dB 값은 고유 레벨입니다. 프리셋과 함께 저장됩니다.",
     "dev.xl": "XL: 테스트되지 않음",
     "transient-shaper.p1": "<strong>각 음의 어택과 감쇠를 바꿉니다.</strong> 숨겨진 블록입니다. 펌웨어 3.80에는 Line 6가 만든 완전한 Transient Shaper가 들어 있지만 어떤 블록 브라우저에도 나오지 않습니다. Line 6가 활성화하지 않은 데에는 아마 이유가 있겠지만, 그 이유는 알려져 있지 않습니다. LoXtra가 목록에 추가합니다.",
     "transient-shaper.pt1": "<strong>Attack</strong>은 각 음의 시작 부분을 키우거나 줄이고, <strong>Sustain</strong>은 감쇠에 대해 같은 일을 합니다. 둘 다 최대 30 dB입니다.",
@@ -7656,7 +7739,7 @@ var LANGS = {
     "lead.2": "Показывает на главном экране два компрессора, у каждого своя полоска.",
     "gr-meter.floc": "Главный экран и окно Edit компрессора",
     "gr-meter.where": "Ручки Mtr Size, Mtr Pos и Mtr Dir компрессора на компрессорах Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester, Red Squeeze и 3-Band; Global Settings &gt; GR Meter",
-    "distortion-crossover.name": "Distortion Mix",
+    "distortion-crossover.name": "Distortion Mix + Auto-Gain",
     "lead.3": "Искажает только верхи и подмешивает чистый сигнал. Auto-Gain держит громкость примерно ровной.",
     "distortion-crossover.floc": "Блоки моно-дисторшна",
     "distortion-crossover.where": "Регуляторы Frequency, Mode и Mix блока (Blend на Megaphone и Bitcrusher)",
@@ -7784,7 +7867,7 @@ var LANGS = {
     "overview.name": "Все функции одним взглядом",
     "overview.note": "XL: LoXtra не проверялась muetze на HX Stomp XL. (Floor): на Helix Floor это есть от самой Line 6.",
     "only-loxtra.name": "Функции LoXtra",
-    "instrument-level.short": "Глобальный уровень для каждого инструмента, действующий для всех пресетов, и входной уровень в каждом пресете.",
+    "instrument-level.short": "Глобальный уровень для каждого инструмента, действующий для всех пресетов.",
     "transient-shaper.short": "Скрытый блок Line 6, который стоковая прошивка не включает.",
     "hx-edit.short": "Копия HX Edit, которая показывает все новые регуляторы и сохраняет их при экспорте и импорте.",
     "done-differently.name": "В LoXtra сделано иначе",
@@ -7806,7 +7889,6 @@ var LANGS = {
     "only-loxtra.note": "От muetze, на HX Stomp и Helix Floor. В версии HXtra в разработке Distortion Mix и DI Blend тоже есть, каждый в другом, более простом варианте.",
     "instrument-level.p1": "<strong>Глобальная настройка: по одному уровню на инструмент, для всех пресетов.</strong> У разных инструментов разный выходной уровень, и драйв или компрессор на это реагирует. Вы один раз задаёте уровень для каждого инструмента в Global Settings и там же выбираете, на каком сейчас играете. Тогда это действует на все пресеты, и ни один пресет не нужно менять. Так пресеты получают от всех инструментов примерно одинаковый входной уровень.",
     "instrument-level.pt1": "<strong>Семь инструментов,</strong> басы или гитары, у каждого своё имя и от −15 до +15 dB.",
-    "instrument-level.pt2": "<strong>Кроме того, по одному входному уровню на пресет:</strong> от −12 до +12 dB, в блоке Input, сохраняется вместе с пресетом. Он добавляется к уровню инструмента.",
     "instrument-level.pt3": "<strong>Не нужны ни блок, ни DSP.</strong> При 0 dB всё звучит как на стоковой прошивке.",
     "instrument-level.pt4": "<strong>На Helix Floor</strong> настройки находятся в Global Settings &gt; LoXtra, а уровень действует на каждый path, который начинается с Guitar или Multi.",
     "more": "Подробности, ограничения и настройки",
@@ -7844,7 +7926,7 @@ var LANGS = {
     "gr-meter.what3": "Normal заполняется слева направо или сверху вниз; Reverse — в обратную сторону.",
     "gr-meter.what4": "Large: десять огней. Small: 24 сегмента по 1 дБ, до 24 дБ. На главном экране и в экране Edit. Number: только величина подавления числом с десятыми, например <code>-18.1dB</code>, шрифтом значений ручек там, где был бы конец полосы; Show dB ни на что не влияет. Small и Number при Middle скрывают среднюю линию, а Number ещё и Breathing Line, пока показаны; после этого обе возвращаются.",
     "gr-meter.what5": "Подавление в целых дБ (до 35), например <code>-8dB</code>, шрифтом значений ручек на конце полосы компрессора, по числу на каждый компрессор. При Middle средняя линия скрыта, пока оно показано; Breathing Line скрыта в любой позиции.",
-    "distortion-crossover.p1": "<strong>Искажает верхи и оставляет низы чистыми.</strong> В драйве бас часто теряет низ. С Distortion Mix в драйв идёт только часть сигнала выше настраиваемой частоты. Чистый сигнал идёт рядом, а регулятор задаёт баланс.",
+    "distortion-crossover.p1": "<strong>Искажает верхи и оставляет низы чистыми.</strong> В драйве бас часто теряет низ. С Distortion Mix в драйв идёт только часть сигнала выше настраиваемой частоты. Чистый сигнал идёт рядом, а регулятор задаёт баланс. С включённым Auto-Gain громкость остаётся примерно ровной, когда вы крутите ручки.",
     "distortion-crossover.pt1": "<strong>Frequency</strong> задаёт, с какой частоты начинается драйв, от 20 до 1000 Hz.",
     "distortion-crossover.pt2": "<strong>Mode</strong> выбирает, что идёт мимо драйва: весь ваш чистый сигнал или только низы.",
     "distortion-crossover.pt3": "<strong>Mix</strong> меняется от полностью чистого сигнала до полностью искажённого.",
@@ -8230,18 +8312,24 @@ var LANGS = {
     "more-blocks.pt3": "<strong>Tail:</strong> нижний ряд продолжается после Mixer, для эффектов на обоих path.",
     "more-blocks.pt4": "<strong>Чтобы включить,</strong> установите Global Settings &gt; More Blocks на On.",
     "more-blocks.diff": "<strong>Отличие от HXtra:</strong> в версии HXtra в разработке More Blocks тоже есть, но HX Edit там показывает только верхний ряд. LoXtra Edit показывает и редактирует оба ряда, а в сборке с DI Blend переключает между Parallel, Serial и Tail.",
-    "instrument-level.name": "Instrument Level + Preset Input Level",
+    "instrument-level.name": "Instrument Level",
+    "preset-input-level.name": "Preset Input Level",
+    "preset-input-level.short": "Собственный входной уровень каждого пресета, в dB, без блока Gain.",
+    "preset-input-level.p1": "<strong>Свой входной уровень у каждого пресета, сохраняется вместе с ним.</strong> В одном пресете раскачайте усилитель сильнее, в следующем сбавьте, без блока Gain. Настраивается в блоке Input: Guitar Pad там теперь принимает и значения от −12 до +12 dB.",
+    "preset-input-level.pt1": "<strong>Отдельная функция рядом с <a href=\"#instrument-level\">Instrument Level</a>:</strong> та выравнивает ваши инструменты для всех пресетов, а эта относится к одному пресету. Используйте любую из них или обе; уровни складываются.",
+    "preset-input-level.pt3": "<strong>На Helix Floor</strong> он действует на каждый path, который начинается с Guitar или Multi.",
+    "preset-input-level.where": "Guitar Pad в блоке Input",
     "lead.1": "Глобальная настройка: по одному уровню на инструмент, действует для всех пресетов.",
     "instrument-level.floc": "Инструментальный вход",
-    "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad в блоке Input",
+    "instrument-level.where": "Global Settings &gt; Instrument",
     "instrument-level.li1": "<strong>Один уровень на инструмент, для всех пресетов.</strong> Global Settings &gt; Instrument помнит семь басов или гитар, у каждого свой уровень от −15 до +15 dB. Выберите один в <strong>Active Instr.</strong>, и все пресеты сразу последуют за ним. Нажмите ручку под <strong>Active Instr.</strong>, чтобы дать ему имя, до восьми символов.",
-    "instrument-level.li2": "<strong>Один входной уровень на пресет, для всех инструментов.</strong> В стоковой прошивке Guitar Pad в блоке Input знает только Global, Off и On. Теперь дальше идут dB, от −12 до +12: в одном пресете раскачайте усилитель сильнее, в следующем сбавьте, без блока Gain. Уровень сохраняется в пресете. Когда выбран уровень, сам пад выключен, даже если глобальный Guitar Pad включён.",
-    "instrument-level.li3": "<strong>Они работают в команде:</strong> оба уровня складываются, не более чем до +20 dB, перед первым блоком. Высокий уровень может перегрузить блоки, которые клиппируют, как это делает громкий инструмент. Он не поможет, если инструмент уже перегружает вход: для этого есть пад.",
+    "preset-input-level.li1": "<strong>Один входной уровень на пресет, для всех инструментов.</strong> В стоковой прошивке Guitar Pad в блоке Input знает только Global, Off и On. Теперь дальше идут dB, от −12 до +12: в одном пресете раскачайте усилитель сильнее, в следующем сбавьте, без блока Gain. Уровень сохраняется в пресете. Когда выбран уровень, сам пад выключен, даже если глобальный Guitar Pad включён.",
+    "instrument-level.li3": "<strong>Instrument Level и Preset Input Level</strong> складываются, не более чем до +20 dB, перед первым блоком. Высокий уровень может перегрузить блоки, которые клиппируют, как это делает громкий инструмент. Он не поможет, если инструмент уже перегружает вход: для этого есть пад.",
     "instrument-level.li4": "<strong>Меняется только инструментальный вход.</strong> Входы Return и USB и сухой сигнал на USB 5/6 остаются прежними.",
     "instrument-level.li5": "<strong>I/O Meters</strong> показывают вход с этим уровнем: полоса и число — это то, что получает пресет. Красный по-прежнему означает перегруженный вход при любом уровне.",
     "instrument-level.what1": "Инструмент, на котором вы играете. Его уровень сразу действует для всех пресетов. Нажатие на ручку открывает редактор имени.",
     "instrument-level.what2": "Уровень активного инструмента с шагом 0,5 dB. Нажатие на ручку возвращает 0 dB.",
-    "instrument-level.what3": "Пад или уровень пресета: Global следует глобальному Guitar Pad, On включает пад, значение в dB задаёт собственный уровень. Сохраняется в пресете.",
+    "preset-input-level.what1": "Пад или уровень пресета: Global следует глобальному Guitar Pad, On включает пад, значение в dB задаёт собственный уровень. Сохраняется в пресете.",
     "dev.xl": "XL: не проверено",
     "transient-shaper.p1": "<strong>Меняет атаку и затухание каждой ноты.</strong> Это скрытый блок: в прошивке 3.80 есть полноценный Transient Shaper от Line 6, но его нет ни в одном браузере блоков. Line 6 его не включила, видимо, по какой-то причине; какой именно, неизвестно. LoXtra добавляет его в список.",
     "transient-shaper.pt1": "<strong>Attack</strong> усиливает или ослабляет начало каждой ноты, <strong>Sustain</strong> делает то же с её затуханием, и то и другое — до 30 dB.",
