@@ -145,7 +145,7 @@ for (const lang in args[1]) for (const k in args[1].en) out[lang + " " + k] = Fl
 console.log(JSON.stringify(out))''', data(), {'en': en, **langs})
     assert len(words) == len(en) * (1 + len(langs))
     hidden = ('ram.', 'hxe.two', 's5.kMid', 's5.kCut', 'feat.', 'dsp.', 'opt.o', 'device.', 'nav.', 's1.c1', 's3.li7', 'rec.xl', 'faq.q7',
-              'faq.a7', 'xl.warn')            # hxe.two names both units; xl.warn is about the HX Stomp XL on every unit's page
+              'faq.a7', 'xl.warn', 'hxe.note4')     # hxe.two names both units; hxe.note4 (hidden there) is about the HX Stomp's copy; xl.warn is about the HX Stomp XL on every unit's page
     for k, text in words.items():
         lang, key = k.split()
         if not key.startswith(hidden):

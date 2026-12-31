@@ -140,7 +140,7 @@ var Floor = (function () {
   var CSS = ".wiring { display: block; width: 100%; max-width: 760px; height: auto; margin: 8px 0; border-radius: 8px; }" +
     ".unit-choices.three { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }" +
     "#floor { display: grid; gap: 8px; } #floor .sub { color: var(--muted); font-size: 14.5px; } #floor .cost:empty { display: none; }" +
-    hide("body.floor", ["#try-without-installing", "li:has(> #nav4)", "[data-i18n='s3.li7']", "[data-i18n='opt.origin']",
+    hide("body.floor", ["#try-without-installing", "li:has(> #nav4)", "[data-i18n='s3.li7']", "[data-i18n='opt.origin']", "[data-i18n='hxe.note4']",
                         "details:has([data-i18n='faq.q7'])", "tr:has(> [data-i18n='s5.kMid'])", "tr:has(> [data-i18n='s5.kCut'])"]) +
     hide("body.floor:not(.nam)", ["#convert-captures", "#play-nam", "li:has(> #nav6)", "li:has(> #nav7)", "details:has([data-i18n='faq.q4'])"]) +
     columns("body.floor", 4) + columns("body.floor.nam", 6);
