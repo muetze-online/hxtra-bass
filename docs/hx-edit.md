@@ -24,7 +24,7 @@ A copy fits one unit and one firmware file. With an HX Stomp and a Helix Floor, 
 
 - **Never use a copy with the other unit.** The two use some preset IDs for different blocks (380 is the MIDI block on the HX Stomp and NAM A2 Lite on the Floor; 381 is Phones and the Metronome), so the copy takes one block for another, and presets can get lost.
 - **Run one copy at a time**, and connect only the unit it is for: HX Edit opens every unit it finds. On a Mac the copies can't run together, as they share HX Edit's bundle ID.
-- **Presets move as `.hlx` files.** Export with one unit's copy, import with the other's, and edit on there: the file names the blocks, and the importing copy gives them its unit's IDs. Tested once from the Floor to the HX Stomp with the Metronome, MIDI, Phones, Teemah! and Deluxe Comp: every value arrived. Not yet tested from the HX Stomp to the Floor.
+- **Presets move as `.hlx` files.** Export with one unit's copy, import with the other's, and edit on there: the file names the blocks, and the importing copy gives them its unit's IDs. Tested once in each direction with the Metronome, MIDI, Phones, Teemah! and Deluxe Comp, and DI Blend and DI Delay at the output: every value arrived, read back from the unit.
 - **NAM A2 Lite doesn't come along**, because the two units store it as different blocks (not tried on a unit). Set it up again. Blocks and knobs the other unit's build doesn't have don't come along either.
 
 ## What you need
