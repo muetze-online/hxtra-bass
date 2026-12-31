@@ -70,6 +70,7 @@ var SOURCES = [
   "tools/l6ia.py",
   "tools/hxf_ram.py",
   "tools/l6ia_verify.py",
+  "tools/partition_guard.py",
   "tools/patch_amp.py",
   "tools/block3.py",
   "tools/effects.py",
@@ -495,6 +496,9 @@ async function build(stock, flags, slots, requestedUnit) {
       verify,
     );
     if (report.indexOf("ALL OK") < 0) throw new Error("The built image failed its check.");
+    // as in build.py: every entry against its flash partition
+    step(6, "Checking every entry against its partition…",
+         ["tools/partition_guard.py", "build/nam_lite.l6ia", "--stock", "build/stock.hxf"]);
     var file = unit === "HX_Stomp_XL" ? "hxtra-xl.hxf" : "hxtra.hxf";
     step(6, "Checking every checksum and packing the file…",
          ["tools/hxf.py", "pack", "build/nam_lite.l6ia", "build/" + file, "--donor", "build/stock.hxf"]);
@@ -591,7 +595,7 @@ var HXEDIT = [
   "    else:",
   "        version, layout = pe_version(files.get('HX Edit.exe', b'')), 'win'",
   "    return json.dumps({'changed': sorted(changed), 'report': out.getvalue(), 'problems': bad,",
-  "                       'version': version, 'layout': layout,",
+  "                       'version': version, 'layout': layout, 'name': H.copy_name(image),",
   "                       'md5': {r: hashlib.md5(b).hexdigest() for r, b in files.items()}})",
   "def pe_version(b):",
   "    # ProductVersion of HX Edit.exe's version resource: its UTF-16 key, padding, the value up to its NUL",
@@ -636,7 +640,7 @@ async function hxedit(m) {
     var b = p.FS.readFile(app + "/" + rel);
     return { path: rel, bytes: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) };
   });
-  post({ type: "hxedit-done", files: files, md5: res.md5, version: res.version, layout: res.layout, report: res.report,
+  post({ type: "hxedit-done", files: files, md5: res.md5, version: res.version, layout: res.layout, name: res.name, report: res.report,
          problems: res.problems }, files.map(function (f) { return f.bytes; }));
 }
 

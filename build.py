@@ -81,7 +81,7 @@ E3_MAX = 0xf10f0
 # set in the same shell
 OTHER_VARS = ("HX_NAM_SLOTS", "HX_CLANG", "HX_M4_CACHE", "HX_MIX_SONE", "HX_MIX_P_SHIFT",
               "HX_STOMP_HXF", "HX_STOMP_XL_HXF", "HX_EDIT_APP", "HX_EDIT_EXE", "HX_MAC_HELPERS", "HX_NO_NOTIFY", "HX_SHOW_NOTIFY",
-              "HX_MAX_WRITES", "HX_WRITE_COUNTS", "HX_RAMRUN")
+              "HX_MAX_WRITES", "HX_WRITE_COUNTS", "HX_RAMRUN", "HX_MODULE_MAP", "HX_FLOOR_FEATURES", "HX_FLOOR_SPLASH_TEXT")
 OLD_VARS = {"HX_GR": "the GR meter is in every build"}      # no longer read
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOCK = None                         # the open lock file of the work directory (lock()), while a build runs
@@ -302,6 +302,8 @@ def steps(unit, stock, out, build, check):
     report = run(*verify)
     if "ALL OK" not in report:
         sys.exit("build.py: the image failed its check")
+    # every entry against its flash partition: an install writes a too large one over the next data (tools/partition_guard.py)
+    run(py, "tools/partition_guard.py", image, "--stock", stock)
     run(py, "tools/hxf.py", "pack", image, out, "--donor", stock)
     if slots:
         os.remove(base)

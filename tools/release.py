@@ -3,14 +3,16 @@
 (tools/m4cache.py) attached, which the Pages workflow (.github/workflows/pages.yml) then publishes with the page.
 
 usage: release.py <HX_Stomp_v3.80.0_0x103966115.hxf> <tag> --xl-stock HX_Stomp_XL_v3.80.0_0x103966115.hxf
-                   [--notes "text"] [--dry-run] [--jobs N]
+                   (--floor-stock Helix_Floor_v3.80.0_0x7d01f5efb.hxf | --no-floor) [--notes "text"] [--dry-run] [--jobs N]
 
 Run it on a Mac (the code is assembled with clang) from a clean checkout of a pushed commit, usually main, with node and npm
 installed. The caches are built from a checkout of that commit alone (checkout()), by its own release.py (--commit), so what lies or
 changes in your files meanwhile, hours on some Macs, gets into neither; before each part it checks that the checkout is still the
 commit. It refuses a tag the boot text doesn't show when that text is a version (tools/features/splash.py TEXT). Each cache is
 made with tools/m4cache.py --one-pass --payload, and the page's own Pyodide must pack the HX Stomp's default build to the same
-.hxf as build.py (pack_check). --dry-run makes both caches and stops before the release.
+.hxf as build.py (pack_check). --dry-run makes the caches and stops before the release.
+With --floor-stock the page offers the Helix Floor too (tools/floor_cache.py); the file is checked before anything is built. A
+release without the Floor takes it off the page, so it has to be asked for: --no-floor.
 """
 import argparse
 import contextlib
@@ -23,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 
+import floor_cache
 import m4cache
 from features import splash
 
@@ -47,6 +50,14 @@ const fs = require('fs');
     "hashlib.md5(open('/w/out.hxf', 'rb').read()).hexdigest()"));
 })().catch((e) => { console.error(e); process.exit(1); });
 """
+
+
+def check_languages(path):
+    """Stop while the features page has languages whose translation is still to come (its LANGS-PENDING line)."""
+    with open(path, encoding='utf-8') as f:
+        m = re.search(r'^// LANGS-PENDING:(.*)$', f.read(), re.M)
+    if m and m.group(1).strip():
+        raise SystemExit(f'release: web/features.html is not translated yet for {m.group(1).strip()} (its LANGS-PENDING line)')
 
 
 def git(*args):
@@ -132,7 +143,7 @@ def pack_check(stock, cache):
 
 
 def build_caches(a):
-    """--commit: both units' caches from this checkout, into --out."""
+    """--commit: the units' caches from this checkout, into --out."""
     out = os.path.join(a.out, 'm4cache.json')
     check_commit(a.commit)
     cache = m4cache.make(a.stock, a.tag, n=a.jobs, one_pass=True, payload=True)
@@ -149,6 +160,9 @@ def build_caches(a):
         json.dump(xl_cache, f, separators=(',', ':'), sort_keys=True)
     print(f'[+] Wrote {xl_out}: {len(xl_cache["modules"])} modules for {", ".join(xl_cache["features"])}')
     check_commit(a.commit)
+    if a.floor_stock:
+        floor_cache.write(floor_cache.make(a.floor_stock, a.tag, a.jobs), os.path.join(a.out, 'm4cache-floor.json'))
+        check_commit(a.commit)
 
 
 def main():
@@ -156,6 +170,9 @@ def main():
     ap.add_argument('stock', help='the stock HX Stomp 3.80.0 .hxf')
     ap.add_argument('tag', help='the release, e.g. v1.0.0')
     ap.add_argument('--xl-stock', required=True, help='the stock HX Stomp XL 3.80.0 .hxf')
+    floor = ap.add_mutually_exclusive_group(required=True)
+    floor.add_argument('--floor-stock', help='the stock Helix Floor 3.80.0 .hxf: the setup page then offers the Floor too')
+    floor.add_argument('--no-floor', action='store_true', help='the setup page of this release does not offer the Floor')
     ap.add_argument('--notes', help='the release notes (default: generated from the pull requests since the last one)')
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--jobs', type=m4cache.job_count, help=f'builds at once (default {m4cache.jobs()}: every core but two)')
@@ -165,6 +182,10 @@ def main():
     if a.commit:
         return build_caches(a)
     check_version(a.tag, splash.TEXT)
+    if not a.dry_run:
+        check_languages(os.path.join(ROOT, 'web', 'features.html'))
+    if a.floor_stock:
+        floor_cache.check_stock(a.floor_stock)
     for tool in ('node', 'npm'):
         if not shutil.which(tool):
             raise SystemExit(f"release: {tool} is needed to check the page's Pyodide pack (pack_check)")
@@ -178,11 +199,12 @@ def main():
     out = os.path.join(ROOT, 'build')
     with checkout(sha) as tree:
         r = subprocess.run([sys.executable, os.path.join(tree, 'tools', 'release.py'), os.path.abspath(a.stock), a.tag, '--xl-stock',
-                            os.path.abspath(a.xl_stock), '--commit', sha, '--out', out, *(['--jobs', str(a.jobs)] if a.jobs else [])],
+                            os.path.abspath(a.xl_stock), '--commit', sha, '--out', out,
+                            *(['--floor-stock', os.path.abspath(a.floor_stock)] if a.floor_stock else ['--no-floor']), *(['--jobs', str(a.jobs)] if a.jobs else [])],
                            cwd=tree)
         if r.returncode:
             raise SystemExit('release: the caches were not built')
-    assets = [os.path.join(out, name) for name in ('m4cache.json', 'm4cache-xl.json')]
+    assets = [os.path.join(out, name) for name in ('m4cache.json', 'm4cache-xl.json', *(['m4cache-floor.json'] if a.floor_stock else []))]
     if a.dry_run:
         return
     cmd = ['gh', 'release', 'create', a.tag, *assets, '-R', repo(git('remote', 'get-url', 'origin')), '--target', sha,

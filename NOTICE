@@ -31,6 +31,12 @@ hx-effects-nam-lite (https://github.com/scottlynn73/hx-effects-nam-lite,
 GPL-3.0-or-later, itself built on this project): the HX Effects' User IR store
 and model-table offsets, and taking over a stock model's identity there.
 
+unbound/: NAM A2 Lite for the Helix Floor, unchanged files of HX Unbound Floor
+(https://github.com/Suddl3/hx-unbound-floor, commit
+d2aa6b1e19d36278a6b80abfcc2cb9840ad6fec1, GPL-3.0-or-later) by Suddl3 and its
+contributors, itself built on this project's origin, hx-stomp-nam-lite by Derek
+Bui, by way of savedadodo's Helix Floor port. See unbound/NOTICE.
+
 Photo docs/hx-stomp-xl-amp-nam.jpg: Med Hamza, used with credit.
 
 Neural Amp Modeler (https://github.com/sdatkinson/neural-amp-modeler,

@@ -2,19 +2,35 @@
 
 HX Edit knows each block's knobs from its own catalog. Knobs LoXtra adds (Distortion Mix's Frequency, Mix or Dry/Wet Level and Mode, the GR meter's position, direction and thickness, the FX Loop gate, Input Sidechain) aren't in that catalog, so HX Edit doesn't show them, and its exports (`.hlx`, `.hls`) drop them. Import such an export again and those knobs are back at their defaults.
 
-`tools/hxedit_patch.py` adds the knobs your build has to a **copy** of HX Edit, called **LoXtra Edit**. The copy shows them, exports them and imports them again, and it counts DSP as your build does. The installed HX Edit stays as it is.
+`tools/hxedit_patch.py` adds the knobs your build has to a **copy** of HX Edit, called **LoXtra Edit** and the unit it is for (**LoXtra Edit Stomp**, **LoXtra Edit Stomp XL** or **LoXtra Edit Floor**). The copy shows them, exports them and imports them again, and it counts DSP as your build does. The installed HX Edit stays as it is.
 
 **Status:** ran on an HX Stomp with HX Edit 3.82 on macOS. With v1.2.1-bass.2 (every feature ticked, run from RAM): the probe accepted every block, and HX Edit showed the new knobs with the values set on the unit. With a development build that has Distortion Mix's Mix knob: the same, plus a preset exported, changed, imported and read back on the unit, exported again with the same values, and a setlist export (`.hls`) with the knobs. With v1.2.1-bass.2 from RAM, the copy's name, NAM A2 Lite under Amp > NAM and NAM's values ran on the unit too, and a copy patched with `--keep-xenomorph` showed NAM A2 Lite and Xenomorph Fuzz Stereo blocks both as Xenomorph Fuzz with Xenomorph's values. With v1.2.1-bass.2 and with an upstream HXtra build from RAM: a preset with two NAM A2 Lite blocks, the FX Loop gate, the GR meter, Input Sidechain and the Metronome exported, changed, imported and read back on the unit; a NAM A2 Lite block moved in HX Edit kept both blocks and their values. The icon shows in the Dock, and the DSP count holds: the copy greyed out a block that the unit refused when stock HX Edit sent it. With v1.2.1-bass.3 installed (not from RAM): LoXtra Edit patched for it ran on the unit, and presets built on the unit or imported with HX Edit kept every block and the crossover knobs through saving, reloading and a power-cycle. With v1.2.1-bass.6 installed: the probe accepted every block it can test (all but the Output block), and a preset with the MIDI, Phones and Hold Sustain blocks exported, imported and changed knob by knob in LoXtra Edit read back on the unit with every block and value. With LoXtra 2.0 from RAM: the probe accepted all 11 blocks it tests, the Output block (DI Blend, DI Delay) among them, and both block rows of More Blocks ran with parallel and serial presets (section below). With a LoXtra 2.0 build with NAM A2 Lite from RAM: the probe accepted all 11 blocks, NAM's ten knobs read the same on the unit and in HX Edit in both directions, and in six cases near the DSP limit the copy greyed out exactly the blocks the unit refused (once each; saving and importing not tried with this build). Not tried on an HX Stomp XL or the Helix Floor.
 
 ## On the setup page (no command line)
 
-Step 5 of the [setup page](https://muetze-online.github.io/hxtra-bass/web/#hx-edit) does the patch in the browser, right after it built your `.hxf`: click the box and choose HX Edit (or its `Contents` folder); or drag it there: in Chrome HX Edit itself from the Finder, in Safari its `Contents` folder (Show Package Contents); Safari doesn't take the dragged app, and Path Finder doesn't pass it on as a folder. The page reads HX Edit's catalog files and its program, patches them with `tools/hxedit_patch.py` (in Pyodide, as the firmware build) and offers `Install LoXtra Edit.zip`. Nothing of HX Edit leaves your computer, and the zip holds only the patched files and an installer.
+Step 5 of the [setup page](https://muetze-online.github.io/hxtra-bass/web/#hx-edit) does the patch in the browser, right after it built your `.hxf`: click the box and choose HX Edit (or its `Contents` folder); or drag it there: in Chrome HX Edit itself from the Finder, in Safari its `Contents` folder (Show Package Contents); Safari doesn't take the dragged app, and Path Finder doesn't pass it on as a folder. The page reads HX Edit's catalog files and its program, patches them with `tools/hxedit_patch.py` (in Pyodide, as the firmware build) and offers `Install LoXtra Edit Stomp.zip`. Nothing of HX Edit leaves your computer, and the zip holds only the patched files and an installer.
 
-Unzip it and double-click `Install LoXtra Edit.command`. If macOS says it can't check the file (it didn't on macOS 26 with Chrome), click Done, then System Settings > Privacy & Security > Open Anyway, and Open. The installer finds the HX Edit you dropped (same files, checked by MD5; in `/Applications` or with Spotlight), asks in a window where the copy should go (suggested: `/Applications`; a folder you may not write to is refused), copies HX Edit there as `LoXtra Edit.app`, lays in the patched files, draws the icon, removes the quarantine flag, signs the copy ad hoc and opens it. An earlier copy in the same folder goes to the Trash. You type nothing; the copy then starts without the first-start steps below.
+The names below are the HX Stomp's; for a Helix Floor (step 4 there) read LoXtra Edit Floor. The page has the Helix Floor only where the release has firmware for it.
 
-On Windows (new, tested on few computers so far) choose or drag the folder `HX Edit` instead, usually `C:\Program Files (x86)\Line6\HX Edit` (the one that holds `HX Edit.exe` and `res`). Extract the zip (right-click, Extract All) and double-click `Install LoXtra Edit.cmd`; if SmartScreen says it protected your PC, click More info, Run anyway. The installer (`install.ps1`, run by the `.cmd`) finds that HX Edit under Program Files (same files, checked by MD5), copies it without its uninstaller to `%LOCALAPPDATA%\Programs\LoXtra Edit`, lays in the patched files, draws the icon (`icon.ps1`, a copy of `tools/hxedit_icon.ps1`), makes a shortcut **LoXtra Edit** in that folder and in the Start menu, and starts the copy. An earlier copy there goes to the Recycle Bin; a folder there that this installer didn't make is left alone. The copy's window is still titled HX Edit; tell it apart by the Start-menu entry and the icon. Never run HX Edit and the copy at the same time: only one can talk to the unit, and Windows doesn't stop you.
+Unzip it and double-click `Install LoXtra Edit Stomp.command`. If macOS says it can't check the file (it didn't on macOS 26 with Chrome), click Done, then System Settings > Privacy & Security > Open Anyway, and Open. The installer finds the HX Edit you dropped (same files, checked by MD5; in `/Applications` or with Spotlight), asks in a window where the copy should go (suggested: `/Applications`; a folder you may not write to is refused), copies HX Edit there as `LoXtra Edit Stomp.app`, lays in the patched files, draws the icon, removes the quarantine flag, signs the copy ad hoc and opens it. An earlier copy of the same name in that folder goes to the Trash; another unit's copy stays, and so does one made before LoXtra 2.0, called HXtra bass Edit: delete that yourself. You type nothing; the copy then starts without the first-start steps below.
+
+On Windows (new, tested on few computers so far) choose or drag the folder `HX Edit` instead, usually `C:\Program Files (x86)\Line6\HX Edit` (the one that holds `HX Edit.exe` and `res`). Extract the zip (right-click, Extract All) and double-click `Install LoXtra Edit Stomp.cmd`; if SmartScreen says it protected your PC, click More info, Run anyway. The installer (`install.ps1`, run by the `.cmd`) finds that HX Edit under Program Files (same files, checked by MD5), copies it without its uninstaller to `%LOCALAPPDATA%\Programs\LoXtra Edit Stomp`, lays in the patched files, draws the icon (`icon.ps1`, a copy of `tools/hxedit_icon.ps1`), makes a shortcut **LoXtra Edit Stomp** in that folder and in the Start menu, and starts the copy. An earlier copy there goes to the Recycle Bin; a folder there that this installer didn't make is left alone. The copy's window is still titled HX Edit; tell it apart by the Start-menu entry and the icon. Never run HX Edit and the copy at the same time: only one can talk to the unit, and Windows doesn't stop you.
 
 The rest of this page is the same patch from the command line, plus the check on the unit (`probe`), which the page can't do.
+
+## Two units, two copies
+
+A copy fits one unit and one firmware file. With an HX Stomp and a Helix Floor, make one for each; the names keep them apart, and both can lie in the same folder.
+
+- **Never use a copy with the other unit.** The two use some preset IDs for different blocks (380 is the MIDI block on the HX Stomp and NAM A2 Lite on the Floor; 381 is Phones and the Metronome), so the copy takes one block for another, and presets can get lost.
+- **Run one copy at a time**, and connect only the unit it is for: HX Edit opens every unit it finds. On a Mac the copies can't run together, as they share HX Edit's bundle ID.
+- **Presets move as `.hlx` files.** Export with one unit's copy, import with the other's, and edit on there: the file names the blocks, and the importing copy gives them its unit's IDs. Tested once in each direction with the Metronome, MIDI, Phones, Teemah! and Deluxe Comp, and DI Blend and DI Delay at the output: every value arrived, read back from the unit.
+- **NAM A2 Lite moves too, without its capture.** The copies name the block and its knobs alike, though the two units store it under different preset IDs. Tried once in each direction, read back from the unit: Model, Input (Drive), Bass, Mid, Treble, Output (Ch Vol) and Polarity arrived with their values, and the block played.
+  - **The capture stays behind.** The file holds only its slot number. Put the capture in the same slot on both units, or set Model again after the import.
+  - **Knobs only one unit has are lost.** On the Floor, Mid Freq, Q and High Cut are gone and Presence stands at 5.0; on the HX Stomp, Presence is gone and Mid Freq stands at 650 Hz, Q at 0.7 and High Cut at its top. Going there and back doesn't restore them.
+  - **It can sound different.** The two blocks come from two projects, and Bass and Treble are other filters. With the tone knobs in the middle both sound the same, but the Floor is about 5 dB quieter (one capture measured). The [features page](https://muetze-online.github.io/hxtra-bass/web/features.html#nam-a2-lite) compares every knob.
+  - Files from HXtra bass Edit, stock HX Edit or a copy patched with `--keep-xenomorph` name the block another way; on the HX Stomp they arrive without NAM and without a message ([Limits](#limits)).
+- Blocks and knobs the other unit's build doesn't have don't come along.
 
 ## What you need
 
@@ -22,7 +38,7 @@ The rest of this page is the same patch from the command line, plus the check on
 - HX Edit for firmware 3.80 (tested with HX Edit 3.82). After an HX Edit update, patch a new copy of it.
 - Python 3.10 or newer with `msgpack`, and for the check on the unit `pyusb`: `pip install msgpack pyusb`.
 - This repository (`git clone -b bass https://github.com/muetze-online/hxtra-bass.git`).
-- Line 6's stock firmware `HX_Stomp_v3.80.0_0x103966115.hxf` (see [Building](building.md#requirements)).
+- Line 6's stock firmware `HX_Stomp_v3.80.0_0x103966115.hxf` (see [Building](building.md#requirements)); for a Helix Floor build `Helix_Floor_v3.80.0_0x7d01f5efb.hxf`. Give Line 6's own file, not another project's build: the patcher refuses anything else, because knobs that file already has would be missing in the copy.
 - **The `.hxf` you installed** (from the setup page or `build.py`). The patch must fit that build exactly, so keep that file.
 
 ## Patch a copy
@@ -35,12 +51,12 @@ export HX_STOMP_HXF=path/to/HX_Stomp_v3.80.0_0x103966115.hxf
 python3 tools/hxedit_patch.py plan path/to/LoXtra_v2.0.0.hxf --app "/Applications/HX Edit.app"
 
 # copy HX Edit and patch the copy
-python3 tools/hxedit_patch.py patch "$HOME/Applications/LoXtra Edit.app" path/to/LoXtra_v2.0.0.hxf --from "/Applications/HX Edit.app"
-# to leave Xenomorph Fuzz as it is (see Limits)
+python3 tools/hxedit_patch.py patch "$HOME/Applications/LoXtra Edit Stomp.app" path/to/LoXtra_v2.0.0.hxf --from "/Applications/HX Edit.app"
+# to keep NAM's .hlx files as stock HX Edit writes them (see Limits)
 # ... --from "/Applications/HX Edit.app" --keep-xenomorph
 
 # check the copy against the build (reads only)
-python3 tools/hxedit_patch.py check "$HOME/Applications/LoXtra Edit.app" path/to/LoXtra_v2.0.0.hxf
+python3 tools/hxedit_patch.py check "$HOME/Applications/LoXtra Edit Stomp.app" path/to/LoXtra_v2.0.0.hxf
 ```
 
 On Windows (PowerShell) HX Edit is a folder: give the folder where a `.app` is named above, and a copy outside Program Files (you can't write there without admin rights):
@@ -48,22 +64,22 @@ On Windows (PowerShell) HX Edit is a folder: give the folder where a `.app` is n
 ```powershell
 cd hxtra-bass
 $env:HX_STOMP_HXF = "path\to\HX_Stomp_v3.80.0_0x103966115.hxf"
-python tools\hxedit_patch.py patch "$env:LOCALAPPDATA\Programs\LoXtra Edit" path\to\LoXtra_v2.0.0.hxf --from "C:\Program Files (x86)\Line6\HX Edit"
-python tools\hxedit_patch.py check "$env:LOCALAPPDATA\Programs\LoXtra Edit" path\to\LoXtra_v2.0.0.hxf
+python tools\hxedit_patch.py patch "$env:LOCALAPPDATA\Programs\LoXtra Edit Stomp" path\to\LoXtra_v2.0.0.hxf --from "C:\Program Files (x86)\Line6\HX Edit"
+python tools\hxedit_patch.py check "$env:LOCALAPPDATA\Programs\LoXtra Edit Stomp" path\to\LoXtra_v2.0.0.hxf
 ```
 
-There `patch` copies the folder without `HX Edit Uninstaller.exe` (a folder with the uninstaller counts as the installed HX Edit and is refused), patches `res\`, keeps the files' line endings, leaves `HX Edit.exe` as it is, and adds `LoXtraEdit.ico` and the shortcut **LoXtra Edit** in the copy and in the Start menu. Start the copy from that shortcut. The note is `res\hxtra-knobs.json`.
+There `patch` copies the folder without `HX Edit Uninstaller.exe` (a folder with the uninstaller counts as the installed HX Edit and is refused), patches `res\`, keeps the files' line endings, leaves `HX Edit.exe` as it is, and adds `LoXtraEdit.ico` and the shortcut **LoXtra Edit Stomp** in the copy and in the Start menu. Start the copy from that shortcut. The note is `res\hxtra-knobs.json`.
 
 `patch` refuses the installed HX Edit and patches a copy only. It removes the copy's quarantine flag and signs it ad hoc. A note in the copy (`Contents/Resources/hxtra-knobs.json`) records which build it was patched for: patching the same copy again changes nothing, and patching it for another build is refused. For a new build or a new HX Edit, make a new copy.
 
-The copy is named **LoXtra Edit** in the menu bar, the Dock and the app menu, and its icon is HX Edit's with an orange "bass" band, so you can't mistake it for HX Edit. `--name` picks another name. macOS still treats it as HX Edit (same bundle ID): the copy and HX Edit never run at the same time, which is right, as only one of them can talk to the unit, and both keep HX Edit's settings.
+The copy is named after the unit your `.hxf` is for (**LoXtra Edit Stomp**, **LoXtra Edit Stomp XL**, **LoXtra Edit Floor**) in the menu bar, the Dock and the app menu, and its icon is HX Edit's with a blue "LoXtra" band, so you can't mistake it for HX Edit. `--name` picks another name. macOS still treats it as HX Edit (same bundle ID): the copy and HX Edit never run at the same time, which is right, as only one of them can talk to the unit, and both keep HX Edit's settings.
 
 ### First start on the Mac
 
 The copy is signed ad hoc, not by Line 6 or Apple, so macOS blocks its first start (seen on macOS 26):
 
-1. macOS shows **“LoXtra Edit” Not Opened** and offers only **Move to Trash** or **Done**. Click **Done**, not Move to Trash.
-2. Open **System Settings > Privacy & Security** and scroll far down to **Security**. Next to **“LoXtra Edit” was blocked to protect your Mac.** click **Open Anyway**.
+1. macOS shows **“LoXtra Edit Stomp” Not Opened** and offers only **Move to Trash** or **Done**. Click **Done**, not Move to Trash.
+2. Open **System Settings > Privacy & Security** and scroll far down to **Security**. Next to **“LoXtra Edit Stomp” was blocked to protect your Mac.** click **Open Anyway**.
 3. Enter your password (or use Touch ID). The copy starts.
 
 From then on it starts like any app. A new copy (new build, new HX Edit) asks again.
@@ -82,7 +98,7 @@ python3 tools/hxedit_patch.py probe path/to/LoXtra_v2.0.0.hxf
 
 It writes one block for each kind of change and reads it back. The knobs on path A's Output block (DI Blend, DI Delay) are tested in that block, with values other than the defaults; the preset's other blocks stay. "N of N accepted" means the copy fits. Any block dropped: don't use the copy, and check that the `.hxf` is the one installed.
 
-`--all` tests every patched block instead of one for each kind of change. Each takes one preset write, a dropped one two, and the probe stops at 60 writes (`--max-writes N`), or earlier when `hx_ctl.py` has fewer left since the unit started. It reports the rest as "not tested, limit reached", never as dropped, and prints the command that goes on from there (`--from-case N`). Before you run that, restart the unit with the same build and select the empty preset again. Exit status: 0 all accepted; 1 a block was dropped or its kind is unknown; 3 all accepted so far, but the limit left some out.
+`--all` tests every patched block instead of one for each kind of change. Each takes one preset write, a dropped one two, and the probe stops at 60 writes (`--max-writes N`), or earlier when `hx_ctl.py` has fewer left since the unit started. It reports the rest as "not tested, limit reached", never as dropped, and prints the command that goes on from there (`--from-case N`). Before you run that, restart the unit with the same build and select the empty preset again. Exit status: 0 all accepted; 1 a block was dropped; 4 none was dropped, but a block could not be tested (its kind is unknown, or it is part of the signal path, like the Floor's Output); 3 all accepted so far, but the limit left some out. 4 goes before 3: the output still prints the command that goes on.
 
 ## What it changes
 
@@ -90,7 +106,7 @@ If your build has the Metronome block, the copy also gets it: HX Edit lists it u
 
 The MIDI, Phones and Hold Sustain blocks (upstream's, in builds since v1.2.1-bass.6) get the same: MIDI under Modulation > Mono (preset ID 380), Phones under Send/Return > Mono (381) and Hold Sustain under Pitch/Synth > Mono (382); in stock HX Edit these IDs belong to input and output blocks of Helix Native and other devices, which the copy then no longer knows. The unit names MIDI and Phones without Mono; the copy lists them as `HD2_MidiMono` and `HD2_PhoneMono`, because HX Edit looks a mono block up by that name when it imports an `.hlx` file or sends a knob change. Hold Sustain's levels read in dB with Off at the minimum. Ran on an HX Stomp with v1.2.1-bass.6 installed: export, import and knob changes from HX Edit keep all three blocks and their values.
 
-NAM A2 Lite sits on Xenomorph Fuzz Mono's preset ID with Xenomorph's value types, so HX Edit keeps its blocks without a patch but shows them as Xenomorph Fuzz. The copy shows them as NAM A2 Lite with NAM's knob names (Input, Treble, Output, Polarity, Bass, Mid, Model, Mid Freq, Q, High Cut), in the edit view and in the block browser under **Amp > NAM**, where the unit lists it too. NAM's values read as NAM's: Polarity Normal/Inverted, Q 0.7/1.4/2.8, Model as the slot's number and [the capture's name](#capture-names-on-nam-a2-lite). Distortion > Mono no longer lists Xenomorph Fuzz, as the unit no longer has it; the browser still lists Xenomorph Fuzz under Distortion > Stereo. The knob keys, ranges and value types stay Xenomorph's, so `.hlx` files are the same as from stock HX Edit. The same works for any build model that takes over a stock model's preset ID with its value types.
+NAM A2 Lite sits on Xenomorph Fuzz Mono's preset ID with Xenomorph's value types, so HX Edit keeps its blocks without a patch but shows them as Xenomorph Fuzz. The copy shows them as NAM A2 Lite with NAM's knob names (Input, Treble, Output, Polarity, Bass, Mid, Model, Mid Freq, Q, High Cut), in the edit view and in the block browser under **Amp > NAM**, where the unit lists it too. NAM's values read as NAM's: Polarity Normal/Inverted, Q 0.7/1.4/2.8, Model as the slot's number and [the capture's name](#capture-names-on-nam-a2-lite). Distortion > Mono no longer lists Xenomorph Fuzz, as the unit no longer has it; Xenomorph Fuzz Stereo stays as it is. NAM A2 Lite has an entry of its own in the copy, with the name and knob keys the Helix Floor's copy uses, so `.hlx` files with it move [between the two units](#two-units-two-copies) but not from or to stock HX Edit ([Limits](#limits)). Another build model that takes over a stock model's preset ID with its value types gets that model's entry under its own name; its `.hlx` files stay the same as from stock HX Edit.
 
 HX Edit adds up each block's DSP load from its own table and greys out what doesn't fit. Your build reserves more for some blocks than stock: NAM A2 Lite 22.75 % (Xenomorph Fuzz 10 %), Distortion Mix 1 % more on each distortion, the FX Loop gate 0.2 % (stereo 0.4 %), Input Sidechain on the Noise Gate 0.1 % (stereo 0.2 %). The copy takes each block's cost from your `.hxf` and raises HX Edit's figure by the difference, so it never lets through a preset the unit would refuse. `plan` lists every change.
 
@@ -103,7 +119,7 @@ NAM A2 Lite's Model picks one of the unit's IR slots. The copy shows the slot's 
 - Only the display changes: the saved value, the knob's key, type and range, and `.hlx` files stay as they are.
 - The knob ends at 128, the last slot. A preset with a higher Model keeps it until you turn the knob in HX Edit, which shows 128 for it. 0 reads as `<EMPTY>`.
 - An IR in the slot shows with its name too; NAM A2 Lite can't play it.
-- On the HX Stomp, Model is a knob with decimals (it is Xenomorph Fuzz's), and stock HX Edit puts names on whole-number lists only. `patch` therefore changes three places in the copy's program, for Apple silicon, Intel Macs and HX Edit 3.82's `HX Edit.exe`; `tools/hxedit_irnames.py` finds them by the instructions around them and changes all of them or none. A program it doesn't know stays as it is, and Model shows its number; `patch` and `check` say so. No knob of a stock model is changed by it.
+- On the HX Stomp, Model is a knob with decimals, and stock HX Edit puts names on whole-number lists only. `patch` therefore changes three places in the copy's program, for Apple silicon, Intel Macs and HX Edit 3.82's `HX Edit.exe`; `tools/hxedit_irnames.py` finds them by the instructions around them and changes all of them or none. A program it doesn't know stays as it is, and Model shows its number; `patch` and `check` say so. No knob of a stock model is changed by it.
 - With `--keep-xenomorph` or `--labels stock` Model stays a number. A copy made before 2026-12-28 shows the number too; make a new one.
 
 ## More Blocks: both rows
@@ -169,11 +185,31 @@ Tested on an HX Stomp from RAM with HX Edit 3.82 on Apple silicon (2026-12-28 an
 
 `tools/hxedit_snaps.py` finds the places by function names and the instructions around them and changes all of them or none, in each of the two codes; its own instructions go into unused bytes of the program. No code of Line 6 is in this repository.
 
+## Helix Floor
+
+LoXtra has no release for the Helix Floor yet; this describes the patcher with development builds. It works as for the HX Stomp, with the Floor's own stock file:
+
+```sh
+python3 tools/hxedit_patch.py --stock path/to/Helix_Floor_v3.80.0_0x7d01f5efb.hxf patch "$HOME/Applications/LoXtra Edit Floor.app" path/to/your-floor-build.hxf --from "/Applications/HX Edit.app"
+```
+
+- **One copy per unit and build.** The HX Stomp and the Floor use some preset IDs for different blocks (380 is the MIDI block on the HX Stomp and NAM A2 Lite on the Floor), so a copy made for one doesn't fit the other ([Two units, two copies](#two-units-two-copies)). `check`, `patch` and `probe` refuse the mix.
+- **NAM A2 Lite** is a block of its own on the Floor (preset ID 380), listed under **Amp > NAM** with its eight knobs. Model reads as a number from 1 to 128 with the capture's name next to it ([Capture names on NAM A2 Lite](#capture-names-on-nam-a2-lite)).
+- **Metronome, MIDI and Phones** are blocks of their own too (preset IDs 381, 518 and 605; Phones had 517 in development builds until 2026-12-30), listed under Looper, Modulation and Send/Return.
+- **Guitar Pad** shows a preset's level in dB when the build has Instrument Level.
+- **Both block rows** and eight snapshots are stock on the Floor and need no patch.
+- **`probe`** talks to the Floor when it gets a Floor build (with the Floor's stock file, as above). It doesn't test NAM A2 Lite.
+- **Import and paste need a Floor build with `store_repair`.** Without it the target preset ends up empty, only its name arrives, with stock HX Edit too: the unit reads other presets into the buffer it is still writing the new one from. `store_repair` gives each open preset file its own buffer. Save, load, export and moving blocks work without it.
+
+Ran on a Helix Floor with HX Edit 3.82 on macOS and a development build installed (NAM A2 Lite, Distortion Mix, GR meter, Instrument Level): `probe` accepted all 7 blocks it tests; NAM, Distortion Mix, the GR meter's knobs and Guitar Pad at -3 dB showed the values set on the unit; saving, reloading and export kept them; moving a NAM and a distortion block kept every value; and with two NAM blocks on a path the copy greyed out a third, which the Floor refuses too. With a development build that has `store_repair` installed: importing a preset with a distortion, NAM A2 Lite, a dynamics block and Guitar Pad at +6 dB, and copying and pasting it, kept every block and value, read back from the unit (once each).
+
+With a later development build installed (NAM A2 Lite, Metronome, MIDI and Phones blocks, FX Loop gate, Input Sidechain, DI Blend, DI Delay, Instrument Level): `probe` accepted all 10 blocks it tests (not the Output block). Metronome, MIDI and Phones went in from HX Edit's browser on both paths, and their knobs, the FX Loop gate, Input Sidechain, DI Blend, DI Delay, NAM and Guitar Pad read back from the unit with the values set in HX Edit; values set on the unit showed right in HX Edit. Saving, reloading, exporting, importing, copying and pasting kept every block and value, and so did moving a Noise Gate and an FX Loop block, the latter to the other path (once each). The Metronome loads off, as on the unit. That copy showed some new knobs without spaces (DIBlend, DryThru, GateDecay); since 2026-12-27 the patcher writes the names as the unit does.
+
 ## Limits
 
 - Tap command footswitches need no patch: HX Edit exports and imports them as they are (tested with the Command Center on FS1 and FS2).
-- NAM A2 Lite in exports: `.hlx` files name it `HD2_DistXenomorphFuzz` with Xenomorph's knob keys, as stock HX Edit does. Stock HX Edit shows NAM blocks as Xenomorph Fuzz.
-- HX Edit shows Xenomorph Fuzz Mono and Stereo through one entry, so the copy shows a Xenomorph Fuzz Stereo block as NAM A2 Lite, with NAM's knob names and value names (tested on the unit). Its values and `.hlx` files stay right; only the labels are NAM's. If you use Xenomorph Fuzz Stereo, patch with `--keep-xenomorph`: the copy then leaves Xenomorph Fuzz as it is, and NAM A2 Lite shows as Xenomorph Fuzz under Distortion > Mono, as in stock HX Edit. Builds without NAM aren't affected.
+- NAM A2 Lite in exports: the copy's `.hlx` files name it `HD2_AmpNAMLite`, on both units. Stock HX Edit, HXtra bass Edit and copies patched with `--keep-xenomorph` name the HX Stomp's block `HD2_DistXenomorphFuzz`, with Xenomorph's knob keys. The two don't mix. The new copy for the HX Stomp imports such a file without a message, but the NAM block is missing; the other blocks arrive with their values (tried twice on an HX Stomp). The other way round, an older copy refused the whole preset from the new copy (seen on the unit). On the Floor such a file gives a real Xenomorph Fuzz with NAM's values on its knobs. Presets on the unit aren't affected: export them again with the new copy.
+- `--keep-xenomorph` leaves HX Edit's Xenomorph Fuzz as it is: NAM A2 Lite then shows as Xenomorph Fuzz under Distortion > Mono, as in stock HX Edit, and its `.hlx` files stay as stock HX Edit writes them, so NAM can't move to the Helix Floor. You need it only to exchange NAM presets with stock HX Edit or older copies. Builds without NAM aren't affected.
 - Bank B (snapshots 4–6) travels only in the unit's own preset files. Stock HX Edit never sees it (a copy for a build with `HX_EDIT_SNAPSHOTS` shows and edits snapshots 4–6, see above): exports lose it, and an import has none. From HXtra 1.3 on ([wisemandenny/hxtra#325](https://github.com/wisemandenny/hxtra/pull/325), not yet in v1.2.1-bass.6), the unit keeps bank B when HX Edit writes a preset back, so a Save keeps snapshots 4–6.
 - The preset colour (This Preset) stays when HX Edit saves a preset or changes it. On the HX Stomp it also goes through exports and imports, with stock HX Edit too: firmware with Preset LED Color built from this change on writes it a second time into the preset's six Variax string tunings, which HX Edit carries and the HX Stomp doesn't use. A preset saved with older firmware needs one save on the unit (or in HX Edit) first. An imported preset shows its colour once selected, and dimmed beside another preset after its next save. A preset with Variax tunings of its own keeps those, and its export has no colour. The HX Stomp XL keeps the colour on a Save only.
 - A stereo block shows the mono block's new knobs at their defaults, because HX Edit has one list for both. That's harmless: the unit gets the stereo block's own knobs only.

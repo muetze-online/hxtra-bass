@@ -190,7 +190,8 @@ def test_gr_leaves_nam_three_slots_and_patches_last(tmp_path, monkeypatch, env):
     assert '--slots' not in next(a for a in ran if a[0] == 'tools/sharc/nam_multi.py')
     patch = next(a for a in ran if a[:2] == ('tools/patch_amp.py', 'patch'))
     assert '--wrap-prim' not in patch and patch[patch.index('--asm') + 1].endswith('nam_lite.asm')
-    assert [a[0] for a in ran][-4:] == ['tools/patch_comp.py', 'tools/e4_compact.py', 'tools/l6ia_verify.py', 'tools/hxf.py']
+    assert [a[0] for a in ran][-5:] == ['tools/patch_comp.py', 'tools/e4_compact.py', 'tools/l6ia_verify.py',
+                                        'tools/partition_guard.py', 'tools/hxf.py']
 
 
 # ---- the feature: its hooks on the stock firmware

@@ -305,7 +305,9 @@ class Blob:
         the curve, ('gt_select', threshold, word if not, word if greater) the select fed by an op 0x40 test of the
         value against the threshold, ('expr', tree) a tree of curves, sums, products and dB conversions of this and other knobs
         (patch_dist's Mix). Tables A, C,
-        D, E (and B when a curve is added) are rebuilt at the map's end, the old ones left unused."""
+        D, E (and B when a curve is added) are rebuilt at the map's end, the old ones left unused.
+        A slot from HIDDEN_SLOT adds a hidden parameter, last in D and without a state, as stock's Smart and the 14 stock
+        models with such parameters have it (node word 8 is 0, no table E row); later knobs' expressions read it."""
         pm = self.pm
         assert patch_comp.pmap_sizes(pm) == pm[12:18], 'the parameter map\'s sizes do not follow its tables'
         a, b, c, d, e = pm[0], pm[2], pm[4], pm[6], pm[8]
@@ -318,14 +320,18 @@ class Blob:
         # ids may have gaps; a hidden parameter (slot from HIDDEN_SLOT: Bronze Master's Smart) stays last: the new one
         # goes before it in Entry 3 (patch_dist.e3_add_params), so its row (word 1 = its index there) moves up one
         shown = [r for r in dt if r[2] < HIDDEN_SLOT]
-        assert slot < HIDDEN_SLOT and max(r[2] for r in shown) < slot, f'slot {slot} is not after the map\'s slots'
-        hidden = [[r[0], r[1] + 1, r[2], r[3]] for r in dt if r[2] >= HIDDEN_SLOT]
+        hide = slot >= HIDDEN_SLOT
+        assert max(r[2] for r in (dt if hide else shown)) < slot, f'slot {slot} is not after the map\'s slots'
+        hidden = [[r[0], r[1] + (not hide), r[2], r[3]] for r in dt if r[2] >= HIDDEN_SLOT]
         root = {r[0] for r in self.pins if r[3] == 1 and self.path(r[0]) == (0,)}
         assert len(root) == 1, 'no single root path among the init records'
         inp = len(nodes)
-        nodes.append([nodes[0][0], 0, inp, input_op, 1, 2, 0, 0, 1, 0])
-        dt = shown + [[inp, len(shown), slot, 0]] + hidden
-        et.append([inp, ne, ne, 0])
+        nodes.append([nodes[0][0], 0, inp, input_op, 1, 2, 0, 0, 0 if hide else 1, 0])
+        if hide:
+            dt = shown + hidden + [[inp, len(dt), slot, 0]]
+        else:
+            dt = shown + [[inp, len(shown), slot, 0]] + hidden
+            et.append([inp, ne, ne, 0])
         for s, _, _ in outs:
             self.slot_path(s)
         memo = {}                                                    # 'expr' subtrees built so far (repr: node)

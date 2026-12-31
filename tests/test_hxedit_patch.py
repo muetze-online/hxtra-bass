@@ -66,7 +66,8 @@ SYM = [('HD2_FooMono', ['Gain', 'Level']), ('HD2_FooStereo', ['Gain', 'Level']),
        ('HD2_BazMono', ['Gain']), ('HD2_BazStereo', ['Gain']), ('HD2_QuxMono', ['Gain_X']), ('HD2_Other', ['A'])]
 
 
-PAD_LABELS = hp.pad_labels           # fake_firmware replaces it
+PAD_LABELS, REQUIRE_STOCK = hp.pad_labels, hp.require_stock           # fake_firmware replaces them
+DEVICE_NAME = hp.device_name                                          # this one too
 
 
 def z(s):
@@ -158,6 +159,9 @@ def fake_firmware(monkeypatch):
     pids = {m['name']: i for i, m in enumerate(STOCK)} | {'HD2_NewOne': 6}
     monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: pids[m['name']] for m in models})
     monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: {})          # no DSP costs: loads stay (test_dsp_load sets them)
+    monkeypatch.setattr(hp, 'device_name', lambda hxf: 'HX Stomp')     # the stub images are no firmware
+    monkeypatch.setattr(hp, 'require_stock', lambda hxf: None)
+    monkeypatch.setattr(hp, 'keeps_names', lambda hxf: False)     # no Instrument Level (tests/test_hxedit_globals.py)
     monkeypatch.setattr(hp, 'browser_pids', lambda hxf: set())    # no browser lists: nothing to show (test_unhide sets them)
     monkeypatch.setattr(hp, 'pad_labels', lambda hxf: None)       # no Instrument Level (test_guitar_pad sets it)
     monkeypatch.setattr(hp, 'takes_rows', lambda hxf: False)      # no More Blocks (tests/test_hxedit_rows.py)
@@ -243,7 +247,8 @@ def test_patch(app):
     assert 'HD2_QuxMono' in plan['skipped'] and plan['new_models'] == ['HD2_NewOne']
     assert cat.sym['HD2_QuxMono'] == ['Gain_X']
     bad = hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'))
-    assert len(bad) == 1 and bad[0].startswith('HD2_QuxMono')        # the skipped model stays a misfit
+    assert len(bad) == 2 and bad[0].startswith('HD2_QuxMono')        # the skipped model stays a misfit, and so does the
+    assert bad[1].startswith('HD2_NewOne: the image has it at preset id 6') and 'HD2_Other' in bad[1]     # unknown one
 
 
 def test_knob_labels(app, monkeypatch):
@@ -303,6 +308,46 @@ def test_sym_count_mismatch_skipped(app):
     assert 'HD2_FooMono' not in plan['sym']
 
 
+def unlist_smart(app):
+    """HX Edit lists HD2_BarMono without the firmware's last param, as the Floor's Output block without PeakEventPeriodMs."""
+    r = app / 'Contents' / 'Resources' / 'Helix.sym'
+    r.write_text(sym_text([(s, ['Gain'] if s == 'HD2_BarMono' else p) for s, p in SYM]))
+
+
+def test_unlisted_last_param(app):
+    unlist_smart(app)
+    assert any('HD2_BarMono' in b for b in hp.check(str(app), 'image.hxf', 'stock.hxf'))
+    plan = patch(app)
+    assert 'HD2_BarMono' not in plan['skipped']
+    assert plan['sym']['HD2_BarMono'] == ['Gain', 'Frequency', 'Wet Level', 'Mode']
+    assert hp.Catalog(hp.resources(str(app))).def_names('HD2_Bar') == ['Gain', 'Frequency', 'Wet Level', 'Mode', '@enabled']
+    assert not any('HD2_Bar' in b for b in hp.check(str(app), 'image.hxf', 'stock.hxf'))
+
+
+def test_check_finds_a_knob_the_image_lacks(app, monkeypatch):
+    """The copy of a build with the knob against a build without it: HX Edit's list is as long as stock's by chance."""
+    unlist_smart(app)
+    one = [model('HD2_BarMono', [GAIN(), NEW()[0], knob('Smart', de=0.5)]) if m['name'] == 'HD2_BarMono' else m for m in IMAGE]
+    without = [next(s for s in STOCK if s['name'] == 'HD2_BarMono') if m['name'] == 'HD2_BarMono' else m for m in IMAGE]
+    table = {'stock.hxf': STOCK, 'image.hxf': one, 'other.hxf': without}
+    monkeypatch.setattr(hp, 'e3_models', lambda p: table[os.path.basename(str(p))])
+    patch(app)
+    assert not any('HD2_BarMono' in b for b in hp.check(str(app), 'image.hxf', 'stock.hxf'))
+    assert any('HD2_BarMono' in b and 'Frequency' in b for b in hp.check(str(app), 'other.hxf', 'stock.hxf'))
+
+
+def test_unlisted_params_only_where_the_places_are_clear():
+    n = lambda *names: [{'name': x} for x in names]
+    sp = n('pan', 'gain', 'select', 'Peak')
+    ip = n('pan', 'gain', 'DIBlend', 'select', 'Peak')
+    assert hp.as_listed(sp, ip, [2], ['pan', 'gain', 'select']) == (sp[:3], ip[:4], [2])
+    assert hp.as_listed(sp, ip, [2], ['pan', 'gain', 'select', 'Peak']) == (sp, ip, [2])       # all listed
+    assert hp.as_listed(sp, ip, [2], ['pan', 'level', 'select']) == (sp, ip, [2])              # other names
+    assert hp.as_listed(sp, ip, [2], ['gain', 'select', 'Peak']) == (sp, ip, [2])              # not the last one missing
+    late = n('pan', 'gain', 'select', 'Peak', 'DIBlend')
+    assert hp.as_listed(sp, late, [4], ['pan', 'gain', 'select']) == (sp, late, [4])           # new knob behind it
+
+
 def test_display_type_off_at_minimum():
     # Hold Sustain's levels: dB with "Off" at -60, which no stock knob's Entry 3 says; the type of a plain dB knob
     # (volume), not generic_knob (HX Edit showed -3 dB as -30.0)
@@ -360,6 +405,17 @@ def test_block_values_drops_hidden_slot():
     img = {'params': [{'name': 'a', 'slot': 2}, {'name': 'F', 'slot': 7}, {'name': 'Smart', 'slot': 10000}]}
     assert hp.block_values([0.5, 250.0, 1.0], stock, None, img) == [0.5, 250.0]
     assert hp.block_values([0.5, 1.0], stock, None) == [0.5]
+
+
+def test_added_knobs_leaves_out_a_new_hidden_one():
+    """The Floor's AutoState (slot 10001) is no value of a block: a copy that counted it would send one value too many."""
+    smart, state = knob('Smart') | {'slot': 10000}, knob('AutoState') | {'slot': 10001}
+    stock = [model('A', [GAIN(), smart]), model('B', [GAIN()]), model('C', [GAIN()])]
+    mix = knob('Mix') | {'slot': 7}
+    add = hp.added_knobs(stock, [model('A', [GAIN(), mix, smart, state]), model('B', [GAIN(), mix, state]),
+                                 model('C', [GAIN(), state])])
+    assert {n: ([p['name'] for p in v[1]], v[2]) for n, v in add.items() if n} == {
+        'A': (['Gain', 'Mix', 'Smart'], [1]), 'B': (['Gain', 'Mix'], [1])}
 
 
 NEW_ONE = [knob('Time', lo=0, hi=8, de=0.5, displayType='time', sync='1', coupledIndex='3'),
@@ -459,6 +515,48 @@ def test_new_model_bare_name_gets_mono(new_app, monkeypatch):
     assert 'HD2_NewOne' not in cat.sym and cat.defs_id('HD2_NewOneMono') == 'HD2_NewOne'
     bad = hp.check(str(new_app), str(new_app.parent / 'image.hxf'), str(new_app.parent / 'stock.hxf'))
     assert not any(b.startswith('HD2_NewOne') for b in bad), bad
+
+
+def test_new_amp(app, monkeypatch):
+    """An amp only the image has (the Floor's NAM A2 Lite): as HX Edit's amps, the bare symbol, no mono or stereo flag, both
+    @ params, its own knob labels, and a browser list Amp > NAM made with the next id in both catalog files."""
+    r = app / 'Contents' / 'Resources'
+    amp = {'id': 'HD2_AmpOld', 'name': 'Old', 'image': 'old.png', 'params': [{'Drive': None}, {'ChVol': 'Ch Vol'}]}
+    cat = json.loads(json.dumps(CAT))
+    cat['categories'].append({'name': 'Amp', 'subcategories': [{'name': 'Guitar', 'id': 1, 'models': [amp]},
+                                                               {'name': 'Bass', 'id': 2, 'models': [amp | {'id': 'HD2_AmpLow'}]}]})
+    (r / 'HX_ModelCatalog.json').write_text(cat_json_text(cat))
+    (r / 'HX_ModelCatalog.bin').write_bytes(hp.pack(zcat(cat)))
+    bypass = pdef('@bypassvolume', 'Bypass Volume', 'generic_knob', de=1.0)
+    old = zd({'name': 'Old', 'symbolicID': 'HD2_AmpOld', 'category': 1, 'load': 27.5, 'cablink': 'HD2_Cab'}) | {
+        z('params'): [pdef('Drive', 'Drive', 'generic_knob'), pdef('ChVol', 'Ch Vol', 'generic_knob'), EN, bypass]}
+    (r / 'HelixModelDefs.bin').write_bytes(hp.pack(DEFS + [old]))
+    knobs = [knob('Index', t=2, lo=1, hi=128, de=1, displayType='dynamicList', displayName='Model'),
+             knob('Drive', displayType='knob', displayName='Input'), knob('ChVol', displayType='knob', displayName='Ch Vol')]
+    image = [m for m in IMAGE if m['name'] != 'HD2_NewOne'] + [model('HD2_AmpNew', knobs)]
+    monkeypatch.setattr(hp, 'e3_models', lambda p: {'stock.hxf': STOCK}.get(os.path.basename(str(p)), image))
+    pids = {m['name']: i for i, m in enumerate(STOCK)} | {'HD2_AmpNew': 6}
+    monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: pids[m['name']] for m in models})
+    monkeypatch.setattr(hp, 'NEW_MODEL_PLACES', {'HD2_AmpNew': ('Amp', 'NAM', 'HD2_AmpOld')})
+    monkeypatch.setattr(hp, 'dsp_costs', lambda hxf: {} if os.path.basename(str(hxf)) == 'stock.hxf' else {6: 3250})
+    before = (r / 'HX_ModelCatalog.json').read_text()
+    assert patch(app)['add']['HD2_AmpNew']['sid'] == 3
+    cat = hp.Catalog(str(r))
+    assert json.loads(cat.sym_text)[6] == {'symbol': 'HD2_AmpNew', 'parameters': ['Index', 'Drive', 'ChVol']}
+    d = {hp.s_(k): hp.s_(v) for k, v in cat.defs_by_id['HD2_AmpNew'].items() if k != z('params')}
+    assert d == {'name': 'HD2_AmpNew', 'symbolicID': 'HD2_AmpNew', 'category': 1, 'load': 32.5}
+    assert cat.def_names('HD2_AmpNew') == ['Index', 'Drive', 'ChVol', '@enabled', '@bypassvolume']
+    q = {hp.s_(p[z('symbolicID')]): {hp.s_(k): hp.s_(v) for k, v in p.items()} for p in cat.def_params('HD2_AmpNew')}
+    assert (q['Index']['name'], q['Index']['displayType'], q['Index']['min'], q['Index']['max']) == ('Model', 'ir_select', 1, 128)
+    assert q['Drive']['name'] == 'Input'
+    want = {'name': 'NAM', 'id': 3, 'models': [{'id': 'HD2_AmpNew', 'name': 'HD2_AmpNew', 'image': 'old.png',
+            'params': [{'Index': 'Model'}, {'Drive': 'Input'}, {'ChVol': 'Ch Vol'}]}]}
+    assert cat.cat_json['categories'][1]['subcategories'][2] == want
+    assert cat.cat_bin[z('categories')][1][z('subcategories')][2] == zcat(want)
+    assert cat_json_text(cat.cat_json) == cat.cat_text != before                      # laid out as the rest
+    bad = hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'))
+    assert bad and all(b.startswith('HD2_QuxMono') for b in bad), bad
+
 
 def test_new_model_on_stock_id_refused(new_app, monkeypatch):
     monkeypatch.setattr(hp, 'model_pids', lambda hxf, models: {m['name']: (5 if m['name'] == 'HD2_NewOneMono' else i)
@@ -732,7 +830,8 @@ def test_dsp_load(load_app):
     assert any(b.startswith('HD2_FooStereo: HX Edit counts 2.00 %') for b in bad), bad
     plan = patch(load_app)
     assert plan['load'] == {'HD2_Foo': {'load': [1.5, 2.5], 'load_stereo': [2.0, 2.4]}}
-    assert plan['load_skipped'] == {'HD2_BarMono': 'HX Edit counts no DSP for it', 'HD2_Other': 'HX Edit does not know the model'}
+    assert plan['load_skipped'] == {'HD2_BarMono': 'HX Edit counts no DSP for it',     # and nothing on HD2_Other's load
+                                    'HD2_NewOne': 'HX Edit has no entry for it (it takes preset id 6 for HD2_Other)'}
     foo = hp.Catalog(str(load_app / 'Contents' / 'Resources')).defs_by_id['HD2_Foo']
     assert (foo[z('load')], foo[z('load_stereo')]) == (2.5, f32(2.4))
     assert not any('DSP' in b for b in hp.check(str(load_app), str(d / 'image.hxf'), str(d / 'stock.hxf')))
@@ -746,6 +845,86 @@ def test_dsp_load_moves_by_the_difference(load_app, monkeypatch):
     defs = [LOAD_DEFS[0] | {z('load'): 1.54}] + LOAD_DEFS[1:]
     (load_app / 'Contents' / 'Resources' / 'HelixModelDefs.bin').write_bytes(hp.pack(defs))
     assert patch(load_app)['load']['HD2_Foo']['load'] == [round(f32(1.54), 4), 2.54]
+
+
+def test_unknown_model_named(app, capsys):
+    """A model only the image has, without a place in the browser: check fails and says which (the Floor's NAM, 2026-12-23)."""
+    d = app.parent
+    hp.main(['--stock', str(d / 'stock.hxf'), 'patch', '--no-sign', str(app), str(d / 'image.hxf')])
+    capsys.readouterr()
+    assert hp.main(['--stock', str(d / 'stock.hxf'), 'check', str(app), str(d / 'image.hxf')]) == 1
+    assert 'HD2_NewOne: the image has it at preset id 6, HX Edit has no entry for it' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('stock,image', (('HX Stomp', 'Helix Floor'), ('Helix Floor', 'HX Stomp')))
+def test_the_stock_of_another_unit_is_refused(new_app, monkeypatch, capsys, stock, image):
+    """The Stomp's stock with a Floor build made a copy that showed the Stomp's blocks on the Floor (2026-12-11): the two
+    files name their units themselves, and nothing is planned or written for a mixed pair."""
+    names = {'stock.hxf': stock, 'image.hxf': image}
+    monkeypatch.setattr(hp, 'device_name', lambda hxf: names[os.path.basename(str(hxf))])
+    d = new_app.parent
+    with pytest.raises(hp.PatchError, match=f'stock is a {stock} image, the build a {image} image: take the stock of the same unit'):
+        hp.plan_inputs(str(d / 'stock.hxf'), str(d / 'image.hxf'))
+    before = {p: p.read_bytes() for p in new_app.rglob('*') if p.is_file()}
+    assert hp.main(['--stock', str(d / 'stock.hxf'), 'patch', '--no-sign', str(new_app), str(d / 'image.hxf')]) == 2
+    assert 'take the stock of the same unit' in capsys.readouterr().err
+    assert before == {p: p.read_bytes() for p in new_app.rglob('*') if p.is_file()}
+
+
+@pytest.mark.parametrize('why', ('unit', 'base'))
+def test_check_and_probe_refuse_what_patch_refuses(new_app, monkeypatch, why):
+    """HX_STOMP_HXF is the default stock: a probe of a Floor build without --stock tried the two units' differences on the Floor. And
+    a base with changes of its own hides them, in all three. Refused before anything is sent."""
+    d = new_app.parent
+    image, stock, sent = str(d / 'image.hxf'), str(d / 'stock.hxf'), []
+    if why == 'unit':
+        monkeypatch.setattr(hp, 'device_name', lambda hxf: {'stock.hxf': 'HX Stomp', 'image.hxf': 'Helix Floor'}[os.path.basename(str(hxf))])
+    else:
+        monkeypatch.setattr(hp, 'require_stock', REQUIRE_STOCK)         # the stub file is not Line 6's
+    monkeypatch.setattr(hp.subprocess, 'run', lambda *a, **k: sent.append(a))
+    match = 'the same unit' if why == 'unit' else 'not a 3.80.0 file from Line 6'
+    for run in (lambda: hp.plan_inputs(stock, image), lambda: hp.check(str(new_app), image, stock),
+                lambda: hp.probe(image, stock, log=lambda *a: None, hx_ctl='/nonexistent')):
+        with pytest.raises(hp.PatchError, match=match):
+            run()
+    assert not sent
+
+
+def _entry0(code_at):
+    """A made-up Entry 0: the header and seven empty segments, the last one at code_at."""
+    e0, off = bytearray(0x34), 0x34
+    for dst in [0] * 6 + [code_at]:
+        off += 12
+        e0 += struct.pack('<3I', 0, dst, off)
+    struct.pack_into('<5I', e0, 0, 0x230b0c5e, len(e0), 0, 2, 7)
+    return e0
+
+
+@pytest.mark.parametrize('unit', ('HX Stomp XL', 'HX Effects'))
+def test_the_stock_of_the_xl_or_hx_effects_is_not_the_stomps(tmp_path, monkeypatch, unit):
+    """Both passed for the HX Stomp's. A stock file is the unit its MD5 names, an XL build is known by its Entry 0."""
+    kp = hp._fw()
+    files = {n: tmp_path / f'{n}.hxf' for n in ('stock', 'stomp', 'xl')}
+    for n, p in files.items():
+        p.write_bytes(n.encode())
+    builds = {str(files['stomp']): _entry0(0x28d8fa80), str(files['xl']): _entry0(0x28d92230)}
+    monkeypatch.setattr(kp, 'load_l6ia_from_any', lambda p: (str(p), None))
+    monkeypatch.setattr(kp, 'get_entry_swapped', lambda l6, i: builds[l6])
+    monkeypatch.setattr(hp, 'device_name', DEVICE_NAME)
+    monkeypatch.setattr(hp, 'require_stock', lambda hxf: None)         # the stub file is not Line 6's
+    monkeypatch.setitem(hp.STOCK_MD5, hp.md5(files['stock']), unit)
+    assert [hp.device_name(files[n]) for n in ('stomp', 'xl')] == ['HX Stomp', 'HX Stomp XL']
+    with pytest.raises(hp.PatchError, match=f'stock is a {unit} image, the build a HX Stomp image'):
+        hp.require_pair(files['stock'], files['stomp'])
+    if unit == 'HX Stomp XL':                                          # the XL's stock goes with an XL build
+        hp.require_pair(files['stock'], files['xl'])
+
+
+def test_only_line_6s_file_is_stock(tmp_path):
+    p = tmp_path / 'base.hxf'
+    p.write_bytes(b'a base with changes of its own')
+    with pytest.raises(hp.PatchError, match='base.hxf is not a 3.80.0 file from Line 6'):
+        REQUIRE_STOCK(str(p))
 
 
 def test_dsp_load_of_new_model(new_app, monkeypatch):
@@ -801,14 +980,14 @@ def test_brand(app, monkeypatch):
     r = app / 'Contents' / 'Resources'
     info = plistlib.loads((app / 'Contents' / 'Info.plist').read_bytes())
     assert info == {k: v for k, v in INFO.items() if k != 'CFBundleIconName'} | {
-        'CFBundleName': 'LoXtra Edit', 'CFBundleDisplayName': 'LoXtra Edit', 'CFBundleIconFile': 'LoXtraEdit'}
+        'CFBundleName': 'LoXtra Edit Stomp', 'CFBundleDisplayName': 'LoXtra Edit Stomp', 'CFBundleIconFile': 'LoXtraEdit'}
     assert info['CFBundleIdentifier'] == INFO['CFBundleIdentifier']          # never both running at once
     assert (r / 'LoXtraEdit.icns').read_bytes() == b'icns'
     nib = plistlib.loads((r / 'Base.lproj' / 'MainMenu.nib').read_bytes())
-    assert nib['$objects'] == ['$null', 'LoXtra Edit', 'About LoXtra Edit', 'Hide LoXtra Edit',
-                               'Quit LoXtra Edit', 'HX Edit Online Help', 'Edit']
+    assert nib['$objects'] == ['$null', 'LoXtra Edit Stomp', 'About LoXtra Edit Stomp', 'Hide LoXtra Edit Stomp',
+                               'Quit LoXtra Edit Stomp', 'HX Edit Online Help', 'Edit']
     assert json.loads((r / 'hxtra-knobs.json').read_text())['branded'] == [
-        'icon LoXtraEdit.icns', 'Info.plist LoXtra Edit', 'MainMenu.nib 4 menu items']
+        'icon LoXtraEdit.icns', 'Info.plist LoXtra Edit Stomp', 'MainMenu.nib 4 menu items']
     assert not any('called' in b for b in hp.check(str(app), str(d / 'image.hxf'), str(d / 'stock.hxf')))
 
 
@@ -959,6 +1138,7 @@ def test_win_on_the_setup_page(app):
 models = {{'stock.hxf': {STOCK!r}, 'image.hxf': {IMAGE!r}}}
 H.e3_models = lambda p: models[os.path.basename(p)]
 H.model_pids = lambda hxf, ms: {{m['name']: {pids!r}[m['name']] for m in ms}}
+H.device_name, H.require_stock = lambda hxf: 'HX Stomp', lambda hxf: None
 H.dsp_costs, H.browser_pids, H.pad_labels = lambda hxf: {{}}, lambda hxf: set(), lambda hxf: None
 H.takes_rows = H.keeps_names = lambda hxf: True
 H.takes_six = lambda hxf: False
@@ -1043,10 +1223,10 @@ def test_win_brand(app, monkeypatch, icon_ok):
     monkeypatch.setattr(hp, 'make_icon_win', icon)
     monkeypatch.setattr(hp, 'make_shortcut', lambda lnk, exe, ico, name: made.append((lnk, exe, ico, name)))
     hp.patch_app(str(w), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=True, log=lambda *a: None)
-    start = str(appdata / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / 'LoXtra Edit.lnk')
+    start = str(appdata / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs' / 'LoXtra Edit Stomp.lnk')
     ico = str(w / 'LoXtraEdit.ico') if icon_ok else str(w / 'HX Edit.exe')
-    assert made == [(str(w / 'LoXtra Edit.lnk'), str(w / 'HX Edit.exe'), ico, 'LoXtra Edit'),
-                    (start, str(w / 'HX Edit.exe'), ico, 'LoXtra Edit')]
+    assert made == [(str(w / 'LoXtra Edit Stomp.lnk'), str(w / 'HX Edit.exe'), ico, 'LoXtra Edit Stomp'),
+                    (start, str(w / 'HX Edit.exe'), ico, 'LoXtra Edit Stomp')]
     branded = json.loads((w / 'res' / hp.MARKER).read_text())['branded']
     assert branded == (['icon LoXtraEdit.ico'] if icon_ok else []) + [f'shortcut {m[0]}' for m in made]
     assert (w / 'HX Edit.exe').read_bytes() == b'MZ exe'
@@ -1060,7 +1240,15 @@ def test_win_brand_icon_later(app, monkeypatch):
     hp.patch_app(str(w), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'), sign=False,
                  log=lambda *a: None, icon='later')
     assert json.loads((w / 'res' / hp.MARKER).read_text())['branded'] == [
-        'icon LoXtraEdit.ico and shortcut LoXtra Edit.lnk (made by the installer)']
+        'icon LoXtraEdit.ico and shortcut LoXtra Edit Stomp.lnk (made by the installer)']
+
+
+@pytest.mark.parametrize('device, name', [('HX Stomp', 'LoXtra Edit Stomp'), ('HX Stomp XL', 'LoXtra Edit Stomp XL'),
+                                          ('Helix Floor', 'LoXtra Edit Floor'), ('HX Effects', 'LoXtra Edit HX Effects')])
+def test_copy_name(monkeypatch, device, name):
+    """A copy fits one unit: its name says which, so that two lie side by side."""
+    monkeypatch.setattr(hp, 'device_name', lambda image: device)
+    assert hp.copy_name('image.hxf') == name
 
 
 def test_unhide(app, monkeypatch):
@@ -1117,6 +1305,7 @@ def test_rows_noted(app, monkeypatch):
 FAKE_CTL = '''
 import json, os, shutil, sys
 a, unit = sys.argv[1:], os.environ['FAKE_UNIT']
+open(unit + '.pid', 'w').write(a[a.index('--pid') + 1] if '--pid' in a else 'a Stomp')
 if 'get-preset' in a:
     shutil.copy(unit, a[a.index('-o') + 1])
 elif 'writes' in a:
@@ -1152,8 +1341,10 @@ def _output_models():
     return stock, image
 
 
-def _probe_output(monkeypatch, tmp_path, defaults, **env):
+def _probe_output(monkeypatch, tmp_path, defaults, device='HX Stomp', **env):
     stock, image = _output_models()
+    monkeypatch.setattr(hp, 'device_name', lambda p: device)
+    monkeypatch.setattr(hp, 'require_stock', lambda p: None)
     monkeypatch.setattr(hp, 'e3_models', lambda p: [image if p == 'image' else stock])
     monkeypatch.setattr(hp, 'preset_ids', lambda p: {1: 517})
     monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})
@@ -1194,8 +1385,17 @@ def test_probe_output_on_stock_firmware_is_refused(monkeypatch, tmp_path):
     assert sent[1][9]['20']['7'] == {'2': 2, '3': 2, '4': [0.5, 0.0]}
 
 
+@pytest.mark.parametrize('device, unit', [('HX Stomp', 'a Stomp'), ('Helix Floor', '0x4248')])
+def test_probe_writes_to_the_images_own_unit(monkeypatch, tmp_path, device, unit):
+    """With both units on USB hx_ctl takes the Stomp: a Floor image's probe has to name the Floor."""
+    _probe_output(monkeypatch, tmp_path, [0.5, 0.0, 0, -120.0, 0.0], device=device)
+    assert (tmp_path / 'unit.json.pid').read_text() == unit
+
+
 def test_probe_refuses_a_preset_with_path_b(monkeypatch, tmp_path):
     stock, image = _output_models()
+    monkeypatch.setattr(hp, 'device_name', lambda p: 'HX Stomp')
+    monkeypatch.setattr(hp, 'require_stock', lambda p: None)
     monkeypatch.setattr(hp, 'e3_models', lambda p: [image if p == 'image' else stock])
     monkeypatch.setattr(hp, 'preset_ids', lambda p: {1: 517})
     monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})
@@ -1270,10 +1470,21 @@ def test_probe_tells_a_build_without_the_knobs_from_a_wrong_block(forty, monkeyp
 def test_probe_reports_an_unknown_kind_as_not_tested(forty, monkeypatch, capsys):
     monkeypatch.setattr(hp, 'factory_blocks', lambda s, pids: {})
     status, res, writes = forty(False)
-    assert (status, writes) == (1, 0) and all(r[3] is None for r in res)
+    assert (status, writes) == (4, 0) and all(r[3] is None for r in res)     # 4, not 1: nothing was dropped
     assert '0 of 40 accepted, 40 not tested' in capsys.readouterr().out
     status, res, writes = forty(False, '--kind', '103=1')
-    assert (status, writes) == (1, 1) and [r[0] for r in res if r[3]] == ['M03']
+    assert (status, writes) == (4, 1) and [r[0] for r in res if r[3]] == ['M03']
+    status, res, writes = forty(True, '--kind', '103=1')                    # a dropped block weighs more
+    assert (status, writes) == (1, 2) and [r[0] for r in res if r[3] is False] == ['M03']
+
+
+def test_probe_reports_an_untested_block_before_the_limit(forty, monkeypatch, capsys):
+    """Both at once: status 4, and the command that goes on from the limit is still printed."""
+    kinds = hp.block_kinds
+    monkeypatch.setattr(hp, 'block_kinds', lambda *a: {p: k for p, k in kinds(*a).items() if p != 100})     # M00's kind unknown
+    status, res, writes = forty(False, '--max-writes', '4')
+    assert status == 4 and res[0][3] is None and [r[3] for r in res[1:4]] == [True] * 3
+    assert isinstance(res[-1][3], hp.NotReached) and '--from-case' in capsys.readouterr().out
 
 
 def test_probe_stops_when_a_write_fails(forty, monkeypatch, capsys):
@@ -1402,3 +1613,83 @@ def test_pad_labels(monkeypatch):
     got = hp.pad_labels('with')
     assert len(got) == 51 and got[:4] == PAD[:4] and got[-1] == '+12.0 dB' and '+0.0 dB' not in got
     assert hp.pad_labels('stock') is None
+
+
+# A donor model that is another unit's too (EXCHANGE): an entry of its own under that unit's id and knob keys.
+def exchange_app(app, monkeypatch, stub=True):
+    make_donor_app(app, monkeypatch, stub)
+    r = app / 'Contents' / 'Resources'
+    cat = json.loads((r / 'HX_ModelCatalog.json').read_text())
+    cat['categories'].append({'name': 'Amp', 'id': 9, 'subcategories': [{'name': 'Guitar', 'id': 1, 'models': [
+        {'id': 'HD2_Amp1', 'name': 'Amp1', 'image': 'a.png', 'params': [{'Drive': None}]}]}]})
+    (r / 'HX_ModelCatalog.json').write_text(cat_json_text(cat))
+    (r / 'HX_ModelCatalog.bin').write_bytes(hp.pack(zcat(cat)))
+    set_donor_image(monkeypatch, NAM_LISTS())
+    monkeypatch.setattr(hp, 'DONOR_PLACES', {'HD2_Nam': ('Amp', 'NAM')})
+    monkeypatch.setattr(hp, 'EXCHANGE', {'HD2_Nam': ('HD2_AmpNam', {'Pol': 'Polarity', 'Model': 'Index'})})
+    return app
+
+
+@pytest.mark.parametrize('stub', [True, False])
+def test_exchange(app, monkeypatch, stub):
+    exchange_app(app, monkeypatch, stub)
+    plan = patch(app)
+    assert not plan['relabel'] and 'HD2_Nam' not in plan['skipped'] and plan['add']['HD2_Nam']['replaces'] == 'HD2_DonMono'
+    cat = hp.Catalog(hp.resources(str(app)))
+    assert hp.sym_entries(cat)[7] == ('HD2_AmpNamMono', ['Drive', 'Polarity', 'Index'])
+    assert cat.defs_by_id['HD2_Don'] == DON_DEF
+    assert cat.json_occ('HD2_Don') == [('Stereo', DON_CAT)] and cat.bin_occ('HD2_Don') == [('Stereo', zcat(DON_CAT))]
+    want = {'id': 'HD2_AmpNam', 'name': 'NAM Lite', 'image': 'd.png',
+            'params': [{'Drive': 'Input'}, {'Polarity': None}, {'Index': 'Model'}]}
+    assert cat.json_occ('HD2_AmpNam') == [('NAM', want)] and cat.bin_occ('HD2_AmpNam') == [('NAM', zcat(want))]
+    d = cat.defs_by_id['HD2_AmpNam']
+    assert d[z('mono')] is True and d[z('stereo')] is False and cat.def_names('HD2_AmpNam')[-1] == '@enabled'
+    assert hp.def_types(cat, 'HD2_AmpNam')['Index'] == 'hxtra_index'
+    assert check_nam(app) == [] and patch(app) is None
+
+
+def test_exchange_kept_and_older_copies(app, monkeypatch):
+    """--keep-xenomorph makes no such entry; a copy from before it is told to be made anew."""
+    exchange_app(app, monkeypatch)
+    ex = hp.EXCHANGE
+    monkeypatch.setattr(hp, 'EXCHANGE', {})
+    patch(app)
+    assert check_nam(app) == []
+    monkeypatch.setattr(hp, 'EXCHANGE', ex)
+    assert ['make a new copy' in b for b in check_nam(app)] == [True]
+
+
+def test_exchange_keep(app, monkeypatch):
+    exchange_app(app, monkeypatch)
+    plan = patch(app, shared='keep')
+    assert plan['kept'] == {'HD2_Nam': 'HD2_DonMono'} and 'HD2_Nam' not in plan['add'] and not plan['gone']
+    assert check_nam(app) == []
+
+
+def test_check_finds_the_donor_back(app, monkeypatch):
+    exchange_app(app, monkeypatch)
+    patch(app)
+    r = app / 'Contents' / 'Resources'
+    cat = json.loads((r / 'HX_ModelCatalog.json').read_text())
+    cat['categories'][0]['subcategories'][0]['models'].append(DON_CAT)
+    (r / 'HX_ModelCatalog.json').write_text(json.dumps(cat))
+    assert any('still listed' in b for b in check_nam(app)), check_nam(app)
+
+
+def test_exchange_model_shows_names(app, monkeypatch, tmp_path):
+    """Model as a float knob of the entry gets the names of the slots where the program can take it, else its number."""
+    import hxedit_irnames as hi
+    exchange_app(app, monkeypatch)
+    prog = tmp_path / 'prog'
+    prog.write_bytes(b'x')
+    for ok in (True, False):
+        def change(data):
+            if not ok:
+                raise hi.RowsError('unknown')
+            return b'y'
+        monkeypatch.setattr(hi, 'patch', change)
+        im = hp.plan_inputs('stock.hxf', 'image.hxf')
+        plan = hp.make_plan(*im[:2], hp.Catalog(hp.resources(str(app))), 'own', im[2])
+        hi.plan_names(plan, im[1], str(prog), hp.INDEX_TYPE)
+        e = next(e for e in plan['add']['HD2_Nam']['def']['params'] if e['symbolicID'] == 'Index')
+        assert (e['displayType'], plan['slot_names']) == ((hi.IR_SELECT, 'program') if ok else (hp.INDEX_TYPE, 'unknown'))

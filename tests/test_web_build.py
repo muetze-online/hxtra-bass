@@ -196,7 +196,7 @@ def test_sources_cover_the_build():
             for name in re.findall(r"""['"](\w+\.(?:json|asm))['"]""", (ROOT / f).read_text()):
                 if (ROOT / d / name).is_file() and d == str(Path(f).parent):
                     need.add(f"{d}/{name}")
-    # hx_ctl: only hxedit_patch.py's probe on the unit imports it (inside the function); the page's HX Edit patch never probes.
+    # hx_ctl: only hxedit_patch.py's probe on the unit imports it (inside the function); the page's HX Edit patch never probes
     # hxedit_settings: the window Global Settings, which only a Mac can compile (patch_settings stops before the import)
     assert need - {"tools/sharc/nam_a2.asm", "tools/hx_ctl.py", "tools/hxedit_settings.py"} <= listed
 
@@ -460,7 +460,7 @@ def test_release_writes_both_unit_caches(tmp_path, monkeypatch):
     monkeypatch.setattr(release.m4cache, "make", lambda stock, tag, n=None, unit=m4cache.UNIT, **kw: {
         "unit": unit, "stock": stock, "release": tag, "modules": {}, "features": []})
     monkeypatch.setattr(release, "pack_check", lambda stock, cache: None)
-    monkeypatch.setattr(sys, "argv", ["release.py", "stomp.hxf", "v1.0.0", "--xl-stock", "xl.hxf", "--commit", "abc",
+    monkeypatch.setattr(sys, "argv", ["release.py", "stomp.hxf", "v1.0.0", "--xl-stock", "xl.hxf", "--no-floor", "--commit", "abc",
                                       "--out", str(tmp_path / "build")])
 
     release.main()
@@ -476,6 +476,7 @@ def test_release_attaches_both_unit_caches(tmp_path, monkeypatch):
 
     monkeypatch.setattr(release, "ROOT", str(tmp_path))
     monkeypatch.setattr(release, "check_version", lambda *_: None)
+    monkeypatch.setattr(release, "check_languages", lambda path: None)
     monkeypatch.setattr(release, "git", lambda *args: (
         "" if args[0] == "status" or args[0] == "rev-parse" and "-q" in args else
         "https://github.com/example/hxtra.git" if args[0] == "remote" else "ready"))
@@ -483,7 +484,7 @@ def test_release_attaches_both_unit_caches(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(release.subprocess, "run", lambda command, **kwargs: calls.append((command, kwargs)) or
                         subprocess.CompletedProcess(command, 0, "", ""))
-    monkeypatch.setattr(sys, "argv", ["release.py", "stomp.hxf", "v1.0.0", "--xl-stock", "xl.hxf"])
+    monkeypatch.setattr(sys, "argv", ["release.py", "stomp.hxf", "v1.0.0", "--xl-stock", "xl.hxf", "--no-floor"])
 
     release.main()
     command, kwargs = calls[-1]

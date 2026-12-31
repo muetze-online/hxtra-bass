@@ -592,6 +592,8 @@ def make(start, words, mode, strict, dma, ends, repeats, do):
 
 def translate(s, pc, mode, dma):
     """The function for the code at pc as the simulator s stands, or None: Sim.step runs that instruction."""
+    if pc >= ssim.DDR_VISA:             # VISA in DDR2: an instruction takes three addresses there
+        return None
     end = s.loops[-1][1] if s.loops else -1
     words, do = [], None
     while len(words) < LONGEST:

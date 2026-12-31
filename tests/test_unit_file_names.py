@@ -17,6 +17,10 @@ NOT_NAMED_FOR_A_FEATURE = {
     'src/sharc/nam_a2.asm': 'NAM A2 Lite, built by build.py',
     'src/sharc/phones_send.asm': "phones_block's second file: the Phones block's kernel, beside phones_block.asm",
     'src/sharc/main_send.asm': "the output writers' wrappers usb_monitor and phones_block share",
+    'src/sharc/floor_di_blend.asm': "the Helix Floor's DI Blend (tools/patch_floor_diblend.py)",
+    'src/sharc/floor_io_meter.asm': "the Helix Floor's I/O Meters (tools/patch_floor_iometer.py)",
+    'src/sharc/floor_overload_guard.asm': "the Helix Floor's Overload Guard (tools/patch_floor_overload.py)",
+    'src/sharc/floor_gate_sc.asm': "the Helix Floor's Input Sidechain (tools/patch_floor_sidechain.py)",
 }
 
 

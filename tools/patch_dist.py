@@ -35,6 +35,12 @@ Groups (docs/research/sharc/cores/teemah.md, Rollout D6):
   Entry 2  the SHARC's Blob 0 buffer enlarged (kit_patch_amp.expand_sharc_blob0_buffer, a no-op when done before).
   Entry 0  per model the UI row counts n + 3 and the Static Model Table cost + --cost (100: fits 8 Pocket Fuzz or 6 Dark Dove on the unit).
 
+Entry numbers above are the HX Stomp's. The Helix Floor (tools/floor_overlay.py, feature dist_mix, on the Floor's
+stock image or the HX Unbound Floor base) takes the same steps on its own entries and tables, from the device block
+below: metadata Entry 4, model database Entry 5, Table 1 and 2 where the init's literals point (stock: flash, Unbound:
+SRAM), composite ids + 1, Entry 2's Blob 0 buffer enlarged as Unbound does (a no-op on its base), no move home of Entry 3's tables; auto
+gain always on.
+
 Run it after every step that adds models and before patch_comp.py (build.py, HX_DIST_XOVER)."""
 import argparse
 import math
@@ -49,8 +55,144 @@ import entry4_blob as eb  # noqa: E402
 import l6ia  # noqa: E402
 import patch_comp  # noqa: E402
 import patch_gate  # noqa: E402
+import partition_guard  # noqa: E402
 import patch_teemah as pt  # noqa: E402
 import pmap  # noqa: E402
+
+# Device block (Wissen: Geräteabhängiges bündeln). The device is told by Entry 0: the Helix Floor's carries its
+# partition table (partition_guard.floor_table), the HX Stomp's (and XL's) does not. Everything else in this file
+# reads the device through these names.
+#   META, DB      the L6IA entries of the model metadata (Stomp Entry 3) and the model database with Blob 0 (Entry 4);
+#                 on the Floor every entry from 3 on is one higher (its Entry 3 is the UI MCU's program)
+#   COMP_SHIFT    the Floor's composite ids are the Stomp's + 1 (all of them from Teemah!'s on; checked on the image
+#                 by Teemah!'s root, outer_members)
+#   E0            Entry 0's Table 1 (Static Model Table, 12 B rows) and Table 2 (UI Model Info Table, 44 B rows):
+#                 the literal holding each table's start and the movw loading its row count. Stomp: kit_patch_amp's
+#                 E0_DEVICES. Floor (stock: tables in flash, Table 1 at 0x2813520c, 823 rows; HX Unbound Floor base:
+#                 both moved to SRAM at 0x1001xxxx, 824 rows; the code reading them is the same on both): the
+#                 Table 1 init 0x28134d84 loads its start from 0x28134d70 and its count (movw r0) at 0x28134dc0; the
+#                 Table 2 reader 0x280e01d4 its start from 0x280e027c and its count (movw r12) at 0x280e01dc (found
+#                 2026-12-10 by running the reader in unicorn and matching its reads; checked in e0_tables: the
+#                 counts agree with Table 1's end literal 0x28134db8, on the Unbound base also Table 2's start)
+#   BLOB0_MAX     the SHARC's Blob 0 buffer (words). Stomp: expand_sharc_blob0_buffer sets it (Entry 2). Floor, on
+#                 either base (tools/floor_overlay.py): FLOOR_BLOB0_SIZE. The Unbound base has enlarged it already;
+#                 on the stock base floor_expand_blob0 does the same three changes Unbound makes (FLOOR_E2), so both
+#                 bases end with one layout: the stock buffer (0x7a612 words) is full with the stock Blob 0
+#   E4_MAX        the model database's partition; Floor: None, floor_overlay's partition guard checks every entry
+#   RECLAIM       patch_comp.e3_add_strings(home=True) first (the Stomp: NAM's dead stock tables, else past E3_MAX). Floor: no, the
+#                 metadata has room on either base (Unbound 55 672 B free, stock 211 980; this step adds about 25 000)
+# The Auto-Gain setting: the Stomp's DSP code would reach only the Floor's DSP0. There, with floor_overlay's auto_gain
+# (patch_dist's hidden_ag), every auto-gain distortion gets a hidden parameter AG_PARAM the M4 sets
+# (tools/patch_floor_auto_gain.py), and its mixer reads that instead of AG_KEY. Without it the Floor's mixers read AG_KEY,
+# which nothing posts there, and take its 0.0 for On (ag_off_1), the other way round than the HX Stomp's: always on
+# (muetze 2026-12-10). AG_PARAM is as the Stomp's key: 0.0 Off, the default, 1.0 On (muetze 2026-12-28).
+# STATE: word 1 of every state record of the meta entry (the Stomp's 7 023 stock records and the Floor's 7 077 each have one value)
+STOMP_DEV = dict(name='HX Stomp', META=3, DB=4, COMP_SHIFT=0, E0=None, E4_MAX=kp.E4_MAX, RECLAIM=True, STATE=0x80b98)
+FLOOR_DEV = dict(name='Helix Floor', META=4, DB=5, COMP_SHIFT=1, E4_MAX=None, RECLAIM=False, STATE=0x81d8c,
+                 E0=dict(TAB1_BASE_PTR=0x28134d70, TAB1_END_PTR=0x28134db8, TAB1_CNT_INSN=0x28134dc0,
+                         TAB2_BASE_PTR=0x280e027c, TAB2_CNT_INSN=0x280e01dc))
+FLOOR_BLOB0_SIZE = 0x92946            # the Floor's Blob 0 buffer once enlarged (either base, FLOOR_E2)
+SHARC_LOAD_R0 = (0x0f000000, 0x1901)  # Entry 2: the 48-bit "R0 = imm32" as two words (kit_patch_amp step 1's form)
+# The Floor's Entry 2 (its SHARC boot stream, firmware 3.80.0): the Blob 0 buffer and Heap 6 behind it, as the Stomp's
+# expand_sharc_blob0_buffer, at the word indices HX Unbound Floor found (helix-floor/docs/FINDINGS.md, "DSP program
+# (Entry 2)"; GPL-3.0, addresses only). {word index: (stock, enlarged)}; the enlarged words are the Unbound base's:
+#   38846/38847  R0 = buffer size        0x7a612 -> 0x92946 (to Heap 7 at 0x2af64c, the buffer starting at 0x21cd06)
+#   43531        R23 = Heap 6 start      0x297318 -> 0x30dac0 (DDR2 past the stock code, which ends at 0x30dabf)
+#   43536        R19 = Heap 6 end        0x2af64b -> 0x325df3 (the same 0x18334 words; Heap c starts at 0x328000)
+#   43540/43541  R4 = Heap 6 clear start 0x297318 -> 0x30dac0
+# Checked 2026-12-11 on both pinned bases: every word is the stock one on the stock base and the enlarged one on the
+# Unbound base, and no LDR block of either writes past 0x30dac0 below 0x328000. The enlarged layout ran on the unit
+# with the Unbound base (Entwicklungsweg Floor 7c0, 7c).
+FLOOR_E2 = {38846: (0x0f000007, 0x0f000009), 38847: (0xa6121901, 0x29461901),
+            43531: (0x00297318, 0x0030dac0), 43536: (0x002af64b, 0x00325df3),
+            43540: (0x0f040029, 0x0f040030), 43541: (0x7318727e, 0xdac0727e)}
+
+
+def device(l6ia_bytes):
+    """STOMP_DEV or FLOOR_DEV for an image, with BLOB0_MAX filled in."""
+    e0 = kp.get_entry_swapped(l6ia_bytes, 0)
+    if partition_guard.floor_table(e0) is None:
+        return dict(STOMP_DEV, BLOB0_MAX=kp.SHARC_BLOB0_MAX_WORDS)
+    e = l6ia.parse(l6ia_bytes)[2]
+    floor_expand_blob0(l6ia_bytes[e['payload_off']: e['payload_off'] + e['payload_len']])   # asserts the words
+    return dict(FLOOR_DEV, BLOB0_MAX=FLOOR_BLOB0_SIZE)
+
+
+def floor_expand_blob0(e2_raw):
+    """(Entry 2 raw bytes with the Floor's Blob 0 buffer enlarged and Heap 6 moved (FLOOR_E2), changed?). Every patch
+    point must hold all stock or all enlarged words (the Unbound base: unchanged), else not a known Floor base."""
+    w = list(struct.unpack('<%dI' % (len(e2_raw) // 4), e2_raw))
+    have = tuple(w[i] for i in FLOOR_E2)
+    stock, big = (tuple(v[k] for v in FLOOR_E2.values()) for k in (0, 1))
+    if have not in (stock, big):
+        raise SystemExit(f'Floor Entry 2: the Blob 0 buffer and Heap 6 words are {[hex(x) for x in have]}, neither '
+                         f'the stock nor the enlarged ones: not a known Floor base')
+    for i, (_, v) in FLOOR_E2.items():
+        w[i] = v
+    hi, lo = SHARC_LOAD_R0
+    assert (w[38846], w[38847]) == (hi | FLOOR_BLOB0_SIZE >> 16, (FLOOR_BLOB0_SIZE & 0xffff) << 16 | lo)
+    return struct.pack('<%dI' % len(w), *w), have == stock
+
+
+def _e0_segments(e0):
+    """[(file offset, length, address)] of Entry 0's segments, any count (Stomp 7, Floor 4)."""
+    out, off = [], 0x34
+    for _ in range(struct.unpack_from('<I', e0, 16)[0]):
+        n, dst, nxt = struct.unpack_from('<3I', e0, off)
+        out.append((off + 12, n, dst))
+        off = nxt
+    return out
+
+
+def e0_tables(e0):
+    """(fo, Table 1 start, its rows, Table 2 start, its rows) of an Entry 0, either unit; fo(address, length) is the
+    file offset."""
+    segs = _e0_segments(e0)
+
+    def fo(va, ln=4):
+        for p, n, d in segs:
+            if d <= va and va + ln <= d + n:
+                return p + va - d
+        raise SystemExit(f'Entry 0 address {va:#x} (+{ln}) not in its segments')
+    lit = lambda va: struct.unpack_from('<I', e0, fo(va))[0]                     # noqa: E731
+    cnt = lambda va: kp._decode_thumb_movw(e0[fo(va): fo(va) + 4])[1]           # noqa: E731
+    if partition_guard.floor_table(e0) is None:
+        A = kp.e0_device(kp._parse_e0_segments(e0))
+        t = dict(TAB1_BASE_PTR=A.TAB1_BASE_PTRS[0], TAB1_CNT_INSN=A.TAB1_CNT_INSN, TAB2_BASE_PTR=A.TAB2_BASE_PTR,
+                 TAB2_CNT_INSN=A.TAB2_CNT_INSN)
+    else:
+        t = FLOOR_DEV['E0']
+    t1, n1, t2, n2 = lit(t['TAB1_BASE_PTR']), cnt(t['TAB1_CNT_INSN']), lit(t['TAB2_BASE_PTR']), cnt(t['TAB2_CNT_INSN'])
+    if 'TAB1_END_PTR' in t:
+        assert lit(t['TAB1_END_PTR']) == t1 + 12 * n1, 'Floor Table 1: its count and end literal disagree'
+        assert n2 == n1, f'Floor: Table 2 has {n2} rows, Table 1 {n1}'
+    return fo, t1, n1, t2, n2
+
+
+def e0_set_param_counts(e0, name_idx, old, new, hidden_ok=False, hidden=0):
+    """patch_comp.e0_set_param_counts on either unit (e0_tables): the model's Table 2 row counts (bytes 24..35: shown,
+    saved, all); hidden more parameters count in the last only, as stock's Smart and IrData."""
+    e0 = bytearray(e0)
+    fo, _, _, tab, cnt = e0_tables(e0)
+    rows = [tab + 44 * i for i in range(cnt) if struct.unpack_from('<I', e0, fo(tab + 44 * i))[0] == name_idx]
+    assert len(rows) == 1, f'{len(rows)} rows for string {name_idx} in the UI Model Info Table'
+    r = fo(rows[0] + 24, 12)
+    c = struct.unpack_from('<3I', e0, r)
+    assert c == (old,) * 3 or (hidden_ok and c[0] <= c[1] <= c[2] == old), f'row counts {c}, not {old}'
+    struct.pack_into('<3I', e0, r, *(x + new - old + h for x, h in zip(c, (0, 0, hidden))))
+    return bytes(e0)
+
+
+def e0_add_cost(e0, name_idx, cost):
+    """patch_gate.e0_add_cost on either unit (e0_tables): the model's Table 1 cost + cost. Returns (Entry 0, old)."""
+    e0 = bytearray(e0)
+    fo, t1, cnt, _, _ = e0_tables(e0)
+    rows = [t1 + 12 * i for i in range(cnt) if struct.unpack_from('<I', e0, fo(t1 + 12 * i))[0] == name_idx]
+    assert len(rows) == 1, f'{len(rows)} rows for string {name_idx} in the Static Model Table'
+    r = fo(rows[0] + 8)
+    old = struct.unpack_from('<I', e0, r)[0]
+    struct.pack_into('<I', e0, r, old + cost)
+    return bytes(e0), old
 
 MODELS = None                                          # every candidate (candidates) but SKIP
 # The legacy distortions, all mono, in the order of the unit's Distortion > Legacy browser list (Entry 0 list 10):
@@ -1317,12 +1459,8 @@ def candidates(info, rows=None):
 
 
 def table1_names(e0):
-    """Set of the name string indices in Entry 0's Static Model Table (Table 1)."""
-    segs = kp._parse_e0_segments(e0)
-    A = kp.e0_device(segs)
-    fo = lambda va, ln=4: kp._e0_vaddr_to_foff(segs, va, ln)
-    t1 = struct.unpack_from('<I', e0, fo(A.TAB1_BASE_PTRS[0]))[0]
-    _, cnt = kp._decode_thumb_movw(e0[fo(A.TAB1_CNT_INSN): fo(A.TAB1_CNT_INSN) + 4])
+    """Set of the name string indices in Entry 0's Static Model Table (Table 1), either unit."""
+    fo, t1, cnt, _, _ = e0_tables(e0)
     return {struct.unpack_from('<I', e0, fo(t1 + 12 * i))[0] for i in range(cnt)}
 
 
@@ -1451,13 +1589,13 @@ def _composite(b0, cid):
     return h, old
 
 
-def build_xover(b0, root, plan):
+def build_xover(b0, root, plan, shift=0):
     """(members, slot map old -> new, {'hp': slots, 'lp': slots, 'mix': None, 'buffers': n, ..}) of group xover's
     new composite: the stock members and, right after slot plan['at'], HP on the drive buffer and LP on each clean
     one (XOVER: the splitter's drive output and the in-port's buffer, or the in-port's buffer that the drive path
     then takes in place and the buffers the clean paths wrote); no tap, no mixer."""
     h, old = _composite(b0, root)
-    _, tmpl = _composite(b0, pt.STOCK_COMP)                 # Teemah!'s: in-port, 0x102, 0x80 records to copy
+    _, tmpl = _composite(b0, pt.STOCK_COMP + shift)         # Teemah!'s: in-port, 0x102, 0x80 records to copy
     assert [t[0][6] for t in tmpl][:2] == [0, 0x102] and tmpl[5][0][6] == 0x80
     assert old[0][0][4] == 4 and old[-1][0][4] == 8, f'{root:#x}: no in-port first and out-port last'
     assert all(o[0][4] not in (4, 8) for o in old[1:-1]), f'{root:#x}: a port inside'
@@ -1549,7 +1687,7 @@ def sub_record(b0, cid):
             1 + sum(r[16] for r in sub), len(rs) + sum(r[17] for r in sub), h[4] + sum(r[18] for r in sub)]
 
 
-def outer_members(b0, root):
+def outer_members(b0, root, shift=0):
     """Members of group mix's new composite around stock root `root` (Teemah! test build D's layout, its stock
     members now the one composite member at slot S): 1 in-port -> [0], 2 tap [0] -> [1], 3, 4 HP on [0], 5 the
     stock root [0] -> [0], 6, 7 LP on [1], 8 the dry delay 0x2396 on [1] (list entry 1, DRY_ALIGN), 9 0x84 [wet 0,
@@ -1558,8 +1696,8 @@ def outer_members(b0, root):
     Thrifter Fuzz and Screamer lost the dry path and Pocket Fuzz's followed the high-pass while their members shared
     one composite with it (2026-11-22, measured: dry 0 dB flat, Xover an LR4 low-pass, off -58 dB)."""
     _, old = _composite(b0, root)
-    _, tmpl = _composite(b0, pt.STOCK_COMP)          # Teemah!: in-port, 0x102, 0x6000c2, .., 0x80, out-port
-    assert [t[0][6] for t in tmpl][:3] == [0, 0x102, 0x6000c2] and tmpl[5][0][6] == 0x80
+    _, tmpl = _composite(b0, pt.STOCK_COMP + shift)  # Teemah!: in-port, 0x102, 0x6000c2, .., 0x80, out-port
+    assert [t[0][6] for t in tmpl][:3] == [0, 0x102, 0x6000c2 + shift] and tmpl[5][0][6] == 0x80
     assert old[0][0][4] == 4 and old[-1][0][4] == 8, f'{root:#x}: no in-port first and out-port last'
     assert len(old[0][2]) == 1 and len(old[-1][1]) == 1, f'{root:#x}: not mono'
 
@@ -1700,7 +1838,7 @@ def nest_blob(blob, outer_id):
     blob.root = [blob.root[0], outer_id, [[S, 0xffffffff, blob.root[2]]]]
 
 
-def append_composites(b0, composites):
+def append_composites(b0, composites, blob0_max=kp.SHARC_BLOB0_MAX_WORDS):
     """Blob 0 with one copy of the composite table, len(composites) entries longer, and the new composites after it;
     composites = [(members, n_buf, header word 0, (header words 4, 5))], members as _composite's (a connection is
     written after the member's init, its offset word pointing at its two words). Header words 4/5 are the stock
@@ -1748,7 +1886,7 @@ def append_composites(b0, composites):
                                               list_off if n_list else len(b0), 0]
         ids.append(0x600000 + n_comp + c)
     b0[0xf], b0[0x10] = n_comp + len(composites), new_ctab
-    err = kp.sharc_blob0_check(b0, kp.SHARC_BLOB0_MAX_WORDS)
+    err = kp.sharc_blob0_check(b0, blob0_max)
     if err is not None:
         raise SystemExit(f'the SHARC would refuse this Blob 0 ({len(b0)} words): {err}')
     return b0, ids
@@ -1790,11 +1928,12 @@ def freq_meta(e3):
     return bytes(e3), (at, n + 1)
 
 
-def e3_add_params(e3, model_name, meta, S, knobs=ALL_KNOBS, mode_names=MODE_NAMES[0], fmeta=None):
+def e3_add_params(e3, model_name, meta, S, knobs=ALL_KNOBS, mode_names=MODE_NAMES[0], fmeta=None, state=STOMP_DEV['STATE']):
     """Entry 3 with Freq, Mode and Mix (those of `knobs`, in their order, on consecutive slots; Mode named
     mode_names) added to model_name's parameters (at insert_at: before a hidden one on a slot from HIDDEN_SLOT, so
     the shown ones stay first) and appended to its states, its tables copied once (patch_comp.e3_add_knobs's layout);
-    records as patch_teemah.e3_add_param / e3_add_list write them. Returns (Entry 3, first new slot)."""
+    records as patch_teemah.e3_add_param / e3_add_list write them; state: the unit's state word (the device block's STATE)
+    for Mode's new state record. Returns (Entry 3, first new slot)."""
     assert knobs in (ALL_KNOBS, XOVER_KNOBS)
     e3 = bytearray(e3)
     info = kp.parse_entry3_full(bytes(e3))
@@ -1818,7 +1957,7 @@ def e3_add_params(e3, model_name, meta, S, knobs=ALL_KNOBS, mode_names=MODE_NAME
         if x == 'mode':
             params.append(struct.pack('<5I3i', n_meta, meta_off, S[mode_names[0]], 2, first + k, 0,
                                       len(pt.D_MODE_LABELS) - 1, MODE))
-            states.append(struct.pack('<5I', 0, 0x80b98, S[mode_names[1]], 2, n_st + k))
+            states.append(struct.pack('<5I', 0, state, S[mode_names[1]], 2, n_st + k))
             continue
         src_model, src_param, dflt, top = floats[x]
         src = kp.find_model(info, src_model)
@@ -1868,6 +2007,10 @@ def _sum(terms):
 # Mix 100 %, whatever its Gain, Freq and BitDepth.
 # Stock keys are (1, odd 13..111, 0 or 1) (docs/research/sharc/model-blobs.md, Messages)
 AG_KEY = (1, 201, 1)
+# The Floor's way (hidden_ag): a hidden float parameter, 0.0 Off (its default), 1.0 On, last in the model's list behind a
+# stock Smart (slot 10000). Not saved, not shown, not counted in a block's parameters, so blocks and presets stay the
+# Stomp's. Its name is an Entry 3 string no stock model has a parameter by.
+AG_PARAM, AG_SLOT = 'AutoState', pt.HIDDEN_SLOT + 1
 
 
 def mix_exprs(plan):
@@ -1958,7 +2101,11 @@ def mix_exprs(plan):
                 oe = [('mul', ('curve', z(a), g), ('curve', z(b), x)) for a, b in zip(E_HATS, v.get('e', ())) if any(b)]
                 return ('add', o, ('sel', on, ('const', 0.0), _sum(oe))) if oe else o
             ag = ('add', ag, off(''))
-        wet = ('add', wdb, ('sel', ('recv', AG_KEY), ('const', 0.0), ag))   # Global Setting Auto-Gain Off (0): none
+        if plan.get('ag_off_1'):                           # the Floor without the setting: nothing posts AG_KEY, always on
+            sw = ('sel', ('recv', AG_KEY), ag, ('const', 0.0))
+        else:
+            sw = ('sel', ('knob', AG_SLOT) if plan.get('hidden_ag') else ('recv', AG_KEY), ('const', 0.0), ag)
+        wet = ('add', wdb, sw)                             # Global Setting Auto-Gain Off: none
         dry = ddb
     else:
         delta = (('curve', plan['delta'], ('knob', plan['gain'])) if plan.get('gain') is not None
@@ -1981,7 +2128,9 @@ def mix_init(plan):
     starts from these values (2026-11-28), and with Auto-Gain On src/sharc/dist_xover.asm posts On to its new reader.
     A preset load evaluates them at once."""
     assert MIX_DEFAULT > 1.0 - MIX_END, 'mix_init assumes Mix at its wet end'
-    return [(1, f2u(0.0)), (2, f2u(MIX_FLOOR))]
+    # without the setting the Floor's auto gain is always on (ag_off_1): the wet gain begins at -D, or a new block is D too loud
+    wet = 0.0 - pt.curve_at(plan['delta'], plan['gain_default']) if plan.get('ag_off_1') else 0.0
+    return [(1, f2u(wet)), (2, f2u(MIX_FLOOR))]
 
 HIDDEN_SLOT = pt.HIDDEN_SLOT                           # Bronze Master's Smart: hidden, no state, writes nothing
 SHOWN_META = ('displayParamCount', 'presetParamCount')
@@ -2019,7 +2168,34 @@ def e3_show_all(e3, model_name, k, S):
     return bytes(e3)
 
 
-def e4_write(e4, b0_new, blobs):
+def e3_add_hidden(e3, model_name, S):
+    """Entry 3 with the hidden parameter AG_PARAM at the end of model_name's list: a float 0..1, default 0, without a
+    state and without units (Smart's meta), its parameter and meta tables copied once. The meta gets displayParamCount and
+    presetParamCount where the model has none (HX Edit counts every parameter then), the parameters without the hidden ones."""
+    e3 = bytearray(e3)
+    info = kp.parse_entry3_full(bytes(e3))
+    m = kp.find_model(info, model_name)
+    assert all(p['slot'] < AG_SLOT and p['name'] != AG_PARAM for p in m['params']), f'{model_name} has {AG_PARAM} already'
+    smart = kp.find_model(info, KILLER_Z)
+    j = [p['slot'] for p in smart['params']].index(HIDDEN_SLOT)
+    n_meta, meta_off = struct.unpack_from('<2I', e3, smart['words'][11] + 32 * j)
+    d = list(m['words'])
+    e3 += bytes((-len(e3)) % 4)
+    have, shown = {key for _, key, *_ in m['meta_recs']}, str(insert_at(m['params']))
+    new = [key for key in SHOWN_META if key not in have]
+    if new:
+        rows = bytes(e3[d[1]: d[1] + 12 * d[0]])
+        d[0], d[1] = d[0] + len(new), len(e3)
+        e3 += rows + b''.join(struct.pack('<3I', S[key], 7, S[shown]) for key in new)
+    params = bytes(e3[d[11]: d[11] + 32 * d[7]])
+    d[7], d[11] = d[7] + 1, len(e3)
+    e3 += params + struct.pack('<5I3f', n_meta, meta_off, S[AG_PARAM], 3, AG_SLOT, 0.0, 1.0, 0.0)
+    struct.pack_into('<14I', e3, m['off'], *d)
+    struct.pack_into('<I', e3, 8, len(e3))
+    return bytes(e3)
+
+
+def e4_write(e4, b0_new, blobs, limit=kp.E4_MAX):
     """Entry 4 with Blob 0 replaced by b0_new and each {index: words} of blobs replaced, laid out without gaps as
     e4_compact.compact does: the 6-word header, the directory at word 6, every blob in index order. Writing it compact
     keeps no dead copies (on a compact Entry 4 the old Blob 0 alone would leave ~2 MiB behind), so the partition check
@@ -2037,15 +2213,20 @@ def e4_write(e4, b0_new, blobs):
         out.extend(content[k])
     out[4], out[5] = out[7], len(out)
     b = struct.pack('<%dI' % len(out), *out)
-    if len(b) > kp.E4_MAX:
-        raise SystemExit(f'Entry 4 would be {len(b):#x} bytes; its partition holds {kp.E4_MAX:#x}')
+    if limit is not None and len(b) > limit:
+        raise SystemExit(f'Entry 4 would be {len(b):#x} bytes; its partition holds {limit:#x}')
     return b
 
 
-def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
+def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print, hidden_ag=False):
+    """The image with the crossover and Mix on models. hidden_ag (the Floor, device block): the auto-gain models get AG_PARAM."""
+    dev = device(l6ia_bytes)
+    META, DB = dev['META'], dev['DB']
     e0 = kp.get_entry_swapped(l6ia_bytes, 0)
-    e3 = patch_comp.e3_add_strings(kp.get_entry_swapped(l6ia_bytes, 3), (), home=True)[0]   # NAM's dead stock tables, before appending
-    e4 = kp.get_entry_swapped(l6ia_bytes, 4)
+    e3 = kp.get_entry_swapped(l6ia_bytes, META)
+    if dev['RECLAIM']:
+        e3 = patch_comp.e3_add_strings(e3, (), home=True)[0]   # NAM's dead stock tables, before appending
+    e4 = kp.get_entry_swapped(l6ia_bytes, DB)
     w4 = struct.unpack('<%dI' % (len(e4) // 4), e4)
     fw = Fw(e3, w4)
     b0 = fw.b0
@@ -2060,15 +2241,22 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
     ms = [kp.find_model(info, name) for name in models]
     assert [m['name'] for m in ms] == list(models)
     plans = {m['name']: plan_model(fw, m) for m in ms}
+    for p in plans.values():
+        p['hidden_ag'] = bool(hidden_ag and p.get('auto'))
+        p['ag_off_1'] = dev['name'] == FLOOR_DEV['name'] and not hidden_ag
     roots = {}
     for name, p in plans.items():
         key = (p['group'] == 'xover', p['at'])
         assert roots.setdefault(p['root'], (key, p)) [0] == key, \
             f"{name}: {key} on root {p['root']:#x}, which another model has at {roots[p['root']][0]}"
+    teemah = kp.find_model(info, pt.MODEL)
+    assert int(pmap.model_report(fw, teemah)['root'], 16) == pt.STOCK_COMP + dev['COMP_SHIFT'], \
+        f"{dev['name']}: Teemah!'s root is not {pt.STOCK_COMP + dev['COMP_SHIFT']:#x} (COMP_SHIFT)"
     mix_slots = {'hp': HP, 'lp': LP, 'mix': MIX, 'dly': DLY, 'buffers': 2, 'head': 0, 'list': [[1, 1, 0, DLY_BUF]]}
-    built = {root: build_xover(b0, root, p) if p['group'] == 'xover' else (outer_members(b0, root), None, mix_slots)
+    built = {root: build_xover(b0, root, p, dev['COMP_SHIFT']) if p['group'] == 'xover' else (outer_members(b0, root, dev['COMP_SHIFT']), None, mix_slots)
              for root, (_, p) in roots.items()}
-    b0_new, ids = append_composites(b0, [(mem, sl['buffers'], sl['head'], sl['list']) for mem, _, sl in built.values()])
+    b0_new, ids = append_composites(b0, [(mem, sl['buffers'], sl['head'], sl['list']) for mem, _, sl in built.values()],
+                                     dev['BLOB0_MAX'])
     new_comp = dict(zip(built, ids))
     e3, meta, sm = mode_meta(e3)
     e3, fmeta = freq_meta(e3)
@@ -2082,15 +2270,17 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
         if MODE_NAMES[0][0] in {q['name'] for q in m['params']}:
             if meta2 is None:
                 e3, meta2, _ = mode_meta(e3, *MODE_DISP2)
-            e3, first = e3_add_params(e3, m['name'], meta2, sm, p['knobs'], MODE_NAMES[1], fmeta)
+            e3, first = e3_add_params(e3, m['name'], meta2, sm, p['knobs'], MODE_NAMES[1], fmeta, state=dev['STATE'])
         else:
-            e3, first = e3_add_params(e3, m['name'], meta, sm, p['knobs'], fmeta=fmeta)
+            e3, first = e3_add_params(e3, m['name'], meta, sm, p['knobs'], fmeta=fmeta, state=dev['STATE'])
         s = dict(zip(p['knobs'], range(first, first + len(p['knobs']))))
         blob = pt.Blob(eb.blob(w4, m['blob_index']))
         if p['group'] == 'xover':
             blob.renumber(smap, new_comp[root], old_comp=root)
         else:
             nest_blob(blob, new_comp[root])
+        if p['hidden_ag']:                                 # first: Mix's expression reads it
+            blob.add_param(AG_SLOT, f2u(0.0), [])
         blob.add_param(s['freq'], f2u(FREQ), [(k, 2, None) for k in sl['hp']] + [(k, 2, LP_FREQ) for k in sl['lp']] +
                        [(k, 1, ('gt_select', FREQ_ON, 0, HP_TYPE)) for k in sl['hp']])
         blob.add_param(s['mode'], MODE, [(k, 1, ('select', 0, LP_TYPE)) for k in sl['lp']],
@@ -2112,8 +2302,10 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
         assert blob.sub_map() == blob.positions(), f"{m['name']}: sub-bindings do not match the node tree"
         blobs[m['blob_index']] = blob.assemble()
         e3 = e3_show_all(e3, m['name'], len(p['knobs']), sm)
-        e0 = patch_comp.e0_set_param_counts(e0, m['words'][2], n, n + len(p['knobs']), hidden_ok=True)
-        e0, old_cost = patch_gate.e0_add_cost(e0, m['words'][2], cost)
+        if p['hidden_ag']:
+            e3 = e3_add_hidden(e3, m['name'], sm)
+        e0 = e0_set_param_counts(e0, m['words'][2], n, n + len(p['knobs']), hidden_ok=True, hidden=int(p['hidden_ag']))
+        e0, old_cost = e0_add_cost(e0, m['words'][2], cost)
         where = ((f"crossover after slot {p['at']}" + (f", tap and mixer at slot {sl['mix']}" if sl['mix'] else ''))
                  if p['group'] == 'xover' else f"stock root nested at slot {S}") + (', dry follows Level' if p['level'] else '')
         if sl.get('dly'):
@@ -2121,23 +2313,30 @@ def patch_dist(l6ia_bytes, models=MODELS, cost=COST, log=print):
         log(f"[+] {m['displayName']} ({p['group']}): composite {new_comp[root]:#x} on {root:#x} ({len(members)} "
             f"members), {where}; {len(p['knobs'])} knobs on slots {first}..{first + len(p['knobs']) - 1}; "
             f"DSP cost {old_cost} -> {old_cost + cost}")
-    e4 = e4_write(e4, b0_new, blobs)
+    e4 = e4_write(e4, b0_new, blobs, dev['E4_MAX'])
     chk = kp.parse_entry3_full(e3)
     for m in ms:
         c = kp.find_model(chk, m['name'])
         old = [p['slot'] for p in m['params']]
         k, at = len(plans[m['name']]['knobs']), insert_at(m['params'])
         assert [p['slot'] for p in c['params']] == old[:at] + list(range(old[at - 1] + 1, old[at - 1] + 1 + k)) + \
-            old[at:], m['name']
+            old[at:] + [AG_SLOT] * plans[m['name']]['hidden_ag'], m['name']
         assert not kp.pmap_slots_without_param(e4, m['blob_index'], c['params']), f"{m['name']}: a slot without param"
+    changes = {0: e0, META: e3, DB: e4}
     entries = l6ia.parse(l6ia_bytes)
     e2_raw = l6ia_bytes[entries[2]['payload_off']: entries[2]['payload_off'] + entries[2]['payload_len']]
-    e2_exp, _ = kp.expand_sharc_blob0_buffer(e2_raw)
-    log(f"[+] {len(ms)} models on {len(built)} new composites; Blob 0 {len(b0)} -> {len(b0_new)} words "
-        f"(limit {kp.SHARC_BLOB0_MAX_WORDS}, {kp.SHARC_BLOB0_MAX_WORDS - len(b0_new)} free); Entry 3 "
-        f"{len(kp.get_entry_swapped(l6ia_bytes, 3)):#x} -> {len(e3):#x} bytes; Entry 4 {len(e4)} bytes "
-        f"(limit {kp.E4_MAX})")
-    new, _, _ = l6ia.rebuild_archive(l6ia_bytes, {0: e0, 2: l6ia.swap32(e2_exp), 3: e3, 4: e4})
+    if dev['name'] == STOMP_DEV['name']:          # the SHARC's Blob 0 buffer enlarged, on the Floor's stock base too
+        changes[2] = l6ia.swap32(kp.expand_sharc_blob0_buffer(e2_raw)[0])
+    else:
+        e2_new, changed = floor_expand_blob0(e2_raw)
+        if changed:                                # the Unbound base: enlarged already, Entry 2 stays as it is
+            changes[2] = l6ia.swap32(e2_new)
+    lim = dev['BLOB0_MAX']
+    log(f"[+] {dev['name']}: {len(ms)} models on {len(built)} new composites; Blob 0 {len(b0)} -> {len(b0_new)} "
+        f"words (limit {lim}, {lim - len(b0_new)} free); Entry {META} "
+        f"{len(kp.get_entry_swapped(l6ia_bytes, META)):#x} -> {len(e3):#x} bytes; Entry {DB} "
+        f"{len(kp.get_entry_swapped(l6ia_bytes, DB))} -> {len(e4)} bytes (limit {dev['E4_MAX']})")
+    new, _, _ = l6ia.rebuild_archive(l6ia_bytes, changes)
     return new
 
 

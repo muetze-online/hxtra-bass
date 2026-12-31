@@ -18,6 +18,8 @@ import setting_ids
 import patch_menu as pm
 import patch_midi
 from features import midi_block as mb
+from midi_cases import *  # noqa: F401,F403 - its tests run here
+from midi_cases import CC, KNOBS, LOADED, LOOKS, knobs, midi
 from firmware import branch_target, built, built_e0, built_modules, chain_at, reader, stock_e0
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,9 +32,8 @@ NUMBER_TEXT, NAME_TEXT = 0x2812aae0 + 0x30, 0x2812aae0 + 0x8c     # the Play vie
 TEXTS = 0x28f40000
 EVENT = 0x28f41000
 GROUP_EVENT = 0x28f42000            # 0x28df02fc's 0x14-byte event: {group, code, 0, 0, setlist, preset, 0...}
-KNOBS = ('channel', 'type', 'number', 'on', 'off')
-LOADS = 3                           # midi_block.s: md_data + LOADS, the loads counted at {1,6}
-WRITING = 5 + 2 * 40                # midi_block.s: md_data + WRITING, 1 while HX Edit's edit-buffer write rebuilds the preset
+FLAG = 5 + 2 * 40                # midi_block.s: md_data + WRITING, 1 while HX Edit's edit-buffer write rebuilds the preset
+LOADS = 3                        # ... and the loads counted at {1,6}
 
 
 def assemble(m4emu):
@@ -40,12 +41,13 @@ def assemble(m4emu):
 
 
 class Unit:
-    """midi_block.s with a fake preset: blocks {position: (preset ID, on, {knob: value})}."""
+    """midi_block.s with a fake preset (midi_cases.py)."""
+    PID, OTHER = mb.MIDI_PID, 181
 
     def __init__(self, m4emu, booted=True):
         code, self.sym = assemble(m4emu)
         self.m = m4emu.M4(code, CODE)
-        self.blocks, self.sent, self.rebuilding, self.during = {}, [], False, {}
+        self.blocks, self.sent, self.failing, self.floats, self.during = {}, [], False, False, {}
         self.texts(b'01A', b'Clean')
         self.m.stub(MEMSET, self.memset)
         self.m.stub(ENGINE, lambda m: m.reg('r0', 0x2844adcc))
@@ -67,20 +69,14 @@ class Unit:
         self.m.u32(NUMBER_TEXT, TEXTS)
         self.m.u32(NAME_TEXT, TEXTS + 0x40)
 
-    def post(self, group, code, preset=0):
-        """The posts at 0x28df0356 and 0x28df0390 (chain_bl before-handler): r0 = the event on 0x28df02fc's stack."""
-        self.m.write(GROUP_EVENT, struct.pack('<BBHII8x', group, code, 0, 0, preset))
-        self.m.call(CODE + self.sym['midi_block_loaded'], GROUP_EVENT)
+    def group_event(self, hook, group, code):
+        self.m.write(GROUP_EVENT, struct.pack('<BB18x', group, code))
+        self.m.call(CODE + self.sym[hook], GROUP_EVENT)
 
-    def load(self, preset=0):
-        """A load that worked, the stock's {1,6}."""
-        self.post(1, 6, preset)
-
-    def edit_write(self, code):
-        """A post of 0x28df03a8, HX Edit's edit-buffer write (chain_bl before-handler): {3,0x10} before its rebuild, {3,0x11}
-        after it, {3,0x12} on a failure."""
-        self.m.write(GROUP_EVENT, struct.pack('<BB18x', 3, code))
-        self.m.call(CODE + self.sym['midi_block_write'], GROUP_EVENT)
+    def post(self, group, code):
+        """The posts of the load at 0x28df0356 and 0x28df0390, and those of 0x28df03a8, HX Edit's edit-buffer write (chain_bl
+        before-handlers): r0 = the event."""
+        self.group_event({1: 'midi_block_loaded', 3: 'midi_block_write'}[group], group, code)
 
     def memset(self, m):
         m.write(m.reg('r0'), bytes([m.reg('r1') & 0xff]) * m.reg('r2'))
@@ -92,9 +88,9 @@ class Unit:
 
     def block(self, m):
         self.now('block', m)
-        if self.rebuilding:                 # the unit's lookup during 0x28df2038's rebuild, at a block that stays
-            if self.rebuilding == 'starts':     # the write began in another task while this look ran: its {3,0x10}, then the rebuild
-                m.write(CODE + self.sym['md_data'] + WRITING, b'\1')
+        if self.failing:                    # the unit's lookup during 0x28df2038's rebuild, at a block that stays
+            if self.failing == 'starts':        # the write began in another task while this look ran: its {3,0x10}, then the rebuild
+                self.raise_flag()
             m.reg('r0', -51)
             return
         b = self.blocks.get(m.reg('r1'))
@@ -105,7 +101,7 @@ class Unit:
         m.reg('r0', 0)
 
     def bypass(self, m):
-        self.now('bypass', m)
+        self.now('bypassed', m)
         b = self.blocks.get(m.reg('r1'))
         if b:
             m.write(m.reg('r2'), bytes([0 if b[1] else 1]))
@@ -116,7 +112,7 @@ class Unit:
         assert req[0] == -2, 'a parameter by its index'
         self.now('param', m)
         value = self.blocks[m.reg('r1')][2][KNOBS[req[1]]]
-        m.write(m.reg('r3'), bytes([2]) + struct.pack('<I', value))
+        m.write(m.reg('r3'), b'\3' + struct.pack('<f', value) if self.floats else b'\2' + struct.pack('<I', value))
         m.reg('r0', 0)
 
     def send(self, m):
@@ -132,303 +128,56 @@ class Unit:
             self.m.call(CODE + self.sym['midi_block_post'], EVENT)
         return self.sent
 
+    def raise_flag(self):
+        """What {3,0x10} and {1,5} from another task do while a look runs."""
+        self.m.write(CODE + self.sym['md_data'] + FLAG, b'\1')
 
-def knobs(channel=1, type=0, number=20, on=127, off=0):
-    return dict(channel=channel, type=type, number=number, on=on, off=off)
+    def count_load(self):
+        """What {1,6} from another task does while a look runs."""
+        at = CODE + self.sym['md_data'] + LOADS
+        self.m.write(at, bytes([self.m.read(at, 1)[0] + 1 & 0xff]))
 
-
-CC, PC = 3, 5
-
-
-def test_cc_on_load_and_on_each_turn(m4emu):
-    u = Unit(m4emu)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs(channel=2, number=64, on=100, off=5)]
-    assert u.ticks() == [(CC, 2, 64, 100)], 'the preset loads with it on'
-    assert u.ticks() == [], 'nothing while it stays on'
-    u.blocks[3][1] = False
-    assert u.ticks() == [(CC, 2, 64, 5)]
-    u.blocks[3][1] = True
-    assert u.ticks() == [(CC, 2, 64, 100)]
+    def looked_at(self, looks=1):
+        self.m.log.clear()
+        self.ticks(5 * looks)
+        return [regs[1] for regs in self.m.calls(BLOCK)]
 
 
-def test_nothing_until_the_boot_has_set_the_callbacks(m4emu):
-    u = Unit(m4emu, booted=False)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs(number=20, on=127)]     # a preset an update's Rebuilding pass loads
-    assert u.ticks(5 * RESCAN) == []
-    u.blocks[3] = [mb.MIDI_PID, True, knobs(number=64, on=90)]      # the boot's preset, which posts no {1,6}: on at the same position
-    assert u.ticks(5 * RESCAN) == []
-    u.boot()
-    assert u.ticks() == [(CC, 1, 64, 90)], 'the first look after the boot sends its preset'
-    assert u.ticks(5 * RESCAN) == []
+@pytest.fixture
+def new_unit(m4emu):
+    return lambda booted=True: Unit(m4emu, booted)
 
 
-def test_looks_five_ticks_apart(m4emu):
-    u = Unit(m4emu)
-    u.blocks[0] = [mb.MIDI_PID, True, knobs()]
-    assert u.ticks(4) == []
-    assert u.ticks(1) == [(CC, 1, 20, 127)]
+def test_a_text_change_alone_sends_nothing(unit):
+    unit.blocks[3] = midi(unit, on=90)
+    unit.ticks()
+    unit.texts(b'02B', b'Lead')         # the knob's preview of another preset, some 150 ms before its load
+    assert unit.ticks(LOOKS) == []
+    unit.blocks[3][2]['on'] = 30        # the load: another preset's MIDI block at the same position, on too
+    unit.post(*LOADED)
+    assert unit.ticks() == [(CC, 1, 20, 30)], 'the new preset\'s, after its load'
 
 
-def test_pc_only_on_turning_on(m4emu):
-    u = Unit(m4emu)
-    u.blocks[12] = [mb.MIDI_PID, False, knobs(type=1, number=7)]
-    assert u.ticks() == []
-    u.blocks[12][1] = True
-    assert u.ticks() == [(PC, 1, 7, 127)]
-    u.blocks[12][1] = False
-    assert u.ticks() == []
+def test_a_key_event_is_not_a_tick(unit):
+    unit.ticks()
+    unit.m.log.clear()
+    for _ in range(LOOKS):
+        unit.m.write(EVENT, bytes([1, 5, 0, 0, 1, 0, 0, 0]))
+        unit.m.call(CODE + unit.sym['midi_block_post'], EVENT)
+    assert not unit.m.calls(BLOCK)
 
 
-def test_all_channels(m4emu):
-    u = Unit(m4emu)
-    u.blocks[5] = [mb.MIDI_PID, True, knobs(channel=0, number=1, on=9)]
-    assert u.ticks() == [(CC, c, 1, 9) for c in range(1, 17)]
+def test_a_group_event_that_is_no_load_sends_nothing(unit):
+    """Of these only {1,5} and {1,7} reach the hook (test_firmware pins its two sites)."""
+    unit.blocks[3] = midi(unit)
+    unit.ticks()
+    for group, code in ((1, 8), (3, 0x11), (2, 0x0d), (6, 1)):
+        unit.group_event('midi_block_loaded', group, code)
+    assert unit.ticks(LOOKS) == [], 'not even at the next full look'
 
 
-def test_a_new_preset_sends_again(m4emu):
-    u = Unit(m4emu)
-    u.blocks[5] = [mb.MIDI_PID, True, knobs()]
-    assert len(u.ticks()) == 1
-    u.texts(b'01B', b'Lead')
-    u.load(1)
-    assert u.ticks() == [(CC, 1, 20, 127)]
-    assert u.ticks() == [], 'once'
-
-
-def test_reloading_the_same_preset_sends_again(m4emu):
-    u = Unit(m4emu)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs(number=64, on=100)]
-    u.blocks[8] = [mb.MIDI_PID, False, knobs(number=65)]
-    assert len(u.ticks()) == 2
-    u.load()                            # Preset mode's footswitch of the current preset: the same texts, the same states
-    assert u.ticks() == [(CC, 1, 64, 100), (CC, 1, 65, 0)]
-
-
-def test_a_failed_load_and_other_events_send_nothing(m4emu):
-    u = Unit(m4emu)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs()]
-    u.ticks()
-    for group, code in ((1, 5), (1, 7), (1, 8), (3, 0x11), (2, 0x0d), (6, 1)):   # only {1,6} counts; of these only {1,5}, a load's
-        u.post(group, code)                                 # begin, and {1,7}, a failed one, reach the hook (test_firmware pins it)
-    assert u.ticks(5 * RESCAN) == [], 'not even at the next full look'
-    u.post(1, 5)
-    u.blocks[3][1] = False
-    assert u.ticks() == [], 'no look before the load is through'
-    u.post(1, 7)
-    assert u.ticks() == [(CC, 1, 20, 0)], 'after a failed one the looks go on'
-
-
-def test_a_look_in_the_middle_of_a_load_sends_nothing(m4emu):
-    """0x28df02fc posts {1,5}, swaps the presets, then posts {1,6}: a look in between already finds the new preset's block."""
-    u = Unit(m4emu)
-    u.blocks[3] = [mb.MIDI_PID, False, knobs()]
-    u.ticks()
-    u.post(1, 5)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs(number=64)]
-    u.m.log.clear()
-    assert u.ticks(5 * RESCAN) == [] and not u.m.calls(BLOCK)
-    u.load(1)
-    assert u.ticks() == [(CC, 1, 64, 127)] and u.ticks(5 * RESCAN) == [], 'once'
-
-
-@pytest.mark.parametrize('call', ('block', 'bypass', 'param'))
-@pytest.mark.parametrize('done', (False, True))
-def test_a_preset_loaded_in_the_middle_of_a_look_sends_once(m4emu, call, done):
-    """The load comes from another task while the look is at a block: its {1,5} alone, or all of it up to {1,6}. The look after sends."""
-    u = Unit(m4emu)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs()]
-    assert u.ticks() == [(CC, 1, 20, 127)]
-    data = CODE + u.sym['md_data']
-
-    def load():                         # what midi_block_loaded writes: the emulator is inside the look
-        u.blocks = {3: [mb.MIDI_PID, False, knobs(number=5, off=9)]}
-        if done:
-            u.m.write(data + LOADS, bytes([u.m.read(data + LOADS, 1)[0] + 1]))
-        else:
-            u.m.write(data + WRITING, b'\1')
-    u.blocks[3][1] = False
-    u.during[call] = load
-    assert u.ticks() == [] and not u.during
-    if not done:
-        u.load(1)
-    assert u.ticks() == [(CC, 1, 5, 9)]
-    assert u.ticks(5 * RESCAN) == [], 'once'
-
-
-def test_an_edit_buffer_write_sends_nothing_it_left_alone(m4emu):
-    u = Unit(m4emu)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs()]
-    u.blocks[8] = [mb.MIDI_PID, False, knobs(number=21)]
-    assert len(u.ticks()) == 2
-    u.edit_write(0x10)
-    u.rebuilding = True
-    u.m.log.clear()
-    assert u.ticks(5 * RESCAN) == [] and not u.m.calls(BLOCK), 'no look while it rebuilds'
-    u.rebuilding = False
-    u.edit_write(0x11)
-    assert u.ticks(5 * RESCAN) == [], 'the same blocks, the same states: not even at the next full look'
-
-
-def test_an_edit_buffer_write_sends_what_it_changed(m4emu):
-    u = Unit(m4emu)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs()]
-    u.blocks[8] = [mb.MIDI_PID, True, knobs(number=21)]
-    assert len(u.ticks()) == 2
-    u.edit_write(0x10)
-    u.blocks[3][1] = False
-    del u.blocks[8]
-    u.blocks[12] = [mb.MIDI_PID, True, knobs(number=22)]
-    u.edit_write(0x11)
-    assert u.ticks() == [(CC, 1, 20, 0)], 'the next look: the block it turned off; the removed one sends nothing'
-    assert u.ticks(5 * RESCAN) == [], 'the added one neither: it was just placed'
-    u.blocks[12][1] = False
-    assert u.ticks() == [(CC, 1, 22, 0)], 'it sends once it turns'
-
-
-def test_a_failed_edit_buffer_write_lowers_the_flag_too(m4emu):
-    u = Unit(m4emu)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs()]
-    u.ticks()
-    u.edit_write(0x10)
-    u.blocks[3][1] = False
-    assert u.ticks(5 * RESCAN) == []
-    u.edit_write(0x12)
-    assert u.ticks() == [(CC, 1, 20, 0)]
-
-
-def test_a_look_under_way_when_the_write_begins_keeps_what_it_knew(m4emu):
-    u = Unit(m4emu)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs()]
-    u.blocks[8] = [mb.MIDI_PID, True, knobs(number=21)]
-    assert len(u.ticks()) == 2
-    u.rebuilding = 'starts'
-    assert u.ticks() == []
-    u.rebuilding = False
-    u.edit_write(0x11)
-    assert u.ticks(5 * RESCAN) == []
-
-
-def test_a_text_change_alone_sends_nothing(m4emu):
-    u = Unit(m4emu)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs(on=90)]
-    u.ticks()
-    u.texts(b'02B', b'Lead')            # the knob's preview of another preset, some 150 ms before its load
-    assert u.ticks(5 * RESCAN) == []
-    u.blocks[3][2]['on'] = 30           # the load: another preset's MIDI block at the same position, on too
-    u.load(5)
-    assert u.ticks() == [(CC, 1, 20, 30)], 'the new preset\'s, after its load'
-
-
-def test_loads_between_two_looks_send_once(m4emu):
-    u = Unit(m4emu)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs()]
-    u.ticks()
-    u.load(1)
-    u.load(2)
-    assert u.ticks() == [(CC, 1, 20, 127)]
-    assert u.ticks(5 * RESCAN) == []
-
-
-def test_other_blocks_and_events_are_left_alone(m4emu):
-    u = Unit(m4emu)
-    u.blocks[1] = [181, True, knobs()]
-    assert u.ticks() == []
-    before = len(u.m.calls(BLOCK))
-    for _ in range(10):
-        u.m.write(EVENT, bytes([1, 5, 0, 0, 1, 0, 0, 0]))
-        u.m.call(CODE + u.sym['midi_block_post'], EVENT)
-    assert len(u.m.calls(BLOCK)) == before, 'a key event is not a tick'
-
-
-def test_several_blocks_each_send(m4emu):
-    u = Unit(m4emu)
-    u.blocks[2] = [mb.MIDI_PID, True, knobs(number=1)]
-    u.blocks[9 + 22] = [mb.MIDI_PID, False, knobs(number=2)]
-    assert u.ticks() == [(CC, 1, 1, 127), (CC, 1, 2, 0)]
-
-
-RESCAN = 20                         # midi_block.s: a full look once a second, at 20 looks a second
-
-
-def looked_at(u, looks=1):
-    """The block positions looked up over looks looks."""
-    u.m.log.clear()
-    u.ticks(5 * looks)
-    return [regs[1] for regs in u.m.calls(BLOCK)]
-
-
-def test_a_preset_without_a_midi_block_costs_no_lookups_between_full_looks(m4emu):
-    u = Unit(m4emu)
-    u.blocks[1] = [181, True, knobs()]
-    assert looked_at(u) == list(range(40)), 'the first look takes every position'
-    assert looked_at(u, RESCAN - 1) == [], 'then nothing until the next full look'
-    assert looked_at(u) == list(range(40))
-
-
-def test_between_full_looks_only_the_midi_blocks_are_looked_at(m4emu):
-    u = Unit(m4emu)
-    u.blocks[3] = [mb.MIDI_PID, True, knobs()]
-    u.blocks[7] = [181, True, knobs()]
-    looked_at(u)
-    assert looked_at(u, 3) == [3, 3, 3]
-    u.blocks[3][1] = False
-    assert u.ticks() == [(CC, 1, 20, 0)], 'a turn still sends at the next look'
-
-
-DEFAULTS = {name: p['default_word'] for name, p in zip(KNOBS, patch_midi.PARAMS)}
-
-
-def test_a_block_placed_sends_nothing_until_it_turns(m4emu):
-    """#328: the model browser places the block as its cursor lands on it, with Num 0 and On 127: a Bank Select (CC 0) of 127."""
-    assert DEFAULTS == knobs(number=0, on=127, off=0)
-    u = Unit(m4emu)
-    looked_at(u)
-    u.blocks[12] = [mb.MIDI_PID, True, dict(DEFAULTS)]
-    assert u.ticks(5 * RESCAN) == [], 'not at the next full look, nor the looks after'
-    assert looked_at(u) == [12], 'yet looked at as a MIDI block'
-    u.blocks[12][2]['number'] = 9
-    u.blocks[12][1] = False
-    assert u.ticks() == [(CC, 1, 9, 0)]
-    u.blocks[12][1] = True
-    assert u.ticks() == [(CC, 1, 9, 127)]
-
-
-def test_the_browser_passing_over_the_model_sends_nothing(m4emu):
-    u = Unit(m4emu)
-    looked_at(u)
-    for _ in range(3):                  # the cursor onto MIDI, off to the next model, and back
-        u.blocks[12] = [mb.MIDI_PID, True, dict(DEFAULTS)]
-        assert u.ticks(5 * RESCAN) == []
-        u.blocks[12] = [181, True, dict(DEFAULTS)]
-        assert u.ticks(5 * RESCAN) == []
-
-
-def test_a_block_placed_sends_when_a_preset_loads_with_it(m4emu):
-    u = Unit(m4emu)
-    looked_at(u)
-    u.blocks[12] = [mb.MIDI_PID, True, knobs(number=9)]
-    assert u.ticks(5 * RESCAN) == []
-    u.load()                            # saved, then loaded again
-    assert u.ticks() == [(CC, 1, 9, 127)]
-
-
-def test_a_block_removed_is_no_longer_looked_at(m4emu):
-    u = Unit(m4emu)
-    u.blocks[4] = [mb.MIDI_PID, True, knobs()]
-    looked_at(u)
-    del u.blocks[4]
-    assert looked_at(u) == [4]
-    assert looked_at(u) == []
-
-
-def test_a_new_preset_looks_everywhere_at_once(m4emu):
-    u = Unit(m4emu)
-    u.blocks[4] = [mb.MIDI_PID, True, knobs()]
-    looked_at(u)
-    del u.blocks[4]
-    u.blocks[30] = [mb.MIDI_PID, True, knobs(number=5)]
-    u.load(4)
-    assert u.ticks() == [(CC, 1, 5, 127)], 'the next look, not a second later'
+def test_a_new_block_has_the_knobs_the_placed_cases_take():
+    assert {name: p['default_word'] for name, p in zip(KNOBS, patch_midi.PARAMS)} == knobs(number=0)
 
 
 def test_preset_id_matches_the_model():
@@ -495,7 +244,7 @@ def test_the_edit_buffer_write_raises_the_flag_around_its_rebuild(m4emu, callbac
     m.load(cave, read(cave, dst + slen - cave))
     code, sym = assemble(m4emu)
     stub = branch_target(mb.LOADED_POST, read(mb.LOADED_POST, 4))
-    flag = branch_target(stub + 6, read(stub + 6, 4)) - sym['midi_block_loaded'] + sym['md_data'] + WRITING
+    flag = branch_target(stub + 6, read(stub + 6, 4)) - sym['midi_block_loaded'] + sym['md_data'] + FLAG
     seen, events = [], []
     m.stub(CALLBACKS_SET, lambda m: m.reg('r0', callbacks))
     m.stub(MEMSET, lambda m: m.write(m.reg('r0'), bytes([m.reg('r1') & 0xff]) * m.reg('r2')))
@@ -523,7 +272,7 @@ def test_hx_edits_load_through_more_blocks_raises_the_flag_too(m4emu, callbacks)
     m.load(cave, read(cave, dst + slen - cave))
     code, sym = assemble(m4emu)
     stub = branch_target(mb.LOADED_POST, read(mb.LOADED_POST, 4))
-    flag = branch_target(stub + 6, read(stub + 6, 4)) - sym['midi_block_loaded'] + sym['md_data'] + WRITING
+    flag = branch_target(stub + 6, read(stub + 6, 4)) - sym['midi_block_loaded'] + sym['md_data'] + FLAG
     seen = []
     m.stub(CALLBACKS_SET, lambda m: m.reg('r0', callbacks))
     m.stub(MEMSET, lambda m: m.write(m.reg('r0'), bytes([m.reg('r1') & 0xff]) * m.reg('r2')))

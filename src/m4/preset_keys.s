@@ -8,7 +8,28 @@
 .equ NAMES, 12                      @ the last stock key, an array of strings: section 10 starts with it when there
 .equ START, -1
 .equ KEEP, -2                       @ a set edit buffer without any of our keys: keep what the preset has now
+.ifndef PRESET_FLAG_ARG
+.equ PRESET_FLAG_ARG, 1             @ PRESET_FLAG's second argument as the serializer passes it (the Helix Floor's: 2)
+.endif
 
+.ifdef SERIALIZE_B                  @ the Helix Floor: two serializers by a flag, the first with four arguments (r3 one of them)
+.thumb_func
+.global pk_serialize_b
+pk_serialize_b:                     @ in place of the second serializer's call (stream, toc): as pk_serialize
+    push {r3-r7, lr}
+    ldr r7, =SERIALIZE_B
+    b pk_serialize_with
+
+.thumb_func
+.global pk_serialize
+pk_serialize:                       @ in place of the first one's (stream, toc, r2, r3): then each feature's keys
+    push {r3-r7, lr}
+    ldr r7, =SERIALIZE
+pk_serialize_with:                  @ r7 the serializer: r0..r3 pass to it as they came
+    mov r4, r0
+    PK_BEFORE
+    blx r7
+.else
 .thumb_func
 .global pk_serialize
 pk_serialize:                       @ in place of the preset file's serializer call (stream, toc): then each feature's keys
@@ -17,6 +38,7 @@ pk_serialize:                       @ in place of the preset file's serializer c
     PK_BEFORE
     ldr r3, =SERIALIZE
     blx r3
+.endif
     mov r6, r0
     PK_AFTER
     movs r5, #0
@@ -51,7 +73,7 @@ pk_toc:                             @ in place of the TOC's second write (stream
     strb r0, [r5]
     ldr r3, =PRESET
     blx r3
-    movs r1, #1
+    movs r1, #PRESET_FLAG_ARG
     ldr r3, =PRESET_FLAG
     blx r3
     adds r0, #9                     @ as the serializer counts its keys (0x28dead0e)
