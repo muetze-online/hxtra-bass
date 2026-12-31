@@ -21,7 +21,7 @@ Added by muetze in this fork.
 
 ## From HXtra v1.2.1
 
-By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4); LoXtra has all of them.
+By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `687a396`](https://github.com/wisemandenny/hxtra/commit/687a396); LoXtra has all of them.
 
 - [BPM Display](https://muetze-online.github.io/hxtra-bass/web/features.html#bpm)
 - [Breathing Line](https://muetze-online.github.io/hxtra-bass/web/features.html#breathing-line)

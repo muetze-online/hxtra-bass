@@ -8,6 +8,15 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-31
+
+- **Upstream's `next` up to [`687a396`](https://github.com/wisemandenny/hxtra/commit/687a396) is in LoXtra**, with these fixes for the unit:
+  - **Hang Guard restarts the unit after a crash** ([hang-guard.md](docs/research/features/hang-guard.md)) instead of leaving it frozen until a power cycle. The third crash in a row within a minute of its start stops it, as stock does. A preset selected over USB soon after power-on no longer runs out of stack.
+  - **Overload Guard drops fewer blocks just past 100% DSP** ([overload-guard.md](docs/research/features/overload-guard.md)), and a preset written there is still heard at once. It takes 33 words more of the DSP's memory: beside 3 NAM slots 13 selections of DSP features fit instead of 17.
+  - **NAM A2 Lite declares all the DSP memory its kernel writes** with 1 and 2 slots.
+  - HX Stomp XL: Play's snapshot tiles are laid out again after a bank change, and the tuner's Press mode looks at the right view.
+- **Edit Keep stops at the number of values the block gives** ([edit-keep.md](docs/research/features/edit-keep.md)): where the read went on past a block's first list, a preset written back whole could come back empty.
+
 ## 2026-12-30
 
 - **Where Auto-Gain is off the mark, said on the features page** ([web/features.html](web/features.html#distortion-crossover), [README](README.md)): below Gain 1.25 on Valve Driver, Pocket Fuzz, Classic Distortion and Deranged Master, and with a bass played much softer than playing level. Both were measured on an HX Stomp and stay as they are; the numbers are in [distortion-mix.md](docs/research/features/distortion-mix.md). In all ten languages. No firmware change.

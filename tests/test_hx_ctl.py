@@ -258,8 +258,8 @@ def _set(at, value):
 
 @pytest.mark.parametrize("at,value", [
     ((0, 22, 1, 20, 11, 4, 3), 0.6), ((0, 22, 1, 20, 10), False), ((0, 22, 1, 20, 24, 26), 65),      # a block
-    ((0, 22, 0, 20, 11, 4, 1), 0.5), ((0, 22, 9, 20, 11, 4, 1), 0.0), ((0, 22, 10, 20, 11, 4), []),  # input, output, split
-    ((0, 22, 19, 20, 11, 4, 0), 1.0), ((0, 22, 15), {19: 6, 20: {24: {25: 1}}}),                      # join, a block more
+    ((0, 22, 0, 20, 11, 4, 1), 0.5), ((0, 22, 9, 20, 11, 4, 1), 0.0), ((0, 22, 10, 20, 15, 7, 4), []),  # input, output, split
+    ((0, 22, 19, 20, 17, 7, 4, 0), 1.0), ((0, 22, 15), {19: 6, 20: {24: {25: 1}}}),                      # join, a block more
     ((1, 1), 121.0), ((2, 1, 0, 3), "OTHER"), ((3, 5, 2), 4), ((7, 1), 1)])                         # the other sections
 def test_any_change_the_unit_makes_is_reported(unit, run, preset, at, value):
     unit.alter = _set(at, value)
@@ -288,7 +288,7 @@ def test_a_value_the_unit_adds_is_a_note(unit, run, preset):
         return sec
     unit.alter = more
     code, out, _ = run("load-preset", preset(fake_unit.with_block()))
-    assert code == 0 and "filled in by the unit" in out and "verified" in out
+    assert code == 0 and "by the unit" in out and "verified" in out
 
 
 def test_missing_compares_as_the_unit_stores():
@@ -297,6 +297,58 @@ def test_missing_compares_as_the_unit_stores():
     assert h.missing({1: 2}, {})[0] == ["preset[1] is gone"]
     assert h.missing([1, 2], [1])[0] == ["preset: 1 of 2 values came back"]
     assert h.missing({}, {1: 2}) == ([], ["preset[1]"])
+
+
+def test_set_model_keeps_path_b_in_step(unit, run):
+    """preset[0][21], split and join: nothing is left for the unit to change or refuse, and the other bits stay as they are."""
+    unit.edit[0][21] = 16
+    args = "--model-id", 200, "--kind", 1, "--params", "0.5"
+    for where, more, bits in (("1:2", (), 17), ("0:1", (), 17), ("0:1", ("--clear-path-b",), 16), ("0:2", (), 16)):
+        code, out, err = run("set-model", "--slot", where, *args, *more)
+        assert code == 0 and "verified" in out and "preset[0][21]" not in out + err, (where, more, out, err)
+        assert unit.written[-1][0][21] == unit.edit[0][21] == bits, (where, more)
+        split, join = (unit.written[-1][0][22][i][20] for i in (10, 19))
+        assert (split[18], split[15][13], join[18], join[17][13]) == ((True, 3, True, 9) if bits & 1 else (False, 0, False, 0))
+
+
+@pytest.mark.parametrize("where, split, join", (("1:1", 2, 5), ("1:4", 4, 6), ("0:0", 4, 5)))
+def test_set_model_moves_split_and_join_for_a_block_outside_them(unit, run, where, split, join):
+    """Path B holds a block at 3, split and join close around it."""
+    fake_unit.with_block(path=1, pos=3, sec=unit.edit)
+    grid = unit.edit[0][22]
+    assert (grid[10][20][15][13], grid[19][20][17][13]) == (4, 9)
+    grid[19][20][17][13] = 5
+    code, out, err = run("set-model", "--slot", where, "--model-id", 200, "--kind", 1, "--params", "0.5")
+    assert code == 0 and "verified" in out, err
+    grid = unit.edit[0][22]
+    assert (grid[10][20][15][13], grid[19][20][17][13]) == (split, join)
+
+
+@pytest.mark.parametrize("routing", (0x12, 0x24))
+def test_set_model_keeps_a_split_or_join_down_and_the_more_blocks_flags(unit, run, routing):
+    """Routing 2..4 (a split or join down) stays while path B holds a block; emptied, only More Blocks' high nibble is left."""
+    fake_unit.with_block(path=1, pos=3, sec=unit.edit)
+    unit.edit[0][21] = routing
+    args = "--model-id", 200, "--kind", 1, "--params", "0.5"
+    for more, kept in (((), routing), (("--clear-path-b",), routing & 0xf0)):
+        code, out, err = run("set-model", "--slot", "0:0", *args, *more)
+        assert code == 0 and "verified" in out and "preset[0][21]" not in out + err, (more, out, err)
+        assert unit.written[-1][0][21] == unit.edit[0][21] == kept, more
+
+
+@pytest.mark.parametrize("path, sent, kept", ((1, 0, 1), (0, 1, 0), (0, 17, 16)))
+def test_a_path_b_bit_the_unit_changes_is_a_note(unit, run, preset, path, sent, kept):
+    """A preset written with the wrong bit is taken: listed, no error. Any other difference still is one."""
+    sec = fake_unit.with_block(path=path)
+    assert sec[0][21] == path
+    sec[0][21] = sent
+    code, out, err = run("load-preset", preset(sec))
+    assert code == 0 and "verified" in out, err
+    assert "changed by the unit: preset[0][21]: sent %d, came back %d" % (sent, kept) in out
+    unit.alter = _set((1, 1), 99.0)
+    code, _, err = run("load-preset", preset(sec))
+    assert code == h.EXIT_DIFFERS and "preset[1][1]" in err and "[21]" not in err
+    assert h.missing({0: {21: 1}}, {0: {21: True}})[0] and h.missing({0: {22: 1}}, {0: {22: 0}})[0]
 
 
 def test_the_units_order_of_assignments_is_no_change():

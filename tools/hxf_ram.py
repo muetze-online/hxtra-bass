@@ -287,7 +287,7 @@ def plan(firmware, stock_path, writes="ram", pool_sectors=None, hook_bin=None, i
     regions.append((RB_HOOK_BASE, hook_region, "hook, overlay table and sectors"))
     regions.append((RB_DESC, desc, "boot descriptor"))
 
-    checks = []                                 # the sectors the overlay leaves to the card must be stock
+    checks = []                                 # every sector of each changed entry, the overlay's too, must be stock
     for i, la, lb, n in notes:
         full = la // SECTOR
         for k in range(0, full, 2048):

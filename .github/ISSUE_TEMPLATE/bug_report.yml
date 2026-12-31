@@ -115,6 +115,7 @@ body:
         - Distortion Mix
         - Tuner settings
         - Real block names
+        - Freezes and DSP overload (Hang Guard, Overload Guard)
         - Saving presets (Save Fix)
         - Custom boot screen
         - NAM A2 Lite

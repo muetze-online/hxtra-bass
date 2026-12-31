@@ -68,7 +68,7 @@ def test_costs_are_whole_instruction_pairs():
     assert {f: block3.cost(f) for f in EVERY} == {'HX_CLICK': 213, 'HX_FX_GATE': 291, 'HX_USB_MONITOR': 375,
                                                         'HX_GATE_SC': 249, 'HX_MIDI_BLOCK': 45, 'HX_PHONES_BLOCK': 570,
                                                         'HX_HOLD_SUSTAIN': 6441, 'HX_DIST_XOVER': 147, 'HX_DI_BLEND': 381,
-                                                        'HX_IO_METER': 363, 'HX_OVERLOAD_GUARD': 102}
+                                                        'HX_IO_METER': 363, 'HX_OVERLOAD_GUARD': 135}
     for f in EVERY:
         n_dm, n_pm = block3.size(f)
         assert block3.cost(f) % 3 == 0 and block3.cost(f) >= n_dm + n_pm * 3 // 2
@@ -283,9 +283,9 @@ def test_resource_limits_states_entry2s_room():
 
 
 # each feature alone (with no NAM, the quickest build: its bytes are the same beside any slot count), every feature but
-# Distortion Mix, DI Blend, the I/O meters and the overload guard beside 2 slots (with the guard 7 words more Block 3 than 2
-# slots leave), every one but the I/O meters and the overload guard beside 1 (with the guard 84 B more Entry 2 than 1 slot
-# leaves), the I/O meters and the guard beside every other but the Phones block at 1 (with it they need 1,684 B more), and the
+# Distortion Mix, DI Blend, the I/O meters and the overload guard beside 2 slots (with the guard 40 words more Block 3 than 2
+# slots leave), every one but the I/O meters and the overload guard beside 1 (with the guard 216 B more Entry 2 than 1 slot
+# leaves), the I/O meters and the guard beside every other but the Phones block at 1 (with it they need 1,816 B more), and the
 # worst case
 ENTRY2_BUILDS = ([f'HX_NAM_SLOTS=0 {f}' for f in EVERY]
                  + [f'HX_NAM_SLOTS=2 {" ".join(f for f in EVERY if f not in ("HX_HOLD_SUSTAIN", "HX_IO_METER"))}']
