@@ -52,6 +52,14 @@ const fs = require('fs');
 """
 
 
+def check_languages(path):
+    """Stop while the features page has languages whose translation is still to come (its LANGS-PENDING line)."""
+    with open(path, encoding='utf-8') as f:
+        m = re.search(r'^// LANGS-PENDING:(.*)$', f.read(), re.M)
+    if m and m.group(1).strip():
+        raise SystemExit(f'release: web/features.html is not translated yet for {m.group(1).strip()} (its LANGS-PENDING line)')
+
+
 def git(*args):
     return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
 
@@ -174,6 +182,8 @@ def main():
     if a.commit:
         return build_caches(a)
     check_version(a.tag, splash.TEXT)
+    if not a.dry_run:
+        check_languages(os.path.join(ROOT, 'web', 'features.html'))
     if a.floor_stock:
         floor_cache.check_stock(a.floor_stock)
     for tool in ('node', 'npm'):

@@ -46,6 +46,7 @@ def repo(tmp_path):
     root, bin_, remote = tmp_path / 'repo', tmp_path / 'bin', tmp_path / 'github.com' / 'someone' / 'hxtra.git'
     (root / 'tools/features').mkdir(parents=True)
     (root / 'web').mkdir()
+    (root / 'web/features.html').write_text('// LANGS-PENDING:\n')
     bin_.mkdir()
     remote.mkdir(parents=True)
     text = (TOOLS / 'release.py').read_text()
@@ -139,6 +140,17 @@ def test_uncommitted_files_are_refused_before_the_build(repo, path, stops):
     (repo.root / path).write_text('x = 1\n')
     r = repo('--dry-run')
     assert (r.returncode != 0) == stops and ('commit or put away' in r.stderr) == stops, r.stderr
+
+
+def test_a_features_page_with_languages_to_come_is_refused(repo):
+    (repo.root / 'web/features.html').write_text('// LANGS-PENDING: es ja\n')
+    repo.git('commit', '-q', '-am', 'two')
+    repo.git('push', '-q', 'origin', 'HEAD:main')
+    repo.git('fetch', '-q')
+    r = repo()
+    assert r.returncode and 'not translated yet for es ja' in r.stderr
+    assert not (repo.root / 'build').exists() and repo.released() is None
+    assert repo('--dry-run').returncode == 0
 
 
 def test_an_unpushed_commit_and_a_taken_tag_are_refused(repo):
