@@ -17,8 +17,9 @@ The module goes behind segment 0 (patch_floor_mirror.add_code), which is SRAM an
 app does not reach there, so the two functions it runs before, REBUILD (its one caller is command 0x15's parse) and APPLY, get an
 8-byte jump at their entry; the module has the bytes it replaces. DI Blend jumps at APPLY too (tools/patch_floor_diblend.py
 db_entry): where its jump is, the module goes on to that one's target, so the features are laid over in the order DI Blend, Edit Keep.
-Sites found 2026-12-23 (Ghidra). Checked 2026-12-30: tests/test_floor_edit_keep.py (emulator, on the built images of both bases).
-Run on a unit 2026-12-30 from RAM (stock base): blocks changed places on a path and across the two, and other presets."""
+Sites found 2026-12-23 (Ghidra). Checked 2026-12-31: tests/test_floor_edit_keep.py (emulator, on the built images of both bases).
+Run on a unit 2026-12-30 from RAM (stock base): blocks changed places on a path and across the two, and other presets; 2026-12-31 from RAM
+(beside NAM): 30 factory presets written back whole."""
 import os
 import struct
 

@@ -6,7 +6,10 @@
 @ ek_rebuild, at the entry of 0x15's rebuild of the preset (0x28106acc, its only caller): ek_arm, ek_match, the stock function,
 @ ek_disarm.
 @ ek_arm: for each block position of the two paths' two rows it notes the block's model and the values of its first list, read one
-@ by one until a read fails. At an empty position the block's read gives 0 all the same, with the model -1.
+@ by one: as many as the block's info counts (+0x1c, the count a preset holds as the first list's). The read alone does not tell
+@ where the list ends (docs/research/features/edit-keep.md): a note one value longer than the list makes a whole record look
+@ short, and the loader drops the preset over the value put in. At an empty position the block's read gives 0 all the same, with
+@ the model -1.
 @ ek_record, at the entry of 0x28144f50(model, &{kind, path}, record), which applies one block's record: ek_apply, then the stock, or
 @ the feature's entry whose jump was there before (NEXT, set by the patch tool).
 @ ek_apply: while armed, an effect's record (type 6: the model's preset ID at +6, its values' count at +0x10, its first list's at
@@ -25,7 +28,7 @@
 .thumb
 
 .equ CONTEXT, 0x28114a1d            @ () -> the block model's context
-.equ BLOCK_INFO, 0x28148ccd         @ (context, position, &info[0x34]): < 0 for no such position; the model's preset ID at info + 1, -1 for no block
+.equ BLOCK_INFO, 0x28148ccd         @ (context, position, &info[0x34]): < 0 for no such position; the model's preset ID at info + 1, -1 for no block; its first list's count at info + 0x1c
 .equ PARAM_READ, 0x2814a835         @ (context, position, &{-2, index, u8 list}, &{u8 type, u32 value}, [sp] 0, [sp + 4] 0)
 .equ MEMSET, 0x28155f35             @ (dst, byte, count)
 .equ OFFSETS, 0x280fdaa5            @ (stream + 10, size, &table[12]) -> 0: the preset's offsets, path 1's at +4, path 2's at +8, their end at +0xc
@@ -109,8 +112,14 @@ ek_arm:
     cmp r0, r1
     beq 4f                          @ no block here
     strh r0, [r4]
+    ldr r8, [sp, #0x5c]             @ the first list's count (info + 0x1c), read before the request's memset reaches the info
+    cmp r8, #FIRST
+    it hi
+    movhi r8, #FIRST
     movs r7, #0                     @ the value's index
-2:  add r0, sp, #8
+2:  cmp r7, r8
+    bhs 3f
+    add r0, sp, #8
     movs r1, #0
     movs r2, #0x40
     CALL MEMSET
@@ -136,8 +145,7 @@ ek_arm:
     ldrb r2, [r1, #4]
     strb r2, [r0, #4]
     adds r7, #1
-    cmp r7, #FIRST
-    blo 2b
+    b 2b
 3:  strb r7, [r4, #2]
 4:  adds r4, #NOTE
     adds r5, #1

@@ -5,14 +5,15 @@ among them, keep running, and the Home screen says "DSP Overload! Sound may glit
 leaves screen and USB hanging until the unit is switched off.
 
   Entry 2  src/sharc/floor_overload_guard.asm, entered from the audio task's wait (HOOK), on both DSPs. Stock base: under the Input
-           Sidechain's place in Block 3. Beside NAM: over dead stock code in DDR2 (floor_sharc.DEAD), its five data words on chip
+           Sidechain's place in Block 3. Beside NAM: over dead stock code in DDR2 (floor_sharc.DEAD), in three pieces, its five data
+           words on chip
   Entry 0  src/m4/floor/floor_overload.s behind segment 0 (patch_floor_mirror.add_code), entered through two literals (LITERALS):
            the DSP streams' receive callback, which reads the DSPs' counts, and the short message's tick, which shows the notice
 
 No setting, as on the HX Stomp. Nothing else enters either, so it goes at any place among the features.
-Checked 2026-12-24: tests/test_floor_overload.py (both emulators, on the built images of both bases). Run on a unit beside NAM
-2026-12-26: overload on path 1, path 2 and with Link; on the stock base 2026-12-30 the notice at a first count
-written into the memory, no real overload."""
+Checked 2026-12-31: tests/test_floor_overload.py (both emulators, on the built images of both bases). Run
+on a unit beside NAM: overload on path 1, path 2 and with Link, 2026-12-26 before the choice of blocks and 2026-12-31 from RAM with
+it. On the stock base 2026-12-30, before it: the notice at a first count written into the memory, no real overload."""
 import hashlib
 import os
 import struct
@@ -31,6 +32,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASM = os.path.join(ROOT, 'src', 'sharc', 'floor_overload_guard.asm')
 SRC = os.path.join(ROOT, 'src', 'm4', 'floor', 'floor_overload.s')
 NAME = 'overload_guard'
+PIECES = 'AY_FLUSH_BASE', 'AY_FRAME_BASE'           # the source's code sections after its first, in the order of floor_sharc.DEAD
 
 # Device block: Helix Floor 3.80.0, Entry 2
 BLOCK3 = patch_floor_sidechain.BLOCK3
@@ -54,7 +56,15 @@ STOCK = (                                       # what the module calls or reads
 
 
 def dsp_asm(dm, pm):
-    return open(ASM).read().replace('AY_DM_BASE', f'{dm:#x}').replace('AY_PM_BASE', f'{pm:#x}')
+    """The source with its data at dm and its code from pm on, or, pm being floor_sharc.DEAD's first piece, in DEAD's pieces."""
+    src = open(ASM).read().replace('AY_DM_BASE', f'{dm:#x}').replace('AY_PM_BASE', f'{pm:#x}')
+    (first, *_), *more = floor_sharc.DEAD[NAME]
+    assert len(more) == len(PIECES)
+    for name, (at, *_) in zip(PIECES, more):
+        line = f'.section pm {name}\n'
+        assert src.count(line) == 1, name
+        src = src.replace(line, f'.section pm {at:#x}\n' if pm == first else '')
+    return src
 
 
 def assembled(dm, pm):

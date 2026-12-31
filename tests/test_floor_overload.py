@@ -2,7 +2,7 @@
 src/m4/floor/floor_overload.s) on the images built from both Floor bases (tests/floor_images.py).
 
 The DSP: the guard in ssim at the image's place, with the image's own stock wait (48-bit code): when it runs a block, when it gives one
-away, the count in both frames, what DSP 1 does with the packets that wait. Stubbed: the packet release (VISA code of the stock's
+away (nearly all of tests/test_overload_guard.py's cases), the count in both frames, what DSP 1 does with the packets that wait. Stubbed: the packet release (VISA code of the stock's
 own coding, which ssim doesn't run): it counts one off, as the stock code does by its listing.
 The M4: the built Entry 0 in the emulator, entered through the two literals: counts of both DSPs, the notice through the firmware's
 own short-message function and tick, how long it stays. Stubbed: what those two draw.
@@ -50,16 +50,19 @@ def test_dsp_memory(built):
     """Entry 2 differs in the guard's own words, the call's target and nothing else."""
     name, a, b = built
     secs, syms = po.assembled(*place(name))
-    code, = (s for s in secs if s.kind == 'pm')
+    code, *more = codes = [s for s in secs if s.kind == 'pm']
     assert (b.sw[po.HOOK] << 16 | b.sw[po.HOOK + 1]) == syms['AY_WAIT'] == code.addr
     if name == 'unbound':
-        p = fsh.parcels(code)
-        assert [b.sw[code.addr + k] for k in range(len(p))] == p
-        own = set(range(code.addr, code.addr + len(p)))
+        own = set()
+        for c in codes:
+            p = fsh.parcels(c)
+            assert [b.sw[c.addr + k] for k in range(len(p))] == p
+            own |= set(range(c.addr, c.addr + len(p)))
         assert a.pm == b.pm
-    else:
+    else:                               # one LDR block, filled up to an even number of instructions
+        assert not more
         assert [b.pm[code.addr + k] for k in range(len(code.words))] == list(code.words)
-        assert {k: v for k, v in b.pm.items() if k in a.pm} == a.pm and len(b.pm) == len(a.pm) + len(code.words)
+        assert {k: v for k, v in b.pm.items() if k in a.pm} == a.pm and len(b.pm) == len(a.pm) + len(code.words) + len(code.words) % 2
         own = set()
     assert set(a.sw) == set(b.sw) and {k for k in a.sw if a.sw[k] != b.sw[k]} <= own | {po.HOOK, po.HOOK + 1}
     dm, n = place(name)[0], po.dsp_size()[0]
@@ -75,20 +78,28 @@ def test_only_once(base):
 def test_dead_code_is_checked(base):
     """Another code where the guard goes (or a wrong place) is refused."""
     e2 = bytearray(fsh.entry2(im.base(base)))
-    sec, = (s for s in po.assembled(*po.place(True))[0] if s.kind == 'pm')
-    out = fsh.over_dead(bytes(e2), po.NAME, [sec])
+    secs = [s for s in po.assembled(*po.place(True))[0] if s.kind == 'pm']
+    out = fsh.over_dead(bytes(e2), po.NAME, secs)
     assert len(out) == len(e2) and out != bytes(e2)
     with pytest.raises(SystemExit, match='not the stock code'):
-        fsh.over_dead(out, po.NAME, [sec])
+        fsh.over_dead(out, po.NAME, secs)
 
 
 def test_visa_keeps_the_instructions():
     """Beside NAM the code runs as VISA: each instruction is a 48-bit one to that decoder too, none a type 10 (ISA only)."""
-    sec, = (s for s in po.assembled(*po.place(True))[0] if s.kind == 'pm')
-    sw = {sec.addr + k: v for k, v in enumerate(fsh.parcels(sec))}
-    got = visa_dis.disasm(sw, sec.addr, sec.addr + 3 * len(sec.words))
-    assert [g.addr for g in got] == [sec.addr + 3 * i for i in range(len(sec.words))]
-    assert not [hex(w) for w in sec.words if w >> 46 == 3]
+    secs = [s for s in po.assembled(*po.place(True))[0] if s.kind == 'pm']
+    assert len(secs) == 3
+    for sec in secs:
+        sw = {sec.addr + k: v for k, v in enumerate(fsh.parcels(sec))}
+        got = visa_dis.disasm(sw, sec.addr, sec.addr + 3 * len(sec.words))
+        assert [g.addr for g in got] == [sec.addr + 3 * i for i in range(len(sec.words))]
+        assert not [hex(w) for w in sec.words if w >> 46 == 3]
+
+
+def test_dead_pieces_are_apart():
+    """No two pieces of floor_sharc.DEAD share an address: the guard's last two lie behind io_meter's in the same stock routines."""
+    runs = sorted((at, at + n) for pieces in fsh.DEAD.values() for at, n, _ in pieces)
+    assert all(end <= start for (_, end), (start, _) in zip(runs, runs[1:]))
 
 
 def test_needs(base):
@@ -101,11 +112,11 @@ def test_needs(base):
 def test_beside_the_other_dsp_features(base):
     """With every feature that has DSP code: the guard's words are as alone."""
     b = visa_dis.parse_entry2(fsh.entry2(im.fo.overlay(im.base(base), EVERY.split(','))))
-    code, = (s for s in po.assembled(*place(base))[0] if s.kind == 'pm')
-    if base == 'unbound':
-        assert [b.sw[code.addr + k] for k in range(3 * len(code.words))] == fsh.parcels(code)
-    else:
-        assert [b.pm[code.addr + k] for k in range(len(code.words))] == list(code.words)
+    for code in (s for s in po.assembled(*place(base))[0] if s.kind == 'pm'):
+        if base == 'unbound':
+            assert [b.sw[code.addr + k] for k in range(3 * len(code.words))] == fsh.parcels(code)
+        else:
+            assert [b.pm[code.addr + k] for k in range(len(code.words))] == list(code.words)
 
 
 # ------------------------------------------------------------------ the DSP
@@ -120,14 +131,26 @@ RUN, SLEEP = 0xd0001, 0x8ecdf           # the audio task's code after its wait; 
 KEEP = (3, 5, 6, 7, 9, 10, 11, 13, 14, 15, 0x10, 0x11, 0x12, 0x13, 0x15, 0x18, 0x19)
 
 
+RX_ARG, RX_FREE, LINK = 0xc7461, 24, 0xc3c00
+LATCH, FILL = 0x40000, 460_000          # the source's own, as tests/test_overload_guard.py has them for the HX Stomp's: the debt from
+#                                         which a block is dropped whatever the count says, the cycles of sleep that end it;
+NET_AT, NET_BITS = 4, 9                 # and EMUCLK's bits that are 0 at the end of the wait of the one block in 512
+DEBT = LATCH + FILL
+BLOCK, BSERVED = 150_000, 160_000       # a block's cycles, and the bucket's floor once nobody waits
+WHOLE = BLOCK - 100                     # the sleep of a block dropped by a task that had waited for it
+STOCK_WAIT = 0x8ebe3
+
+
 class Clock(ssim.Sim):
     """EMUCLK one cycle an instruction; the guard's own writes logged with MODE1 as they were."""
 
     def __init__(self, code, **kw):
         super().__init__(**kw)
-        self.log, self.code = [], code
+        self.log, self.code, self.sleep = [], code, 0
 
     def step(self):
+        if self.pc == STOCK_WAIT and self.sleep:    # the cycles the audio task sleeps in the stock wait, once
+            self.u[EMU], self.sleep = (self.u[EMU] + self.sleep) & 0xFFFFFFFF, 0
         r = super().step()
         self.u[EMU] = (self.u[EMU] + 1) & 0xFFFFFFFF
         return r
@@ -138,12 +161,14 @@ class Clock(ssim.Sim):
         super().wr(a, v)
 
 
-def wait(built, bucket, third=True, worker_busy=False, frame0=F0, lengths=(10, 10), role=0, packets=0, count=1):
+def wait(built, bucket, third=True, worker_busy=False, frame0=F0, lengths=(10, 10), role=0, packets=0, count=1, free=7, most=8,
+         link=LINK, busy=BLOCK, slept=0, emu=2_000_000):
     """(sim, symbols, releases) after the guard was called with the semaphore's count: stopped where the audio task runs, or
-    sleeps."""
+    sleeps. free: the link's free receive buffers now; most: the most the guard has seen. By default one holds a message.
+    busy: the cycles the audio task was busy before this wait; slept: the cycles it sleeps in it; emu: EMUCLK when it begins (the
+    default's wait ends on a cycle that is not the net's)."""
     name, _, image = built
     secs, syms = po.assembled(*place(name))
-    code, = (s for s in secs if s.kind == 'pm')
     released = []
 
     def release(c):                     # the stock function, by its listing: count and read index; back as a C function returns
@@ -153,23 +178,23 @@ def wait(built, bucket, third=True, worker_busy=False, frame0=F0, lengths=(10, 1
         c.u[I7] = c.u[I6]
         c.u[I6] = c.rd(c.u[I6])
         return True
-    unit = 3 if code.addr >= fsh.DDR_VISA else 1
-    s = Clock(range(code.addr, code.addr + unit * len(code.words)),
-              hle={RUN: lambda c: False, SLEEP: lambda c: False, RELEASE: release})
+    own = {c.addr + k for c in secs if c.kind == 'pm' for k in range((3 if c.addr >= fsh.DDR_VISA else 1) * len(c.words))}
+    s = Clock(own, hle={RUN: lambda c: False, SLEEP: lambda c: False, RELEASE: release})
     s.load(secs)
     for lo, hi in ((0x8ebe3, 0x8ec04), (0x8ec56, 0x8ec70), (0x8edbf, 0x8edc8)):
         s.load([N(kind='pm', addr=lo, words=[image.pm[a] for a in range(lo, hi)])])
     for k in KEEP:
         s.u[k] = 0x9000 + k
     s.u[M5], s.u[M6], s.u[M7], s.u[M13], s.u[M14], s.u[MODE1] = 0, 1, 0xFFFFFFFF, 0, 1, IRPTEN
-    s.u[EMU] = 2_000_000
-    s.wr(syms['AY_L'], 1_850_000)
+    s.u[EMU], s.sleep = emu & 0xFFFFFFFF, slept
+    s.wr(syms['AY_L'], (emu - busy) & 0xFFFFFFFF)
     s.wr(SEM, count), s.wr(SEM + 1, 1)
     s.wr(READY + 2, 0xc4cf8), s.wr(0xc4cf8, 0x5a)
     s.wr(WORKER_Q, WORKER_Q if worker_busy else 0xc4d06)
     s.wr(READY, 0xc4cfa), s.wr(0xc4cfa, 0xc7660), s.wr(0xc7660, 0xc1002 if third else READY), s.wr(0xc1002, READY)
-    s.wr(syms['AY_B'], bucket & 0xFFFFFFFF), s.wr(syms['AY_N'], 0)
+    s.wr(syms['AY_B'], bucket & 0xFFFFFFFF), s.wr(syms['AY_N'], 0), s.wr(syms['AY_M'], most)
     s.wr(FRAME0, frame0), s.wr(FRAME_STEP, STEP), s.wr(ROLE, role), s.wr(PACKETS, packets)
+    s.wr(RX_ARG, link), s.wr(LINK + RX_FREE, free)
     for k, n in enumerate(lengths):
         s.wr(F0 + k * STEP + 1, 0x12340000 | n)
         s.wr(F0 + k * STEP + WORD, 0)
@@ -223,6 +248,162 @@ def test_a_dropped_block_of_dsp_1_releases_its_packets(built, packets):
     assert s.pc == SLEEP and released == 0 and s.rd(PACKETS) == packets
 
 
+def test_all_receive_buffers_free_runs_the_block_and_leaves_no_debt(built):
+    s, syms, _ = wait(built, 5, free=8)
+    assert s.pc == RUN
+    assert (s.u[I7], s.u[I6], s.u[MODE1]) == (0xc8000, 0xc8010, IRPTEN)
+    assert [k for k in KEEP if s.u[k] != 0x9000 + k] == []
+    assert (s.rd(syms['AY_N']), s.rd(syms['AY_B']), s.rd(syms['AY_M'])) == (0, 0, 8)
+    assert not [a for a, _, _ in s.log if F0 <= a < F0 + 2 * STEP]
+
+
+@pytest.mark.parametrize('free', [7, 1, 0])
+def test_a_held_receive_buffer_drops_the_block_and_leaves_the_debt(built, free):
+    src = open(po.ASM).read()
+    assert f'.equ LATCH,      {LATCH:#x} ' in src and f'.equ FILL,       {FILL} ' in src and 'R0 = -(LATCH + FILL);' in src
+    assert f'.equ NET_BITS,   {NET_BITS} ' in src and f'.equ NET_AT,     {NET_AT} ' in src
+    s, syms, _ = wait(built, 5, free=free)
+    assert s.pc == SLEEP
+    assert (s.rd(syms['AY_N']), s.rd(syms['AY_M']), signed(s.rd(syms['AY_B']))) == (1, 8, -DEBT)
+
+
+def net_block(emu):
+    """Whether a wait that ended at EMUCLK emu is the net's: bits NET_AT.. all 0."""
+    return emu >> NET_AT & ((1 << NET_BITS) - 1) == 0
+
+
+def passes(built, bucket, free, n, busy, slept, third=True, dropped=0, emu=2_000_000):
+    """What n waits in a row do, the bucket and EMUCLK carried from one to the next: 'D' a block dropped, 'R' one run, and
+    the bucket at the end and the waits' ends that were the net's. busy is (after a block that ran, after one dropped) and
+    slept (after a block that ran, after the first block dropped in a row, after a later one): a dropped block's wait begins
+    at once and sleeps to the next release, which is a whole block away from the second on. dropped: the blocks dropped in a
+    row before the first wait."""
+    out, nets = '', []
+    for k in range(n):
+        s, syms, _ = wait(built, bucket, free=free, busy=busy[dropped > 0], slept=slept[min(dropped, 2)], third=third,
+                       emu=emu + busy[dropped > 0])
+        dropped = dropped + 1 if s.pc == SLEEP else 0
+        out += 'D' if dropped else 'R'
+        bucket, emu = signed(s.rd(syms['AY_B'])), s.rd(syms['AY_L'])
+        nets += [k] * net_block(emu)
+    return out, bucket, nets
+
+
+def after_a_drop(built, slept, free=8, third=True):
+    """The wait after a block dropped for the tasks under the audio task, the dropped block's sleep `slept` cycles."""
+    return wait(built, -DEBT, free=free, third=third, busy=60, slept=slept)
+
+
+def test_somebody_still_waiting_after_a_dropped_block_gets_three_more(built):
+    """The work the message asked for, with all receive buffers free again: each whole block of sleep pays 150,000 cycles of
+    FILL, so 3 more blocks go after the first, and then the blocks run with the bucket at 0 again."""
+    seq, bucket, _ = passes(built, -DEBT, 8, 8, busy=(BLOCK, 60), slept=(0, WHOLE, WHOLE), dropped=1)
+    assert seq == 'DDDRRRRR' and bucket == 0
+
+
+@pytest.mark.parametrize('part, more', [(0.02, 4), (0.5, 3), (0.85, 3)])
+def test_a_short_first_sleep_is_made_up_for(built, part, more):
+    """The task runs more than a block late, and the first dropped block's sleep was only the rest of a block: 3 whole
+    blocks follow, 4 when it was next to nothing."""
+    s, syms, _ = after_a_drop(built, int(part * BLOCK))
+    assert s.pc == SLEEP and s.rd(syms['AY_N']) == 1 and -DEBT < signed(s.rd(syms['AY_B'])) < -LATCH
+    seq, bucket, _ = passes(built, signed(s.rd(syms['AY_B'])), 8, 6, busy=(BLOCK, 60), slept=(0, WHOLE, WHOLE), dropped=2)
+    assert seq == 'D' * (more - 1) + 'R' * (7 - more) and bucket == 0
+
+
+def test_the_debt_ends_when_nobody_waits(built):
+    """The work is done: the bucket is put back to its floor, and the next one to wait has that much before a block goes."""
+    s, syms, _ = after_a_drop(built, BLOCK // 10, third=False)
+    assert s.pc == RUN and signed(s.rd(syms['AY_B'])) == BSERVED and s.rd(syms['AY_N']) == 0
+
+
+def test_a_held_message_past_latch_is_dropped_without_reading_the_count(built):
+    s, syms, _ = wait(built, -DEBT, free=7, most=0, busy=60, slept=BLOCK // 10)
+    assert s.pc == SLEEP and (s.rd(syms['AY_N']), s.rd(syms['AY_M'])) == (1, 0)
+    assert -DEBT < signed(s.rd(syms['AY_B'])) < -LATCH
+
+
+def test_messages_held_block_after_block_drop_every_block_until_they_are_taken(built):
+    """The link task does not get to its messages in the dropped blocks (work of other tasks under the audio task before it):
+    when the sleeps have paid one debt the count puts the next, so every block goes until the count is back at its most;
+    before the debt it was one block in about 17, and what waited behind that work waited 17 times as long. Taken, the debt
+    that was left is paid as any other: 3 more blocks after its first while somebody still waits, none once nobody does."""
+    whole = (0, WHOLE, WHOLE)
+    seq, bucket, _ = passes(built, 5, 7, 13, busy=(BLOCK * 103 // 100, 60), slept=whole)
+    assert seq == 'D' * 13 and bucket == -DEBT, 'the 13th is the first of a debt: 1, 5, 9, 13'
+    seq, _, nets = passes(built, bucket, 8, 20, busy=(BLOCK * 103 // 100, 60), slept=whole, dropped=13)
+    assert seq == 'DDD' + 'R' * 17 and not nets
+    s, syms, _ = wait(built, bucket, free=8, third=False, busy=60, slept=WHOLE)
+    assert s.pc == RUN and signed(s.rd(syms['AY_B'])) == BSERVED
+
+
+def net_emu(built, slept=0, **kw):
+    """An EMUCLK at the start of a wait that ends on one of the net's cycles."""
+    s, syms, _ = wait(built, 5, free=8, slept=slept, **kw)
+    return 2_000_000 - (s.rd(syms['AY_L']) & ((1 << NET_AT + NET_BITS) - 1))
+
+
+def test_somebody_waiting_with_nothing_held_gets_one_block_in_512(built):
+    """Nothing from the M4, and a task under the audio task ready block after block at 103%: the block whose wait ends with
+    EMUCLK's bits 4..12 at 0 is dropped, one in 512 as the waits' ends differ from block to block; the whole block of sleep
+    pays its debt, so the next ones run."""
+    s, syms, _ = wait(built, 5, free=8, emu=net_emu(built))
+    assert net_block(s.rd(syms['AY_L']))
+    assert s.pc == SLEEP and (s.rd(syms['AY_N']), signed(s.rd(syms['AY_B']))) == (1, -DEBT)
+    for off in (1 << NET_AT, -1, 5 << NET_AT + 3):
+        s, syms, _ = wait(built, 5, free=8, emu=net_emu(built) + off)
+        assert s.pc == RUN and (s.rd(syms['AY_N']), s.rd(syms['AY_B'])) == (0, 0)
+    total = 0
+    for busy in (BLOCK * 103 // 100 + 37, BLOCK * 104 // 100 + 5, BLOCK * 109 // 100 + 11):    # each a fixed step of EMUCLK
+        seq, _, nets = passes(built, 5, 8, 1024, busy=(busy, 60), slept=(0, WHOLE, WHOLE))
+        drops = [k for k, c in enumerate(seq) if c == 'D']
+        assert [k for k in drops if k - 1 not in drops] == nets, 'the net\'s blocks, each with the 3 after it, and no other'
+        assert len(drops) == 4 * len(nets)
+        total += len(nets)
+    assert 3 <= total <= 12, 'about one in 512 of 3,072'
+
+
+def test_the_net_s_block_is_followed_like_a_held_message_s(built):
+    """Somebody still waiting after the net's block gets the next ones too, as after a held message; nobody waiting ends it."""
+    busy = BLOCK * 109 // 100
+    seq, _, _ = passes(built, 5, 8, 7, busy=(busy, 60), slept=(0, BLOCK // 4, WHOLE), emu=net_emu(built, busy=busy) - busy)
+    assert seq == 'DDDDRRR'
+    s, syms, _ = after_a_drop(built, BLOCK // 4, third=False)
+    assert s.pc == RUN
+
+
+def test_the_net_needs_somebody_waiting_and_an_empty_bucket(built):
+    s, syms, _ = wait(built, 5, free=8, third=False, emu=net_emu(built))
+    assert s.pc == RUN and s.rd(syms['AY_N']) == 0 and signed(s.rd(syms['AY_B'])) == BSERVED
+    s, syms, _ = wait(built, 1_280_000, free=8, emu=net_emu(built))
+    assert s.pc == RUN and s.rd(syms['AY_N']) == 0
+
+
+def test_under_its_share_of_sleep_nothing_is_dropped_whoever_waits(built):
+    """At 91% the tasks under the audio task have 9% of each block, more than the 1/16 they are owed: the bucket fills, with
+    a message held and somebody waiting all the while, and no pending block is counted."""
+    seq, bucket, _ = passes(built, 5, 7, 300, busy=(BLOCK * 91 // 100, 60), slept=(BLOCK * 9 // 100, BLOCK, BLOCK))
+    assert seq == 'R' * 300 and bucket == 1_280_000
+
+
+def test_a_block_that_runs_on_its_bucket_reads_no_count(built):
+    s, syms, _ = wait(built, 1_280_000, free=7, most=0)
+    assert s.pc == RUN and s.rd(syms['AY_M']) == 0
+
+
+def test_the_most_free_buffers_seen_is_learned(built):
+    s, syms, _ = wait(built, 5, free=8, most=0)                    # first look: nothing known yet, so nothing held
+    assert s.pc == RUN and s.rd(syms['AY_M']) == 8
+    s, syms, _ = wait(built, 5, free=9, most=8)
+    assert s.pc == RUN and s.rd(syms['AY_M']) == 9
+
+
+def test_no_link_yet_drops_as_before(built):
+    s, syms, _ = wait(built, 5, free=8, link=0)
+    assert s.pc == SLEEP and s.rd(syms['AY_N']) == 1
+    assert not [a for a, _, _ in s.log if a < 0x100]
+
+
 def test_no_link_no_write(built):
     s, syms, _ = wait(built, 5, frame0=0)
     assert s.pc == SLEEP and s.rd(syms['AY_N']) == 1
@@ -251,11 +432,11 @@ def test_the_bucket_is_capped(built):
 
 def test_worker_time_is_not_credited(built):
     """The busy time before the wait costs 150000 / 16 = 9375: from 9360 the few cycles of the wait itself pay the rest, unless
-    the FFT worker was at work in them."""
+    the FFT worker was at work in them: then the block goes, and leaves its debt."""
     s, syms, _ = wait(built, 9360)
     assert s.pc == RUN and 0 < signed(s.rd(syms['AY_B'])) < 1000 and s.rd(syms['AY_N']) == 0
     s, syms, _ = wait(built, 9360, worker_busy=True)
-    assert s.pc == SLEEP and signed(s.rd(syms['AY_B'])) == 9360 - 9375 and s.rd(syms['AY_N']) == 1
+    assert s.pc == SLEEP and signed(s.rd(syms['AY_B'])) == -DEBT and s.rd(syms['AY_N']) == 1
 
 
 # ------------------------------------------------------------------ the M4

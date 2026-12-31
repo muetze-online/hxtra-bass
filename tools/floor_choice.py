@@ -89,6 +89,7 @@ AUTO = {                    # floor_overlay feature -> whether a build of these 
     'label_color': lambda base, names: bool(names & LABELLED),        # refuses an image with nothing of ours to colour
     'save_fix': lambda base, names: True,
     'store_repair': lambda base, names: True,
+    'hang_guard': lambda base, names: True,
     'edit_keep': lambda base, names: True,
     'update_screen': lambda base, names: True,          # does nothing without a feature on the Home paint
     'nam_title': lambda base, names: base == 'unbound',

@@ -73,10 +73,11 @@ SLOTS = {
 # second (rows 202..), passed the same count, and a Helix Floor with it overwritten hung at the end of its splash screen (2026-12-24).
 # Pieces: (first address, on chip or short-word in DDR2; instructions or parcels; the start of their SHA-256), the same on both bases
 DEAD = {
-    'overload_guard': ((0x616498, 241, '4402de45409c2ee3'),),                                   # 0x105
-    'io_meter': ((0x8d3c1, 21, '061dc4bba339bce5'), (0x60da78, 103, 'f89c4df38995bb64'),        # 0x209, 0x2392
+    'overload_guard': ((0x616498, 241, '4402de45409c2ee3'), (0x60dac6, 25, '1aade7c451910d34'), # 0x105, 0x2392
+                       (0x60cf92, 25, '1e7e9bbef4177958')),                                     # 0x100; the last two behind io_meter's
+    'io_meter': ((0x8d3c1, 21, '061dc4bba339bce5'), (0x60da78, 78, 'bef494f5fea7bd46'),         # 0x209, 0x2392
                  (0x60de64, 123, '2e0d967a893009c9'), (0x60d0cf, 39, '0b6ab68efa071055'),       # 0x209, 0x100
-                 (0x8d0a5, 38, 'ae998841140bd1c3'), (0x60cf7d, 46, 'b6a105c0972df03a'),         # 0x100, 0x100
+                 (0x8d0a5, 38, 'ae998841140bd1c3'), (0x60cf7d, 21, '0a9ff352ae943c0a'),         # 0x100, 0x100
                  (0x6163cc, 46, 'f8263f88510468ec')),                                           # 0x105
 }                                                    # free: 0x610a72 102 parcels (0x207), 0x60ed64 66 (0x45e)
 # A guard: R0 is saved and loaded in pairs, so in SIMD mode both halves come back and see the same flag

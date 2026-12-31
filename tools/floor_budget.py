@@ -77,8 +77,8 @@ NEEDS = {
     'midi_block': dict(m4=796, meta=49_860, db=1_260),
     # Off for the VOLUME knob (patch_floor_volume_off): a range and a text in place, nothing to count
     'volume_off': dict(),
-    # Overload Guard (patch_floor_overload): DSP code in Block 3 and its LDR blocks, the notice's M4 code; measured 2026-12-24
-    'overload_guard': dict(entry2=472, block3=113, m4=396),
+    # Overload Guard (patch_floor_overload): DSP code in Block 3 and its LDR blocks, the notice's M4 code; measured 2026-12-31
+    'overload_guard': dict(entry2=604, block3=146, m4=396),
     # I/O Meters (patch_floor_iometer): DSP code in Block 3 and its LDR blocks, the display's M4 code, both DSP apps' blobs in Entry 5; measured
     # 2026-12-26
     'io_meter': dict(entry2=900, block3=234, m4=2_612, db=21_800),
@@ -102,13 +102,15 @@ NEEDS = {
     'menu': dict(m4=3_000),
     # virtual settings (patch_floor_virtual): the engine and 40 B a setting, for up to 28 of them; 25 take 1 876 B (2026-12-27)
     'virtual': dict(m4=2_000),
-    # Edit Keep (patch_floor_edit_keep): its code and its 32 notes (3 968 B) behind segment 0 of Entry 0; measured 2026-12-30 on
+    # Edit Keep (patch_floor_edit_keep): its code and its 32 notes (3 968 B) behind segment 0 of Entry 0; measured 2026-12-31 on
     # both bases
-    'edit_keep': dict(m4=4_792),
+    'edit_keep': dict(m4=4_808),
     # the preset store's repair (patch_floor_store_repair): its code behind segment 0 of Entry 0; measured 2026-12-30
     'store_repair': dict(m4=132),
     # the update screen's check (patch_floor_update_screen): its code behind segment 0 of Entry 0; measured 2026-12-30
     'update_screen': dict(m4=36),
+    # Hang Guard (patch_floor_hang_guard): its code and the Requests task's stack (8 192 B) behind segment 0 of Entry 0; measured 2026-12-31
+    'hang_guard': dict(m4=8_308),
     # the NAM block's title (patch_floor_nam_title), on the Unbound base only; measured 2026-12-30
     'nam_title': dict(m4=168),
     # DSP costs in the model browser (patch_floor_dsp_browser): its code and its list's widgets behind segment 0 of Entry 0
