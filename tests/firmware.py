@@ -2,6 +2,7 @@
 
 Each helper skips the test when HX_STOMP_HXF is not set; mark the test `firmware` too, so the default run reports it as skipped."""
 import contextlib
+import dataclasses
 import functools
 import os
 import struct
@@ -9,6 +10,7 @@ import struct
 import pytest
 
 import features
+import menu_order
 import patch_amp as pa
 import patch_menu as pm
 
@@ -41,6 +43,11 @@ def menu_entry0(e0, *args, **kw):
     return pm.menu_entry0(e0, *args, others=stock_entry, **kw)
 
 
+def own_sections():
+    """The HX Stomp's menu layout without tools/menu_order.py: each feature in the section its module names."""
+    return dataclasses.replace(pm.STOMP_MENU, order=None)
+
+
 def without_gr(mods=None):
     """The features but the GR meter, which is in every build: for a test of a build without it."""
     return [m for m in (features.load() if mods is None else mods) if features.name(m) != 'gr']
@@ -56,9 +63,9 @@ def reader(e0):
     return read
 
 
-def built(env, mods=None, ids=None):
+def built(env, mods=None, ids=None, layout=None):
     """(read, the names of the features built in) of the stock Entry 0 with the features env turns on."""
-    new, on = menu_entry0(stock_e0(), mods, env, ids)
+    new, on = menu_entry0(stock_e0(), mods, env, ids, layout=layout)
     return reader(new), [features.name(m) for m in on]
 
 
@@ -77,7 +84,7 @@ def built_e0(env, mods=None, ids=None):
 
 def assert_virtual(e0, feature, setting):
     """That Entry 0 e0 serves feature's setting as a virtual setting: GET_VALUE is the engine's, whose table holds the setting's ID,
-    field, max and default as tools/setting_ids.py VIRTUAL gives them, and whose labels hold its label; a setting with removed choices
+    field, max and default as tools/setting_ids.py VIRTUAL gives them, and whose labels hold its label (its module's or tools/menu_order.py's); a setting with removed choices
     also has its mask in the removed-choices table."""
     import setting_ids
     name = f'{features.name(feature)}.{setting.key}'
@@ -89,7 +96,8 @@ def assert_virtual(e0, feature, setting):
     if setting.removed:
         mask = sum(1 << n for n in setting.removed)
         assert struct.pack('<HH', vid, mask) in e0, f'{name}: no removed-choices entry'
-    assert setting.label.ljust(pm.VIRTUAL_LABEL_LEN, b'\0') in e0, f'{name}: no label'
+    labels = {setting.label, menu_order.LABELS.get(name, setting.label)}      # without the order, and with it
+    assert any(label.ljust(pm.VIRTUAL_LABEL_LEN, b'\0') in e0 for label in labels), f'{name}: no label'
 
 
 @contextlib.contextmanager

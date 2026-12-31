@@ -4,7 +4,8 @@ A feature module may have:
   FLAG       the environment variable that turns it on (HX_BPM=1 python3 build.py ...), a tuple of them (on when any is set), or
              None (the default) for always on; any non-empty value turns it on, and apply(p) reads the value with p.input(FLAG)
   INPUTS     Input()s: the environment variables it reads besides FLAG, or FLAG itself to give its value a kind
-  ORDER      its turn among the features (default 100): the order of their Global Settings sections and of their handlers on a shared hook
+  ORDER      its turn among the features (default 100): the order of their handlers on a shared hook, and of the Global Settings
+             sections of those tools/menu_order.py does not place (it goes before MENU, TITLE and ICON)
   CONFLICTS  names of features it cannot be built with
   WEB        True (the default): every web page build has it; 'opt-in': a checkbox on the page, off until ticked; 'dsp': a checkbox in
              the page's DSP features, which share Block 3 with NAM A2 Lite's slots (tools/block3.py FEATURES places its code); False:

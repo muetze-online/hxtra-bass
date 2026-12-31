@@ -15,7 +15,7 @@ import patch_menu as pm
 import setting_ids
 import usb_commands
 from features import Setting
-from firmware import branch_target, built, menu_entry0, reader, stock, stock_e0, without_gr
+from firmware import branch_target, built, menu_entry0, own_sections, reader, stock, stock_e0, without_gr
 
 MODS = features.load()
 SETTINGS = {f'{features.name(m)}.{s.key}': s for m in MODS for s in getattr(m, 'SETTINGS', ())}
@@ -318,9 +318,10 @@ def test_a_feature_with_settings_and_a_shared_hook_builds():
 
 @pytest.mark.firmware
 def test_each_feature_is_a_category_with_its_title_and_icon():
-    """BPM and breathing line are categories 6 and 7 (in ORDER), each with its TITLE, ICON, page count and own table; long press
+    """Without the HX Stomp's menu order, BPM and breathing line are categories 6 and 7 (in ORDER), each with its TITLE, ICON, page count and own table; long press
     stays in Footswitches; navigation now ends at 7."""
-    read, on = built({'HX_BPM': '1', 'HX_LONG_PRESS': '1', 'HX_BREATHING_LINE': '1'}, without_gr())     # GR's own category left out
+    env = {'HX_BPM': '1', 'HX_LONG_PRESS': '1', 'HX_BREATHING_LINE': '1'}
+    read, on = built(env, without_gr(), layout=own_sections())      # GR's own category left out
     assert on[:6] == ['bpm', 'breathing_line', 'edit_keep', 'fs_xl_ids', 'hang_guard', 'long_press']
     arrays = {key: struct.unpack('<I', read(lits[0], 4))[0] for key, (_, lits) in pm.ARRAYS.items()}
     names = [read(struct.unpack('<I', read(arrays['names'] + 4 * cat, 4))[0], pm.TITLE_LEN).split(b'\0')[0] for cat in range(8)]
@@ -362,16 +363,15 @@ STOCK_TABLES = (0x28e3b540, 0x28e3b5b8)     # every category's page table, from 
 def page_table(read, cat, site='lookup', layout=pm.STOMP_MENU):
     """The table a built dispatch cave loads for cat: its movw/movt after the cmp/beq for cat."""
     cave = branch_target(layout.sites[site][0], read(layout.sites[site][0], 4))
-    code = read(cave, 64)
-    at = next(i for i in range(0, 60, 2) if code[i:i + 2] == bytes([cat, 0x28 + layout.sites[site][1]]))
-    target = at + 2 + 4 + 2 * code[at + 2] + 2   # the beq's target, past the ldrb page
-    lo, hi = struct.unpack_from('<2I', code, target)
+    at = next(i for i in range(0, 156, 2) if read(cave + i, 2) == bytes([cat, 0x28 + layout.sites[site][1]]))
+    target = at + 2 + 4 + 2 * read(cave + at + 2, 1)[0] + 2   # the beq's target, past the ldrb page
+    lo, hi = struct.unpack('<2I', read(cave + target, 8))
     imm = lambda w: ((w >> 16 & 0xff) | (w >> 28 & 7) << 8 | (w >> 10 & 1) << 11 | (w & 0xf) << 12)
     return imm(lo) | imm(hi) << 16
 
 
 @pytest.mark.firmware
-@pytest.mark.parametrize('category', ['Ins/Outs', 'Footswitches', 'Displays'])
+@pytest.mark.parametrize('category', sorted(pm.XL_MENU.categories))
 def test_xl_stock_categories_keep_their_settings_when_extended(category):
     path = os.environ.get('HX_STOMP_XL_HXF')
     if not path:
@@ -406,20 +406,20 @@ def test_footswitches_gets_the_hold_and_function_pages_and_other_categories_stay
     assert read(pm.NAV_CMP, 2) == pm.NAV_CMP_STOCK, 'no feature with a category of its own: navigation stays stock'
     ids = setting_ids.by_name()
     hold = tuple(ids[f'long_press.fs{n}'] for n in range(1, 6))
-    functions = tuple(ids[f'long_press.fs{n}_function'] for n in range(6, 11)) + (ids['long_press.hold_time'],)
-    for site in pm.SITES:      # FS5 Function's page takes FS1 and FS2 Hold, then FS3..FS5 Hold, FS6..FS10 Function, Hold Time
+    functions = (ids['long_press.hold_time'],) + tuple(ids[f'long_press.fs{n}_function'] for n in range(6, 11))
+    for site in pm.SITES:      # FS5 Function's page takes FS1 and FS2 Hold, then FS3..FS5 Hold, Hold Time, FS6..FS10 Function
         assert struct.unpack('<15H', read(page_table(read, 2, site), 30)) == FS_STOCK_IDS[:4] + hold + functions, site
 
 
 @pytest.mark.firmware
-def test_a_feature_category_and_footswitches_pages_together():
-    read, _ = built({'HX_LONG_PRESS': '1', 'HX_BPM': '1'})
+def test_displays_and_footswitches_pages_together():
+    read, _ = built({'HX_LONG_PRESS': '1', 'HX_BPM': '1'}, without_gr())
     pages = struct.unpack('<I', read(pm.ARRAYS['pages'][1][0], 4))[0]
-    assert struct.unpack('<7I', read(pages, 28)) == (3, 4, 5, 1, 4, 1, 1)
+    assert struct.unpack('<6I', read(pages, 24)) == (3, 4, 5, 1, 4, 2)
     ids = setting_ids.by_name()
-    assert struct.unpack('<3H', read(page_table(read, 6), 6)) == tuple(ids[f'bpm.{k}'] for k in ('font', 'color', 'dot'))
-    assert struct.unpack('<11H', read(page_table(read, 2) + 8, 22)) == tuple(ids[f'long_press.fs{n}'] for n in range(1, 6)) + tuple(
-        ids[f'long_press.fs{n}_function'] for n in range(6, 11)) + (ids['long_press.hold_time'],)
+    assert struct.unpack('<3H', read(page_table(read, 5) + 6, 6)) == tuple(ids[f'bpm.{k}'] for k in ('font', 'color', 'dot'))
+    assert struct.unpack('<11H', read(page_table(read, 2) + 8, 22)) == tuple(ids[f'long_press.fs{n}'] for n in range(1, 6)) + (
+        ids['long_press.hold_time'],) + tuple(ids[f'long_press.fs{n}_function'] for n in range(6, 11))
 
 
 @pytest.mark.firmware

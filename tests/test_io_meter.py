@@ -503,17 +503,16 @@ def test_build_hooks_and_serves_the_setting():
 
 
 @pytest.mark.firmware
-def test_the_settings_follow_the_exp_display_in_displays():
+def test_the_settings_follow_the_gr_meter_in_meters():
     import patch_menu as pm
     from firmware import built
     from test_hxtra import page_table
     ids = setting_ids.by_name()
     read, on = built({'HX_TAP_COLOR': '1', 'HX_PRESET_COLOR': '1', 'HX_EXP_DISPLAY': '1', io.FLAG: '1'})
     assert 'io_meter' in on
-    want = (25, ids['tap_color.color'], pm.EMPTY_SLOT, ids['preset_color.color'], ids['preset_color.this'], ids['exp_display.left'],
-            ids['exp_display.right'], ids['io_meter.show'], ids['io_meter.number'])
+    want = (ids['gr.seg_size'], ids['gr.show_db'], pm.EMPTY_SLOT, ids['io_meter.show'], ids['io_meter.number'], pm.EMPTY_SLOT)
     for site in pm.SITES:
-        assert struct.unpack('<9H', read(page_table(read, 5, site), 18)) == want, site
+        assert struct.unpack('<6H', read(page_table(read, 6, site), 12)) == want, site
 
 
 @pytest.mark.firmware

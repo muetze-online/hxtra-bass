@@ -841,17 +841,17 @@ class Settings(dt.Unit):
         fns, holds = functions()
         super().__init__(FakeSession(), FakeOcr(HOME))
         self.pages = {
-            'BPM Display': [[Knob('Font Size', ('XL', 'L', 'M', 'S', 'Off'), 'M')]],
             'Displays': [[Knob('LED Ring', ('Dim', 'Bright'), 'Dim', 1), Knob('Tap LED Color', dt.tap_colours(), 'Rainbow')],
                          [Knob('Preset LED Color', ('Red', 'DkOrange', 'LtOrange', 'Yellow', 'Green', 'Teal', 'Blue', 'Violet', 'Pink',
-                                                    'White'), 'Violet')]],
-            'Breathing Line': [[Knob('Speed', ('1', '2'), '2'),
-                                Knob('Type', ('Off', 'Steady', 'Breathe', 'Cylon', 'Comet', 'Heart', 'Sparkle'), 'Comet')]],
+                                                    'White'), 'Violet')],
+                         [Knob('BPM Font Size', ('XL', 'L', 'M', 'S', 'Off'), 'M')],
+                         [Knob('Breathing Type', ('Off', 'Steady', 'Breathe', 'Cylon', 'Comet', 'Heart', 'Sparkle'), 'Comet'),
+                          Knob('Breathing Speed', ('1', '2'), '2')]],
             'Footswitches': [[Knob(f'FS{n} Hold', holds, holds[n], default=holds[0]) for n in (1, 2, 3)],
                              [Knob('FS6', fns, 'Bank Dn', default=fns[1]), Knob('Snapshot BankSel', ('Hold', 'Tap'), 'Tap')]],
             'Ins/Outs': [[Knob('Volume Controls', dt.VOLUME_VALUES, 'Main+HP')]],
-            'Instrument': [[Knob('Active Instr', ('Bass 1', 'Bass 2', 'Bass 3'), 'Bass 2'),
-                            Knob('Instr Level', [f'{v / 2:.1f}dB' for v in range(-10, 11)], '1.5dB')]]}
+            'LoXtra': [[Knob('Active Instr', ('Bass 1', 'Bass 2', 'Bass 3'), 'Bass 2'),
+                        Knob('Instr Level', [f'{v / 2:.1f}dB' for v in range(-10, 11)], '1.5dB')]]}
         self.where, self.page, self.mode, self.eq = None, 0, 0, False
         self.actions, self.fail, self.stuck, self.tapped = 0, fail, stuck, []
 
@@ -908,12 +908,12 @@ class Settings(dt.Unit):
         if self.eq:
             return dt.lines_of(json.loads(ocr_reply([('Global EQ', 10, 4, 120, 24)])))
         if not self.where:
-            off = self.knob('BPM Display', 'Font Size').shown == 'Off'
+            off = self.knob('Displays', 'BPM Font Size').shown == 'Off'
             return dt.lines_of(json.loads(ocr_reply(HOME[1:] if off else [('120', 0, 3, 20, 14)] + HOME[1:])))
         return dt.lines_of(json.loads(ocr_reply([(k.label, 107 * i + 20, 205, 60, 16) for i, k in enumerate(self.knobs())])))
 
     def pixels(self, region, img=None):
-        still = self.knob('Breathing Line', 'Type').shown == 'Off'
+        still = self.knob('Displays', 'Breathing Type').shown == 'Off'
         self.s.frames += 1
         return np.full((2, 2, 3), 0 if still else self.s.frames)
 
@@ -989,7 +989,7 @@ def test_a_case_that_fails_at_any_of_its_control_actions_puts_every_setting_back
 
 def test_bpm_taps_the_old_tempo_again_after_a_failure(footswitches):
     u = Settings()
-    u.knob('BPM Display', 'Font Size').at = 0
+    u.knob('Displays', 'BPM Font Size').at = 0
     real = u.read
     u.read = lambda img=None: [ln for ln in real() if not (u.tapped and ln.text == '120')]
     with pytest.raises(dt.Fail, match='the tempo reads 0'):
@@ -1000,10 +1000,12 @@ def test_bpm_taps_the_old_tempo_again_after_a_failure(footswitches):
 def test_a_setting_that_reads_none_of_its_values_is_not_turned():
     u = Settings()
     u.value = lambda knob: 'M7'
+    turns = []
+    u.turn = lambda name, clicks, settle=0: turns.append(name)
     with pytest.raises(dt.Fail, match="reads 'M7'.*nothing was turned"):
-        with dt.setting(u, 'BPM Display', 1, 'Off', ('XL', 'L', 'M', 'S', 'Off')):
+        with dt.setting(u, 'Displays', dt.BPM_FONT, 'Off', ('XL', 'L', 'M', 'S', 'Off')):
             pytest.fail('the case ran')
-    assert u.actions == 1 and u.left == []
+    assert turns == [] and u.left == []
 
 
 def a_settings_run(monkeypatch, tmp_path, u, cases, **kw):
@@ -1090,7 +1092,7 @@ def test_a_kill_puts_the_unit_back_before_it_ends(monkeypatch, tmp_path, footswi
     before, was = u.state(), signal.getsignal(signal.SIGTERM)
 
     def killed(u):
-        with dt.setting(u, 'BPM Display', 1, 'Off', ('XL', 'L', 'M', 'S', 'Off')):
+        with dt.setting(u, 'Displays', dt.BPM_FONT, 'Off', ('XL', 'L', 'M', 'S', 'Off')):
             signal.raise_signal(signal.SIGTERM)
     a_settings_run(monkeypatch, tmp_path, u, {})
     monkeypatch.setattr(dt, 'CASES', [('killed', '', killed)])

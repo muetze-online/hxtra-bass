@@ -1,4 +1,4 @@
-"""Instrument Level: Global Settings > Instrument, for a player with several basses. Active Instr. picks one of seven instruments,
+"""Instrument Level: Global Settings > LoXtra, for a player with several basses. Active Instr. picks one of seven instruments,
 Instr. Level sets that instrument's own level (-15..+15 dB in 0.5 dB steps, a click 0 dB), so every preset gets the same signal
 from each. A preset's Guitar Pad (Input block) can hold a level too, -12..+12 dB, instead of the pad. M4 only: src/m4/inst_level.s
 sends the sum (at most +20 dB) to the app's inputGain.0 and .1, which the stock firmware has and never sets, for each path whose

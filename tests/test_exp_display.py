@@ -398,13 +398,12 @@ def test_off_by_default():
 
 
 @pytest.mark.firmware
-def test_settings_follow_preset_led_colors_in_displays():
+def test_settings_take_the_second_page_of_exp_pedals():
     read, _ = built({'HX_TAP_COLOR': '1', 'HX_PRESET_COLOR': '1', 'HX_EXP_DISPLAY': '1'})
     ids = setting_ids.by_name()
-    want = (25, ids['tap_color.color'], pm.EMPTY_SLOT, ids['preset_color.color'], ids['preset_color.this'], ids['exp_display.left'],
-            ids['exp_display.right'], pm.EMPTY_SLOT, pm.EMPTY_SLOT)
+    want = (66, 71, pm.EMPTY_SLOT, ids['exp_display.left'], ids['exp_display.right'], pm.EMPTY_SLOT)
     for site in pm.SITES:
-        assert struct.unpack('<9H', read(page_table(read, 5, site), 18)) == want, site
+        assert struct.unpack('<6H', read(page_table(read, 3, site), 12)) == want, site
 
 
 def chains_of(env, monkeypatch, owned=None, mods=None):

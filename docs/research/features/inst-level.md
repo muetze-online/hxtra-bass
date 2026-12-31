@@ -4,7 +4,7 @@ A level for each of seven instruments, picked in Global Settings, and a preset's
 
 ## What it does
 
-- **Global Settings > Instrument**: Active Instr. (seven names, `Inst 1`..`Inst 7` at first; a press opens the stock name editor, eight characters), Instr. Level (-15..+15 dB in 0.5 dB steps, a press sets 0 dB). The Helix Floor has the same two knobs.
+- **Global Settings > LoXtra**: Active Instr. (seven names, `Inst 1`..`Inst 7` at first; a press opens the stock name editor, eight characters), Instr. Level (-15..+15 dB in 0.5 dB steps, a press sets 0 dB). The Helix Floor has the same two knobs.
 - **Guitar Pad of a preset** (Input block, setting `0x86`): Global, Off, On as in the stock firmware, then -12..-0.5 and +0.5..+12 dB. With a dB value the analog pad is off, even while the global one is on.
 - **The sum** of both goes to the DSP, at most +20 dB. Return and USB as a path's source get 0 dB, and the dry USB pair (5/6) stays as it comes from the converter.
 - Everything at its default sends 0 dB, the value the stock app has.

@@ -318,11 +318,11 @@ def test_build_serves_label_color_as_a_virtual_setting():
 
 @pytest.mark.firmware
 def test_label_color_takes_the_empty_slot_beside_tap_led_color_and_later_settings_keep_their_pages():
-    read, _ = built({'HX_LABEL_COLOR': '1', 'HX_TAP_COLOR': '1', 'HX_PRESET_COLOR': '1', 'HX_EXP_DISPLAY': '1'})
+    read, _ = built({'HX_LABEL_COLOR': '1', 'HX_TAP_COLOR': '1', 'HX_PRESET_COLOR': '1'})
     want = (25, IDS['tap_color.color'], IDS['label_color.color'], IDS['preset_color.color'], IDS['preset_color.this'],
-            IDS['exp_display.left'], IDS['exp_display.right'], pm.EMPTY_SLOT, pm.EMPTY_SLOT)
+            pm.EMPTY_SLOT)
     for site in pm.SITES:
-        assert struct.unpack('<9H', read(page_table(read, 5, site), 18)) == want, site
+        assert struct.unpack('<6H', read(page_table(read, 5, site), 12)) == want, site
 
 
 def category_tables(read):
@@ -350,7 +350,7 @@ def test_every_other_setting_keeps_its_page_and_slot_in_a_build_with_every_featu
     without = category_tables(built({k: v for k, v in env.items() if k != lc.FLAG})[0])
     with_ = category_tables(built(env)[0])
     assert with_.keys() == without.keys(), 'no category or page added'
-    assert {cat for cat, _ in with_} >= {0, 2, 5, 6}, 'Ins/Outs, Footswitches, Displays and the feature sections are read'
+    assert {cat for cat, _ in with_} >= {0, 1, 2, 3, 5, 6, 7}, 'every section that gets settings is read'
     for key, ids in with_.items():
         changed = [(i, a, b) for i, (a, b) in enumerate(zip(without[key], ids)) if a != b]
         if key[0] == 5:

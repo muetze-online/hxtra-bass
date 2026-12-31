@@ -323,7 +323,7 @@ def calls_to(data, base, target):
 
 
 @pytest.mark.firmware
-@pytest.mark.parametrize('long_press, offset', [(False, 9), (True, 23)])
+@pytest.mark.parametrize('long_press, offset', [(False, 9), (True, 24)])
 def test_xl_builds_looper_settings(long_press, offset):
     path = os.environ.get('HX_STOMP_XL_HXF')
     if not path:
@@ -1075,10 +1075,10 @@ def test_build_serves_both_settings_as_virtual_settings(setting):
 @pytest.mark.parametrize('flags, ids, pages', [
     (('HX_LOOPER',), (17, 97, 98, 99, 0xe7, 0xe8), 2),                          # page 2, beside FS5 Function
     (('HX_LONG_PRESS', 'HX_LOOPER'),
-     (17, 97, 98, 99) + tuple(range(0xd2, 0xd7)) + tuple(range(0xda, 0xdf)) + (0xfc, 0xe7, 0xe8, pm.EMPTY_SLOT), 6),
+     (17, 97, 98, 99) + tuple(range(0xd2, 0xd7)) + (0xfc,) + tuple(range(0xda, 0xdf)) + (0xe7, 0xe8, pm.EMPTY_SLOT), 6),
 ])
 def test_the_settings_take_the_next_footswitches_slots(flags, ids, pages):
-    """After long press's Holds, Functions and Hold Time, when it is built: the first two slots of page 6."""
+    """After long press's Holds, Hold Time and Functions, when it is built: the first two slots of page 6."""
     read = reader(_built(flags))
     for site in pm.SITES:
         assert struct.unpack(f'<{len(ids)}H', read(page_table(read, 2, site), 2 * len(ids))) == ids, site
