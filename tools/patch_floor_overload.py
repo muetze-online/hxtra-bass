@@ -11,10 +11,9 @@ leaves screen and USB hanging until the unit is switched off.
            the DSP streams' receive callback, which reads the DSPs' counts, and the short message's tick, which shows the notice
 
 No setting, as on the HX Stomp. Nothing else enters either, so it goes at any place among the features.
-Checked 2026-12-31: tests/test_floor_overload.py (both emulators, on the built images of both bases). Before the choice of blocks
-(2026-12-31), run on a unit beside NAM
-2026-12-26: overload on path 1, path 2 and with Link; on the stock base 2026-12-30 the notice at a first count
-written into the memory, no real overload."""
+Checked 2026-12-31: tests/test_floor_overload.py (both emulators, on the built images of both bases). Run
+on a unit beside NAM: overload on path 1, path 2 and with Link, 2026-12-26 before the choice of blocks and 2026-12-31 from RAM with
+it. On the stock base 2026-12-30, before it: the notice at a first count written into the memory, no real overload."""
 import hashlib
 import os
 import struct

@@ -15,7 +15,8 @@ Not here: the HX Stomp's third part. Its key queue, whose put stops the unit whe
 0x2808b668 calls the listeners itself, and none of its bkpts is outside an assert). docs/research/features/hang-guard.md.
 
 M4 only: one module behind Entry 0's segment 0 (patch_floor_mirror.add_code) and the vectors. No setting; both bases.
-Checked 2026-12-31: tests/test_floor_hang_guard.py (emulator, on the built image)."""
+Checked 2026-12-31: tests/test_floor_hang_guard.py (emulator, on the built image). Run on a unit from RAM beside NAM: restarts after a
+crash, the stop at the third in a row, 4116 B of the larger stack used."""
 import os
 import struct
 
