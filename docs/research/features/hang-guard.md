@@ -40,6 +40,14 @@ The fix gives the request task `STACK` bytes (8 KB) in the code cave, aligned to
 
 On a unit, the all-in 1223b with only this stack added was RAM-run twice, each time selecting preset 002 over USB 21 s after it answered, the select that stopped 1223b alone. Both times every request answered, the unit stayed on USB, and a select of preset 120 15 s later answered too. The HX Stomp XL's stack was not run on a unit.
 
+## A notify message the pool cannot give [the fault: verified on unit, 2026-12-28, HX Stomp, RAM runs with a fault note read back; the fix: verified offline, tests/test_hang_guard.py, and on unit, 2026-12-28, HX Stomp, RAM run]
+
+The notify builder (`0x28e13914`, HX Stomp XL `0x28e19d3c`) takes a message from its pool with `0x28d93884`, which gives 0 when none is free, and then calls the block allocator `0x28d93b1c` (HX Stomp XL `0x28d962cc`) on it at `0x28e13932` (HX Stomp XL `0x28e19d5a`) without checking. A message goes back to the pool only once the host reads it, so a USB host that holds the notify stream open without reading it empties the pool; the next event then makes the allocator read the pool through address 0, and the lock it takes there (`0x40`) is unaligned, which faults. Stock hangs there (the hang `tools/hx_ctl.py` notes at its 31st unread preset write); with the restart below, the unit restarts. HX Edit reads notify and never gets there.
+
+On a unit, the v2.0 release candidate restarted at cc_snap_lit's first FS1 tap in 8 boots of 8, with a host holding notify unread; the fault note read back put the fault in the mutex lock, called from the builder.
+
+The fix points the builder's call at `hg_notify_blocks`, which answers a null message with -1, as the allocator answers when no block is free. The builder then returns 0, the listener 2, and the fan-out keeps the event until the host reads. The build expects the allocator's stock first bytes and the stock `bl` on both units. With it, the same check passed 3 times of 3 with no restart, and notify went on flowing.
+
 ## The restart [verified offline: tests/test_hang_guard.py; on unit, 2026-12-27, HX Stomp, RAM runs of the all-in 1223b with this restart added]
 
 Other stops end in the same loop. The stock HardFault vector (`0x1000000c`) points at `0x100009e5`: with HFSR's DEBUGEVT set (a `bkpt` with no debugger) it clears the bit and adds 2 to the word at `r0 + 0x18`, then returns. Nothing points `r0` at the exception's frame, so the return goes back to the same `bkpt`; with any other fault it spins in a `b .`. The stock `bkpt`s are about 25, mostly asserts of the form `cpsid i; bkpt; b .`, such as the scheduler's check of a task's stack (`0x10000770`). With interrupts off the tick stops too, so the key queue's fix above cannot help.
