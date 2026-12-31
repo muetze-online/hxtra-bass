@@ -1211,9 +1211,9 @@ sf_write_ok:
     movs r0, #0
 sf_write_out:
     pop {r3-r9, pc}
-sf_write_refuse:
-    mvn r0, #-REFUSED - 1
-    b sf_write_out
+sf_write_refuse:                    @ stock has opened the preset's place, but voids the older of its two copies with FILE_WRITE's
+    mvn r0, #-REFUSED - 1           @ first byte only: refused before that, the place keeps its preset (test_hxedit_snapshots_stock.py).
+    b sf_write_out                  @ Write preset with a name has set that name in the preset list by then
 sf_write_stock:
     pop {r3-r9, lr}
     ldr r3, =FILE_WRITE
