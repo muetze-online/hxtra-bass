@@ -232,11 +232,14 @@ kw:                                     // I4 16 samples, left past them; I5 a c
       F7 = F5 + F1;
       F0 = F0 * F0;
 k_loop: F14 = F14 + F0;
+    DM(4, I5) = F14;
+    F1 = F14 - F14;                     // 0 while the sum is finite
+    IF NE JUMP k_rest;                  // a NaN or an infinity came: the state from before its block stays, for the next window
     DM(0, I5) = F2;
     DM(1, I5) = F3;
     DM(2, I5) = F6;
     DM(3, I5) = F7;
-    DM(4, I5) = F14;
+k_rest:
     R3 = DM(IO_SAVE + 8);
     R5 = DM(IO_SAVE + 9);
     R6 = DM(IO_SAVE + 10);

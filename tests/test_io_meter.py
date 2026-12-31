@@ -310,9 +310,9 @@ def test_frame_words_are_not_the_gr_meters():
 
 
 def test_size_and_cost():
-    assert pi.dsp_size() == (46, 210)
-    assert block3.cost(io.FLAG) == 3 * 105 + 3 * 16 == 363
-    assert block3.ENTRY2[io.FLAG] == 1600
+    assert pi.dsp_size() == (46, 212)
+    assert block3.cost(io.FLAG) == 3 * 106 + 3 * 16 == 366
+    assert block3.ENTRY2[io.FLAG] == 1612
 
 
 # The K-weighted sums
@@ -334,6 +334,30 @@ def test_the_sums_are_the_k_filters_squares(dsp):
             want.append(total)
         for got, ref in zip(sums(s), want):
             assert got == pytest.approx(ref, rel=2e-3), f'window {w}'
+
+
+@pytest.mark.parametrize('bits', [0x7FC00000, 0xFFFFFFFF, 0x7F800000, 0xFF800000])
+@pytest.mark.parametrize('where, at', [('input', IN_L + 7), ('input', IN_R + 15), ('output', OUT + 0x100 + 2), ('output', OUT + 0x100 + 31)])
+def test_a_sample_that_is_not_finite_does_not_stay_in_the_k_filter(where, at, bits):
+    """One NaN or infinity: its window's sum is lost, and the windows after it measure as if it had never come."""
+    def run(bad):
+        s, syms = build()
+        got = []
+        for w in range(4):
+            for k in range(WIN):
+                if bad and w == 1 and k == 30:
+                    good = s.rd(at)
+                    s.wr(at, bits)
+                    block(s, syms)
+                    s.wr(at, good)
+                else:
+                    block(s, syms)
+            got.append(sums(s)[where == 'output'])
+        return got
+    clean, got = run(False), run(True)
+    assert got[0] == clean[0]
+    assert math.isfinite(got[2]) and got[2] == pytest.approx(clean[2], rel=0.02)
+    assert got[3] == pytest.approx(clean[3], rel=0.002)
 
 
 def test_a_full_scale_997_hz_sine_reads_minus_3_lufs(dsp):
