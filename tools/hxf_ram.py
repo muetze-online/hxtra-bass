@@ -18,10 +18,10 @@ the stock bootloader checks it. Every other entry is compared with the stock
 .hxf sector by sector; the sectors that differ become an overlay in SDRAM, and
 two 8-byte jumps put into the application send its eMMC reads and writes
 through src/ramboot/ramboot_hook.c, which serves those sectors from SDRAM. This
-needs the unit's eMMC to hold the stock firmware given with --stock (or this
-same build, or the build given with --installed): `run` checks that first (CRC of every sector the overlay leaves to
-the card, per changed entry) when the loader could start the eMMC, unless
---no-emmc-check.
+needs the unit's eMMC to hold the stock firmware given with --stock, or the
+build given with --installed: `run` checks that first (CRC of every sector of
+each changed entry, as far as the installed entry reaches, the overlay's
+sectors included) when the loader could start the eMMC, unless --no-emmc-check.
 
 Writes the application makes (presets, settings, imported IRs) go to SDRAM by
 default and are gone at power-off (--writes ram); --writes pass lets those
