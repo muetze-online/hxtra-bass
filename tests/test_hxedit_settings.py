@@ -584,6 +584,7 @@ def test_load_command_in_hx_edit():
         pytest.skip('HX_EDIT_APP is not set')
     import hxedit_globals
     import hxedit_rows
+    import hxedit_snaps
     with open(hxedit_patch.program(app), 'rb') as f:
         data = f.read()
     hs.known(data)
@@ -593,3 +594,4 @@ def test_load_command_in_hx_edit():
     assert set(slices) == {'arm64', 'x86_64'} and all(hs._loaded(new, s) for s, _, _ in slices.values())
     assert hxedit_globals.state(new) == hxedit_globals.state(data)
     assert hxedit_rows.patch(new)[2] == hxedit_rows.patch(data)[2]
+    assert hxedit_snaps.state(new) == hxedit_snaps.state(data)     # the load command leaves room for the snapshots' code

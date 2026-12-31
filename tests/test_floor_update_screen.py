@@ -107,17 +107,10 @@ def test_tempo_on_the_update_screen(m4emu, base):
     assert pixels('bpm,update_screen', 1) == 0
 
 
-def test_after_every_home_paint():
-    """A feature that takes the Home paint after this one would draw on the update screen again."""
-    order = list(fo.FEATURES)
-    for name in ('dsp_meter', 'bpm', 'gr', 'preset_color', 'io_meter', 'exp_display'):
-        assert order.index(name) < order.index('update_screen')
-
-
-@pytest.mark.parametrize('names', [','.join(fo.FEATURES)], ids=['all'])
-def test_the_check_comes_first_with_every_feature(names):
-    """With all features the literal still holds this module: nothing chains in front of it."""
-    e0 = im.entry0('stock', names)
+@pytest.mark.parametrize('name', ['stock', 'unbound'])
+def test_the_check_comes_first_with_every_feature(name):
+    """With all features of the base the literal still holds this module: nothing chains in front of it."""
+    e0 = im.entry0(name, im.every(name))
     code, sym = m4asm.assemble_module(us.SRC)
     va = paint_of(e0) - sym['us_home'] - 1
     assert im.read(e0, va, sym['us_else']) == bytes(code[:sym['us_else']])

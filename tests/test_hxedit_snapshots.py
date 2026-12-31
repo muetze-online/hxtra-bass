@@ -633,7 +633,6 @@ def test_build_hooks_the_editor_for_six(m4emu):
 def test_a_build_without_the_feature_keeps_the_stock_calls():
     read, on = built({'HX_MORE_SNAPSHOTS': '1'})
     assert 'hxedit_snapshots' not in on
-    for site, target in ((hs.SERIALIZE_CALL, None), (hs.WRITER_CALL, hs.WRITER), (hs.RECALL_CALL, None), (hs.RENAME_CALL, hs.RENAME),
+    for site, target in ((hs.SERIALIZE_CALL, hs.SERIALIZE), (hs.WRITER_CALL, hs.WRITER), (hs.RECALL_CALL, ms.SELECT), (hs.RENAME_CALL, hs.RENAME),
                          (hs.COLOUR_CALL, hs.COLOUR_SET), (hs.NOTIFY_CUR_CALL, ms.CUR_GET)) + tuple((s, hs.POST) for s in hs.POST_CALLS):
-        if target:
-            assert branch_target(site, read(site, 4)) == target
+        assert branch_target(site, read(site, 4)) == target

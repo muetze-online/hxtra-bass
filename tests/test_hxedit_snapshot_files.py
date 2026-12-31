@@ -490,7 +490,7 @@ def test_a_file_read_and_written_back_as_it_is_does_not_grow(files, tail):
     stored, result = files.put(six)
     assert result == 0 and files.get(stored) == files.get(files.put(files.get(stored))[0])
     assert len(files.put(files.get(stored))[0]) == len(stored) and files.load(stored) == 0
-    assert [fields(r) for r in files.shadow()] == [fields(r) for r in (B if tail[:1] == b'\x64' else A[:0] + B)]
+    assert [fields(r) for r in files.shadow()] == [fields(r) for r in B]
 
 
 @pytest.mark.parametrize('command, ours, stock', [('sf_get', 0x1f, 4), ('sf_put', 0x20, 5), ('sf_put_named', 0x26, 8)])

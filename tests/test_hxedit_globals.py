@@ -1,5 +1,6 @@
 """Tests of hxedit_globals on made-up programs with the table's shape (Mac, both codes, and Windows), and with HX_EDIT_APP and
-HX_EDIT_EXE set (see tests/test_hxedit_rows.py) on the real ones, only read."""
+HX_EDIT_EXE set (see tests/test_hxedit_rows.py) on the real ones, only read. The made-up ones are built from the patcher's own
+tables: they test the mechanics; only the tests on the real programs pin the bytes."""
 import json
 import os
 import struct
