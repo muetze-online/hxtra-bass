@@ -1,8 +1,8 @@
 """tools/hxedit_settings.py and the window src/hxedit/settings_window.m of a patched HX Edit.
 
 The window runs on a unit made of a file (hxedit_settings_unit.m) with settings made up here, so its tests need no Line 6 file, only
-the Mac's compiler. The catalog comes from an image: from HX_STOMP_HXF with this tree's HXtra settings built in, and from the files in
-HXTRA_TEST_IMAGES; the load command goes into the program of HX_EDIT_APP (read only) as well as into one made up here."""
+the Mac's compiler. The catalog comes from an image: from HX_STOMP_HXF and HX_STOMP_XL_HXF, stock and with this tree's HXtra settings
+built in, and from the files in HXTRA_TEST_IMAGES; the load command goes into the program of HX_EDIT_APP (read only) as well as into one made up here."""
 import base64
 import json
 import os
@@ -407,9 +407,51 @@ def check_catalog(cat):
     return items
 
 
+OWN_PAGE = {'tuner.activate', 'tuner.lock', 'tuner.notes', 'preset_color.this'}     # on the tuner's page and the preset's, not the menu
+XL_ONLY = {'long_press.fs6_hold', 'long_press.fs7_hold', 'long_press.fs8_hold'}
+
+
+def built_catalog(unit):
+    """(the catalog of the stock menu with every setting this tree has for the unit, the settings by setting_ids' name)."""
+    import features
+    import firmware
+    import patch_menu as pm
+    entry = {'stomp': firmware.stock_entry, 'xl': firmware.stock_xl_entry}[unit]
+    kind = {'stomp': 'SETTINGS', 'xl': 'XL_SETTINGS'}[unit]
+    mods = [m for m in features.load() if getattr(m, kind, ())]
+    env = {flag: '1' for m in mods for flag in features.flags(m)}
+    if unit == 'stomp':
+        e0 = firmware.built_e0(env)
+    else:
+        e0 = pm.menu_entries(entry, None, env, None, layout=pm.XL_MENU)[0][0]
+    return hs.catalog_of(bytes(e0), bytes(entry(3)), hs.layouts()[unit]), \
+        {f'{features.name(m)}.{s.key}': s for m in mods for s in getattr(m, kind)}
+
+
 @pytest.mark.firmware
-def test_catalog_of_the_built_menu():
-    """The stock Stomp's menu with every HXtra setting of this tree: the bits found by trying are those of setting_ids."""
+@pytest.mark.parametrize('unit', ['stomp', 'xl'])
+def test_catalog_of_a_menu_with_every_setting(unit):
+    """Built here, so it runs wherever the stock file is: the bits found by trying are those of setting_ids, and each setting the
+    features add to the menu is there with its choices and its default."""
+    pytest.importorskip('unicorn')
+    cat, settings = built_catalog(unit)
+    items = [i for i in check_catalog(cat) if 'field' in i]
+    ids = {vid: name for vid, _, _, _, name, _ in setting_ids.VIRTUAL if name}
+    assert {ids[i['id']] for i in items if i['id']} == {n for n in settings if n in ids.values()} - OWN_PAGE - (XL_ONLY if unit == 'stomp' else set())
+    want = setting_ids.packing()
+    for i in items:
+        if i['id']:
+            setting = settings[ids[i['id']]]
+            assert tuple(i['field']) == tuple(want[i['id']]), i['name']
+            assert i['default'] == setting.default, i['name']
+            assert i['choices'] == [[n, v.decode()] for n, v in enumerate(setting.values) if v is not None], i['name']
+    levels = {i['name']: tuple(i['field']) for i in items if not i['id']}
+    assert levels == ({f'Inst {name[-1]} Level': (cid, bit, bits) for cid, bit, bits, name, _ in setting_ids.FIELDS} if unit == 'stomp' else {})
+
+
+@pytest.mark.firmware
+def test_catalog_of_images():
+    """The same for the images of HXTRA_TEST_IMAGES, the Floor's among them, which this tree does not build here."""
     pytest.importorskip('unicorn')
     if not IMAGES:
         pytest.skip('HXTRA_TEST_IMAGES is not set')
