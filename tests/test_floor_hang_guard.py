@@ -17,6 +17,7 @@ import floor_images as im  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_hang_guard as hg  # noqa: E402
+from patch_floor_mirror import CAVE_END  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 RECORD, MAGIC, EARLY = 0x1008c000, 0x31524748, 6_000_000     # 60 s of the SysTick's count
@@ -48,14 +49,30 @@ def test_image(base):
             assert v == (restart if k >= 2 and o in (hg.HARDFAULT[1], *hg.BKPTS) else o), k
     assert new.count(restart) == 36 and not set(new) & {hg.HARDFAULT[1], *hg.BKPTS}
     assert sum(old[:8]) & 0xffffffff == sum(new[:8]) & 0xffffffff == hg.SUM_IS
-    assert im.changed(a, b) == []                                   # beyond segment 0
-    assert bud.NEEDS['hang_guard'] == dict(m4=len(code))
+    assert im.changed(a, b) == [[hg.STACK_MOV + 2, hg.STACK_MOV + 3], [hg.STACK_LIT, hg.STACK_LIT + 4]]    # beyond segment 0
+    assert bud.NEEDS['hang_guard'] == dict(m4=len(code) + hg.STACK + 4)
+
+
+def test_the_requests_task_gets_the_larger_stack(m4emu, base):
+    """The stock's own set-up of the task, run: 8 KB, aligned to 8, zeros in the image, behind the module and inside segment 0."""
+    a, b = im.entry0(base), im.entry0(base, 'hang_guard')
+    for e0, size in ((a, 0x1000), (b, 0x2000)):
+        m = im.machine(m4emu, e0)
+        obj, seen = 0x29f00000, []
+        m.stub(0x280e93fc, lambda uc: seen.append((m.u32(obj + 0x24), m.u32(obj + 0x28))) or 0)
+        m.call(0x280eb534, obj)
+        (stack, n), = seen
+        assert n == size and stack % 8 == 0
+    restart = hg.words(b, hg.HARDFAULT[0], 1)[0]
+    assert restart < stack and stack + n <= CAVE_END and im.read(b, stack, n) == bytes(n)
 
 
 def test_not_twice_and_not_over_another_table(base):
     out = hg.patch(im.base(base), lambda *_: None)
-    with pytest.raises(SystemExit, match='vector table is not stock'):
+    with pytest.raises(SystemExit, match='is not stock'):
         hg.patch(out, lambda *_: None)
+    with pytest.raises(SystemExit, match='vector table is not stock'):
+        hg.patch(im.poked(im.base(base), 0x1000001c), lambda *_: None)
     with pytest.raises(SystemExit, match='is not stock'):
         hg.patch(im.poked(im.base(base), 0x28114da8), lambda *_: None)
 

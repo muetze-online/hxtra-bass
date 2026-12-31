@@ -109,8 +109,8 @@ NEEDS = {
     'store_repair': dict(m4=132),
     # the update screen's check (patch_floor_update_screen): its code behind segment 0 of Entry 0; measured 2026-12-30
     'update_screen': dict(m4=36),
-    # Hang Guard's restart (patch_floor_hang_guard): its code behind segment 0 of Entry 0; measured 2026-12-31
-    'hang_guard': dict(m4=112),
+    # Hang Guard (patch_floor_hang_guard): its code and the Requests task's stack (8 192 B) behind segment 0 of Entry 0; measured 2026-12-31
+    'hang_guard': dict(m4=8_308),
     # the NAM block's title (patch_floor_nam_title), on the Unbound base only; measured 2026-12-30
     'nam_title': dict(m4=168),
     # DSP costs in the model browser (patch_floor_dsp_browser): its code and its list's widgets behind segment 0 of Entry 0
