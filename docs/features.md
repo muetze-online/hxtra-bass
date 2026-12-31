@@ -2,16 +2,20 @@
 
 Every feature, where to find it on the HX Stomp and the Helix Floor, every setting and a demo of each is on the **[features page](https://muetze-online.github.io/hxtra-bass/web/features.html)**. Its source is [`web/features.html`](../web/features.html). It has three groups, and so has this list.
 
-The [Helix Floor port](https://muetze-online.github.io/hxtra-bass/web/features.html#helix-floor), of LoXtra's own features and of those from HXtra, is muetze's work. It comes with LoXtra 2.0. NAM A2 Lite and the DSP Usage display on the Floor are from Suddl3's [HX Unbound Floor](https://github.com/Suddl3/hx-unbound-floor).
+The [Helix Floor port](https://muetze-online.github.io/hxtra-bass/web/features.html#helix-floor), of LoXtra's own features and of those from HXtra, is muetze's work. It comes with LoXtra 2.0. NAM A2 Lite and DSP Usage Display on the Floor are from Suddl3's [HX Unbound Floor](https://github.com/Suddl3/hx-unbound-floor).
 
-## Only in LoXtra
+## LoXtra features
 
-By muetze.
+By muetze. HXtra's unreleased `next` has Distortion Mix and DI Blend too, each in a different, simpler version.
 
 | Feature | Since |
 |---|---|
 | [Instrument Level: a level for each of up to seven instruments, and an input level of its own for each preset](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
 | [Transient Shaper: the hidden Dynamics block in the browser and in LoXtra Edit](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
+| [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [v1.2.1-bass.2](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2) |
+| [Dry Align: Distortion Mix's clean path delayed by the drive's latency, no comb filter](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
+| [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [v1.2.1-bass.4](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.4) |
+| [DI Delay: a knob on DI Blend's Output block that plays the DI 0 to 20 ms later](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
 | [LoXtra Edit: HX Edit with LoXtra knobs](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [v1.2.1-bass.3](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.3) |
 | [LoXtra Edit shows and edits both block rows of More Blocks](https://muetze-online.github.io/hxtra-bass/web/features.html#hx-edit) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
 
@@ -22,10 +26,6 @@ HXtra has these too, some of them in its unreleased `next`. The features page sa
 | Feature | Since |
 |---|---|
 | [Gain-reduction meter for several compressors, a number at the end of each bar](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
-| [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [v1.2.1-bass.2](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.2) |
-| [Dry Align: Distortion Mix's clean path delayed by the drive's latency, no comb filter](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
-| [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [v1.2.1-bass.4](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.4) |
-| [DI Delay: a knob on DI Blend's Output block that plays the DI 0 to 20 ms later](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
 | [More Blocks: both rows in LoXtra Edit](https://muetze-online.github.io/hxtra-bass/web/features.html#more-blocks) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
 | [More Snapshots (4-6): all six in LoXtra Edit on a Mac](https://muetze-online.github.io/hxtra-bass/web/features.html#more-snapshots) | [LoXtra 2.0](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) |
 

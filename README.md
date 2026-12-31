@@ -17,9 +17,9 @@
 
 > **LoXtra 2.0, by muetze** (called HXtra bass until v1.2.1-bass.6; from 2.0 on LoXtra counts its own versions, so LoXtra 2.0 is not HXtra v2.0.0)**:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `687a396`](https://github.com/wisemandenny/hxtra/commit/687a396) (2026-12-31, after v1.2.1). Three things set it apart:
 >
-> - **[Only in LoXtra](#only-in-loxtra):** [Instrument Level](#-instrument-level) (a global setting: one level per instrument for all presets), the [Transient Shaper](#-transient-shaper) and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), a copy of HX Edit that knows the new knobs.
-> - **[Done differently](#done-differently-in-loxtra):** a [gain reduction meter](#-compressor-gain-reduction-meter) for two compressors at once, [Distortion Mix](#-distortion-mix) and [DI Blend](#-di-blend) with the clean and the processed sound lined up in time.
-> - **The Helix Floor:** muetze ported all of it, [the features from HXtra](#from-hxtra-by-wisemandenny) included. NAM A2 Lite and the DSP Usage display there are from [Suddl3](https://github.com/Suddl3/hx-unbound-floor). It comes with LoXtra 2.0.
+> - **[LoXtra features](#loxtra-features):** [Instrument Level](#-instrument-level) (a global setting: one level per instrument for all presets), the [Transient Shaper](#-transient-shaper), a hidden block of the stock firmware, [Distortion Mix](#-distortion-mix) and [DI Blend](#-di-blend) with the clean and the processed sound lined up in time (HXtra's `next` has different, simpler versions of these two), and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), a copy of HX Edit that knows the new knobs.
+> - **[Done differently](#done-differently-in-loxtra):** a [gain reduction meter](#-compressor-gain-reduction-meter) for two compressors at once, and [More Blocks](#-more-blocks) and [More Snapshots](#-more-snapshots-4-6) shown in full in LoXtra Edit.
+> - **The Helix Floor:** muetze ported all of it, [the features from HXtra](#from-hxtra-by-wisemandenny) included. NAM A2 Lite and DSP Usage Display there are from [Suddl3](https://github.com/Suddl3/hx-unbound-floor). The Floor's firmware has only about a quarter of the HX Stomp's free DSP memory for added features, so Hold Sustain doesn't fit; all the features offered for the Floor fit together, with NAM A2 Lite too. It comes with LoXtra 2.0.
 >
 > Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) · [Try it from RAM first](RAM_RUN.md)
 
@@ -47,9 +47,9 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 - The two have different aims: LoXtra follows what muetze needs as a bass player, and it runs on the Helix Floor.
 - HXtra is the original: the features LoXtra takes from it were built and tried there by their authors.
 
-## Only in LoXtra
+## LoXtra features
 
-*By muetze, for bass, on the HX Stomp and the Helix Floor. Each feature was measured on a real HX Stomp, reamped over USB against the stock blocks, and run from RAM before it was installed and played on bass.*
+*By muetze, for bass, on the HX Stomp and the Helix Floor. Each feature was measured on a real HX Stomp, reamped over USB against the stock blocks, and run from RAM before it was installed and played on bass. HXtra's `next` has Distortion Mix and DI Blend too, each in a different, simpler version.*
 
 ### <img src="docs/assets/icons/instrument-level.svg" width="28" height="28" align="top" alt=""> Instrument Level
 
@@ -69,12 +69,50 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 
 *Model browser: Dynamics > Mono and Dynamics > Stereo, after Autoswell*
 
-- The stock firmware 3.80 holds a complete Transient Shaper, Line 6's own code and knobs, but lists it in no browser: it can't be added, and a preset that holds it doesn't load. LoXtra lists it (`tools/patch_transient_shaper.py`, Entry 0 data only).
+- A hidden block: the stock firmware 3.80 holds a complete Transient Shaper, Line 6's own code and knobs, but lists it in no browser. Line 6 has not enabled it, presumably for a reason; which one isn't known. On stock firmware it can't be added, and a preset that holds it doesn't load. LoXtra lists it (`tools/patch_transient_shaper.py`, Entry 0 data only).
 - Knobs as stock: Attack and Sustain −30 to +30 dB, Gain ±12 dB, Sensitivity, Mix, Level −60 to +6 dB. DSP as stock reserves it: 21.5 % mono, 39.5 % stereo.
 - LoXtra Edit shows it too (stock HX Edit's catalog hides it). Presets with it load on this build only. In every build; on the HX Stomp XL not yet tested on the unit.
 - **Stereo:** in muetze's measurements only the left channel is shaped; the right one passes 6 dB louder. That is how the stock block behaves, LoXtra only lists it. Use the mono version.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
+### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Mix
+
+*Frequency, Mode and Mix knobs on the mono distortions*
+
+**By muetze, simpler in HXtra:** HXtra's `next` has Distortion Mix in a different, simpler version. LoXtra adds Dry Align. A drive delays its signal by a few samples; mixed with a clean signal that comes earlier, some frequencies cancel out (phase cancellation) and the sound turns hollow. So LoXtra delays the clean signal to match, block by block.
+
+- Clean lows under a driven top, for bass and for parallel drive: only the input above Frequency goes into the drive, and the clean input is mixed back in after the block.
+- **Frequency** (Off, 20–1000 Hz) sets where the drive starts. **Mode** sets what the clean signal carries: the full range (Full) or only what lies below Frequency (Xover, a 4th-order Linkwitz-Riley crossover), so the clean lows and the driven top meet at Frequency.
+- **Mix** (0–100 %) sets the balance: 0 % is the clean input alone, 100 % the drive alone. The block's own Level still sets the volume of the whole block.
+- **Auto-Gain** is a global setting, On or Off for all presets (Global Settings > Distortion > Dist Mix Auto-Gain, **Off by default**, as in upstream HXtra). Off, the drive keeps its stock level. On, the block stays about as loud as its clean input, whatever Gain, Frequency and Mix are set to. How it works: a drive sounds louder than the clean input, and more so the higher its Gain. Mix lowers the drive by that much, measured on each block over its Gain knob and weighted by ear, so the block stays about as loud as its input at every Mix and Gain, and turning Mix or Gain changes the sound more than the volume. How far depends on the block (second graph); with Frequency on, the drive's share is raised again for the lows it no longer gets.
+- At the defaults (Frequency Off, Mix 100 %, Full, Auto-Gain Off) a block sounds as on stock firmware. With Auto-Gain On it sits at the volume of its clean input: for the stock volume, turn its Level up by the drop in the second graph.
+- Where Auto-Gain is off the mark: between Gain 0 and 1.25 on Valve Driver, Pocket Fuzz, Classic Distortion and Deranged Master, whose drive is silent at Gain 0. With Mix in between, the block is quieter there than its input: at Gain 0.6 and Mix 50 % by about 2.5 dB with Frequency at 300 Hz in Full, and by about 9 dB at 200 Hz in Xover (Valve Driver and Pocket Fuzz, measured). And Auto-Gain is matched to a bass at playing level: played much softer, a drive distorts less and loses more to Frequency than Auto-Gain gives back. Pocket Fuzz at Drive 5 and Frequency 500 Hz loses 5 dB at playing level and 13.5 dB played 16 dB softer, and gets 5 dB back either way. Both are known and stay as they are.
+- **Dry Align** (LoXtra 2.0): the clean path of the Mix knob is delayed by the drive's own latency, fixed per block (a few samples), so clean and drive add in step and Mix makes no comb filter. Mix 0 % matches the stock block's delay; Mix 50 % is 0.5 dB quieter than in v1.2.1-bass.6, the ends are unchanged. No new knob.
+- Every mono distortion, the 17 legacy ones included. Obsidian 7000, which mixes a clean path of its own, gets Frequency and Mode only; Minotaur gets Mix as well. Pillars names the new Mode knob Crossover. Kinky Boost, Vital Boost, Regal Bass DI and the stereo distortions stay stock; Xenomorph Fuzz gets the knobs only in a build without NAM A2 Lite.
+- Each of these blocks then counts 1% more toward the DSP limit. It goes with every choice on the setup page, 3 NAM A2 Lite blocks included.
+
+<img src="docs/assets/dist-mix-levels.svg" width="760" alt="Loudness of drive and clean over Mix with Auto-Gain, Teemah!, the same at every Gain">
+
+<img src="docs/assets/dist-autogain.svg" width="760" alt="Auto-Gain: wet level at Mix 100 % over Gain, median of all blocks with Mix, the three most different ones, Teemah! and Clawthorn Drive">
+
+The graphs are drawn from the same curves the firmware writes (`tools/patch_dist.py`), not from a recording.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
+### <img src="docs/assets/icons/di-blend.svg" width="28" height="28" align="top" alt=""> DI Blend
+
+*Path A's Output block, knob DI Blend (next to Pan and Level); DI Delay on the next page*
+
+**By muetze, simpler in HXtra:** HXtra's `next` has DI Blend in a different, simpler version, as a level knob. LoXtra adds DI Delay, to line the DI up with your chain and reduce phase cancellation.
+
+- Mixes the unprocessed input under the processed sound, like a second DI track: Off (the default) or −120 to +12 dB, saved with the preset.
+- The DI's level is DI Blend plus Output Level, so the balance stays when you turn Output Level. It goes to Main L/R, the phones and USB 1/2. With Path A Out on Send/USB or USB Only it stays silent.
+- The DI comes straight from the input and skips every block. The processed sound comes later: how much depends on how many blocks are on and on the sum of their latencies. Mixed, the two can cancel each other in places, which makes the sound thin.
+- **DI Delay**, on the Output block's second page, lets the DI wait for the chain: 0 to 20 ms in 0.1 ms steps. Presets without the knob load with 0 ms.
+- Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 ### LoXtra Edit: HX Edit with LoXtra knobs
 
@@ -105,44 +143,6 @@ HXtra has these too, some of them in its development version `next`. Each sectio
 The first two compressors in the preset each get their own bar when their Mtr Size is on, the 3-Band Comp one per band, six at most on the Home screen. The HX Stomp XL draws one bar, for the first compressor (not tested on an XL). The meter also shows while you edit the compressor, so you can dial in Threshold, Ratio, Attack and Release while you play.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Mix
-
-*Frequency, Mode and Mix knobs on the mono distortions*
-
-**Different from HXtra:** HXtra's `next` has Distortion Mix too. LoXtra adds Dry Align. A drive delays its signal by a few samples; mixed with a clean signal that comes earlier, some frequencies cancel out (phase cancellation) and the sound turns hollow. So LoXtra delays the clean signal to match, block by block.
-
-- Clean lows under a driven top, for bass and for parallel drive: only the input above Frequency goes into the drive, and the clean input is mixed back in after the block.
-- **Frequency** (Off, 20–1000 Hz) sets where the drive starts. **Mode** sets what the clean signal carries: the full range (Full) or only what lies below Frequency (Xover, a 4th-order Linkwitz-Riley crossover), so the clean lows and the driven top meet at Frequency.
-- **Mix** (0–100 %) sets the balance: 0 % is the clean input alone, 100 % the drive alone. The block's own Level still sets the volume of the whole block.
-- **Auto-Gain** is a global setting, On or Off for all presets (Global Settings > Distortion > Dist Mix Auto-Gain, **Off by default**, as in upstream HXtra). Off, the drive keeps its stock level. On, the block stays about as loud as its clean input, whatever Gain, Frequency and Mix are set to. How it works: a drive sounds louder than the clean input, and more so the higher its Gain. Mix lowers the drive by that much, measured on each block over its Gain knob and weighted by ear, so the block stays about as loud as its input at every Mix and Gain, and turning Mix or Gain changes the sound more than the volume. How far depends on the block (second graph); with Frequency on, the drive's share is raised again for the lows it no longer gets.
-- At the defaults (Frequency Off, Mix 100 %, Full, Auto-Gain Off) a block sounds as on stock firmware. With Auto-Gain On it sits at the volume of its clean input: for the stock volume, turn its Level up by the drop in the second graph.
-- Where Auto-Gain is off the mark: between Gain 0 and 1.25 on Valve Driver, Pocket Fuzz, Classic Distortion and Deranged Master, whose drive is silent at Gain 0. With Mix in between, the block is quieter there than its input: at Gain 0.6 and Mix 50 % by about 2.5 dB with Frequency at 300 Hz in Full, and by about 9 dB at 200 Hz in Xover (Valve Driver and Pocket Fuzz, measured). And Auto-Gain is matched to a bass at playing level: played much softer, a drive distorts less and loses more to Frequency than Auto-Gain gives back. Pocket Fuzz at Drive 5 and Frequency 500 Hz loses 5 dB at playing level and 13.5 dB played 16 dB softer, and gets 5 dB back either way. Both are known and stay as they are.
-- **Dry Align** (LoXtra 2.0): the clean path of the Mix knob is delayed by the drive's own latency, fixed per block (a few samples), so clean and drive add in step and Mix makes no comb filter. Mix 0 % matches the stock block's delay; Mix 50 % is 0.5 dB quieter than in v1.2.1-bass.6, the ends are unchanged. No new knob.
-- Every mono distortion, the 17 legacy ones included. Obsidian 7000, which mixes a clean path of its own, gets Frequency and Mode only; Minotaur gets Mix as well. Pillars names the new Mode knob Crossover. Kinky Boost, Vital Boost, Regal Bass DI and the stereo distortions stay stock; Xenomorph Fuzz gets the knobs only in a build without NAM A2 Lite.
-- Each of these blocks then counts 1% more toward the DSP limit. It goes with every choice on the setup page, 3 NAM A2 Lite blocks included.
-
-<img src="docs/assets/dist-mix-levels.svg" width="760" alt="Loudness of drive and clean over Mix with Auto-Gain, Teemah!, the same at every Gain">
-
-<img src="docs/assets/dist-autogain.svg" width="760" alt="Auto-Gain: wet level at Mix 100 % over Gain, median of all blocks with Mix, the three most different ones, Teemah! and Clawthorn Drive">
-
-The graphs are drawn from the same curves the firmware writes (`tools/patch_dist.py`), not from a recording.
-
-<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/di-blend.svg" width="28" height="28" align="top" alt=""> DI Blend
-
-*Path A's Output block, knob DI Blend (next to Pan and Level); DI Delay on the next page*
-
-**Different from HXtra:** HXtra's `next` has DI Blend too, as a level knob. LoXtra adds DI Delay, to line the DI up with your chain and reduce phase cancellation.
-
-- Mixes the unprocessed input under the processed sound, like a second DI track: Off (the default) or −120 to +12 dB, saved with the preset.
-- The DI's level is DI Blend plus Output Level, so the balance stays when you turn Output Level. It goes to Main L/R, the phones and USB 1/2. With Path A Out on Send/USB or USB Only it stays silent.
-- The DI comes straight from the input and skips every block. The processed sound comes later: how much depends on how many blocks are on and on the sum of their latencies. Mixed, the two can cancel each other in places, which makes the sound thin.
-- **DI Delay**, on the Output block's second page, lets the DI wait for the chain: 0 to 20 ms in 0.1 ms steps. Presets without the knob load with 0 ms.
-- Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
-
-<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 ### <img src="docs/assets/icons/more-blocks.svg" width="28" height="28" align="top" alt=""> More Blocks
 
