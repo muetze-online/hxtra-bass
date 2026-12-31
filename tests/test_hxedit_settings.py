@@ -170,6 +170,16 @@ def test_first_change_saves_what_was_there(window):
 
 
 @mac
+def test_a_record_of_another_form_is_not_read_as_a_shorter_list(window):
+    """A store cut short at a bad record would compare equal on both sides of a restore, its settings silently left out."""
+    data = pack(a_unit())
+    record = b'\x81' + number(190) + number(1.5)
+    assert data.count(record) == 1
+    got, = window(data.replace(record, b'\x92' + record[1:]), 'refresh')
+    assert set(got['values']) == {None} and not got['writes']
+
+
+@mac
 def test_says_when_another_setting_changed(window):
     got, = window(a_unit(), 'spoil 40', 'set 0 2 7')
     assert got['alert'].startswith('Other settings changed too') and ' 40 ' in got['alert']
