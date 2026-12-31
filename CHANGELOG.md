@@ -16,6 +16,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
   - **NAM A2 Lite declares all the DSP memory its kernel writes** with 1 and 2 slots.
   - HX Stomp XL: Play's snapshot tiles are laid out again after a bank change, and the tuner's Press mode looks at the right view.
 - **Edit Keep stops at the number of values the block gives** ([edit-keep.md](docs/research/features/edit-keep.md)): where the read went on past a block's first list, a preset written back whole could come back empty.
+- **The features page is new, from top to bottom** ([web/features.html](web/features.html), [README](README.md), [docs/features.md](docs/features.md)): it starts with what LoXtra is for, then the comparison with HXtra, a list of all features with the devices they run on, and the features in three groups: only in LoXtra, done differently in LoXtra, from HXtra. Each feature says first what it does for you; how it works, its limits and its settings open below. The Helix Floor, muetze's port, has its place beside the HX Stomp. Distortion Mix and DI Blend say where phase cancellation comes from and what Dry Align and DI Delay do about it. New texts are in English and German; the other eight languages show them in English until the release. No firmware change.
 
 ## 2026-12-30
 
