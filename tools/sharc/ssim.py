@@ -1059,7 +1059,8 @@ class Sim:
         return True
 
     def call(self, entry, limit=50_000_000):
-        """Run from `entry` until its RTS; returns the instructions executed."""
+        """Run from `entry` until its RTS; returns the instructions executed. After an exception registers, flags, pc and cycles
+        are those of a step-by-step run only with SSIM_BLOCKS=0 (ssim_blocks writes them back at a function's end)."""
         self.pc, self.pcstk, self.loops, self.pending_branch = entry, [], [], None
         start = self.cycles
         if BLOCKS:
@@ -1071,4 +1072,4 @@ class Sim:
         return self.cycles - start
 
     def too_long(self, limit):
-        raise SimError(f"no return after {limit} instructions (pc {self.pc:#x})")
+        raise SimError(f"no return after {limit} instructions (pc {self.pc:#x}; exact state only with SSIM_BLOCKS=0)")
