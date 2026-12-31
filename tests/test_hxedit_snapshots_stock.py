@@ -12,9 +12,9 @@ import pytest
 import patch_amp as pa
 import patch_menu as pm
 from features import hxedit_snapshots as hs, more_snapshots as ms
-from firmware import built_e0, seen_modules
+from firmware import built_e0, seen_modules, stock_e0
 from test_hxedit_snapshot_files import LIB_PUT, NAMES, REFUSED, preset_file
-from test_hxedit_snapshots import A, B, CONTROLLERS, CUR, FLAGS, NAME, RECS, SWITCHES, fields
+from test_hxedit_snapshots import A, B, CONTROLLERS, CUR, FLAGS, NAME, RECS, SWITCHES, fields, section
 from test_more_snapshots import MODS, IDS, REC
 
 pytestmark = pytest.mark.firmware
@@ -29,6 +29,7 @@ AT_SECTOR, SHUT = 0x28da4378, 0x28da43ec    # the file system's open at a sector
 LOCK_INIT, LOCK_TAKE = 0x100034b0, 0x100034bc
 STORE_OF, FILE_ID, NAME_SET, STORE_OF2, DELETE_RAW, SAME_SETLIST = (0x28df1ae8, 0x28df0624, 0x28df0204, 0x28df1af0, 0x28daa608,
                                                                     0x28df17a8)
+MGR_LOCK = (0x28e24c00, 0x28e24bb0)
 ERROR_TEXT, REPLY = 0x28e160f0, 0x28e15e6c
 BLOCKS, SECTOR, FIRST = 0x200, 0x200, 0x1ef53       # the Presets store: sectors a file, and the first (docs/research/m4/presets.md)
 SIZE = (BLOCKS * SECTOR - 0x18) // 2
@@ -43,7 +44,7 @@ def image():
 
 
 class Stock:
-    """The build's Entry 0 in unicorn, its code runnable where the image has it."""
+    """An Entry 0 in unicorn, its code runnable where the image has it."""
 
     def __init__(self, m4emu, image):
         e0, self.modules = image
@@ -212,3 +213,143 @@ def test_a_storage_that_fails_midway_is_stocks_own_risk(store, saves):
     store.fail = None
     good = of_three(saves - 1)
     assert store.get() == (good if saves == 2 else b'Z' * len(good))
+
+
+# ---- the snapshot writer and the parser ----
+VALUES = [(0, bytes(4)), (1, b'\1\0\0\0'), (2, struct.pack('<i', -5)), (2, struct.pack('<i', 300)), (2, struct.pack('<i', -70000)),
+          (3, struct.pack('<f', 0.3))]      # a controller's value and its type, as the unit holds them: none, on, whole, float
+
+
+def real(r, values=VALUES):
+    """The record r with 64 controllers the stock writer has a form for, where a pattern would name a type there is not."""
+    r = bytearray(r)
+    for i in range(64):
+        kind, value = values[i % len(values)]
+        r[0x28 + 7 * i:0x2f + 7 * i] = bytes([i, kind]) + value + bytes([i & 1])
+    return bytes(r)
+
+
+class Snaps(Stock):
+    """Stock's own Entry 0 with a manager of the test's: records A, or others."""
+
+    def __init__(self, m4emu, records=A, cur=1, switches=0x85, controllers=0x90, real=real):
+        super().__init__(m4emu, (stock_e0(), {}))
+        self.out = []
+        self.m.stub(OUT, lambda m: self.out.append(m.read(m.reg('r1'), m.reg('r2'))))
+        for fn in MGR_LOCK:
+            self.m.stub(fn, lambda m: m.reg('r0', 0))
+        self.m.write(MGR, b'\xee' * 0x1000)
+        for i, r in enumerate(records):
+            self.m.write(MGR + RECS + REC * i, real(r))
+        self.flags = [1, 0, 0, 1] * 5
+        self.m.write(MGR + FLAGS, bytes(self.flags))
+        for at, value in ((CUR, cur), (SWITCHES, switches), (CONTROLLERS, controllers)):
+            self.m.u8(MGR + at, value)
+
+    def write(self):
+        """The section's value as the serializer has it written: flag 0."""
+        del self.out[:]
+        self.m.write(STREAM, struct.pack('<2I', 0, OUT | 1))
+        self.m.call(hs.WRITER, MGR, STREAM, 0)
+        return b''.join(self.out)
+
+    def parse(self, value):
+        """The parser on the section, from its key byte on -> its result, signed: 0 or more for one it took."""
+        self.m.write(SECTION, b'\x0a' + value + b'\xc1' * 16)
+        result = self.m.call(ms.PARSE, MGR, SECTION, 1 + len(value), 0)
+        return result - (1 << 32 if result >> 31 else 0)
+
+    def rec(self, i):
+        return self.m.read(MGR + RECS + REC * i, REC)
+
+
+def split(value):
+    """(head, [three entries], tail) of a section the stock writer wrote."""
+    unpacker = msgpack.Unpacker(raw=True, strict_map_key=False)
+    at = value.index(b'\x0a\x93') + 2
+    unpacker.feed(value[at:])
+    ends = [0]
+    for _ in range(3):
+        unpacker.skip()
+        ends.append(unpacker.tell())
+    return value[:at], [value[at + a:at + b] for a, b in zip(ends, ends[1:])], value[at + ends[3]:]
+
+
+def mine(r):
+    """The fields of a record both stock's entry and the stand-in's have: valid, name, renamed, colour."""
+    return fields(r)[1:]
+
+
+@pytest.mark.parametrize('records', [A, B])
+def test_stocks_writer_writes_the_head_the_list_and_the_tail_of_the_stand_in(m4emu, records):
+    """The bytes the module cuts and moves: the same map of six keys in the same order, always three entries, and 24 bytes after
+    them. An entry has stock's keys 1, 2, 3 and 5 besides; the four sf_used and the parser's stand-in read are the
+    same, but that stock writes a name with its closing 0."""
+    snaps = Snaps(m4emu, records)
+    value = snaps.write()
+    head, entries, tail = split(value)
+    assert head + tail == section(1, [], 0x85, 0x90, snaps.flags, count=b'\x93')
+    for r, e in zip(records, entries):
+        got = msgpack.unpackb(e, raw=True, strict_map_key=False)
+        assert list(got) == [0, 1, 2, 3, 4, 0xe, 5, 0xc]
+        valid, name, renamed, colour = mine(r)
+        assert (got[0], got[4], got[0xe], got[0xc]) == (valid, name + b'\0', renamed, colour)
+        assert [len(got[k]) for k in (1, 2, 3)] == [11, 64, 20]
+
+
+def test_three_entries_of_stocks_longest_form_fit_the_modules_buffer(m4emu):
+    """OUT_SIZE takes what the writer writes for bank B, with every number in its longest form and full names."""
+    longest = bytearray(b'\xff' * REC)
+    longest[NAME:NAME + 11] = b'SNAPSHOT10\0'
+    longest = real(longest, [(2, struct.pack('<i', -70000))])
+    value = Snaps(m4emu, [longest] * 3, 0xff, 0xff, 0xff, real=bytes).write()
+    assert max(map(len, split(value)[1])) > 800 and len(value) <= 0xc00
+
+
+def test_stocks_parser_reads_back_what_its_writer_wrote(m4emu):
+    snaps = Snaps(m4emu)
+    value = snaps.write()
+    other = Snaps(m4emu, B, 0, 0, 0)
+    assert other.parse(value) >= 0
+    assert [mine(other.rec(i)) for i in range(3)] == [mine(r) for r in A]
+    assert other.write() == value and other.m.read(MGR + 0x744, 0x40) == b'\xee' * 0x40
+
+
+def test_stocks_parser_takes_a_section_of_entries_alone(m4emu):
+    """How the module hands bank B's entries to it: a map with the list and nothing else. The rest gets its defaults,
+    but the first Snapshot Bypass flag: stock closes a name one byte past its record, which only the file's own key 13 sets right.
+    So the module has these parsed before the file's section, never after."""
+    snaps = Snaps(m4emu, B)
+    entries = split(snaps.write())[1]
+    other = Snaps(m4emu, A)
+    assert other.parse(b'\x81\x0a\x93' + b''.join(entries)) >= 0
+    assert [mine(other.rec(i)) for i in range(3)] == [mine(r) for r in B]
+    assert other.m.read(MGR + FLAGS, 20) == b'\0' + b'\1' * 19 and other.m.read(MGR + CONTROLLERS, 3) == bytes(3)
+    assert other.parse(snaps.write()) >= 0 and list(other.m.read(MGR + FLAGS, 20)) == snaps.flags
+
+
+def test_a_list_of_fewer_leaves_the_others_their_defaults(m4emu):
+    snaps = Snaps(m4emu)
+    head, entries, tail = split(snaps.write())
+    assert snaps.parse(head[:-1] + b'\x91' + entries[1] + tail) >= 0
+    assert [mine(snaps.rec(i)) for i in range(3)] == [mine(A[1]), (False, b'SNAPSHOT 2', False, 0), (False, b'SNAPSHOT 3', False, 0)]
+
+
+def test_stocks_parser_writes_a_fourth_entry_past_the_records(m4emu):
+    """Why no list of more than three may reach it, in a preset file or from the module."""
+    snaps = Snaps(m4emu)
+    head, entries, tail = split(snaps.write())
+    snaps.parse(head[:-1] + b'\x94' + b''.join(entries) + entries[0] + tail)
+    assert snaps.m.read(MGR + RECS + 3 * REC + NAME, 5) == b'Intro'
+
+
+@pytest.mark.parametrize('where', ['section', 'entry'])
+def test_stocks_parser_refuses_a_key_it_does_not_know(m4emu, where):
+    """-3, as the stand-in: the module's error for a set edit buffer, and why no list of six goes out under a key of its own."""
+    snaps = Snaps(m4emu)
+    head, entries, tail = split(snaps.write())
+    if where == 'section':
+        value = b'\x87' + head[1:] + b''.join(entries) + tail + b'\x20\x00'
+    else:
+        value = head + b'\x89' + entries[0][1:] + b'\x20\x00' + b''.join(entries[1:]) + tail
+    assert snaps.parse(value) == -3

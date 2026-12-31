@@ -149,7 +149,7 @@ class Six:
 
     def _parse(self, m):
         """The stock parser (manager, data from the section's key byte, length, flag): the defaults, then what the map gives,
-        entry k into record k whatever k is; -3 for a key it does not know."""
+        entry k into record k whatever k is; -3 for a key it does not know (stock's own: test_hxedit_snapshots_stock.py)."""
         mgr, raw = m.reg('r0'), m.read(m.reg('r1'), m.reg('r2'))
         assert mgr == MGR
         self.parses.append(raw)
