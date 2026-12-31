@@ -2,7 +2,7 @@
 """patch_floor_exp_display.py - EXP Display on the Helix Floor (floor_overlay feature exp_display; the HX Stomp's
 tools/features/exp_display.py): the positions of one or two of EXP 1, EXP 2 and EXP 3 on the Home screen, two bars at the right edge,
 one above the other, each with the pedal's name and 0..100 beside its lower end.
-The stock shows only the built-in pedal's, over the pedal. Global Settings > LoXtra > EXP Display: Home EXP Upper and Home EXP Lower (Off, EXP 1, EXP 2,
+The stock shows only the built-in pedal's, over the pedal. Global Settings > EXP Pedals: Home EXP Upper and Home EXP Lower (Off, EXP 1, EXP 2,
 EXP 3, Auto), both Off by default. Both on Auto: EXP 1 over EXP 2; with a pedal in the EXP 3 jack EXP 3 below, and above it the one of EXP 1
 and EXP 2 the built-in pedal is not on.
 

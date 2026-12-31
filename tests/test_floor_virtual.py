@@ -22,7 +22,7 @@ import patch_floor_menu as mn  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_virtual as vs  # noqa: E402
 from floor_images import machine, target as bl_target  # noqa: E402
-from test_floor_menu import CHANGED, KNOB, LOCK, OUT, UNLOCK, VALUE, hx_pages, rd, value_text  # noqa: E402
+from test_floor_menu import CHANGED, KNOB, LOCK, OUT, UNLOCK, VALUE, hx_places, rd, value_text  # noqa: E402
 
 CHOICE, SWITCH = (s[0] for s in vs.TEST_SETTINGS)
 ALONE, OTHERS = ('virtual_test', 'label_color'), ('dsp_meter', 'tuner', 'inst_level', 'virtual_test')
@@ -283,10 +283,9 @@ def test_page_and_paint(unit):
     texts, rings = [], []
     m.stub(0x280cde30, lambda m: texts.append((m.reg('r0'), m.read(m.reg('r1'), 16).split(b'\0')[0])))
     m.stub(0x280cd8c4, lambda m: rings.append((m.reg('r0'), struct.unpack('<f', struct.pack('<I', m.reg('r1')))[0])))
-    pages = hx_pages(m)
-    page = next(i for i, p in enumerate(pages) if CHOICE in p)
-    assert [s for s in pages[page] if s != mn.EMPTY] == [CHOICE, SWITCH]
-    m.write(OUT, bytes(10) + bytes([6, page]))
+    place = next(place for place, ids in hx_places(m).items() if CHOICE in ids)
+    assert hx_places(m)[place] == [CHOICE, SWITCH]
+    m.write(OUT, bytes(10) + bytes(place))
     u.set(CHOICE, 7)
     u.call(KNOB, OUT, 0)
     u.call(KNOB, OUT, 1)

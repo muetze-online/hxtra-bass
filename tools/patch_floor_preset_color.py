@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """patch_floor_preset_color.py - Preset LED Color on the Helix Floor (floor_overlay feature preset_color), as the HX Stomp's
 tools/features/preset_color.py: in Preset footswitch mode each preset's ring in its colour from the stock footswitch palette (Red ..
-White). Global Settings > LoXtra > This Preset gives the current preset a colour of its own, kept in its file as key 0x65: lit
+White). Global Settings > Displays > This Preset gives the current preset a colour of its own, kept in its file as key 0x65: lit
 while the preset is selected, dimmed while another one of the bank is. A preset without one (None) is lit in Preset LED Color's
 colour (default Red, the stock colour) and off while not selected, as stock. The Stomp's switch icons have no counterpart: the
 Floor's Home screen shows no footswitches.
@@ -21,7 +21,7 @@ Stomp: the save's second, short map (0x28106c54) and HX Edit's export (0x280f3b1
 Both modules sit in the unused Entry 2 copy under Label Color's parameter window (patch_floor_label_color.PARAM_ROOM).
 
 The settings are the spare main-store IDs 123 and 124 (no stock reader, empty labels; their stock limits cases are their own,
-floats). Their ranges, defaults and value texts come from Global Settings > LoXtra's table (patch_floor_menu INTS), so the feature
+floats). Their ranges, defaults and value texts come from the menu's table (patch_floor_menu INTS), so the feature
 goes before menu, which reads their labels, and before label_color, which colours them Teal. This Preset is a store record like
 the others: the key's finder sets it on every load (None for a file without the key), the writer saves it with the preset.
 Checked 2026-12-21: tests/test_floor_preset_color.py (emulator, on the built image). Not yet run on a unit."""

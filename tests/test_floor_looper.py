@@ -81,7 +81,7 @@ class Looper:
 
 def test_settings(m4emu, images):
     m = machine(m4emu, images[1])
-    assert [s[0] for s in vs.LOOPER] in hx_pages(m)
+    assert any(p[-2:] == [s[0] for s in vs.LOOPER] for p in hx_pages(m))
     assert [[value_text(m, s[0], v) for v in (0, 1)] for s in vs.LOOPER] == [[b'Press', b'Release'], [b'Release', b'Stock']]
 
 

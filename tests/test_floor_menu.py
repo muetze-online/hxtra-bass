@@ -1,11 +1,12 @@
-"""floor_overlay feature menu (tools/patch_floor_menu.py, src/m4/floor/floor_menu.s): HXtra's category in the Helix Floor's Global
-Settings, on the stock base (HELIX_FLOOR_HXF), built through floor_overlay's main, which adds it to every feature with settings.
+"""floor_overlay feature menu (tools/patch_floor_menu.py, src/m4/floor/floor_menu.s): HXtra's pages behind the stock ones of
+Footswitches, EXP Pedals and Displays and its own category in the Helix Floor's Global Settings, on the stock base (HELIX_FLOOR_HXF), built through floor_overlay's main, which adds it to every feature with settings.
 
-The image: the nine hooks, the two jumps, the grid's code and positions, the five literals, the module at its place, the three
-pictures' pixels in Entry 9 and nothing else in it; a feature without settings leaves the menu stock.
+The image: the hooks, the two jumps, the grid's code and positions, the literals, the module at its place, the three
+pictures' pixels in Entry 9 and nothing else in it; without a setting for the category the grid and the pictures stay stock, a
+feature without settings leaves the whole menu so.
 The M4, the built image's own Entry 0 in the emulator, entered at the stock functions: the page function gives HXtra's pages in
-category 6 and the stock ones in 0..5 as in the stock image; the limits function, labels and value texts of every setting of the
-category; the change handler repaints the knob that shows a changed setting, in all seven categories. The module's other hooks are
+their places (test_layout: the whole menu by its labels) and the stock ones as in the stock image, and so do a knob's turn and press
+in every category, page and slot; the limits function, labels and value texts of every setting; the change handler repaints the knob that shows a changed setting, in all seven categories. The module's other hooks are
 entered as their jumps enter them, the firmware's widget functions stubbed: knob turn and press, title, the cell's init, paint, show
 and highlight. The grid: the stock move code's column and row for all seven cells and the empty eighth.
 Stubbed, so not covered: the widgets' drawing, the store's write to flash, the icon on the LCD (muetze's test)."""
@@ -19,7 +20,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import archives as written_archives, machine, needed, read as rd, written  # noqa: E402
+from floor_images import every, archives as written_archives, machine, needed, read as rd, written  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_breathing_line as bl  # noqa: E402
@@ -31,10 +32,30 @@ import patch_floor_virtual as vs  # noqa: E402
 pytestmark = pytest.mark.firmware
 ALL = 'click,dist_mix,auto_gain,di_blend,dsp_meter,tap_color,bpm,tuner,gr,breathing_line,label_color,screen_mirror'
 BPM = [s[0] for s in vs.BPM]
-CASES = {'breathing_line': [[131, 58, 59, 60]], 'gr': [[132, 119]], 'tap_color,bpm': [[121], BPM],
-         ALL: [[131, 58, 59, 60], [132, 119, 74, 122], [vs.AUTO_GAIN[0][0], 121, 125, 129], BPM]}
+FULL = every('stock')
+FS, EXP, DISP, HX = 3, 4, 5, 6                  # Footswitches, EXP Pedals, Displays, HXtra's own
+CASES = {'breathing_line': {DISP: [[131, 58, 59, 60]]}, 'gr': {DISP: [[132, 119]]}, 'tap_color,bpm': {DISP: [[*BPM, 121]]},
+         'tuner': {HX: [[125, 129]]},
+         ALL: {DISP: [[131, 58, 59, 60], [*BPM, 121], [132, 119, 74, 122]], HX: [[vs.AUTO_GAIN[0][0]], [125, 129]]},
+         FULL: {FS: [[*range(0xcf, 0xd4), 0xde], [*range(0xd4, 0xd9)], [*range(0xd9, 0xde)]], EXP: [[s[0] for s in vs.EXP_SETTINGS]],
+                DISP: [[131, 58, 59, 60], [*BPM, 121, 123, 124], [132, 119, 74, 122, *(s[0] for s in vs.IO_SETTINGS)]],
+                HX: [[63, 120, vs.AUTO_GAIN[0][0]], [125, 129, *(s[0] for s in vs.LOOPER)], [s[0] for s in vs.TEST_SETTINGS]]}}
+LAYOUT = {                                      # the whole of HXtra's menu as a unit shows it (muetze 2026-12-31), but for the test page
+    (FS, 1): 'Hold FS1, Hold FS2, Hold FS3, Hold FS4, Hold FS5, Hold Time', (FS, 2): 'Hold FS7, Hold FS8, Hold FS9, Hold FS10, Hold FS11',
+    (FS, 3): 'Function FS13, Function FS14, Function FS15, Function FS16, Function FS17',
+    (EXP, 1): 'Home EXP Upper, Home EXP Lower',
+    (DISP, 1): 'Breathing Type, Breathing Color, Breathing Speed, Breathing Size',
+    (DISP, 2): 'BPM Font Size, BPM Color, BPM Dot Position, Tap LED Color, Preset LED Color, This Preset',
+    (DISP, 3): 'GR Meter Size, GR Meter dB, DSP Meter Blocks, DSP Meter Paths, I/O Meter Source, I/O Meter Number',
+    (HX, 0): 'Active Instr., Instr. Level, Dist Mix Auto-Gain',
+    (HX, 1): 'Tuner Activation, Lock Tuner Settings, Looper Stop>Ply, Looper DblPress',
+    (HX, 2): 'Virtual Choice, Virtual Switch',
+}
 PAGE_ID, LONG_LABEL, CHANGED = 0x280c2cd8, 0x28094020, 0x280c31f8
 MOVE, RETURN = 0x280c3ed4, 0x28ff0000
+PANEL, PANEL_TURN, PANEL_PRESS = 0x29f03000, 0x280c3b08, 0x280c3738      # the knob panel's own (event, panel), (panel, slot)
+STORE_TURN, STORE_RESET = 0x28150cb0, 0x28150930                        # (ID, clicks, ...), (context, ID, ...)
+OWN_CODE = (0x2809305c, 0x28125f98, 0x280c312c)                         # what a press calls besides: a lock's state, the context, the redraw
 OBJ, VALUE, OUT, DATA = 0x29f00000, 0x29f01000, 0x29f02000, 0x2818884c
 STORE = 0x284e80ac
 LOCK, UNLOCK, KNOB, REDRAW = 0x2808ee38, 0x2808ee44, 0x280c2da4, 0x2808a060
@@ -65,17 +86,33 @@ def page_ids(m, cat, page):
     return [m.call(PAGE_ID, OUT, k) for k in range(6)]
 
 
-def hx_pages(m):
-    """The IDs on each page of category 6, by the firmware's page function: [] on an image without it."""
-    out = []
-    for page in range(16):
-        ids = page_ids(m, 6, page)
-        n = len([i for i in ids if i != mn.EMPTY])
-        assert ids[n:] == [mn.EMPTY] * (6 - n)                          # no gap before the last
-        if not n:
-            break
-        out.append(ids[:n])
+def counts(m):
+    """The pages of each stock category and of HXtra's, 0 without it, as the panel's code reads them."""
+    at, = struct.unpack('<I', m.read(next(iter(mn.COUNTS_AT)), 4))
+    return [*struct.unpack('<6I', m.read(at, 24)), 0 if at == mn.COUNTS else struct.unpack('<I', m.read(at + 24, 4))[0]]
+
+
+def hx_places(m):
+    """{(category, page): the IDs there} of HXtra's pages, by the firmware's page function: those behind the stock ones, then category 6's."""
+    out, n = {}, counts(m)
+    for cat, first in enumerate((*mn.STOCK_COUNTS, 0)):
+        for page in range(first, n[cat]):
+            ids = page_ids(m, cat, page)
+            k = len([i for i in ids if i != mn.EMPTY])
+            assert k and ids[k:] == [mn.EMPTY] * (6 - k)                # no gap before the last
+            out[cat, page] = ids[:k]
+    assert page_ids(m, 6, n[6]) == [mn.EMPTY] * 6
     return out
+
+
+def hx_pages(m):
+    """The IDs on each of them."""
+    return list(hx_places(m).values())
+
+
+def places(case):
+    """hx_places' answer for a CASES entry."""
+    return {(cat, page): ids for cat, own in case.items() for page, ids in enumerate(own, (*mn.STOCK_COUNTS, 0)[cat])}
 
 
 def value_text(m, sid, value, size=0x20):
@@ -112,37 +149,44 @@ def test_image(images):
     for names, want in CASES.items():
         e0 = images[names]
         va, sym = module(e0)
-        ids = sorted(i for p in want for i in p)
+        ids = sorted(i for own in want.values() for p in own for i in p)
         assert mn.own(lambda a, n: rd(e0, a, n)) == ids
+        stock = mn.stock_pages(lambda a, n: rd(images[''], a, n))
+        longer = {cat: stock[cat] + own for cat, own in mn.behind(ids).items()}
         titles = struct.unpack('<I', rd(e0, va + sym['mn_hx_titles'], 4))[0]
-        more, *places = mn.data(ids, mn.pages(ids), titles)
-        assert rd(e0, titles, len(more)) == more
-        full, at, _ = mn.build(mn.pages(ids), text_next(e0), *places)
+        more, *at_, at_longer = mn.data(ids, mn.pages(ids), longer, titles)
+        assert rd(e0, titles, len(more)) == more and set(at_longer) == set(want) - {HX}
+        full, at, _ = mn.build(mn.pages(ids), longer, text_next(e0), *at_)
         assert at == va and va % 8 == 0 and mn.CODE_TOP - mn.ROOM <= va and rd(e0, va, len(full)) == full
         filled = {sym[n] + k for n, size in (('mn_next', 4), ('mn_titles7', 28), ('mn_counts7', 28), ('mn_hx_n', 4), ('mn_hx_ids', 4),
                                              ('mn_hx_titles', 4), ('mn_tab', 4)) for k in range(size)}
         assert all(full[i] == b for i, b in enumerate(code) if i not in filled)
-        for site, (_, name) in mn.HOOKS.items():
-            assert site % 4 == 0 and rd(e0, site, 8) == fm.jump(va + sym[name])
-        for site, (_, new) in mn.CODE.items():
-            assert rd(e0, site, len(new) // 2).hex() == new
-        for site, (_, new) in mn.GRID.items():
-            assert struct.unpack('<6I', rd(e0, site, 24)) == new
-        for site, (_, name) in mn.LITERALS.items():
-            assert struct.unpack('<I', rd(e0, site, 4))[0] == va + sym[name]
-        assert list(struct.unpack('<7I', rd(e0, va + sym['mn_counts7'], 28))) == [4, 2, 2, 1, 1, 1, len(want)]
+        category = HX in want                   # without a page of its own the grid stays the stock's
+        for site, (old, name) in (mn.HOOKS | mn.REPAINT).items():
+            assert site % 4 == 0 and rd(e0, site, 8) == (fm.jump(va + sym[name]) if category or site in mn.REPAINT else bytes.fromhex(old))
+        for site, versions in mn.CODE.items():
+            assert rd(e0, site, len(versions[0]) // 2).hex() == versions[category]
+        for site, versions in mn.GRID.items():
+            assert struct.unpack('<6I', rd(e0, site, 24)) == versions[category]
+        for site, (old, name) in (mn.LITERALS | mn.COUNTS_AT).items():
+            assert struct.unpack('<I', rd(e0, site, 4))[0] == (va + sym[name] if category or site in mn.COUNTS_AT else old)
+        for cat, sites in mn.TABLE_REFS.items():
+            assert {struct.unpack('<I', rd(e0, site, 4))[0] for site in sites} == {at_longer.get(cat, mn.TABLES[cat])}
+        assert list(struct.unpack('<7I', rd(e0, va + sym['mn_counts7'], 28))) == \
+            [n + len(want.get(cat, ())) for cat, n in enumerate((4, 2, 2, 1, 1, 1, 0))]
 
 
 def test_image_without_settings(images):
     """screen_mirror alone has no setting: the menu's code as in the stock image."""
-    for site, n in [(mn.LIMITS, 10), (mn.TEXT_FN, 8)] + [(s, 8) for s in mn.HOOKS] + [(s, 24) for s in mn.GRID]:
+    for site, n in [(mn.LIMITS, 10), (mn.TEXT_FN, 8)] + [(s, 8) for s in mn.HOOKS | mn.REPAINT] + [(s, 24) for s in mn.GRID] \
+            + [(s, 4) for s in (*mn.LITERALS, *mn.COUNTS_AT, *(x for sites in mn.TABLE_REFS.values() for x in sites))]:
         assert rd(images['screen_mirror'], site, n) == rd(images[''], site, n)
 
 
 def test_build_log_names_the_pages(tmp_path, capsys):
-    written(needed(), str(tmp_path / 'out.hxf'), 'breathing_line')
-    line = next(ln for ln in capsys.readouterr().out.splitlines() if 'Global Settings > LoXtra' in ln)
-    assert '; Breathing Line: 131, 58, 59, 60; value text' in line      # the group alone, without "LoXtra: "
+    written(needed(), str(tmp_path / 'out.hxf'), 'breathing_line,tuner')
+    line = next(ln for ln in capsys.readouterr().out.splitlines() if 'Helix Floor: Global Settings, ' in ln)
+    assert '; Displays 2: 131, 58, 59, 60; LoXtra: Tuner/Looper: 125, 129; value text' in line
 
 
 def test_menu_alone_names_what_it_goes_with(tmp_path):
@@ -153,8 +197,10 @@ def test_menu_alone_names_what_it_goes_with(tmp_path):
 
 
 def test_pictures(archives):
-    """Entry 9: the three Info pictures are ours, at the stock items' places; no other byte changes; 8 is the stock one."""
-    stock, new = archives[''], archives['breathing_line']
+    """Entry 9: the three Info pictures are ours, at the stock items' places; no other byte changes; 8 is the stock one. Without the
+    category it is the stock one too."""
+    stock, new = archives[''], archives['tuner']
+    assert kp.get_entry_swapped(stock, mn.E_PIXELS) == kp.get_entry_swapped(archives['breathing_line'], mn.E_PIXELS)
     assert kp.get_entry_swapped(stock, mn.E_INDEX) == kp.get_entry_swapped(new, mn.E_INDEX)
     a, b, index = (kp.get_entry_swapped(x, e) for x, e in ((stock, 9), (new, 9), (stock, 8)))
     assert len(a) == len(b)
@@ -174,12 +220,23 @@ def test_pictures(archives):
 
 @pytest.mark.parametrize('names', list(CASES))
 def test_pages(m4emu, images, names):
-    """Category 6 has HXtra's pages; the six stock categories show what they show in the stock image."""
+    """HXtra's pages in their places; the stock pages of the six stock categories show what they show in the stock image."""
     m, stock = machine(m4emu, images[names]), machine(m4emu, images[''])
-    assert hx_pages(m) == CASES[names] and hx_pages(stock) == []
-    for cat in (0, 1, 2, 3, 4, 5, 7):
-        for page in range(4):
+    assert hx_places(m) == places(CASES[names]) and hx_places(stock) == {}
+    for cat, n in enumerate(mn.STOCK_COUNTS):
+        for page in range(n):
             assert page_ids(m, cat, page) == page_ids(stock, cat, page), (cat, page)
+    assert page_ids(m, 7, 0) == [mn.EMPTY] * 6
+
+
+def test_layout(m4emu, images):
+    """Every setting's place in the image with all features, by the firmware's own labels: the first line above the second."""
+    m = machine(m4emu, images[FULL])
+
+    def label(sid):
+        assert m.call(LONG_LABEL, sid, OUT, 0x21) >= 0
+        return m.read(OUT, 0x21).split(b'\0')[0].decode().replace('\n', ' ')
+    assert {place: ', '.join(map(label, ids)) for place, ids in hx_places(m).items()} == LAYOUT
 
 
 def test_limits_and_texts(m4emu, images):
@@ -191,7 +248,7 @@ def test_limits_and_texts(m4emu, images):
         assert value_text(m, sid, len(choices)) == choices[default] and value_text(m, sid, 0, 4) == choices[0][:3]
         m.call(LONG_LABEL, sid, OUT, 27)
         assert m.read(OUT, 27).rstrip(b'\0') == label
-    mine = {i for p in CASES[ALL] for i in p}
+    mine = {i for own in CASES[ALL].values() for p in own for i in p}
     for sid in set(range(0x89)) - mine:
         assert limits(m, sid) == limits(stock, sid), sid
     for sid in (25, 26, 27, 14, 73, 103, 127, 136):
@@ -220,10 +277,11 @@ def test_redraw(m4emu, images, names):
         for va in (KNOB, LOCK, UNLOCK, REDRAW):
             m.stub(va)
     m, stock = machines
-    for page, ids in enumerate(CASES[names]):
-        for sid in (*ids, 200, 25, 131 if names == 'gr' else 132 if names == 'breathing_line' else 99):
-            same = {sid, vs.AUTO_GAIN[0][0]} | set(BPM)         # the virtual settings with every change: it may be their container's
-            assert repainted(m, 6, page, sid) == [k for k, i in enumerate(ids) if i in same], (page, sid)
+    for (cat, page), ids in places(CASES[names]).items():
+        first = page_ids(stock, cat, 0)[0] if cat < HX else 25          # the stock page's first: shown on another page
+        for sid in (*ids, 200, 25, first, 131 if names == 'gr' else 132 if names == 'breathing_line' else 99):
+            same = {sid, *vs.ids.VIRTUAL_IDS}                   # the virtual settings with every change: it may be their container's
+            assert repainted(m, cat, page, sid) == [k for k, i in enumerate(ids) if i in same], (cat, page, sid)
     for cat in range(6):
         for sid in (*(i for i in page_ids(stock, cat, 0) if i != mn.EMPTY), 121, 131, 200):
             assert repainted(m, cat, 0, sid) == repainted(stock, cat, 0, sid), (cat, sid)
@@ -273,7 +331,7 @@ ENDS = (*TURN, *PRESS, 0x280c3b48, 0x280c3b34, 0x280c375e, 0x280c3790, 0x280c2f5
 
 def test_stock_switch_cases(images):
     """The module's case tables are the stock switches' own (their tbb tables behind the code the jumps cover)."""
-    e0, stock = images['breathing_line'], images['']
+    e0, stock = images['tuner'], images['']
     va, _ = module(e0)
     code = rd(e0, va, 0x900)
     for site, tbb, cases in ((0x280c3b1c, 0x280c3b20, TURN), (0x280c3740, 0x280c3744, PRESS)):
@@ -283,10 +341,11 @@ def test_stock_switch_cases(images):
 
 
 def test_turn_and_press(m4emu, images):
-    h = Hooks(m4emu, images[ALL])
+    h = Hooks(m4emu, images[FULL])
     m = h.m
-    for page in range(5):
-        ids = (CASES[ALL][page] if page < 4 else []) + [mn.EMPTY] * 6
+    own = CASES[FULL][HX]
+    for page in range(len(own) + 1):
+        ids = (own[page] if page < len(own) else []) + [mn.EMPTY] * 6
         m.write(OUT, bytes(10) + bytes([6, page]))                      # the panel's category and page
         for k in range(6):
             assert h.enter('mn_turn', r0=0x55, r1=OUT, r2=6, r3=k) == 0x280c3b48
@@ -298,6 +357,32 @@ def test_turn_and_press(m4emu, images):
     assert h.enter('mn_turn', r1=OUT, r2=7) == 0x280c3b34 and h.enter('mn_press', r0=OUT, r3=7) == 0x280c3790
 
 
+@pytest.mark.parametrize('names', ('', *CASES))
+def test_every_knob(m4emu, images, names):
+    """Whole, from the panel's own turn and press functions: every slot of every page, stock and HXtra's, gives the setting it shows to
+    the store's turn and to its reset; an empty one gives nothing. The stock's three with code of their own (14, 15, 128) stop there."""
+    m, n = machine(m4emu, images[names]), 0
+    for at in (STORE_TURN, STORE_RESET, *OWN_CODE):
+        m.stub(at, lambda m: m.reg('r0', 0))
+    here = hx_places(m)
+    for cat, first in enumerate((*mn.STOCK_COUNTS, 0)):
+        for page in range(max(first, counts(m)[cat])):
+            shown = page_ids(m, cat, page)
+            assert cat == HX or page >= first or shown == list(mn.stock_pages(lambda a, k: rd(images[''], a, k))[cat][page])
+            for k, sid in enumerate(shown):
+                if sid in (14, 15, 16, 128):
+                    continue
+                m.write(PANEL, bytes(10) + bytes([cat, page]) + bytes(0x60))
+                m.write(OUT, struct.pack('<2Bxxi', 0, k, 4))
+                m.log.clear()
+                m.call(PANEL_TURN, OUT, PANEL)
+                assert [c[:2] for c in m.calls(STORE_TURN)] == ([] if sid == mn.EMPTY else [(sid, 4)]), (cat, page, k)
+                m.call(PANEL_PRESS, PANEL, k)
+                assert [c[1] for c in m.calls(STORE_RESET)] == ([] if sid == mn.EMPTY else [sid]), (cat, page, k)
+                n += (cat, page) in here and sid != mn.EMPTY
+    assert n == sum(map(len, here.values()))
+
+
 def cstr(m, at):
     return m.read(at, 64).split(b'\0')[0]
 
@@ -305,8 +390,8 @@ def cstr(m, at):
 def test_titles(m4emu, images):
     """The knob panel's title: the page's in category 6, the stock string in the others."""
     h = Hooks(m4emu, images[ALL])
-    shown = [t for t, _ in mn.pages({i for p in CASES[ALL] for i in p})]
-    for cat, page, want in [(6, k, t) for k, t in enumerate(shown)] + [(6, 5, shown[0])] + [(c, 0, None) for c in range(6)]:
+    shown = [b'LoXtra: Instrument', b'LoXtra: Tuner/Looper']
+    for cat, page, want in [(6, k, t) for k, t in enumerate(shown)] + [(6, 5, shown[0])] + [(c, p, None) for c in range(6) for p in range(4)]:
         h.m.write(OUT, bytes(10) + bytes([cat, page]))
         assert h.enter('mn_title', r2=cat, r6=OUT) == 0x280c2f5e
         (name, text, *_), = h.widget_calls
@@ -316,7 +401,7 @@ def test_titles(m4emu, images):
 
 def test_cell(m4emu, images):
     """The seventh cell: its widgets made at the menu's init, painted after the others, placed beside them when the menu shows."""
-    h = Hooks(m4emu, images['breathing_line'])
+    h = Hooks(m4emu, images['tuner'])
     m, w = h.m, h.w7
     regs = list(range(0x60, 0x68))                                      # what the stock prologue pushed: r4..r11
     h.enter('mn_init7', struct.pack('<9I', *regs, RETURN | 1), r0=0x400, r1=0x500, r2=9)
@@ -355,7 +440,7 @@ UP, DOWN, LEFT, RIGHT = range(4)
 
 def test_grid(m4emu, images):
     """The stock move code on the 4 x 2 grid: every step from every cell, its highlight moved along; nothing past the edges."""
-    e0 = images['breathing_line']
+    e0 = images['tuner']
     dim, lit = (682, 694, 692, 688, 686, 684, 690), (683, 695, 693, 689, 687, 685, 691)
     m = machine(m4emu, e0)
     va, sym = module(e0)

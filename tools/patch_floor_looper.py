@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """patch_floor_looper.py - the 1 Switch Looper's footswitch on the Helix Floor (floor_overlay feature looper), the HX Stomp's
-tools/features/looper.py: two settings in Global Settings > LoXtra > General.
+tools/features/looper.py: two settings in Global Settings > LoXtra.
 
 Looper Stop>Ply (Press, Release) says when a press on a stopped loop starts it. Press, the default, is stock: it plays at once, so a hold
 to clear the loop plays it for a second first. Release plays it as the footswitch comes up; a hold clears it without playing.

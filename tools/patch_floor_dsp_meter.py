@@ -4,7 +4,7 @@ DSP meter (github.com/Suddl3/hx-unbound-floor, helix-floor/floor/dsp_meter.py an
 GPL-3.0; itself ported from HXtra's dsp_meter, wisemandenny/hxtra), so both Floor firmwares show the same thing.
 
 The home view shows each block's DSP cost (whole per cent, grey) under its icon and each path's sum against what blocks may
-use on its DSP, as "P1 used/75" or as bars, in the title bar. Global Settings > LoXtra gets "DSP Meter / Blocks"
+use on its DSP, as "P1 used/75" or as bars, in the title bar. Global Settings > Displays gets "DSP Meter / Blocks"
 (Off/On, ID 74, default On: HXtra's change, BLOCKS_HXTRA) and "DSP Meter / Paths" (Off/Meters/Numbers, ID 122, default Meters), the IDs Unbound uses.
 The costs are the firmware's own declared ones, not measured load.
 

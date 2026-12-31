@@ -1,5 +1,5 @@
-@ floor_menu.s - Helix Floor: HXtra's own category in Global Settings, the seventh icon, with a page for each group of settings
-@ (tools/patch_floor_menu.py). The category half is HX Unbound Floor's helix-floor/floor/m4/settings.s at a8e57c1
+@ floor_menu.s - Helix Floor: HXtra's settings in Global Settings: pages behind the stock one of Footswitches, EXP Pedals and
+@ Displays, and a category of their own, the seventh icon (tools/patch_floor_menu.py). The category half is HX Unbound Floor's helix-floor/floor/m4/settings.s at a8e57c1
 @ (github.com/Suddl3/hx-unbound-floor, by headnoodle, GPL-3.0), its names and texts changed; its carrying of values over an
 @ install (fs_keep, fs_saved) is left out: an install sets HXtra's settings to their defaults, as before.
 @
@@ -17,7 +17,9 @@
 @   category 6's widgets (mn_w7) outside the packed menu block; mn_init7 / mn_paint7 / mn_show7 create, paint and invalidate
 @   them at the ends of the menu's init, paint and show handler;
 @   mn_slot (slot -> setting ID's default case), mn_turn / mn_press (knob turn / press switches), mn_repaint (the
-@   changed-setting repaint switch) give category 6 HXtra's page table and pass 0..5 on to the stock cases;
+@   changed-setting repaint switch) give category 6 HXtra's page table and pass 0..5 on to the stock cases, which read the page
+@   tables the patch re-points to longer ones. Only the repaint's cases for categories 3..5 know no page (they have one in the
+@   stock): for a later page there mn_repaint goes over the slots as for category 6;
 @   mn_title sets the knob panel's title for each HXtra page, else the stock title.
 @ The 7-entry arrays the stock code reads through re-pointed literals (page counts, titles, icons) are here too.
 @
@@ -64,6 +66,8 @@
 .equ TITLE_BACK, 0x280c2f5f
 .equ COLOUR_DIM, 0x666666           @ an unselected category's label
 .equ HX, 6                          @ HXtra's category
+.equ ONE_PAGE, 3                    @ from here to HX the stock categories have one page, and the patch's behind it
+.equ PAGE_ID, 0x280c2cd9            @ (knob panel, slot) -> the ID there, for any category and page
 .equ W7_LABEL, 0x50                 @ mn_w7: image widget +0 (dirty +0x24), label +0x50 (dirty +0x80, buffer +0xa8)
 .equ GRID_X, 490                    @ HXtra's cell (column 2, row 1 of the 4 x 2 grid) as the init makes it
 .equ GRID_Y, 249
@@ -430,6 +434,12 @@ mn_repaint:                         @ 0x280c3200, a setting changed: r3 the cate
     cmp r3, #HX
     beq rep_hx
     bhi rep_none
+    cmp r3, #ONE_PAGE
+    blo rep_stock
+    ldrb.w r12, [r4, #0xb]          @ the page
+    cmp.w r12, #0
+    bne rep_hx
+rep_stock:
     adr.w r12, repaint_cases
     ldr.w pc, [r12, r3, lsl #2]
 rep_none:
@@ -440,8 +450,8 @@ rep_hx:
 rep_slot:                           @ every slot showing the ID, or a virtual setting (its container changed, or not): repainted as the stock cases do
     mov r0, r4
     mov r1, r6
-    movs r3, #HX
-    bl slot_id
+    ldr r3, =PAGE_ID
+    blx r3
     cmp r0, r5
     beq rep_paint
     subs r0, #VIRTUAL

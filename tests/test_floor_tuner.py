@@ -212,8 +212,7 @@ def test_settings_page(m4emu, images, names):
         assert m.call(LIMITS, OBJ) == 0
         rec = struct.unpack('<10I', m.read(OBJ, 40))[2:]
         assert [x & 0xff for x in rec[0::2]] == [1, 1, 1, 1] and rec[1::2] == (0, 0, 1, 0)   # bool, value, min, max, default
-    assert hx_pages(m)[-2 if names == ALL else -1:] == ([] if names == '' else [[vs.AUTO_GAIN[0][0], tc.ID, tu.ACTIVATE, tu.LOCK], [s[0] for s in vs.BPM]] if names == ALL
-                                else [[tu.ACTIVATE, tu.LOCK]])
+    assert [p for p in hx_pages(m) if tu.LOCK in p] == ([] if names == '' else [[tu.ACTIVATE, tu.LOCK]])
     for sid, label, _ in tu.SETTINGS:
         m.call(LONG_LABEL, sid, OUT, 27)
         assert m.read(OUT, 27).rstrip(b'\0') == (b'' if names == '' else label)

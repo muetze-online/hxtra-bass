@@ -443,4 +443,4 @@ def test_tempo_values(m4emu, images):
 
 def test_page(m4emu, images):
     m = machine(m4emu, images[ALL])
-    assert [s[0] for s in vs.BPM] in hx_pages(m)
+    assert any(p[:3] == [s[0] for s in vs.BPM] for p in hx_pages(m))

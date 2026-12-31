@@ -33,18 +33,18 @@ SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 # The test page's: every kind of field, for the emulator and a unit; no other use (feature virtual_test, not for a release)
 TEST_SETTINGS = ((ids.field('virtual_test.choice')[0], b'Virtual\nChoice', tuple(b'Choice %d' % i for i in range(8)), 5),
                  (ids.field('virtual_test.switch')[0], b'Virtual\nSwitch', (b'Off', b'On'), 0))
-BPM = ((ids.field('bpm.font')[0], b'Font Size', (b'XL', b'L', b'M', b'S', b'Off'), 1),
-       (ids.field('bpm.color')[0], b'Color', (b'White', b'Gray', b'Red', b'Orange', b'Yellow', b'Green', b'Cyan', b'Blue', b'Purple', b'Tempo'), 0),
-       (ids.field('bpm.dot')[0], b'Dot Position', (b'Left', b'Right', b'Off'), 0))
+BPM = ((ids.field('bpm.font')[0], b'BPM\nFont Size', (b'XL', b'L', b'M', b'S', b'Off'), 1),
+       (ids.field('bpm.color')[0], b'BPM\nColor', (b'White', b'Gray', b'Red', b'Orange', b'Yellow', b'Green', b'Cyan', b'Blue', b'Purple', b'Tempo'), 0),
+       (ids.field('bpm.dot')[0], b'BPM\nDot Position', (b'Left', b'Right', b'Off'), 0))
 HOLD = (b'Off', b'Tuner', b'FS13', b'FS14', b'FS15', b'FS16', b'FS17', b'PresetUp', b'PresetDn', b'SnpshtUp', b'SnpshtDn', b'FS Mode', b'GlobalEQ')
 FUNCTION = (b'Tuner', b'Stomp', b'Bank Up', b'Bank Dn', b'PresetUp', b'PresetDn', b'SnpshtUp', b'SnpshtDn', b'FS Mode', b'TogglEXP', b'GlobalEQ')
 HOLDS = tuple((ids.field(f'long_press.fs{n}')[0], b'Hold\nFS%d' % n, HOLD, 0) for n in (1, 2, 3, 4, 5, 7, 8, 9, 10, 11))
 FUNCTIONS = tuple((ids.field(f'long_press.fs{n}')[0], b'Function\nFS%d' % n, FUNCTION, 1) for n in range(13, 18))
 HOLD_TIME = ((ids.field('long_press.time')[0], b'Hold Time', tuple(b'%d.%d s' % divmod(t, 10) for t in range(4, 11)), 6),)
-LOOPER = ((ids.field('looper.stop_play')[0], b'Stop>Ply\nLooper', (b'Press', b'Release'), 0),
-          (ids.field('looper.dbl_press')[0], b'DblPress\nLooper', (b'Release', b'Stock'), 1))
-IO_SETTINGS = ((ids.field('io_meter.show')[0], b'Meters\nI/O', (b'Off', b'1/4"', b'XLR', b'Digital', b'USB'), 0),
-               (ids.field('io_meter.number')[0], b'Number\nI/O', (b'Off', b'Live', b'Max 10s'), 0))
+LOOPER = ((ids.field('looper.stop_play')[0], b'Looper\nStop>Ply', (b'Press', b'Release'), 0),
+          (ids.field('looper.dbl_press')[0], b'Looper\nDblPress', (b'Release', b'Stock'), 1))
+IO_SETTINGS = ((ids.field('io_meter.show')[0], b'I/O Meter\nSource', (b'Off', b'1/4"', b'XLR', b'Digital', b'USB'), 0),
+               (ids.field('io_meter.number')[0], b'I/O Meter\nNumber', (b'Off', b'Live', b'Max 10s'), 0))
 AUTO_GAIN = ((ids.field('auto_gain.switch')[0], b'Dist Mix\nAuto-Gain', (b'Off', b'On'), 0),)
 EXP = (b'Off', b'EXP 1', b'EXP 2', b'EXP 3', b'Auto')
 EXP_SETTINGS = ((ids.field('exp_display.upper')[0], b'Home EXP\nUpper', EXP, 0), (ids.field('exp_display.lower')[0], b'Home EXP\nLower', EXP, 0))

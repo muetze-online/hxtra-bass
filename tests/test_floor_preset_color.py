@@ -288,7 +288,7 @@ def test_settings_page(m4emu, images, names):
         assert [text(m, sid, v) for v in range(len(choices))] == list(choices)
         assert text(m, sid, len(choices) + 2) == choices[default]    # past the range: the default, as the menu's table gives it
     if names:
-        assert [ID, THIS] in pages                  # their own page (Long Press may follow)
+        assert any(p[-2:] == [ID, THIS] for p in pages)      # the end of their page
 
 
 def coloured(m4emu, e0, current, count, files, row=0, this_value=None, global_value=0):

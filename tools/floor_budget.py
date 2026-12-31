@@ -97,8 +97,8 @@ NEEDS = {
     'looper': dict(m4=208),
     # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2026-12-23 on both bases
     'inst_level': dict(m4=2_132),
-    # HXtra's category (patch_floor_menu): its texts, tables and titles behind segment 0 of Entry 0, 16 B a choice: every setting
-    # of 2026-12-24 makes 2 500 B, the rest is for more
+    # the settings' pages (patch_floor_menu): their texts, tables and titles behind segment 0 of Entry 0, 16 B a choice: every setting
+    # of 2026-12-31 with virtual_test makes 2 704 B, the rest is for more
     'menu': dict(m4=3_000),
     # virtual settings (patch_floor_virtual): the engine and 40 B a setting, for up to 28 of them; 25 take 1 876 B (2026-12-27)
     'virtual': dict(m4=2_000),

@@ -166,7 +166,7 @@ def test_settings_page(m4emu, images, names):
     rec = struct.unpack('<10I', m.read(OBJ, 40))[2:]
     want_max = 14 if names == '' else 11
     assert [x & 0xff for x in rec[0::2]] == [2, 2, 2, 2] and rec[1::2] == (0, 0, want_max, 0)   # int, value, min, max, default
-    assert hx_pages(m)[-1:] == ([] if names == '' else [[fa.ID, tc.ID]] if names == ALL else [[tc.ID]])
+    assert [p for p in hx_pages(m) if tc.ID in p] == ([] if names == '' else [[tc.ID]])
     m.call(LONG_LABEL, tc.ID, OUT, 27)
     assert m.read(OUT, 27).rstrip(b'\0') == (b'' if names == '' else tc.LABEL)
 
