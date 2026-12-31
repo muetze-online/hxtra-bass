@@ -71,7 +71,7 @@
   .logo img { display: block; height: 40px; width: auto; }
   header h1 { margin-top: 26px; max-width: 460px; }
   h1, h2, h3, summary, .btn, th, nav.steps-nav .n, .step-head .n { font-family: var(--font-head); }
-  .eyebrow { font: 500 15px/1.4 var(--font-ui); color: #ced4e2; }
+  .eyebrow { font: 500 15px/1.4 var(--font-ui); color: #ced4e2; max-width: 36em; }
   .group { display: grid; gap: 20px; min-width: 0; }
   .group > h2, .group > .note { margin: 0; }
   .group > h2 { font-size: 28px; margin-top: 12px; }
@@ -174,15 +174,15 @@
       </label>
     </div>
     <h1 data-i18n="title">Firmware by a bass player, for HX Stomp and Helix Floor</h1>
-    <p class="eyebrow">BYOFX · build your own firmware<span id="release" hidden></span></p>
+    <p class="eyebrow"><span data-i18n="sub">Tailored to the needs of bass players, and just as suitable for six-string guitarists</span><span id="release" hidden></span></p>
   </header>
 
   <section class="lead" id="top">
     <p data-i18n="lead.p">LoXtra is firmware for the HX Stomp and the Helix Floor. It adds a level for each instrument, a gain reduction meter on the Home screen, drives that leave the lows clean, and more. You build it yourself in the browser, from Line 6’s original file.</p>
     <div class="hi">
-      <a href="#instrument-level"><img src="../docs/assets/icons/instrument-level.svg" width="28" height="28" alt=""><b data-i18n="instrument-level.name">Instrument Level + Preset Input Level</b><span data-i18n="lead.1">One level per instrument, valid for all presets.</span></a>
+      <a href="#instrument-level"><img src="../docs/assets/icons/instrument-level.svg" width="28" height="28" alt=""><b data-i18n="instrument-level.name">Instrument Level + Preset Input Level</b><span data-i18n="lead.1">A global setting: one level per instrument, valid for all presets.</span></a>
       <a href="#gr-meter"><img src="../docs/assets/icons/gr-meter.svg" width="28" height="28" alt=""><b data-i18n="gr-meter.name">Compressor Gain Reduction Meter</b><span data-i18n="lead.2">Shows two compressors on the Home screen, each with its own bar.</span></a>
-      <a href="#distortion-crossover"><img src="../docs/assets/icons/dist-xover.svg" width="28" height="28" alt=""><b data-i18n="distortion-crossover.name">Distortion Mix</b><span data-i18n="lead.3">Distorts only the highs and mixes in the clean signal in time.</span></a>
+      <a href="#distortion-crossover"><img src="../docs/assets/icons/dist-xover.svg" width="28" height="28" alt=""><b data-i18n="distortion-crossover.name">Distortion Mix</b><span data-i18n="lead.3">Distorts only the highs and mixes in the clean signal. Auto-Gain keeps the loudness about even.</span></a>
       <a href="#hx-edit"><img src="../docs/assets/icons/hx-edit.svg" width="28" height="28" alt=""><b data-i18n="hx-edit.name">LoXtra Edit: HX Edit with LoXtra knobs</b><span data-i18n="lead.4">A copy of HX Edit that shows and exports the added knobs.</span></a>
     </div>
   </section>
@@ -287,14 +287,14 @@
     <p class="note" data-i18n="overview.note">XL: muetze has not tested LoXtra on an HX Stomp XL. (Floor): the Helix Floor has this from Line 6.</p>
     <h3 class="rel"><a href="#only-loxtra" data-i18n="only-loxtra.name">Only in LoXtra</a></h3>
     <ul class="ov">
-    <li><a href="#instrument-level" data-i18n="instrument-level.name">Instrument Level + Preset Input Level</a><span data-i18n="instrument-level.short">One level per instrument for all presets, and an input level per preset.</span><span class="devs"><span>Stomp</span><span>Floor</span></span></li>
+    <li><a href="#instrument-level" data-i18n="instrument-level.name">Instrument Level + Preset Input Level</a><span data-i18n="instrument-level.short">A global level per instrument, valid for all presets, and an input level per preset.</span><span class="devs"><span>Stomp</span><span>Floor</span></span></li>
     <li><a href="#transient-shaper" data-i18n="transient-shaper.name">Transient Shaper</a><span data-i18n="transient-shaper.short">Line 6’s Transient Shaper, which stock firmware lists in no block browser.</span><span class="devs"><span>Stomp</span><span class="un">XL</span><span>Floor</span></span></li>
     <li><a href="#hx-edit" data-i18n="hx-edit.name">LoXtra Edit: HX Edit with LoXtra knobs</a><span data-i18n="hx-edit.short">A copy of HX Edit that shows all the new knobs and keeps them in exports and imports.</span><span class="devs"><span>Stomp</span><span class="un">XL</span><span>Floor</span></span></li>
     </ul>
     <h3 class="rel"><a href="#done-differently" data-i18n="done-differently.name">Done differently in LoXtra</a></h3>
     <ul class="ov">
     <li><a href="#gr-meter" data-i18n="gr-meter.name">Compressor Gain Reduction Meter</a><span data-i18n="gr-meter.short">The gain reduction of two compressors, each on a bar of its own.</span><span class="devs"><span>Stomp</span><span class="un">XL</span><span>Floor</span></span></li>
-    <li><a href="#distortion-crossover" data-i18n="distortion-crossover.name">Distortion Mix</a><span data-i18n="distortion-crossover.short">Distort the highs, keep the lows clean, blend the two.</span><span class="devs"><span>Stomp</span><span>Floor</span></span></li>
+    <li><a href="#distortion-crossover" data-i18n="distortion-crossover.name">Distortion Mix</a><span data-i18n="distortion-crossover.short">Distort the highs, keep the lows clean, blend the two, at an even loudness with Auto-Gain.</span><span class="devs"><span>Stomp</span><span>Floor</span></span></li>
     <li><a href="#di-blend" data-i18n="di-blend.name">DI Blend</a><span data-i18n="di-blend.short">Your dry signal under the processed sound, delayed to match if need be.</span><span class="devs"><span>Stomp</span><span>Floor</span></span></li>
     <li><a href="#more-blocks" data-i18n="more-blocks.name">More Blocks</a><span data-i18n="more-blocks.short">Up to 16 blocks a preset, on two rows.</span><span class="devs"><span>Stomp</span><span class="un">(Floor)</span></span></li>
     <li><a href="#more-snapshots" data-i18n="more-snapshots.name">More Snapshots (4&#8209;6)</a><span data-i18n="more-snapshots.short">Six snapshots a preset instead of three, eight on the XL.</span><span class="devs"><span>Stomp</span><span class="un">XL</span><span class="un">(Floor)</span></span></li>
@@ -337,10 +337,10 @@
     <section class="card feat" id="instrument-level">
       <h2><img class="ico" src="../docs/assets/icons/instrument-level.svg" width="28" height="28" alt=""><span data-i18n="instrument-level.name">Instrument Level + Preset Input Level</span></h2>
       <p class="devs"><span>HX Stomp</span><span>Helix Floor</span></p>
-      <p class="say" data-i18n="instrument-level.p1"><strong>One level per instrument, for all presets.</strong> Basses differ in output, and a drive or compressor reacts to that. Set a level for each instrument once and choose the one you are playing. The presets then get about the same input level from every instrument.</p>
+      <p class="say" data-i18n="instrument-level.p1"><strong>A global setting: one level per instrument, for all presets.</strong> Basses differ in output, and a drive or compressor reacts to that. You set a level for each instrument once in the Global Settings and choose there which one you are playing. It applies to every preset at once, and no preset has to be changed. The presets then get about the same input level from every instrument.</p>
       <ul class="points">
       <li data-i18n="instrument-level.pt1"><strong>Seven instruments,</strong> basses or guitars, each with its own name and −15 to +15 dB.</li>
-      <li data-i18n="instrument-level.pt2"><strong>One input level per preset:</strong> −12 to +12 dB, in the Input block. It adds to the instrument’s level.</li>
+      <li data-i18n="instrument-level.pt2"><strong>In addition, one input level per preset:</strong> −12 to +12 dB, in the Input block and saved with the preset. It adds to the instrument’s level.</li>
       <li data-i18n="instrument-level.pt3"><strong>No block and no DSP needed.</strong> At 0 dB everything sounds as on stock firmware.</li>
       <li data-i18n="instrument-level.pt4"><strong>On the Helix Floor</strong> the settings are in Global Settings &gt; LoXtra, and the level works on every path that starts with Guitar or Multi.</li>
       </ul>
@@ -575,7 +575,8 @@
       <ul class="points">
       <li data-i18n="distortion-crossover.pt1"><strong>Frequency</strong> sets where the drive starts, from 20 to 1000 Hz.</li>
       <li data-i18n="distortion-crossover.pt2"><strong>Mode</strong> picks what runs past the drive: your whole clean signal, or only the lows.</li>
-      <li data-i18n="distortion-crossover.pt3"><strong>Mix</strong> goes from all clean to all drive. With Auto-Gain on, the loudness stays about even.</li>
+      <li data-i18n="distortion-crossover.pt3"><strong>Mix</strong> goes from all clean to all drive.</li>
+      <li data-i18n="distortion-crossover.pt5"><strong>Auto-Gain</strong> is a global setting, On or Off for all presets. <strong>Off</strong> (the default): the drive keeps its stock level and gets louder as you turn up Gain. <strong>On</strong>: the block stays about as loud as its clean input, whatever Gain, Frequency and Mix are set to. For that, Auto-Gain lowers the drive by what Gain adds and makes up for the lows that Frequency keeps out of it. Turning these knobs then changes the sound, not the volume. The values were measured for each block.</li>
       <li data-i18n="distortion-crossover.pt4"><strong>On nearly every mono distortion,</strong> the 17 legacy ones included, with the same values on the HX Stomp and the Helix Floor.</li>
       </ul>
       <p class="diff" data-i18n="distortion-crossover.diff"><strong>Different from HXtra:</strong> HXtra’s development version has Distortion Mix too. LoXtra adds Dry Align. A drive delays its signal by a few samples; mix it with a clean signal that comes earlier, and you get phase cancellation: some frequencies cancel out, and the sound turns hollow. So LoXtra delays the clean signal to match, block by block, and the two add up in step.</p>
@@ -3842,7 +3843,7 @@ var LANGS = {
     "instrument-level.name": "Instrument Level + Preset Input Level",
     "instrument-level.floc": "Der Instrumenteneingang",
     "instrument-level.where": "Global Settings &gt; Instrument; Guitar Pad am Input-Block",
-    "instrument-level.p1": "<strong>Ein Pegel je Instrument, für alle Presets.</strong> Bässe sind unterschiedlich laut, und Drive und Kompressor reagieren darauf. Du stellst für jedes Instrument einmal einen Pegel ein und wählst aus, welches du gerade spielst. Die Presets bekommen dann von jedem Instrument etwa den gleichen Eingangspegel.",
+    "instrument-level.p1": "<strong>Eine globale Einstellung: ein Pegel je Instrument, für alle Presets.</strong> Bässe sind unterschiedlich laut, und Drive und Kompressor reagieren darauf. In den Global Settings stellst du für jedes Instrument einmal einen Pegel ein und wählst aus, welches du gerade spielst. Das gilt sofort für alle Presets, kein Preset muss geändert werden. Die Presets bekommen dann von jedem Instrument etwa den gleichen Eingangspegel.",
     "instrument-level.li1": "<strong>Ein Pegel pro Instrument, für alle Presets.</strong> Global Settings &gt; Instrument merkt sich sieben Bässe oder Gitarren, jede mit eigenem Pegel von −15 bis +15 dB. Wähl eins in <strong>Active Instr.</strong>, und jedes Preset folgt sofort. Ein Druck auf den Regler unter <strong>Active Instr.</strong> gibt ihm einen Namen mit bis zu acht Zeichen.",
     "instrument-level.li2": "<strong>Ein Eingangspegel pro Preset, für alle Instrumente.</strong> In der Stock-Firmware kennt Guitar Pad am Input-Block nur Global, Off und On. Jetzt geht es in dB weiter, von −12 bis +12: Fahr den Amp in einem Preset heißer an und nimm im nächsten Druck raus, ganz ohne Gain-Block. Der Pegel wird mit dem Preset gespeichert. Mit einem Pegel ist das Pad selbst aus, auch wenn das globale Guitar Pad an ist.",
     "instrument-level.li3": "<strong>Beide arbeiten zusammen:</strong> Die Pegel addieren sich, bis höchstens +20 dB, vor dem ersten Block. Ein hoher Pegel kann Blöcke übersteuern, die clippen, wie ein lautes Instrument es tut. Er hilft nicht, wenn das Instrument schon den Eingang übersteuert: Dafür ist das Pad da.",
@@ -3878,7 +3879,7 @@ var LANGS = {
     "dev.stock": "Floor: kann es ab Werk",
     "more": "Details, Grenzen und Einstellungen",
     "instrument-level.pt1": "<strong>Sieben Instrumente,</strong> Bässe oder Gitarren, jedes mit eigenem Namen und −15 bis +15 dB.",
-    "instrument-level.pt2": "<strong>Ein Eingangspegel je Preset:</strong> −12 bis +12 dB, im Input-Block. Er kommt zum Pegel des Instruments hinzu.",
+    "instrument-level.pt2": "<strong>Zusätzlich ein Eingangspegel je Preset:</strong> −12 bis +12 dB, im Input-Block und mit dem Preset gespeichert. Er kommt zum Pegel des Instruments hinzu.",
     "instrument-level.pt3": "<strong>Braucht keinen Block und kein DSP.</strong> Bei 0 dB klingt alles wie mit der Stock-Firmware.",
     "instrument-level.pt4": "<strong>Am Helix Floor</strong> stehen die Einstellungen in Global Settings &gt; LoXtra, und der Pegel wirkt auf jeden Pfad, der mit Guitar oder Multi beginnt.",
     "gr-meter.li5": "<strong>Mehr als zwei Kompressoren:</strong> Die ersten beiden im Preset bekommen einen Balken.",
@@ -3890,13 +3891,13 @@ var LANGS = {
     "gr-meter.diff": "<strong>Anders als in HXtra:</strong> HXtra misst einen Kompressor, nämlich den, dessen Anzeige zuletzt eingeschaltet wurde, mit eigenem DSP-Code. LoXtra liest die Werte, die die Kompressoren ohnehin melden. Das braucht kein zusätzliches DSP, zeigt zwei Kompressoren gleichzeitig und erfasst auch den 3-Band Comp. Die Firmware meldet zehn Werte je Sekunde, eine sehr kurze Spitze kann dem Balken also entgehen.",
     "distortion-crossover.pt1": "<strong>Frequency</strong> legt fest, ab wo verzerrt wird, von 20 bis 1000 Hz.",
     "distortion-crossover.pt2": "<strong>Mode</strong> bestimmt, was an der Verzerrung vorbeiläuft: dein ganzes cleanes Signal oder nur die Tiefen.",
-    "distortion-crossover.pt3": "<strong>Mix</strong> geht von ganz clean bis ganz verzerrt. Mit Auto-Gain bleibt die Lautstärke dabei etwa gleich.",
+    "distortion-crossover.pt3": "<strong>Mix</strong> geht von ganz clean bis ganz verzerrt.",
     "distortion-crossover.pt4": "<strong>An fast jedem Mono-Verzerrer,</strong> auch an den 17 Legacy-Modellen, mit denselben Werten am HX Stomp und am Helix Floor.",
     "distortion-crossover.diff": "<strong>Anders als in HXtra:</strong> Die Entwicklungsversion von HXtra hat Distortion Mix ebenfalls. Bei LoXtra kommt Dry Align dazu. Eine Verzerrung verzögert ihr Signal um einige Samples; mischst du ein früheres cleanes Signal dazu, kommt es zur Phasenauslöschung: Einzelne Frequenzen löschen sich aus, und der Klang wird hohl. Deshalb verzögert LoXtra das cleane Signal passend zu jedem Block, und beide addieren sich zeitgleich.",
     "lead.p": "LoXtra ist eine Firmware für HX Stomp und Helix Floor. Sie ergänzt unter anderem einen Pegel je Instrument, eine Gain-Reduction-Anzeige auf dem Home-Bildschirm und Verzerrer, die die Tiefen sauber lassen. Du baust sie selbst im Browser, aus der Originaldatei von Line 6.",
-    "lead.1": "Ein Pegel je Instrument, gültig für alle Presets.",
+    "lead.1": "Eine globale Einstellung: ein Pegel je Instrument, gültig für alle Presets.",
     "lead.2": "Zeigt zwei Kompressoren auf dem Home-Bildschirm, jeden mit eigenem Balken.",
-    "lead.3": "Verzerrt nur die Höhen und mischt das cleane Signal zeitgleich dazu.",
+    "lead.3": "Verzerrt nur die Höhen und mischt das cleane Signal dazu. Auto-Gain hält die Lautheit etwa gleich.",
     "lead.4": "Eine Kopie von HX Edit, die die zusätzlichen Regler zeigt und exportiert.",
     "floor.name": "Die Portierung auf den Helix Floor, von muetze",
     "floor.p": "HXtra läuft auf dem HX Stomp und dem HX Stomp XL. <strong>Die gesamte Portierung auf den Helix Floor ist die Arbeit von muetze.</strong> Der Floor hat zwei DSPs, einen größeren Bildschirm und innen anderen Code, jede Funktion musste also angepasst werden. Das gilt auch für die Funktionen, die aus HXtra stammen: Ihre Fassungen für den Helix Floor sind von muetze.",
@@ -3914,11 +3915,11 @@ var LANGS = {
     "from-hxtra.name": "Aus HXtra",
     "from-hxtra.note": "Ideen und HX-Stomp-Fassungen von wisemandenny und den HXtra-Mitwirkenden. Die Fassungen für den Helix Floor sind die Portierung von muetze.",
     "overview.note": "XL: muetze hat LoXtra nicht auf einem HX Stomp XL getestet. (Floor): Der Helix Floor kann das ab Werk.",
-    "instrument-level.short": "Ein Pegel je Instrument für alle Presets, dazu ein Eingangspegel je Preset.",
+    "instrument-level.short": "Ein globaler Pegel je Instrument, gültig für alle Presets, dazu ein Eingangspegel je Preset.",
     "transient-shaper.short": "Der Transient Shaper von Line 6, den die Original-Firmware in keinem Block-Browser zeigt.",
     "hx-edit.short": "Eine Kopie von HX Edit, die alle neuen Regler zeigt und in Export und Import behält.",
     "gr-meter.short": "Die Pegelreduktion zweier Kompressoren, jede auf einem eigenen Balken.",
-    "distortion-crossover.short": "Höhen verzerren, Tiefen sauber lassen, beides mischen.",
+    "distortion-crossover.short": "Höhen verzerren, Tiefen sauber lassen, beides mischen, mit Auto-Gain bei gleicher Lautheit.",
     "di-blend.short": "Dein trockenes Signal unter dem bearbeiteten, bei Bedarf passend verzögert.",
     "more-blocks.short": "Bis zu 16 Blöcke je Preset, auf zwei Reihen.",
     "more-snapshots.short": "Sechs Snapshots je Preset statt drei, acht am XL.",
@@ -4069,7 +4070,9 @@ var LANGS = {
     "real-block-names.how": "Line 6 benennt seine Modelle nach dem Gerät, auf dem sie basieren, aber leicht verfremdet (Deez One Mod, US Double Nrm). Mit „Echte Blocknamen“ benennen der Modell-Browser und der Titel der Edit-Ansicht jeden Block stattdessen nach diesem Gerät: Boss DS-1 Mod, Twin Reverb Nrm. Die Namen stammen aus dem „based on“ von <a href=\"https://helixhelp.com/models\">helixhelp.com/models</a>, höchstens 16 Zeichen lang.",
     "save-fix.pt1": "<strong>Gemessen:</strong> Mit zwei NAM-Blöcken im Preset gingen 8 von 9 Speichervorgängen aus HX Edit kaputt. Mit der Korrektur waren 10 von 10 vollständig.",
     "save-fix.pt2": "<strong>Auch in HXtra:</strong> Dessen Entwicklungsversion hat die Korrektur übernommen.",
-    "save-fix.how": "Bevor er ein Preset speichert, kopiert der HX Stomp den aktuellen Wert jedes Snapshot-Controllers in den Snapshot. Kann er einen Wert nicht lesen, speichert die Original-Firmware, was gerade im Speicher stand, und schreibt einen Wert unbekannten Typs als nichts: Ab dieser Stelle ist das Preset ein Byte zu kurz, und weder HX Edit noch der HX Stomp können es laden. LoXtra setzt den Wert vor dem Lesen auf leer, sodass ein gescheitertes Lesen einen leeren Wert speichert und das Preset ganz bleibt."
+    "save-fix.how": "Bevor er ein Preset speichert, kopiert der HX Stomp den aktuellen Wert jedes Snapshot-Controllers in den Snapshot. Kann er einen Wert nicht lesen, speichert die Original-Firmware, was gerade im Speicher stand, und schreibt einen Wert unbekannten Typs als nichts: Ab dieser Stelle ist das Preset ein Byte zu kurz, und weder HX Edit noch der HX Stomp können es laden. LoXtra setzt den Wert vor dem Lesen auf leer, sodass ein gescheitertes Lesen einen leeren Wert speichert und das Preset ganz bleibt.",
+    "distortion-crossover.pt5": "<strong>Auto-Gain</strong> ist eine globale Einstellung, On oder Off für alle Presets. <strong>Off</strong> (ab Werk): Die Verzerrung behält ihren Stock-Pegel und wird lauter, wenn du Gain aufdrehst. <strong>On</strong>: Der Block bleibt etwa so laut wie sein cleaner Eingang, egal wie Gain, Frequency und Mix stehen. Dafür senkt Auto-Gain die Verzerrung um das ab, was Gain hinzufügt, und gleicht die Tiefen aus, die Frequency von ihr fernhält. An diesen Reglern änderst du dann den Klang, nicht die Lautstärke. Die Werte sind für jeden Block gemessen.",
+    "sub": "Angepasst an die Bedürfnisse von Bassist:innen, aber alles auch für die Sechssaiter-Fraktion geeignet"
   },
   "it": {
     "th.feature": "Funzione",
