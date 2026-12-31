@@ -11,8 +11,7 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import long_press, more_snapshots as ms
-from firmware import branch_target, built_xl, calls, jumps, reader
-from test_more_snapshots import chain_handlers
+from firmware import branch_target, built_xl, calls, chain_at, jumps, reader
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -647,8 +646,7 @@ def test_xl_built_footswitch_tick_lays_plays_tiles_out_after_a_cross(m4emu, view
     machine, read = xl_machine(m4emu, patch)
     module = patch.modules[ms.XL_MODULE]
     stub = struct.unpack('<I', read(ms.XL_TICK_LIT, 4))[0]
-    assert stub & 1 and stub != ms.XL_TICK
-    assert chain_handlers(read, stub & ~1, 0, 1) == ([], [module['snaps_xl_tick']])
+    assert chain_at(read, ms.XL_TICK_LIT, 'ptr', ms.XL_TICK) == ([], [module['snaps_xl_tick']])
     for fn in (ms.XL_TICK, ms.XL_TILES, ms.XL.redraw):
         machine.stub(fn)
     machine.u8(CUR_VIEW, view)

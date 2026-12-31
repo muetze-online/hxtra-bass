@@ -326,11 +326,11 @@ def test_nobody_waiting_resets_the_bucket(image):
 
 def test_worker_time_is_not_credited(image):
     """The busy time before the wait costs 150000 / 16 = 9375: from 9360 the few cycles of the wait itself pay the rest, unless
-    the FFT worker was at work in them."""
+    the FFT worker was at work in them: then the block goes, and leaves its debt."""
     s, syms = wait(image, 9360)
     assert s.pc == RUN and 0 < signed(s.rd(syms['AY_B'])) < 1000
     s, syms = wait(image, 9360, worker_busy=True)
-    assert s.pc == SLEEP and signed(s.rd(syms['AY_B'])) == 9360 - 9375
+    assert s.pc == SLEEP and signed(s.rd(syms['AY_B'])) == -DEBT
     assert s.rd(syms['AY_N']) == 1
 
 
