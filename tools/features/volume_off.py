@@ -55,3 +55,4 @@ def apply(p):
         p.own_call(site, profile.layout.setter, f'{what} level send', m['vo_level'])
     p.chain_entry(CHANGED + profile.shift, CHANGED_STOCK, after=m['vo_changed'])
     p.chain_entry(PAGE + profile.shift, PAGE_STOCK, after=m['vo_page'])
+    p.setting_received(m['vo_page'])

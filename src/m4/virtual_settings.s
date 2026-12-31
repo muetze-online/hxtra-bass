@@ -14,6 +14,8 @@
 @ bits 0..23 and a whole number becomes the int again; 1.0, what a stock backup holds, and all else gets its record from before
 @ back. A container worth 1 holds 1 | ONE instead, which HX Edit sends as 2^24.
 @ virt_one wraps the change of one setting from the computer (0x19): the stock setter refuses 105..116, virt_one stores an int there.
+@ It only stores: patch_menu.py's received_cave runs it and then the handler of each feature that applies a setting of its own
+@ (Patch.setting_received), so such a change works at once, not with the next preset load or repaint.
 .syntax unified
 .thumb
 .include "virtual.inc"

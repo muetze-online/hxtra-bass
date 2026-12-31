@@ -83,6 +83,7 @@ def apply(p):
     # BPM's dot follows the ring's lit colour, so with BPM Off blanks it through the stock Tap Tempo LED instead of black
     off_black = profile.off_black and 'bpm' not in p.values
     m = p.module(MODULE, inc={'rainbow.inc': rainbow_inc(), 'tap.inc': tap_inc(profile, off_black)})
+    p.setting_received(m['tap_sync_page'])
     if profile is XL:
         for site, stock, handler in profile.ring_calls:
             p.own_call(site, profile.led_colour & ~1, f'the XL TAP ring color at {site:#x}', m[handler])

@@ -42,3 +42,4 @@ def apply(p):
         p.chain_entry(DEST_SEND, DEST_SEND_STOCK, before=m['phones_block_dest_before'], after=m['phones_block_dest_after'])
     p.chain_entry(CHANGED, CHANGED_STOCK, after=m['phones_block_changed'])
     p.chain_entry(PAGE, PAGE_STOCK, after=m['phones_block_page'])
+    p.setting_received(m['phones_block_page'])

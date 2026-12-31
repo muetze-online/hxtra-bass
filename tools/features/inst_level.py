@@ -98,6 +98,7 @@ def apply(p):
     p.chain_entry(PAGE, PAGE_STOCK, before=m['il_page_before'], after=m['il_page'])
     p.chain_bl(RESET_CALL, RESET, after=m['il_reset'])
     p.chain_bl(UPLOAD_REPLY_CALL, UPLOAD_REPLY, before=m['il_restored'])
+    p.setting_received(m['il_restored'])
     p.chain_bl(EDIT_LOAD_CALL, EDIT_LOAD, after=m['il_loaded'])
     char_set = p.u32(CHAR_SET_LIT)
     p.expect(char_set, CHAR_SET, "the name editor's characters")

@@ -75,6 +75,7 @@ def apply(p):
     m = p.module('src/m4/usb_monitor.s', inc={'usb_monitor.inc': inc})
     p.chain_entry(profile.changed, CHANGED_STOCK, after=m['um_changed'])
     p.chain_entry(profile.page, PAGE_STOCK, after=m['um_page'])
+    p.setting_received(m['um_page'])
     init = profile.io_init
     p.expect(init + IO_INIT_LOCK, pm.bl(init + IO_INIT_LOCK, profile.mutex_lock), "the I/O init's store lock")
     p.expect(init + IO_INIT_UNLOCK, pm.bl(init + IO_INIT_UNLOCK, profile.mutex_unlock), "the I/O init's store unlock")

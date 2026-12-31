@@ -38,3 +38,4 @@ def apply(p):
     p.chain_entry(ROUTE, ROUTE_STOCK, after=m['ag_routed'])
     p.chain_entry(CHANGED, CHANGED_STOCK, after=m['ag_changed'])
     p.chain_entry(PAGE, PAGE_STOCK, after=m['ag_page'])
+    p.setting_received(m['ag_page'])

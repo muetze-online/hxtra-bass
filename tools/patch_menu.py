@@ -416,6 +416,24 @@ def chain_cave(at, original, before, after):
     return a.bytes()
 
 
+def received_cave(at, virt_one, handlers, containers=setting_ids.CONTAINERS):
+    """virt_one with the caller's r0-r3 (the setter's: context, ID, {type, value}, how); then, when the ID is a container and it was
+    stored (r0 is 0), each handler without arguments. Returns virt_one's r0."""
+    a = Asm(at)
+    a.h(0xb570, 0x460c)                     # push {r4-r6,lr}; mov r4,r1
+    a.movw_movt(12, virt_one | 1)
+    a.h(0x47e0, 0x4605)                     # blx r12; mov r5,r0
+    a.h(0x3c00 | containers.start, 0x2c00 | len(containers) - 1)    # subs r4,#first; cmp r4,#count - 1
+    a.b16('hi', 'done')
+    a.h(0x2d00)                             # cmp r5,#0
+    a.b16('ne', 'done')
+    for h in handlers:
+        a.bl(h)
+    a.label('done')
+    a.h(0x4628, 0xbd70)                     # mov r0,r5; pop {r4-r6,pc}
+    return a.bytes()
+
+
 def padded(s):
     return s.ljust(VALUE_LEN, b'\0')
 
@@ -735,6 +753,17 @@ class Patch:
     def preset_callbacks(self):      # zero-argument callbacks around the stock serializer, by before/after phase
         return self.__dict__.setdefault('_preset_callbacks', {'before': [], 'after': []})
 
+    @property
+    def received(self):             # (owner, handler) of setting_received, in the order the features registered them
+        return self.__dict__.setdefault('_received', [])
+
+    def setting_received(self, handler):
+        """handler() after the unit stored a container the computer sent on its own (editor command 0x19: a setting of HXtra's
+        changed in HX Edit's Global Settings window), so the feature applies it at once, as after a turn on the unit, where the
+        slot repaint's chain tells it. It gets no ID and no view and runs in the editor command's thread: it applies what its
+        settings hold now, and is called for the other features' containers too."""
+        self.received.append((self.owner, handler))
+
     def preset_key(self, key, writer, finder, before=None, after=None):
         """Data of this feature's in the preset file, after the stock map under key (13..0x7f): writer(stream) writes it with the
         stream's write and returns how many keys it wrote, finder(key, data, length) gets each key read back, and START (-1) first
@@ -920,6 +949,11 @@ class Patch:
             raise SystemExit(f'patch-menu: {self.owner} owns {site:#x} ({what}), which {others} chain: it cannot be shared')
 
     def finish_chains(self):
+        if getattr(self, 'one_received', None):
+            site, stock, virt_one = self.one_received
+            self.owner, handlers = 'HXtra', [h for _, h in self.received]
+            self.own_call(site, stock, 'one of the Global Settings received from the computer (virtual containers)',
+                          self.add(received_cave(self.next(), virt_one, handlers)) if handlers else virt_one)
         for hook in self.owned.values():
             if hook.handler is None:
                 raise SystemExit(f'patch-menu: {hook.owner} owns {hook.fn:#x} ({hook.what}) but gave no handler: hook.to(handler)')
@@ -1145,8 +1179,7 @@ def add_virtual(p, virt, packing):
         p.put(site, bl(site, m[handler]), what + ' (virtual containers)')
     site, handler = layout.globals_call
     p.own_call(site, handler, 'the Global Settings received from the computer (virtual containers)', m['virt_globals'])
-    site, handler = layout.one_call
-    p.own_call(site, handler, 'one of the Global Settings received from the computer (virtual containers)', m['virt_one'])
+    p.one_received = (*layout.one_call, m['virt_one'])      # owned in finish_chains, with the features' setting_received handlers
     p.virt_set = m['virt_set']
     p.virt_entries = {vid: m['table'] + VIRTUAL_ENTRY * i for i, (vid, _) in enumerate(virt)}
     p.owner = owner
