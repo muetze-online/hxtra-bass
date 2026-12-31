@@ -1691,6 +1691,7 @@
       <li data-i18n="nam-a2-lite.pt3"><strong>On the Helix Floor</strong> there are up to two per path.</li>
       <li data-i18n="nam-a2-lite.pt4"><strong>By:</strong> the DSP code comes from <a href="https://github.com/nocaseguy/hx-stomp-nam-lite">hx-stomp-nam-lite</a> by nocaseguy, on the Helix Floor from HX Unbound Floor by Suddl3.</li>
       </ul>
+      <p class="warn" data-i18n="nam-a2-lite.units"><strong>Not the same block on both units:</strong> NAM on the HX Stomp and NAM on the Helix Floor come from two different projects (see <em>By</em> above) and don't work one to one. Only the HX Stomp has <strong>Mid Freq</strong>, <strong>Q</strong> and <strong>High Cut</strong>, only the Helix Floor has <strong>Presence</strong>, and Bass and Treble are other filters. The same tone settings therefore sound different; the table under <em>Settings</em> compares every knob.</p>
       <!-- demo: nam-a2-lite -->
       <div class="demos" data-device="HX Stomp">
         <figure><video src="https://github.com/user-attachments/assets/cca13ad9-eb4b-4ed5-a233-57d3fb8a86a3" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
@@ -1715,6 +1716,61 @@
         <ul>
         <li data-i18n="nam-a2-lite.li5"><strong>Model</strong> reads as the slot number, 4 rather than 4.0, on the HX Stomp. A value between slots (from a MIDI controller) reads as the slot that plays.</li>
         </ul>
+        <div class="tbl"><table>
+          <thead>
+          <tr>
+          <th data-i18n="th.knob">Knob</th>
+          <th>HX Stomp</th>
+          <th>Helix Floor</th>
+          </tr>
+          </thead>
+          <tbody>
+          <tr>
+          <td><strong>Model, Input, Polarity</strong></td>
+          <td colspan="2" data-i18n="nam-a2-lite.same">The same on both</td>
+          </tr>
+          <tr>
+          <td><strong>Bass</strong></td>
+          <td data-i18n="nam-a2-lite.bass1">Low shelf at 150 Hz</td>
+          <td data-i18n="nam-a2-lite.bass2">Low shelf at 100 Hz</td>
+          </tr>
+          <tr>
+          <td><strong>Mid</strong></td>
+          <td data-i18n="nam-a2-lite.mid1">Band at the frequency set with Mid Freq</td>
+          <td data-i18n="nam-a2-lite.mid2">Band fixed at 650 Hz</td>
+          </tr>
+          <tr>
+          <td><strong>Mid Freq</strong></td>
+          <td data-i18n="nam-a2-lite.freq1">150 Hz to 3 kHz</td>
+          <td data-i18n="nam-a2-lite.none">Not there</td>
+          </tr>
+          <tr>
+          <td><strong>Q</strong></td>
+          <td data-i18n="nam-a2-lite.q1">Width of the Mid band: 0.7, 1.4 or 2.8</td>
+          <td data-i18n="nam-a2-lite.none">Not there</td>
+          </tr>
+          <tr>
+          <td><strong>Treble</strong></td>
+          <td data-i18n="nam-a2-lite.treble1">Band at 2.5 kHz</td>
+          <td data-i18n="nam-a2-lite.treble2">High shelf at 2.5 kHz</td>
+          </tr>
+          <tr>
+          <td><strong>Presence</strong></td>
+          <td data-i18n="nam-a2-lite.none">Not there</td>
+          <td data-i18n="nam-a2-lite.pres2">High shelf at 5.5 kHz</td>
+          </tr>
+          <tr>
+          <td><strong>High Cut</strong></td>
+          <td data-i18n="nam-a2-lite.cut1">Low-pass, from off down to 2 kHz</td>
+          <td data-i18n="nam-a2-lite.none">Not there</td>
+          </tr>
+          <tr>
+          <td><strong data-i18n="nam-a2-lite.vol">Output level</strong></td>
+          <td data-i18n="nam-a2-lite.vol1">The knob is called Output</td>
+          <td data-i18n="nam-a2-lite.vol2">The knob is called Ch Vol</td>
+          </tr>
+          </tbody>
+        </table></div>
       </div>
       </details>
     </section>
@@ -4035,6 +4091,22 @@ var LANGS = {
     "nam-a2-lite.pt2": "<strong>Bis zu zwei Blöcke</strong> in einem Preset, jeder mit eigenem Capture und mit Klangregelung.",
     "nam-a2-lite.pt3": "<strong>Am Helix Floor</strong> sind es bis zu zwei je Path.",
     "nam-a2-lite.pt4": "<strong>Von:</strong> Der DSP-Code stammt aus <a href=\"https://github.com/nocaseguy/hx-stomp-nam-lite\">hx-stomp-nam-lite</a> von nocaseguy, am Helix Floor aus HX Unbound Floor von Suddl3.",
+    "nam-a2-lite.units": "<strong>Nicht derselbe Block an beiden Geräten:</strong> NAM am HX Stomp und NAM am Helix Floor stammen aus zwei verschiedenen Projekten (siehe <em>Von</em> oben) und arbeiten nicht 1:1 gleich. Nur der HX Stomp hat <strong>Mid Freq</strong>, <strong>Q</strong> und <strong>High Cut</strong>, nur der Helix Floor hat <strong>Presence</strong>, und Bass und Treble sind andere Filter. Dieselben Klangeinstellungen klingen deshalb verschieden; die Tabelle unter <em>Einstellungen</em> vergleicht jeden Regler.",
+    "nam-a2-lite.same": "An beiden gleich",
+    "nam-a2-lite.bass1": "Low-Shelf bei 150 Hz",
+    "nam-a2-lite.bass2": "Low-Shelf bei 100 Hz",
+    "nam-a2-lite.mid1": "Band bei der Frequenz, die Mid Freq einstellt",
+    "nam-a2-lite.mid2": "Band fest bei 650 Hz",
+    "nam-a2-lite.freq1": "150 Hz bis 3 kHz",
+    "nam-a2-lite.none": "Nicht vorhanden",
+    "nam-a2-lite.q1": "Breite des Mid-Bands: 0.7, 1.4 oder 2.8",
+    "nam-a2-lite.treble1": "Band bei 2.5 kHz",
+    "nam-a2-lite.treble2": "High-Shelf bei 2.5 kHz",
+    "nam-a2-lite.pres2": "High-Shelf bei 5.5 kHz",
+    "nam-a2-lite.cut1": "Tiefpass, von aus bis hinunter auf 2 kHz",
+    "nam-a2-lite.vol": "Ausgangspegel",
+    "nam-a2-lite.vol1": "Der Regler heißt Output",
+    "nam-a2-lite.vol2": "Der Regler heißt Ch Vol",
     "nam-a2-lite.how": "Aus dem Upstream-Projekt <a href=\"https://github.com/nocaseguy/hx-stomp-nam-lite\">hx-stomp-nam-lite</a>, in diesem Fork unverändert bis auf die Anzeige des Model-Reglers: Captures von <a href=\"https://www.neuralampmodeler.com\">Neural Amp Modeler</a> A2 Lite, die auf dem eigenen DSP des HX Stomp laufen. Die Einrichtungsseite wandelt deine <code>.nam</code>-Dateien in User IRs um, die der Block liest.",
     "midi-block.pt1": "<strong>Ausgelöst</strong> durch einen Fußschalter, einen Snapshot oder das Laden eines Presets mit dem Block.",
     "midi-block.pt2": "<strong>CC oder Program Change,</strong> auf einem Kanal oder allen 16, über MIDI Out und USB.",
