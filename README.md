@@ -715,17 +715,22 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 
 **Later**
 
-- **Crossover for mod blocks:** only the signal above an adjustable frequency goes into the effect; the frequencies below pass unchanged.
-- **LFO knobs for the synth filters.**
-- **Sample player:** a note on the bass plays a sound of your own at the pitch you play, in unison or octaves. A side project, with no date.
+- ⬜ **LFO knobs for the synth filters.**
+- ⬜ **Crossover for mod blocks:** only the signal above an adjustable frequency goes into the effect; the frequencies below pass unchanged.
+- ⬜ **Sample player:** a note on the bass plays a sound of your own at the pitch you play, in unison or octaves. A side project, with no date.
 
 **Done**
 
 - ✅ **Distortion Mix** (v1.2.1-bass.2, one Mix knob with Auto-Gain since v1.2.1-bass.3): drive above an adjustable frequency, the clean lows underneath. See [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover).
 - ✅ **LoXtra Edit** (v1.2.1-bass.3, on Windows since v1.2.1-bass.5, both rows of More Blocks since LoXtra 2.0): a copy of HX Edit that knows the added knobs. See [docs/hx-edit.md](docs/hx-edit.md).
 - ✅ **DI blend at the output** (v1.2.1-bass.4, DI Delay since LoXtra 2.0): the HX Stomp's input signal, unprocessed, mixed into the output at an adjustable level. See [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend).
-- ✅ **Input level per bass and per preset** (LoXtra 2.0): one level for each bass, which every preset follows, and one of its own for each preset. See [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) and [Preset Input Level](https://muetze-online.github.io/hxtra-bass/web/features.html#preset-input-level).
+- ✅ **Instrument Level** (LoXtra 2.0): one input level for each bass, which every preset follows. See [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level).
+- ✅ **Preset Input Level** (LoXtra 2.0): an input level of its own for each preset. See [Preset Input Level](https://muetze-online.github.io/hxtra-bass/web/features.html#preset-input-level).
 - ✅ **Transient Shaper** (LoXtra 2.0): the stock firmware's hidden block, in the browser. See [Transient Shaper](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper).
+- ✅ **Save Fix** (v1.2.1-bass.6): the stock firmware can save a preset so that it no longer loads; found and fixed here, now in HXtra's `next` too. See [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix).
+- ✅ **Gain reduction meters for two compressors at once** (LoXtra 2.0): one bar each, one per band for the 3-Band Comp, with no DSP code of its own. See [Compressor Gain Reduction Meter](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter).
+- ✅ **Snapshots 4–6 in LoXtra Edit** (LoXtra 2.0, on a Mac): shown, edited, exported and imported. See [docs/hx-edit.md](docs/hx-edit.md#snapshots-46).
+- ✅ **The unit's Global Settings in LoXtra Edit** (LoXtra 2.0, on a Mac): Line 6's and those LoXtra adds, with backup and restore. See [docs/hx-edit.md](docs/hx-edit.md#global-settings-on-the-mac).
 
 ## Known issues
 
