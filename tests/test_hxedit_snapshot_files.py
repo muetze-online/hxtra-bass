@@ -12,7 +12,7 @@ import patch_menu as pm
 import usb_commands
 from features import hxedit_snapshots as hs, more_snapshots as ms
 from firmware import branch_target, built
-from test_hxedit_snapshots import A, B, HEADER, STREAM, USB_REGISTER, Six, entry, fields, rec, section
+from test_hxedit_snapshots import A, B, HEADER, NAME, STREAM, USB_REGISTER, Six, entry, fields, rec, section
 from test_more_snapshots import ENGINE, IDS, MGR, MODS, OPEN, REC, head, module_of
 
 LIB, HANDLE, H_POS = hs.LIB_STATE, hs.LIB_STATE + 0xc, 0x44
@@ -321,6 +321,33 @@ def refused():
     struct.pack_into('<I', file, 13 + 4, toc[10] - 30)
     yield 'an offset into the entries that go', bytes(file)
     yield 'more than the buffer holds', preset_file(six, filler(FILE_MAX - 15 - len(preset_file(six, filler(0)))))
+
+
+def long_entries(n):
+    """Bank B's three entries in n bytes: the first with a name longer than the unit keeps, a str16."""
+    pad = n - sum(map(len, E[3:])) - 2
+    name = B[0][NAME:NAME + 10].split(b'\0')[0]
+    head, rest = E[3].split(bytes([0xa0 | len(name)]) + name)
+    size = len(name) + pad
+    out = [head + b'\xda' + struct.pack('>H', size) + name + bytes(size - len(name)) + rest, *E[4:]]
+    assert sum(map(len, out)) == n
+    return out
+
+
+@pytest.mark.parametrize('n', [3059, 3060, 3061, 3072])
+def test_whatever_a_write_stores_under_the_key_a_load_takes(files, n):
+    """The key is 12 bytes longer than the entries, and 3072 bytes of entries are the most a write takes: with them too the preset
+    comes back with bank B, by a load and by HX Edit's read, and is not stored with a key that nothing reads."""
+    rest = long_entries(n)
+    stored, result = files.put(preset_file(section(4, E[:3] + rest), NAMES))
+    assert result == 0 and stored == preset_file(section(1, E[:3]), NAMES + our_key(rest, 1))
+    assert files.load(stored) == 0
+    assert [fields(r) for r in files.shadow()] == [fields(r) for r in B] and files.mgr.data(1) == 1
+    assert files.get(stored) == preset_file(section(4, E[:3] + rest), NAMES + our_key(rest, 1))
+
+
+def test_a_write_with_longer_entries_is_refused(files):
+    assert files.put(preset_file(section(0, E[:3] + long_entries(3073)))) == (b'', REFUSED) and files.events == ['abort']
 
 
 @pytest.mark.parametrize('what, file', list(refused()), ids=[w for w, _ in refused()])

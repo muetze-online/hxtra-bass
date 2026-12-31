@@ -1002,7 +1002,7 @@ six_data:                           @ REQ, DIALECT, NEST, BUMPED
 .equ S_OUT_AT, S_FM + FM_SIZE       @ entries 4..6 on their way
 .equ OUT_SIZE, 0xc00                @ three entries of the longest form and the writer's head and tail
 .equ S_STAGE, S_OUT_AT + OUT_SIZE   @ FILE_KEY's data from the file's read to the parser's call
-.equ STAGE_SIZE, 0xc00
+.equ STAGE_SIZE, OUT_SIZE + 12      @ every key sf_three writes: its head and OUT_SIZE of entries
 
 .equ STREAM_CMD, 0x18               @ in a handler's stream: the command it runs for
 .equ LIB_CMD_GET, 4                 @ stock's numbers of read preset, write preset and write preset with a name

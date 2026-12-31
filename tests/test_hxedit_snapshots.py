@@ -179,7 +179,7 @@ class Six:
                     r = mgr + RECS + REC * k
                     for ek, ev in e.items():
                         if ek == 4:
-                            m.write(r + NAME, ev.ljust(11, b'\0'))
+                            m.write(r + NAME, ev[:10].ljust(11, b'\0'))
                         elif ek in (0, 3, 0xc, 0xe):
                             m.u8(r + {0: VALID, 3: 0, 0xc: COLOUR, 0xe: RENAMED}[ek], int(ev))
                         else:
