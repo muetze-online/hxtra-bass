@@ -1691,7 +1691,7 @@ def check_names(app, image):
 
 def patch_settings(app, image, write=True):
     """The window "Global Settings" in the copy (hxedit_settings): 'shown', or why the copy has none. WRITE False: only say
-    whether this computer can make it."""
+    whether this computer can make it for this program."""
     if layout(app) == 'win' or sys.platform != 'darwin':
         return 'only a copy of the Mac\'s HX Edit made with this script on a Mac gets it'
     path = program(app)
@@ -1702,6 +1702,7 @@ def patch_settings(app, image, write=True):
         if write:
             hxedit_settings.install(path, resources(app), image)
         else:
+            hxedit_settings.prepared(path)
             hxedit_settings.catalog(image)
     except ImportError as e:
         return f'it needs the Python package {e.name} (pip install {e.name})'

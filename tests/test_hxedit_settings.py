@@ -338,13 +338,17 @@ def test_library_builds_for_both_codes(tmp_path):
 
 
 # ---------------------------------------------------------------- the load command
-def a_program(room=400):
-    """A Mach-O with one segment of one section, ROOM bytes behind the load commands."""
-    size = 72 + 80
+KNOWN = next(iter(hs.PROGRAMS))
+
+
+def a_program(room=400, uuid=KNOWN):
+    """A Mach-O with one segment of one section and the UUID its linker gave it, ROOM bytes behind the load commands."""
+    size = 72 + 80 + 24 * bool(uuid)
     first = 32 + size + room
-    seg = struct.pack('<2I16s4Q4I', 0x19, size, b'__TEXT', 0, 4096, 0, 4096, 5, 5, 1, 0)
+    seg = struct.pack('<2I16s4Q4I', 0x19, 72 + 80, b'__TEXT', 0, 4096, 0, 4096, 5, 5, 1, 0)
     sec = struct.pack('<16s16s2Q8I', b'__text', b'__TEXT', first, 8, first, 0, 0, 0, 0, 0, 0, 0)
-    return (struct.pack('<8I', 0xfeedfacf, 0x0100000c, 0, 2, 1, size, 0, 0) + seg + sec).ljust(first, b'\0') + b'code' * 2
+    ident = struct.pack('<2I', 0x1b, 24) + bytes.fromhex(uuid.replace('-', '')) if uuid else b''
+    return (struct.pack('<8I', 0xfeedfacf, 0x0100000c, 0, 2, 1 + bool(uuid), size, 0, 0) + seg + sec + ident).ljust(first, b'\0') + b'code' * 2
 
 
 def test_load_command_is_added_once():
@@ -370,6 +374,99 @@ def test_copy_without_a_window_says_why(tmp_path):
     (win / 'res').mkdir(parents=True)
     (win / 'res' / 'HelixModelDefs.bin').write_bytes(b'')
     assert 'on a Mac' in hxedit_patch.patch_settings(str(win), 'image.hxf')
+
+
+# ---------------------------------------------------------------- the window put into a copy
+@pytest.fixture
+def copy(tmp_path, monkeypatch):
+    """(app, program, resources) of a made-up copy, with a catalog of our own and a stand-in for the compiled library."""
+    app = tmp_path / 'A.app'
+    res, macos = app / 'Contents' / 'Resources', app / 'Contents' / 'MacOS'
+    res.mkdir(parents=True)
+    macos.mkdir()
+    (res / 'HelixModelDefs.bin').write_bytes(b'')
+    program = hxedit_patch.program(str(app))
+    with open(program, 'wb') as f:
+        f.write(a_program())
+    monkeypatch.setattr(hs, 'catalog', lambda image: a_catalog(True))
+    monkeypatch.setattr(hs, 'build', lambda out: open(out, 'wb').write(b'library'))
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    return str(app), program, str(res)
+
+
+def files(app):
+    return {os.path.relpath(os.path.join(d, f), app): open(os.path.join(d, f), 'rb').read() for d, _, fs in os.walk(app) for f in fs}
+
+
+def test_install_puts_three_files_in_and_a_second_time_changes_nothing(copy):
+    app, program, res = copy
+    before = files(app)
+    assert not hs.installed(program, res)
+    assert hxedit_patch.patch_settings(app, 'image.hxf') == 'shown' and hs.installed(program, res)
+    after = files(app)
+    macos = os.path.relpath(os.path.dirname(program), app)
+    assert set(after) - set(before) == {os.path.join(macos, hs.LIBRARY), os.path.join('Contents', 'Resources', hs.CATALOG)}
+    assert json.loads(after[os.path.join('Contents', 'Resources', hs.CATALOG)]) == a_catalog(True)
+    assert after[os.path.relpath(program, app)] == hs.add_load(a_program())
+    assert hxedit_patch.patch_settings(app, 'image.hxf') == 'shown' and files(app) == after
+
+
+@pytest.mark.parametrize('part', ['library', 'catalog', 'command'])
+def test_a_copy_that_lacks_a_part_is_named(copy, part):
+    app, program, res = copy
+    with open(os.path.join(res, hxedit_patch.MARKER), 'w') as f:
+        json.dump({'settings': hxedit_patch.patch_settings(app, 'image.hxf')}, f)
+    assert hxedit_patch.check_settings(app) == []
+    if part == 'command':
+        with open(program, 'wb') as f:
+            f.write(a_program())
+    else:
+        os.remove({'library': os.path.join(os.path.dirname(program), hs.LIBRARY), 'catalog': os.path.join(res, hs.CATALOG)}[part])
+    assert 'parts are missing' in hxedit_patch.check_settings(app)[0]
+
+
+def spoil(monkeypatch, program, what):
+    def stop(*args):
+        raise hs.SettingsError('not an image of a unit this knows')
+    if what == 'the image':
+        monkeypatch.setattr(hs, 'catalog', stop)
+    else:
+        with open(program, 'wb') as f:
+            f.write({'no room': a_program(room=40), 'another version': a_program(uuid='00' * 16), 'no version': a_program(uuid=None),
+                     'no program': b'#!/bin/sh'}[what])
+
+
+@pytest.mark.parametrize('what, why', [('the image', 'not an image'), ('no room', 'no room'), ('another version', 'HX Edit 3.82 only'),
+                                       ('no version', 'HX Edit 3.82 only'), ('no program', 'not a program')])
+def test_what_stops_the_window_is_said_and_changes_nothing(copy, monkeypatch, what, why):
+    """The copy is made without the window, and patch says why; so does plan, which writes nothing in any case."""
+    app, program, res = copy
+    spoil(monkeypatch, program, what)
+    before = files(app)
+    assert why in hxedit_patch.patch_settings(app, 'image.hxf') and files(app) == before and not os.listdir(os.path.dirname(program))[1:]
+    assert why in hxedit_patch.patch_settings(app, 'image.hxf', write=False)
+
+
+@mac
+def test_a_library_that_does_not_compile_is_said_and_changes_nothing(copy, monkeypatch, tmp_path):
+    app, program, res = copy
+    monkeypatch.undo()
+    monkeypatch.setattr(hs, 'catalog', lambda image: a_catalog(True))
+    monkeypatch.setattr(hs, 'SOURCE', str(tmp_path / 'broken.m'))
+    (tmp_path / 'broken.m').write_text('int main( {')
+    before = files(app)
+    assert 'the compiler stopped' in hxedit_patch.patch_settings(app, 'image.hxf') and files(app) == before
+
+
+def test_a_disk_that_fails_before_the_program_leaves_it(copy, monkeypatch):
+    """The program is written last: what fails before it leaves a copy that starts, without the window."""
+    app, program, res = copy
+    os.mkdir(os.path.join(res, hs.CATALOG))                     # the write of the names fails
+    with pytest.raises(OSError):
+        hxedit_patch.patch_settings(app, 'image.hxf')
+    with open(program, 'rb') as f:
+        assert f.read() == a_program()
+    assert not hs.installed(program, res)
 
 
 # ---------------------------------------------------------------- the catalog
@@ -489,7 +586,9 @@ def test_load_command_in_hx_edit():
     import hxedit_rows
     with open(hxedit_patch.program(app), 'rb') as f:
         data = f.read()
+    hs.known(data)
     new = hs.add_load(data)
+    hs.known(new)
     slices = hxedit_globals._slices(new)
     assert set(slices) == {'arm64', 'x86_64'} and all(hs._loaded(new, s) for s, _, _ in slices.values())
     assert hxedit_globals.state(new) == hxedit_globals.state(data)
