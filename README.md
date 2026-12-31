@@ -35,7 +35,7 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 | HX Stomp XL, with most of the features | – | ✓ | ✓ **not tested** |
 | [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | – | – | ✓ |
 | [Preset Input Level](https://muetze-online.github.io/hxtra-bass/web/features.html#preset-input-level) | – | – | ✓ |
-| [Distortion Mix + Auto-Gain](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | – | ✓ | ✓ and Dry Align (clean and drive line up in time); Auto-Gain measured again for Clawthorn Drive, Deez One Mod and Prize Drive |
+| [Distortion Mix + Auto-Gain](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) | – | ✓ | ✓ and Dry Align (clean and drive line up in time); a more exact Mix curve, which with Frequency on also follows Gain; Auto-Gain measured again for Clawthorn Drive, Deez One Mod and Prize Drive |
 | [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend) | – | ✓ | ✓ and DI Delay, 0–20 ms |
 | [Transient Shaper](https://muetze-online.github.io/hxtra-bass/web/features.html#transient-shaper) | – | – | ✓ |
 | [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) | – | ✓, from muetze | ✓ |
@@ -84,7 +84,7 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 
 *Frequency, Mode and Mix knobs on the mono distortions*
 
-**By muetze, simpler in HXtra:** HXtra's `next` has Distortion Mix in a different, simpler version. LoXtra adds Dry Align. A drive delays its signal by a few samples; mixed with a clean signal that comes earlier, some frequencies cancel out (phase cancellation) and the sound turns hollow. So LoXtra delays the clean signal to match, block by block.
+**By muetze, simpler in HXtra:** HXtra's `next` has Distortion Mix in a different, simpler version. LoXtra adds Dry Align. A drive delays its signal by a few samples; mixed with a clean signal that comes earlier, some frequencies cancel out (phase cancellation) and the sound turns hollow. So LoXtra delays the clean signal to match, block by block. The Mix curve is more exact as well: with Frequency on, it also follows Gain, while HXtra's is the same at every Gain. With Auto-Gain on, Mix 50 % is off its aim by 0.3 dB on average (57 distortions measured).
 
 - Clean lows under a driven top, for bass and for parallel drive: only the input above Frequency goes into the drive, and the clean input is mixed back in after the block.
 - **Frequency** (Off, 20–1000 Hz) sets where the drive starts. **Mode** sets what the clean signal carries: the full range (Full) or only what lies below Frequency (Xover, a 4th-order Linkwitz-Riley crossover), so the clean lows and the driven top meet at Frequency.

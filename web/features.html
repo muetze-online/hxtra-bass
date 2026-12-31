@@ -243,7 +243,7 @@
     <td><a href="#distortion-crossover" data-i18n="distortion-crossover.name">Distortion Mix + Auto-Gain</a></td>
     <td>–</td>
     <td>✓</td>
-    <td data-i18n="cmp.dist">✓ and Dry Align: clean and drive line up in time</td>
+    <td data-i18n="cmp.dist">✓ and Dry Align: clean and drive line up in time; a more exact Mix curve</td>
     </tr>
     <tr>
     <td><a href="#di-blend" data-i18n="di-blend.name">DI Blend</a></td>
@@ -457,7 +457,7 @@
       <li data-i18n="distortion-crossover.pt5"><strong>Auto-Gain</strong> is a global setting, On or Off for all presets. <strong>Off</strong> (the default): the drive keeps its stock level and gets louder as you turn up Gain. <strong>On</strong>: the block stays about as loud as its clean input, whatever Gain, Frequency and Mix are set to. For that, Auto-Gain lowers the drive by what Gain adds and makes up for the lows that Frequency keeps out of it. Turning these knobs then changes the sound, not the volume. The values were measured for each block.</li>
       <li data-i18n="distortion-crossover.pt4"><strong>On nearly every mono distortion,</strong> the 17 legacy ones included, with the same values on the HX Stomp and the Helix Floor.</li>
       </ul>
-      <p class="diff" data-i18n="distortion-crossover.diff"><strong>By muetze, simpler in HXtra:</strong> HXtra’s development version has Distortion Mix in a different, simpler version. LoXtra adds Dry Align. A drive delays its signal by a few samples; mix it with a clean signal that comes earlier, and you get phase cancellation: some frequencies cancel out, and the sound turns hollow. So LoXtra delays the clean signal to match, block by block, and the two add up in step.</p>
+      <p class="diff" data-i18n="distortion-crossover.diff"><strong>By muetze, simpler in HXtra:</strong> HXtra’s development version has Distortion Mix in a different, simpler version. LoXtra adds Dry Align. A drive delays its signal by a few samples; mix it with a clean signal that comes earlier, and you get phase cancellation: some frequencies cancel out, and the sound turns hollow. So LoXtra delays the clean signal to match, block by block, and the two add up in step. The Mix curve is more exact as well: with Frequency on, LoXtra’s curve also follows Gain, while HXtra’s is the same at every Gain. So with Auto-Gain on, the loudness holds in the middle of the Mix range too: at Mix 50 % it is off by 0.3 dB on average, measured on 57 distortions.</p>
       <!-- demo: distortion-crossover -->
       <div class="demos" data-device="HX Stomp">
         <figure><video src="https://github.com/user-attachments/assets/cf81e3ed-05b9-4e32-bed6-f9ac2a579844" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
@@ -2427,7 +2427,7 @@ var LANGS = {
     "virtual-footswitches.where": "Global Settings &gt; Footswitches, páginas 4 y 5",
     "overview.labels": "Los ajustes y las perillas de bloque de LoXtra tienen etiquetas de color verde azulado, para distinguirlos de los de serie de un vistazo. Label Color (Global Settings &gt; Displays, junto a Tap LED Color) elige otro color, o White para etiquetas de serie.",
     "cmp.xl": "HX Stomp XL",
-    "cmp.dist": "✓ y Dry Align: la señal limpia y la distorsión coinciden en el tiempo",
+    "cmp.dist": "✓ y Dry Align: la señal limpia y la distorsión coinciden en el tiempo; una curva de Mix más precisa",
     "cmp.di": "✓ y DI Delay, 0–20 ms",
     "cmp.keep": "Los controles añadidos conservan sus valores cuando HX Edit mueve un bloque",
     "cmp.keep2": "✓ y un preset importado no toma los valores del anterior",
@@ -2505,7 +2505,7 @@ var LANGS = {
     "distortion-crossover.pt3": "<strong>Mix</strong> va de todo limpio a todo distorsionado.",
     "distortion-crossover.pt5": "<strong>Auto-Gain</strong> es un ajuste global, On u Off para todos los presets. <strong>Off</strong> (por defecto): la distorsión conserva su nivel original y suena más fuerte al subir Gain. <strong>On</strong>: el bloque se mantiene más o menos tan fuerte como su entrada limpia, sean cuales sean Gain, Frequency y Mix. Para ello, Auto-Gain baja la distorsión en lo que añade Gain y compensa los graves que Frequency deja fuera de ella. Al girar estos controles cambia entonces el sonido, no el volumen. Los valores se midieron para cada bloque.",
     "distortion-crossover.pt4": "<strong>En casi todas las distorsiones mono,</strong> incluidas las 17 legacy, con los mismos valores en el HX Stomp y el Helix Floor.",
-    "distortion-crossover.diff": "<strong>De muetze, más sencillo en HXtra:</strong> la versión en desarrollo de HXtra tiene Distortion Mix en una versión distinta y más sencilla. LoXtra añade Dry Align. Una distorsión retrasa su señal unas pocas muestras; si la mezclas con una señal limpia que llega antes, se produce cancelación de fase: algunas frecuencias se anulan y el sonido queda hueco. Por eso LoXtra retarda la señal limpia para que coincida, bloque a bloque, y las dos se suman a tiempo.",
+    "distortion-crossover.diff": "<strong>De muetze, más sencillo en HXtra:</strong> la versión en desarrollo de HXtra tiene Distortion Mix en una versión distinta y más sencilla. LoXtra añade Dry Align. Una distorsión retrasa su señal unas pocas muestras; si la mezclas con una señal limpia que llega antes, se produce cancelación de fase: algunas frecuencias se anulan y el sonido queda hueco. Por eso LoXtra retarda la señal limpia para que coincida, bloque a bloque, y las dos se suman a tiempo. También la curva de Mix es más precisa: con Frequency activado, la de LoXtra sigue además al Gain, mientras que la de HXtra es la misma con cualquier Gain. Así, con Auto-Gain activado, la sonoridad se mantiene también en la zona media de Mix: con Mix al 50 % se desvía 0.3 dB de media, medido en 57 distorsiones.",
     "exp-display.li1": "<strong>El valor</strong> es el que reciben tus bloques de EXP 1 o EXP 2, en los pasos de 1% del HX Stomp. MIDI CC 1 y 2, que mueven EXP 1 y EXP 2, también lo mueven. Un pedal marca 0 (100 con su Polarity en Inverted) hasta que lo recorres por primera vez tras conectarlo, porque eso es lo que el HX Stomp envía a tus bloques. Con EXP 1 o EXP 2 Position guardado por preset o por snapshot (Global Settings &gt; EXP Pedals), al cambiar de preset, o de snapshot si está guardado por snapshot, tus bloques reciben la posición guardada: la barra muestra entonces solo su contorno, en el color del pedal, hasta que muevas el pedal, mientras el valor muestra dónde está el pedal. El contorno se refiere a tus bloques: un MIDI CC de EXP del Command Center no tiene posición guardada, y al cambiar de preset no se envía nada para él.",
     "exp-display.li2": "<strong>Con TogglEXP</strong> y un solo pedal, el lado que el pedal ya no mueve se vuelve gris y conserva su último valor.",
     "exp-display.li3": "<strong>Sin pedal</strong> (o con su jack configurado como footswitch), un lado movido por MIDI CC 1 o 2 mantiene el último valor, igual que tus bloques, hasta que cambias de preset (o de snapshot, si esa Position está guardada por snapshot). Si no, muestra una barra vacía y --.",
@@ -3109,7 +3109,7 @@ var LANGS = {
     "virtual-footswitches.where": "Global Settings &gt; Footswitches, páginas 4 e 5",
     "overview.labels": "Os ajustes e os knobs de bloco do LoXtra têm rótulos verde-azulados, para você distingui-los dos originais num relance. Label Color (Global Settings &gt; Displays, ao lado de Tap LED Color) escolhe outra cor, ou White para rótulos originais.",
     "cmp.xl": "HX Stomp XL",
-    "cmp.dist": "✓ e Dry Align: o sinal limpo e a distorção ficam alinhados no tempo",
+    "cmp.dist": "✓ e Dry Align: o sinal limpo e a distorção ficam alinhados no tempo; uma curva de Mix mais precisa",
     "cmp.di": "✓ e DI Delay, 0–20 ms",
     "cmp.keep": "Os controles adicionados mantêm seus valores quando o HX Edit move um bloco",
     "cmp.keep2": "✓ e um preset importado não pega os valores do anterior",
@@ -3187,7 +3187,7 @@ var LANGS = {
     "distortion-crossover.pt3": "<strong>Mix</strong> vai de totalmente limpo a totalmente distorcido.",
     "distortion-crossover.pt5": "<strong>Auto-Gain</strong> é um ajuste global, On ou Off para todos os presets. <strong>Off</strong> (o padrão): a distorção mantém o nível original e fica mais alta quando você aumenta o Gain. <strong>On</strong>: o bloco fica mais ou menos tão alto quanto a sua entrada limpa, quaisquer que sejam Gain, Frequency e Mix. Para isso, o Auto-Gain baixa a distorção no quanto o Gain acrescenta e compensa os graves que o Frequency deixa fora dela. Girar esses knobs passa então a mudar o som, não o volume. Os valores foram medidos para cada bloco.",
     "distortion-crossover.pt4": "<strong>Em quase todas as distorções mono,</strong> incluindo as 17 legacy, com os mesmos valores no HX Stomp e no Helix Floor.",
-    "distortion-crossover.diff": "<strong>Por muetze, mais simples no HXtra:</strong> a versão em desenvolvimento do HXtra tem o Distortion Mix numa versão diferente e mais simples. O LoXtra acrescenta o Dry Align. Uma distorção atrasa o sinal em algumas amostras; se você o mistura com um sinal limpo que chega antes, há cancelamento de fase: algumas frequências se anulam e o som fica oco. Por isso o LoXtra atrasa o sinal limpo para alinhar, bloco a bloco, e os dois se somam em sincronia.",
+    "distortion-crossover.diff": "<strong>Por muetze, mais simples no HXtra:</strong> a versão em desenvolvimento do HXtra tem o Distortion Mix numa versão diferente e mais simples. O LoXtra acrescenta o Dry Align. Uma distorção atrasa o sinal em algumas amostras; se você o mistura com um sinal limpo que chega antes, há cancelamento de fase: algumas frequências se anulam e o som fica oco. Por isso o LoXtra atrasa o sinal limpo para alinhar, bloco a bloco, e os dois se somam em sincronia. A curva do Mix também é mais precisa: com Frequency ligado, a do LoXtra acompanha também o Gain, enquanto a do HXtra é a mesma com qualquer Gain. Assim, com o Auto-Gain ligado, o volume percebido se mantém também no meio do Mix: com Mix em 50 % o desvio médio é de 0.3 dB, medido em 57 distorções.",
     "exp-display.li1": "<strong>O valor</strong> é o que seus blocos recebem de EXP 1 ou EXP 2, nos passos de 1% do HX Stomp. MIDI CC 1 e 2, que movem EXP 1 e EXP 2, também o movem. Um pedal marca 0 (100 com o Polarity em Inverted) até você percorrê-lo pela primeira vez depois de conectá-lo, porque é isso que o HX Stomp envia aos seus blocos. Com EXP 1 ou EXP 2 Position salvo por preset ou por snapshot (Global Settings &gt; EXP Pedals), ao trocar de preset, ou de snapshot quando está salvo por snapshot, seus blocos recebem a posição salva: a barra passa a mostrar só o contorno, na cor do pedal, até você mover o pedal, enquanto o valor mostra onde o pedal está. O contorno diz respeito aos seus blocos: um MIDI CC de EXP do Command Center não tem posição salva, e nada é enviado para ele ao trocar de preset.",
     "exp-display.li2": "<strong>Com TogglEXP</strong> e um só pedal, o lado que o pedal deixou de mover fica cinza e guarda o último valor.",
     "exp-display.li3": "<strong>Sem pedal</strong> (ou com o jack configurado como footswitch), um lado movido por MIDI CC 1 ou 2 mantém o último valor, como os seus blocos, até você trocar de preset (ou de snapshot, quando essa Position está salva por snapshot). Caso contrário, mostra uma barra vazia e --.",
@@ -3791,7 +3791,7 @@ var LANGS = {
     "virtual-footswitches.where": "Global Settings &gt; Footswitches, pages 4 et 5",
     "overview.labels": "Les réglages et les potentiomètres de bloc de LoXtra ont des libellés bleu sarcelle, pour les distinguer d'un coup d'œil de ceux d'origine. Label Color (Global Settings &gt; Displays, à côté de Tap LED Color) choisit une autre couleur, ou White pour des libellés d'origine.",
     "cmp.xl": "HX Stomp XL",
-    "cmp.dist": "✓ et Dry Align : le son clair et la distorsion sont alignés dans le temps",
+    "cmp.dist": "✓ et Dry Align : le son clair et la distorsion sont alignés dans le temps ; une courbe de Mix plus précise",
     "cmp.di": "✓ et DI Delay, 0–20 ms",
     "cmp.keep": "Les réglages ajoutés gardent leurs valeurs quand HX Edit déplace un bloc",
     "cmp.keep2": "✓ et un preset importé ne reprend pas les valeurs du précédent",
@@ -3869,7 +3869,7 @@ var LANGS = {
     "distortion-crossover.pt3": "<strong>Mix</strong> va de tout clair à tout saturé.",
     "distortion-crossover.pt5": "<strong>Auto-Gain</strong> est un réglage global, On ou Off pour tous les presets. <strong>Off</strong> (par défaut) : la distorsion garde son niveau d'origine et devient plus forte quand vous montez Gain. <strong>On</strong> : le bloc reste à peu près aussi fort que son entrée claire, quels que soient les réglages de Gain, Frequency et Mix. Pour cela, Auto-Gain baisse la distorsion de ce que Gain ajoute et compense les graves que Frequency en écarte. Tourner ces réglages change alors le son, pas le volume. Les valeurs ont été mesurées pour chaque bloc.",
     "distortion-crossover.pt4": "<strong>Sur presque toutes les distorsions mono,</strong> les 17 legacy comprises, avec les mêmes valeurs sur le HX Stomp et le Helix Floor.",
-    "distortion-crossover.diff": "<strong>De muetze, plus simple dans HXtra :</strong> la version de développement de HXtra a Distortion Mix dans une version différente et plus simple. LoXtra ajoute Dry Align. Une distorsion retarde son signal de quelques échantillons ; si vous la mélangez à un signal clair qui arrive plus tôt, vous obtenez des annulations de phase : certaines fréquences s'annulent, et le son devient creux. LoXtra retarde donc le signal clair d'autant, bloc par bloc, et les deux s'additionnent en phase.",
+    "distortion-crossover.diff": "<strong>De muetze, plus simple dans HXtra :</strong> la version de développement de HXtra a Distortion Mix dans une version différente et plus simple. LoXtra ajoute Dry Align. Une distorsion retarde son signal de quelques échantillons ; si vous la mélangez à un signal clair qui arrive plus tôt, vous obtenez des annulations de phase : certaines fréquences s'annulent, et le son devient creux. LoXtra retarde donc le signal clair d'autant, bloc par bloc, et les deux s'additionnent en phase. La courbe de Mix est aussi plus précise : avec Frequency activé, celle de LoXtra suit également Gain, alors que celle de HXtra est la même à tous les réglages de Gain. Avec Auto-Gain activé, le volume perçu tient donc aussi au milieu de la course de Mix : à Mix 50 %, l'écart moyen est de 0.3 dB, mesuré sur 57 distorsions.",
     "exp-display.li1": "<strong>La valeur</strong> est celle que vos blocs reçoivent d'EXP 1 ou d'EXP 2, par pas de 1 % comme sur le HX Stomp. Les MIDI CC 1 et 2, qui pilotent EXP 1 et EXP 2, la font bouger aussi. Une pédale indique 0 (100 avec sa Polarity sur Inverted) jusqu'à ce que vous la parcouriez une première fois après l'avoir branchée, car c'est ce que le HX Stomp envoie à vos blocs. Si EXP 1 ou EXP 2 Position est enregistré par preset ou par snapshot (Global Settings &gt; EXP Pedals), un changement de preset, ou de snapshot s'il est enregistré par snapshot, donne à vos blocs la position enregistrée : la barre n'affiche alors que son contour, dans la couleur de la pédale, jusqu'à ce que vous bougiez la pédale, tandis que la valeur indique où se trouve la pédale. Le contour concerne vos blocs : un MIDI CC d'EXP du Command Center n'a pas de position enregistrée, et un changement de preset n'envoie rien pour lui.",
     "exp-display.li2": "<strong>Avec TogglEXP</strong> et une seule pédale, le côté que la pédale ne pilote plus passe au gris et garde sa dernière valeur.",
     "exp-display.li3": "<strong>Sans pédale</strong> (ou avec son jack réglé en footswitch), un côté piloté par MIDI CC 1 ou 2 garde la dernière valeur, comme vos blocs, jusqu'à ce que vous changiez de preset (ou de snapshot, si cette Position est enregistrée par snapshot). Sinon, il montre une barre vide et --.",
@@ -4437,7 +4437,7 @@ var LANGS = {
     "cmp.name": "LoXtra und HXtra",
     "cmp.note": "Stand 31.12.2026. <a href=\"https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1\">HXtra v1.2.1</a> ist das aktuelle Release von wisemandenny (19.11.2026), next die Entwicklungsversion (<a href=\"https://github.com/wisemandenny/hxtra/commit/687a396\">687a396</a>), noch nicht veröffentlicht. Die Spalte LoXtra zeigt LoXtra 2.0, ebenfalls noch nicht veröffentlicht.",
     "cmp.xl": "HX Stomp XL",
-    "cmp.dist": "✓ und Dry Align: cleanes und verzerrtes Signal liegen zeitlich übereinander",
+    "cmp.dist": "✓ und Dry Align: cleanes und verzerrtes Signal liegen zeitlich übereinander; genauere Mix-Kurve",
     "cmp.di": "✓ und DI Delay, 0–20 ms",
     "cmp.gr1": "Eine Anzeige, für jeweils einen Kompressor",
     "cmp.gr2": "Eine je Kompressor (die ersten zwei), auch beim 3-Band Comp, ohne eigenen DSP-Code",
@@ -4805,7 +4805,7 @@ var LANGS = {
     "distortion-crossover.pt2": "<strong>Mode</strong> bestimmt, was an der Verzerrung vorbeiläuft: dein ganzes cleanes Signal oder nur die Tiefen.",
     "distortion-crossover.pt3": "<strong>Mix</strong> geht von ganz clean bis ganz verzerrt.",
     "distortion-crossover.pt4": "<strong>An fast jedem Mono-Verzerrer,</strong> auch an den 17 Legacy-Modellen, mit denselben Werten am HX Stomp und am Helix Floor.",
-    "distortion-crossover.diff": "<strong>Von muetze, in HXtra einfacher:</strong> Die Entwicklungsversion von HXtra enthält Distortion Mix in einer anderen, einfacheren Version. Bei LoXtra kommt Dry Align dazu. Eine Verzerrung verzögert ihr Signal um einige Samples; mischst du ein früheres cleanes Signal dazu, kommt es zur Phasenauslöschung: Einzelne Frequenzen löschen sich aus, und der Klang wird hohl. Deshalb verzögert LoXtra das cleane Signal passend zu jedem Block, und beide addieren sich zeitgleich.",
+    "distortion-crossover.diff": "<strong>Von muetze, in HXtra einfacher:</strong> Die Entwicklungsversion von HXtra enthält Distortion Mix in einer anderen, einfacheren Version. Bei LoXtra kommt Dry Align dazu. Eine Verzerrung verzögert ihr Signal um einige Samples; mischst du ein früheres cleanes Signal dazu, kommt es zur Phasenauslöschung: Einzelne Frequenzen löschen sich aus, und der Klang wird hohl. Deshalb verzögert LoXtra das cleane Signal passend zu jedem Block, und beide addieren sich zeitgleich. Auch die Mix-Kurve ist genauer: Bei eingeschalteter Frequency folgt sie in LoXtra zusätzlich dem Gain, in HXtra ist sie bei jedem Gain gleich. So bleibt die Lautheit mit Auto-Gain auch in der Mitte des Mix-Reglers erhalten: Bei Mix 50 % weicht sie im Mittel um 0,3 dB ab, gemessen an 57 Verzerrern.",
     "lead.p": "LoXtra ist eine Firmware für HX Stomp und Helix Floor. Sie ergänzt unter anderem einen Pegel je Instrument, eine Gain-Reduction-Anzeige auf dem Home-Bildschirm und Verzerrer, die die Tiefen sauber lassen. Du baust sie selbst im Browser, aus der Originaldatei von Line 6.",
     "lead.1": "Eine globale Einstellung: ein Pegel je Instrument, gültig für alle Presets.",
     "lead.2": "Zeigt zwei Kompressoren auf dem Home-Bildschirm, jeden mit eigenem Balken.",
@@ -5155,7 +5155,7 @@ var LANGS = {
     "virtual-footswitches.where": "Global Settings &gt; Footswitches, pagine 4 e 5",
     "overview.labels": "Le impostazioni e le manopole di blocco di LoXtra hanno etichette color verde acqua, così le distingui a colpo d'occhio da quelle originali. Label Color (Global Settings &gt; Displays, accanto a Tap LED Color) sceglie un altro colore, o White per etichette originali.",
     "cmp.xl": "HX Stomp XL",
-    "cmp.dist": "✓ e Dry Align: segnale pulito e distorsione allineati nel tempo",
+    "cmp.dist": "✓ e Dry Align: segnale pulito e distorsione allineati nel tempo; una curva di Mix più precisa",
     "cmp.di": "✓ e DI Delay, 0–20 ms",
     "cmp.keep": "I controlli aggiunti mantengono i loro valori quando HX Edit sposta un blocco",
     "cmp.keep2": "✓ e un preset importato non riprende i valori del precedente",
@@ -5233,7 +5233,7 @@ var LANGS = {
     "distortion-crossover.pt3": "<strong>Mix</strong> va da tutto pulito a tutto drive.",
     "distortion-crossover.pt5": "<strong>Auto-Gain</strong> è un'impostazione globale, On o Off per tutti i preset. <strong>Off</strong> (predefinito): il drive mantiene il livello originale e diventa più forte quando alzi Gain. <strong>On</strong>: il blocco resta più o meno forte quanto il suo ingresso pulito, qualunque siano le impostazioni di Gain, Frequency e Mix. Per questo Auto-Gain abbassa il drive di quanto Gain aggiunge e compensa i bassi che Frequency ne tiene fuori. Girando queste manopole cambia allora il suono, non il volume. I valori sono stati misurati per ogni blocco.",
     "distortion-crossover.pt4": "<strong>Su quasi tutte le distorsioni mono,</strong> comprese le 17 legacy, con gli stessi valori su HX Stomp e Helix Floor.",
-    "distortion-crossover.diff": "<strong>Di muetze, più semplice in HXtra:</strong> la versione di sviluppo di HXtra ha Distortion Mix in una versione diversa e più semplice. LoXtra aggiunge Dry Align. Un drive ritarda il suo segnale di alcuni campioni; se lo mescoli con un segnale pulito che arriva prima, ottieni una cancellazione di fase: alcune frequenze si annullano e il suono diventa vuoto. Perciò LoXtra ritarda di altrettanto il segnale pulito, blocco per blocco, e i due si sommano in fase.",
+    "distortion-crossover.diff": "<strong>Di muetze, più semplice in HXtra:</strong> la versione di sviluppo di HXtra ha Distortion Mix in una versione diversa e più semplice. LoXtra aggiunge Dry Align. Un drive ritarda il suo segnale di alcuni campioni; se lo mescoli con un segnale pulito che arriva prima, ottieni una cancellazione di fase: alcune frequenze si annullano e il suono diventa vuoto. Perciò LoXtra ritarda di altrettanto il segnale pulito, blocco per blocco, e i due si sommano in fase. Anche la curva di Mix è più precisa: con Frequency attivo, quella di LoXtra segue anche il Gain, mentre quella di HXtra è la stessa a ogni Gain. Così, con Auto-Gain attivo, il volume percepito tiene anche a metà corsa di Mix: con Mix al 50 % lo scarto medio è di 0.3 dB, misurato su 57 distorsioni.",
     "exp-display.li1": "<strong>Il valore</strong> è quello che i tuoi blocchi ricevono da EXP 1 o EXP 2, nei passi dell'1% dell'HX Stomp. Anche i MIDI CC 1 e 2, che muovono EXP 1 ed EXP 2, lo muovono. Un pedale segna 0 (100 con Polarity su Inverted) finché non lo percorri la prima volta dopo averlo collegato, perché è ciò che l'HX Stomp invia ai tuoi blocchi. Con EXP 1 o EXP 2 Position salvato per preset o per snapshot (Global Settings &gt; EXP Pedals), cambiando preset, o snapshot se è per snapshot, i tuoi blocchi ricevono la posizione salvata: la barra mostra allora solo il contorno, nel colore del pedale, finché non muovi il pedale, mentre il valore mostra dove si trova il pedale. Il contorno riguarda i tuoi blocchi: un MIDI CC di EXP del Command Center non ha una posizione salvata, e cambiando preset non viene inviato nulla per esso.",
     "exp-display.li2": "<strong>Con TogglEXP</strong> e un solo pedale, il lato che il pedale non muove più diventa grigio e mantiene il suo ultimo valore.",
     "exp-display.li3": "<strong>Senza pedale</strong> (o con il suo jack impostato come footswitch), un lato mosso da MIDI CC 1 o 2 mantiene l'ultimo valore, come i tuoi blocchi, finché non cambi preset (o snapshot, se quella Position è salvata per snapshot). Altrimenti mostra una barra vuota e --.",
@@ -5837,7 +5837,7 @@ var LANGS = {
     "virtual-footswitches.where": "Global Settings &gt; Footswitches、4 ページ目と 5 ページ目",
     "overview.labels": "LoXtra の設定とブロックのノブはラベルがティール色になるので、標準のものと一目で見分けられます。Label Color（Global Settings &gt; Displays、Tap LED Color の隣）で別の色を選べます。White にすると標準のラベルに戻ります。",
     "cmp.xl": "HX Stomp XL",
-    "cmp.dist": "✓ さらに Dry Align：クリーンと歪みのタイミングが揃う",
+    "cmp.dist": "✓ さらに Dry Align：クリーンと歪みのタイミングが揃う、より正確な Mix カーブ",
     "cmp.di": "✓ さらに DI Delay、0–20 ms",
     "cmp.keep": "HX Edit でブロックを移動しても、追加されたノブの値は保たれる",
     "cmp.keep2": "✓ さらに、読み込んだプリセットが直前のプリセットの値を引き継がない",
@@ -5915,7 +5915,7 @@ var LANGS = {
     "distortion-crossover.pt3": "<strong>Mix</strong> は完全なクリーンから完全な歪みまで変えます。",
     "distortion-crossover.pt5": "<strong>Auto-Gain</strong> はグローバル設定で、すべてのプリセットに対して On か Off です。<strong>Off</strong>（初期値）：ドライブは純正のレベルのままで、Gain を上げると音量が大きくなります。<strong>On</strong>：Gain、Frequency、Mix をどう設定しても、ブロックはクリーン入力とほぼ同じ音量になります。そのために Auto-Gain は、Gain が加える分だけドライブを下げ、Frequency がドライブに入れない低音域の分を補います。これらのノブを回すと、音量ではなく音色が変わります。値はブロックごとに測定したものです。",
     "distortion-crossover.pt4": "<strong>ほぼすべてのモノの歪み系で使え、</strong>17 のレガシーモデルも含みます。値は HX Stomp と Helix Floor で同じです。",
-    "distortion-crossover.diff": "<strong>muetze 作、HXtra ではより簡単：</strong>HXtra の開発版には、別の、より簡単なバージョンの Distortion Mix があります。LoXtra は Dry Align を追加します。ドライブは信号を数サンプル遅らせます。それより先に届くクリーン信号と混ぜると位相の打ち消しが起こり、一部の周波数が打ち消されて、音が中抜けしたようになります。そこで LoXtra はブロックごとにクリーン信号を同じだけ遅らせ、二つがタイミングを揃えて足し合わされるようにします。",
+    "distortion-crossover.diff": "<strong>muetze 作、HXtra ではより簡単：</strong>HXtra の開発版には、別の、より簡単なバージョンの Distortion Mix があります。LoXtra は Dry Align を追加します。ドライブは信号を数サンプル遅らせます。それより先に届くクリーン信号と混ぜると位相の打ち消しが起こり、一部の周波数が打ち消されて、音が中抜けしたようになります。そこで LoXtra はブロックごとにクリーン信号を同じだけ遅らせ、二つがタイミングを揃えて足し合わされるようにします。Mix のカーブもより正確です。Frequency がオンのとき、LoXtra のカーブは Gain にも追従しますが、HXtra のカーブはどの Gain でも同じです。そのため Auto-Gain をオンにすると、Mix の中間でも音量が保たれます。Mix 50 % でのずれは平均 0.3 dB です（57 種類の歪みで測定）。",
     "exp-display.li1": "<strong>値</strong>は、ブロックが EXP 1 または EXP 2 から受け取る値で、HX Stomp と同じ 1% 刻みです。EXP 1 と EXP 2 を動かす MIDI CC 1 と 2 でも動きます。ペダルを挿したあと一度かかとからつま先まで踏むまでは 0（Polarity が Inverted なら 100）を示します。HX Stomp がブロックに送っている値がそれだからです。EXP 1・EXP 2 Position をプリセットごとかスナップショットごとに保存する設定（Global Settings &gt; EXP Pedals）では、プリセットを切り替えると（スナップショットごとならスナップショットの切り替えでも）ブロックは保存された位置を受け取ります。そのときバーはペダルを動かすまでペダルの色の枠だけになり、値はペダルの位置を示します。枠はブロックについての表示です。Command Center の EXP の MIDI CC には保存された位置が無く、プリセットを切り替えてもこの CC は送られません。",
     "exp-display.li2": "<strong>TogglEXP</strong> でペダル 1 本を切り替えて使うときは、ペダルが動かさなくなった側がグレーになり、最後の値を残します。",
     "exp-display.li3": "<strong>ペダルがなく</strong>（またはそのジャックがフットスイッチ設定で）、MIDI CC 1 か 2 で動かした側は、ブロックと同じく最後の値を、プリセットを切り替えるまで（その Position がスナップショットごとならスナップショットの切り替えまで）表示し続けます。それ以外は、空のバーと -- を表示します。",
@@ -6519,7 +6519,7 @@ var LANGS = {
     "virtual-footswitches.where": "Global Settings &gt; Footswitches，第 4 和第 5 页",
     "overview.labels": "LoXtra 的设置和模块旋钮使用青绿色标签，让你一眼就能和原厂的区分开。Label Color（Global Settings &gt; Displays，Tap LED Color 旁边）可另选一种颜色，选 White 则恢复原厂标签。",
     "cmp.xl": "HX Stomp XL",
-    "cmp.dist": "✓ 另有 Dry Align：干声与失真在时间上对齐",
+    "cmp.dist": "✓ 另有 Dry Align：干声与失真在时间上对齐；Mix 曲线更精确",
     "cmp.di": "✓ 另有 DI Delay，0–20 ms",
     "cmp.keep": "HX Edit 移动模块时，新增旋钮保留其数值",
     "cmp.keep2": "✓ 而且导入的预设不会沿用上一个预设的数值",
@@ -6597,7 +6597,7 @@ var LANGS = {
     "distortion-crossover.pt3": "<strong>Mix</strong> 从全干净到全失真。",
     "distortion-crossover.pt5": "<strong>Auto-Gain</strong> 是一项全局设置，对所有预设为 On 或 Off。<strong>Off</strong>（默认）：失真保持原厂电平，调高 Gain 时会变响。<strong>On</strong>：无论 Gain、Frequency 和 Mix 如何设置，模块的响度都与其干净输入大致相同。为此，Auto-Gain 按 Gain 增加的量降低失真部分，并补偿被 Frequency 挡在失真之外的低频。这样转动这些旋钮改变的是音色，而不是音量。这些数值是针对每个模块测量的。",
     "distortion-crossover.pt4": "<strong>几乎所有单声道失真都支持，</strong>包括 17 个旧版（legacy）型号，HX Stomp 和 Helix Floor 上数值相同。",
-    "distortion-crossover.diff": "<strong>muetze 制作，HXtra 中较简单：</strong>HXtra 的开发版本中有一个不同的、更简单的 Distortion Mix。LoXtra 增加了 Dry Align。失真会使信号延迟几个采样点；把它与到得更早的干净信号混合，就会产生相位抵消：某些频率相互抵消，声音变得空洞。因此 LoXtra 逐个模块地把干净信号延迟到匹配，使两者同步叠加。",
+    "distortion-crossover.diff": "<strong>muetze 制作，HXtra 中较简单：</strong>HXtra 的开发版本中有一个不同的、更简单的 Distortion Mix。LoXtra 增加了 Dry Align。失真会使信号延迟几个采样点；把它与到得更早的干净信号混合，就会产生相位抵消：某些频率相互抵消，声音变得空洞。因此 LoXtra 逐个模块地把干净信号延迟到匹配，使两者同步叠加。Mix 曲线也更精确：打开 Frequency 时，LoXtra 的曲线还会随 Gain 变化，而 HXtra 的曲线在任何 Gain 下都相同。因此打开 Auto-Gain 后，Mix 处于中间位置时响度也能保持：Mix 为 50 % 时平均偏差 0.3 dB，在 57 种失真上测得。",
     "exp-display.li1": "<strong>数值</strong>就是你的模块从 EXP 1 或 EXP 2 得到的值，与 HX Stomp 一样以 1% 为步进。控制 EXP 1 和 EXP 2 的 MIDI CC 1 和 2 也会让它变化。插上踏板后第一次踩到底之前，踏板显示 0（Polarity 为 Inverted 时为 100），因为 HX Stomp 发给模块的就是这个值。当 EXP 1 或 EXP 2 Position 设为按预设或按快照保存（Global Settings &gt; EXP Pedals）时，切换预设（按快照保存时切换快照也一样）后模块会得到保存的位置：这时在你移动踏板之前，竖条只显示踏板颜色的边框，而数值显示踏板所在的位置。边框只针对你的模块：Command Center 的 EXP MIDI CC 没有保存的位置，切换预设时也不会为它发送任何内容。",
     "exp-display.li2": "<strong>使用 TogglEXP</strong> 且只有一个踏板时，踏板不再控制的那一侧变为灰色，并保留最后的数值。",
     "exp-display.li3": "<strong>没有踏板</strong>（或其插孔设为脚踏开关）时，由 MIDI CC 1 或 2 移动的一侧会像你的模块一样保持最后的值，直到切换预设（该 Position 按快照保存时，直到切换快照）。否则显示空的竖条和 --。",
@@ -7201,7 +7201,7 @@ var LANGS = {
     "virtual-footswitches.where": "Global Settings &gt; Footswitches, 4페이지와 5페이지",
     "overview.labels": "LoXtra의 설정과 블록 노브는 레이블이 틸 색상이라 순정 항목과 한눈에 구분할 수 있습니다. Label Color(Global Settings &gt; Displays, Tap LED Color 옆)로 다른 색을 고를 수 있고, White를 고르면 순정 레이블로 돌아갑니다.",
     "cmp.xl": "HX Stomp XL",
-    "cmp.dist": "✓ 그리고 Dry Align: 클린과 드라이브의 타이밍이 맞음",
+    "cmp.dist": "✓ 그리고 Dry Align: 클린과 드라이브의 타이밍이 맞음, 더 정확한 Mix 곡선",
     "cmp.di": "✓ 그리고 DI Delay, 0–20 ms",
     "cmp.keep": "HX Edit에서 블록을 옮겨도 추가된 노브의 값이 유지됨",
     "cmp.keep2": "✓ 그리고 가져온 프리셋이 이전 프리셋의 값을 이어받지 않음",
@@ -7279,7 +7279,7 @@ var LANGS = {
     "distortion-crossover.pt3": "<strong>Mix</strong>는 완전한 클린부터 완전한 드라이브까지 조절합니다.",
     "distortion-crossover.pt5": "<strong>Auto-Gain</strong>은 글로벌 설정으로, 모든 프리셋에 On 또는 Off입니다. <strong>Off</strong>(기본값): 드라이브는 순정 레벨을 유지하며 Gain을 올릴수록 커집니다. <strong>On</strong>: Gain, Frequency, Mix를 어떻게 설정해도 블록의 음량이 클린 입력과 거의 같게 유지됩니다. 이를 위해 Auto-Gain은 Gain이 더하는 만큼 드라이브를 낮추고, Frequency가 드라이브에서 빼 두는 저음만큼을 보충합니다. 그러면 이 노브들을 돌릴 때 음량이 아니라 음색이 바뀝니다. 값은 블록마다 측정한 것입니다.",
     "distortion-crossover.pt4": "<strong>거의 모든 모노 디스토션에서,</strong> 레거시 17개도 포함해, HX Stomp와 Helix Floor에서 같은 값으로.",
-    "distortion-crossover.diff": "<strong>muetze 제작, HXtra에서는 더 간단:</strong> HXtra의 개발 버전에는 다른 더 간단한 버전의 Distortion Mix가 있습니다. LoXtra는 Dry Align을 더합니다. 드라이브는 신호를 몇 샘플 지연시킵니다. 이보다 먼저 도착하는 클린 신호와 섞으면 위상 상쇄가 생깁니다. 일부 주파수가 서로 지워져 소리가 속이 빈 것처럼 됩니다. 그래서 LoXtra는 블록마다 클린 신호를 똑같이 지연시켜 두 신호가 타이밍이 맞게 더해지도록 합니다.",
+    "distortion-crossover.diff": "<strong>muetze 제작, HXtra에서는 더 간단:</strong> HXtra의 개발 버전에는 다른 더 간단한 버전의 Distortion Mix가 있습니다. LoXtra는 Dry Align을 더합니다. 드라이브는 신호를 몇 샘플 지연시킵니다. 이보다 먼저 도착하는 클린 신호와 섞으면 위상 상쇄가 생깁니다. 일부 주파수가 서로 지워져 소리가 속이 빈 것처럼 됩니다. 그래서 LoXtra는 블록마다 클린 신호를 똑같이 지연시켜 두 신호가 타이밍이 맞게 더해지도록 합니다. Mix 곡선도 더 정확합니다. Frequency를 켜면 LoXtra의 곡선은 Gain도 따라가지만, HXtra의 곡선은 어떤 Gain에서도 같습니다. 그래서 Auto-Gain을 켜면 Mix의 중간에서도 음량이 유지됩니다. Mix 50 %에서 평균 오차는 0.3 dB이며, 디스토션 57종에서 측정했습니다.",
     "exp-display.li1": "<strong>값</strong>은 블록이 EXP 1이나 EXP 2에서 받는 값으로, HX Stomp와 같은 1% 단위입니다. EXP 1과 EXP 2를 움직이는 MIDI CC 1과 2로도 움직입니다. 페달을 꽂은 뒤 처음 끝까지 밟기 전까지는 0(Polarity가 Inverted면 100)을 표시합니다. HX Stomp가 블록에 보내는 값이 그 값이기 때문입니다. EXP 1이나 EXP 2 Position을 프리셋별 또는 스냅샷별로 저장하는 설정(Global Settings &gt; EXP Pedals)에서는 프리셋을 바꾸면(스냅샷별이면 스냅샷을 바꿔도) 블록은 저장된 위치를 받습니다. 이때 막대는 페달을 움직일 때까지 페달 색의 테두리만 표시하고, 값은 페달의 위치를 표시합니다. 테두리는 블록에 관한 표시입니다. Command Center의 EXP MIDI CC에는 저장된 위치가 없으며, 프리셋을 바꿔도 이 CC는 보내지지 않습니다.",
     "exp-display.li2": "<strong>TogglEXP</strong>로 페달 하나를 전환해 쓸 때는, 페달이 더 이상 움직이지 않는 쪽이 회색이 되고 마지막 값을 유지합니다.",
     "exp-display.li3": "<strong>페달이 없고</strong>(또는 잭이 풋스위치로 설정되어 있고) MIDI CC 1이나 2로 움직인 쪽은 블록과 마찬가지로 마지막 값을 프리셋을 바꿀 때까지(그 Position이 스냅샷별이면 스냅샷을 바꿀 때까지) 계속 표시합니다. 그 밖에는 빈 막대와 --를 표시합니다.",
@@ -7883,7 +7883,7 @@ var LANGS = {
     "virtual-footswitches.where": "Global Settings &gt; Footswitches, страницы 4 и 5",
     "overview.labels": "У настроек и ручек блоков LoXtra бирюзовые подписи, чтобы их можно было с одного взгляда отличить от штатных. Label Color (Global Settings &gt; Displays, рядом с Tap LED Color) выбирает другой цвет, а White возвращает штатные подписи.",
     "cmp.xl": "HX Stomp XL",
-    "cmp.dist": "✓ и Dry Align: чистый и искажённый сигналы совпадают по времени",
+    "cmp.dist": "✓ и Dry Align: чистый и искажённый сигналы совпадают по времени; более точная кривая Mix",
     "cmp.di": "✓ и DI Delay, 0–20 мс",
     "cmp.keep": "Добавленные регуляторы сохраняют значения, когда HX Edit перемещает блок",
     "cmp.keep2": "✓ и импортированный пресет не подхватывает значения предыдущего",
@@ -7961,7 +7961,7 @@ var LANGS = {
     "distortion-crossover.pt3": "<strong>Mix</strong> меняется от полностью чистого сигнала до полностью искажённого.",
     "distortion-crossover.pt5": "<strong>Auto-Gain</strong> — глобальная настройка, On или Off для всех пресетов. <strong>Off</strong> (по умолчанию): драйв сохраняет стоковый уровень и становится громче, когда вы прибавляете Gain. <strong>On</strong>: блок остаётся примерно таким же громким, как его чистый вход, при любых значениях Gain, Frequency и Mix. Для этого Auto-Gain убавляет драйв на столько, сколько добавляет Gain, и восполняет низы, которые Frequency в него не пускает. Тогда вращение этих ручек меняет звук, но не громкость. Значения измерены для каждого блока.",
     "distortion-crossover.pt4": "<strong>Почти на каждом моно-дисторшне,</strong> включая 17 legacy-моделей, с одинаковыми значениями на HX Stomp и Helix Floor.",
-    "distortion-crossover.diff": "<strong>От muetze, в HXtra проще:</strong> в версии HXtra в разработке Distortion Mix есть в другом, более простом варианте. LoXtra добавляет Dry Align. Драйв задерживает свой сигнал на несколько сэмплов; смешайте его с чистым сигналом, который приходит раньше, и получите фазовое гашение: некоторые частоты взаимно уничтожаются, и звук становится пустым. Поэтому LoXtra задерживает чистый сигнал соответственно, блок за блоком, и оба складываются синхронно.",
+    "distortion-crossover.diff": "<strong>От muetze, в HXtra проще:</strong> в версии HXtra в разработке Distortion Mix есть в другом, более простом варианте. LoXtra добавляет Dry Align. Драйв задерживает свой сигнал на несколько сэмплов; смешайте его с чистым сигналом, который приходит раньше, и получите фазовое гашение: некоторые частоты взаимно уничтожаются, и звук становится пустым. Поэтому LoXtra задерживает чистый сигнал соответственно, блок за блоком, и оба складываются синхронно. Кривая Mix тоже точнее: при включённой Frequency в LoXtra она следует ещё и за Gain, а в HXtra одинакова при любом Gain. Поэтому с включённым Auto-Gain громкость сохраняется и в середине хода Mix: при Mix 50 % отклонение в среднем 0.3 dB, измерено на 57 дисторшнах.",
     "exp-display.li1": "<strong>Значение</strong> — то, что ваши блоки получают от EXP 1 или EXP 2, с шагом 1%, как у HX Stomp. MIDI CC 1 и 2, которые двигают EXP 1 и EXP 2, тоже его меняют. После подключения педаль показывает 0 (100 при Polarity Inverted), пока вы впервые не пройдёте её до упора, потому что именно это HX Stomp отправляет блокам. Если EXP 1 или EXP 2 Position сохраняется для каждого пресета или снапшота (Global Settings &gt; EXP Pedals), при смене пресета (а при сохранении для каждого снапшота — и снапшота) блоки получают сохранённое положение: полоска тогда показывает только контур цветом педали, пока вы не сдвинете педаль, а значение показывает, где стоит педаль. Контур относится к вашим блокам: у EXP MIDI CC из Command Center нет сохранённого положения, и при смене пресета для него ничего не отправляется.",
     "exp-display.li2": "<strong>С TogglEXP</strong> и одной педалью сторона, которую педаль больше не двигает, становится серой и сохраняет последнее значение.",
     "exp-display.li3": "<strong>Без педали</strong> (или если её гнездо настроено как футсвич) сторона, которую двигал MIDI CC 1 или 2, держит последнее значение, как и ваши блоки, пока вы не смените пресет (или снапшот, если эта Position сохраняется для каждого снапшота). Иначе она показывает пустую полоску и --.",
