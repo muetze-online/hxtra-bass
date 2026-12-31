@@ -3,13 +3,13 @@
 HX Edit writes "3: my cab" on the Index knob of its IR blocks: a knob whose display type is ir_select gets a list of names,
 read from the unit's IR slots (HXSliderParamView::setIRNames). A NAM capture sits in such a slot, so its Model knob takes the
 same type. HX Edit goes by the type alone, not by the model, so for a whole-number knob from 1 (the Floor's NAM) the
-catalog is enough. The Stomp's NAM sits on Xenomorph Fuzz's Min Freq, a float from 0 to 6000, and for that the program
-changes in three places, in each code (arm64, x86_64, HX Edit.exe):
+catalog is enough. The Stomp's NAM sits on Xenomorph Fuzz's preset id with its value types, so its Model is a float, and
+for that the program changes in three places, in each code (arm64, x86_64, HX Edit.exe):
 
   type    the knob factory (HXSliderFactory::createSliderParamView) makes no knob for a float with a list type (isDiscrete);
           now it does. HX Edit's own catalog has no such knob, so none of its knobs changes
   range   such a knob is a list from its minimum on, as a whole-number knob with a list is, and ends at 128, the last slot.
-          Only the knob does: the definition keeps 0..6000, so HX Edit cuts no value it writes back, neither a Model over
+          Only the knob does: the definition keeps the model's range, so HX Edit cuts no value it writes back, neither a Model over
           128 nor Xenomorph Fuzz Stereo's Min Freq. The slider's numbers are exact then (over 0..6000 some came out a hair
           below, 6.9999995 for 7, and the unit takes the whole part)
   first   setIRNames counts the slots from 1 whatever the knob's minimum is; now from the minimum (0: "<EMPTY>"). The IR
@@ -242,7 +242,8 @@ def plan_names(plan, models, path, index_type):
                 e['displayType'] = IR_SELECT
                 plan['slot_names'] = 'catalog'
     floats = [(r['types'], k) for r in plan.get('relabel', {}).values() for k, v in r.get('types', {}).items() if v[1] == index_type]
-    if not floats:
+    own = [e for a in plan.get('add', {}).values() for e in a['def']['params'] if e.get('displayType') == index_type]
+    if not floats and not own:
         return
     try:
         patch(_read(path))
@@ -251,6 +252,8 @@ def plan_names(plan, models, path, index_type):
         return
     for types, k in floats:
         types[k] = [types[k][0], IR_SELECT]
+    for e in own:
+        e['displayType'] = IR_SELECT
     if not any(e.get('displayType') == index_type for d in plan.get('defs', {}).values() for e in d['knobs']):
         plan['types'].pop(index_type, None)
     plan['slot_names'] = 'program'

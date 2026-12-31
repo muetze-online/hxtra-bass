@@ -122,7 +122,8 @@ def test_hlx_symbols_stay_stock(copy, image, stock, hxedit):
     changed = {i: (b, a) for i, (b, a) in enumerate(zip(before, after)) if a != b}
     assert set(changed) == {a['pid'] for a in plan['add'].values()}, changed
     for name, a in plan['add'].items():
-        assert changed[a['pid']] == (a['replaces'], hp.new_model_symbol(name))
+        want = hp.EXCHANGE[name][0] + 'Mono' if name in hp.EXCHANGE else hp.new_model_symbol(name)
+        assert changed[a['pid']] == (a['replaces'], want)
 
 
 def test_installed_hx_edit_untouched(copy, image, stock, hxedit):
@@ -161,21 +162,47 @@ def test_dsp_load_follows_the_image(copy, image, stock, hxedit):
         assert round(after[(a['did'], 'load')], 2) == round(ic[a['pid']] / 100, 2)
 
 
-def test_shared_model(copy, image, stock):
-    """Default: the donor's definition (Xenomorph Fuzz, both variants) takes the display types of the model the image
-    puts on its preset id (NAM A2 Lite: Polarity, Q, Model); the copy fits the image, keys and ranges unchanged."""
-    before = hp.Catalog(hp.resources(str(copy)))
-    plan = hp.patch_app(str(copy), image, stock, sign=False, log=lambda *a: None)
-    if not plan['relabel']:
+def test_nam_has_an_entry_of_its_own(copy, image, stock, hxedit):
+    """NAM A2 Lite on the Stomp: the Floor's id and knob keys (EXCHANGE), a mono effect; Xenomorph Fuzz's definition stays
+    HX Edit's own, its Mono variant leaves the browser."""
+    plan = patched(copy, image, stock)
+    if not plan['gone']:
         pytest.skip('the image puts no model on a stock preset id')
     assert hp.check(str(copy), image, stock) == []
-    after = hp.Catalog(hp.resources(str(copy)))
-    for r in plan['relabel'].values():
-        assert r['types'], r
-        have = hp.def_types(after, r['did'])
-        assert all(have[k] == new for k, (old, new) in r['types'].items())
-        strip = lambda cat: [{k: v for k, v in q.items() if k != hp.z('displayType')} for q in cat.def_params(r['did'])]
-        assert strip(after) == strip(before)
+    orig, cat = hp.Catalog(hp.resources(hxedit)), hp.Catalog(hp.resources(str(copy)))
+    for name, r in plan['gone'].items():
+        did = plan['add'][name]['did']
+        assert cat.defs_by_id[r['did']] == orig.defs_by_id[r['did']]
+        assert [s for s, _ in cat.json_occ(r['did'])] == [s for s, _ in cat.bin_occ(r['did'])] == ['Stereo']
+        assert [s for s, _ in cat.json_occ(did)] == [s for s, _ in cat.bin_occ(did)] == ['NAM']
+        assert cat.def_names(did) == plan['add'][name]['names'] + ['@enabled']
+
+
+def nam_knobs(tmp_path, hxedit, image, stock):
+    """{knob key: (min, max)} of NAM A2 Lite in a copy for IMAGE, or a skip."""
+    app = tmp_path / 'x.app'
+    res = app / 'Contents' / 'Resources'
+    res.mkdir(parents=True)
+    for n in FILES:
+        shutil.copy2(os.path.join(hp.resources(hxedit), n), res / n)
+    patched(app, image, stock)
+    cat = hp.Catalog(str(res))
+    if 'HD2_AmpNAMLite' not in cat.defs_by_id:
+        pytest.skip('this build has no NAM')
+    return {hp.s_(q[hp.z('symbolicID')]): (q[hp.z('min')], q[hp.z('max')]) for q in cat.def_params('HD2_AmpNAMLite')}
+
+
+def test_nam_moves_between_stomp_and_floor(tmp_path, hxedit, image, stock, floor_image):
+    """One id in both copies; of the knobs, seven under one key with the same range (Model: the Floor's 1..128 lie in the
+    Stomp's 0..1000), the others under keys the other unit does not have, so HX Edit leaves them out."""
+    a = nam_knobs(tmp_path / 'stomp', hxedit, image, stock)
+    b = nam_knobs(tmp_path / 'floor', hxedit, floor_image, _need('HELIX_FLOOR_HXF'))
+    both = {k for k in a if k in b and k[0] != '@'}
+    assert both == {'Index', 'Drive', 'Bass', 'Mid', 'Treble', 'ChVol', 'Polarity'}
+    assert set(a) - both == {'MidFreq', 'Q', 'HighCut', '@enabled'}
+    assert set(b) - both == {'Presence', '@enabled', '@bypassvolume'}
+    assert all(a[k] == b[k] for k in both - {'Index'})          # False == 0, True == 1
+    assert a['Index'][0] <= b['Index'][0] and b['Index'][1] <= a['Index'][1]
 
 
 def test_keep_xenomorph(copy, image, stock, hxedit):

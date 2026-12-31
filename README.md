@@ -10,12 +10,18 @@
 
 </div>
 
-**BYOFX: build your own firmware.** Works with the Line 6 HX Stomp and HX Stomp XL. Based on [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny.
+**BYOFX: build your own firmware.** Works with the Line 6 HX Stomp and HX Stomp XL, and from LoXtra 2.0 on with the Helix Floor. Based on [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny.
 
 > [!CAUTION]
 > **HX Stomp XL: NOT TESTED.** muetze has not tested LoXtra on an HX Stomp XL. Use it there at your own risk.
 
-> **LoXtra 2.0, by muetze** (called HXtra bass until v1.2.1-bass.6; from 2.0 on LoXtra counts its own versions, so LoXtra 2.0 is not HXtra v2.0.0)**:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `687a396`](https://github.com/wisemandenny/hxtra/commit/687a396) (2026-12-31, after v1.2.1). It adds [Instrument Level](#-instrument-level) (swap basses, keep your sound, plus an input level of its own for each preset), [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) with DI Delay, the [Transient Shaper](#-transient-shaper), the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny) and in upstream `next` so far. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) · [Try it from RAM first](RAM_RUN.md)
+> **LoXtra 2.0, by muetze** (called HXtra bass until v1.2.1-bass.6; from 2.0 on LoXtra counts its own versions, so LoXtra 2.0 is not HXtra v2.0.0)**:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `687a396`](https://github.com/wisemandenny/hxtra/commit/687a396) (2026-12-31, after v1.2.1). Three things set it apart:
+>
+> - **[Only in LoXtra](#only-in-loxtra):** [Instrument Level](#-instrument-level) (a global setting: one level per instrument for all presets), the [Transient Shaper](#-transient-shaper) and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), a copy of HX Edit that knows the new knobs.
+> - **[Done differently](#done-differently-in-loxtra):** a [gain reduction meter](#-compressor-gain-reduction-meter) for two compressors at once, [Distortion Mix](#-distortion-mix) and [DI Blend](#-di-blend) with the clean and the processed sound lined up in time.
+> - **The Helix Floor:** muetze ported all of it, [the features from HXtra](#from-hxtra-by-wisemandenny) included. NAM A2 Lite and the DSP Usage display there are from [Suddl3](https://github.com/Suddl3/hx-unbound-floor). It comes with LoXtra 2.0.
+>
+> Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) · [Try it from RAM first](RAM_RUN.md)
 
 ## LoXtra and HXtra compared
 
@@ -23,6 +29,7 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 
 | | HXtra v1.2.1 | HXtra `next` | LoXtra |
 |---|---|---|---|
+| [Helix Floor](https://muetze-online.github.io/hxtra-bass/web/features.html#helix-floor) | – | – | ✓ ported by muetze |
 | All features of HXtra v1.2.1, such as BPM Display, Metronome, More Snapshots and NAM A2 Lite | ✓ | ✓ | ✓ |
 | HXtra's newer features, such as More Blocks, EXP Display, I/O Meters, MIDI Block and Phones Block | – | ✓ | ✓ |
 | HX Stomp XL, with most of the features | – | ✓ | ✓ **not tested** |
@@ -37,17 +44,18 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 | An imported or pasted preset doesn't take knob values from the preset before it (Edit Keep) | no Edit Keep | – | ✓, but for a preset with exactly the same blocks |
 
 - Presets with knobs or blocks HXtra doesn't have may not load there.
+- The two have different aims: LoXtra follows what muetze needs as a bass player, and it runs on the Helix Floor.
 - HXtra is the original: the features LoXtra takes from it were built and tried there by their authors.
 
-## What LoXtra adds
+## Only in LoXtra
 
-*By muetze, for bass. Each feature was measured on a real HX Stomp, reamped over USB against the stock blocks, and run from RAM before it was installed and played on bass.*
+*By muetze, for bass, on the HX Stomp and the Helix Floor. Each feature was measured on a real HX Stomp, reamped over USB against the stock blocks, and run from RAM before it was installed and played on bass.*
 
 ### <img src="docs/assets/icons/instrument-level.svg" width="28" height="28" align="top" alt=""> Instrument Level
 
-*Global Settings › Instrument; Guitar Pad on the Input block. HX Stomp only*
+*Global Settings › Instrument; Guitar Pad on the Input block. HX Stomp and Helix Floor*
 
-**Swap basses, keep your sound.** Set each instrument once, pick the one in your hands, and every preset follows. And each preset can have an input level of its own, in dB, with no Gain block and no DSP.
+**A global setting: one level per instrument, for all presets.** Set a level for each instrument once in the Global Settings and choose the one you are playing; the presets then get about the same input level from each. Each preset can also have an input level of its own, in dB, with no Gain block and no DSP.
 
 - A level from −15 to +15 dB for each of up to seven basses or guitars. Pick the one you play in **Active Instr.**, and every preset gets it at about the same level.
 - Press **Active Instr.** to name it, up to eight characters.
@@ -56,39 +64,6 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 - The I/O Meters show the input with the level, as the preset gets it; red still shows a clipped input at any level.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Mix
-
-*Frequency, Mode and Mix knobs on the mono distortions*
-
-- Clean lows under a driven top, for bass and for parallel drive: only the input above Frequency goes into the drive, and the clean input is mixed back in after the block.
-- **Frequency** (Off, 20–1000 Hz) sets where the drive starts. **Mode** sets what the clean signal carries: the full range (Full) or only what lies below Frequency (Xover, a 4th-order Linkwitz-Riley crossover), so the clean lows and the driven top meet at Frequency.
-- **Mix** (0–100 %) sets the balance: 0 % is the clean input alone, 100 % the drive alone. The block's own Level still sets the volume of the whole block.
-- **Auto-Gain** (Global Settings > Distortion > Dist Mix Auto-Gain, **Off by default**, as in upstream HXtra: turn it On once if you want it): a drive sounds louder than the clean input, and more so the higher its Gain. Mix lowers the drive by that much, measured on each block over its Gain knob and weighted by ear, so the block stays about as loud as its input at every Mix and Gain, and turning Mix or Gain changes the sound more than the volume. How far depends on the block (second graph); with Frequency on, the drive's share is raised again for the lows it no longer gets.
-- At the defaults (Frequency Off, Mix 100 %, Full, Auto-Gain Off) a block sounds as on stock firmware. With Auto-Gain On it sits at the volume of its clean input: for the stock volume, turn its Level up by the drop in the second graph.
-- Where Auto-Gain is off the mark: between Gain 0 and 1.25 on Valve Driver, Pocket Fuzz, Classic Distortion and Deranged Master, whose drive is silent at Gain 0. With Mix in between, the block is quieter there than its input: at Gain 0.6 and Mix 50 % by about 2.5 dB with Frequency at 300 Hz in Full, and by about 9 dB at 200 Hz in Xover (Valve Driver and Pocket Fuzz, measured). And Auto-Gain is matched to a bass at playing level: played much softer, a drive distorts less and loses more to Frequency than Auto-Gain gives back. Pocket Fuzz at Drive 5 and Frequency 500 Hz loses 5 dB at playing level and 13.5 dB played 16 dB softer, and gets 5 dB back either way. Both are known and stay as they are.
-- **Dry Align** (LoXtra 2.0): the clean path of the Mix knob is delayed by the drive's own latency, fixed per block (a few samples), so clean and drive add in step and Mix makes no comb filter. Mix 0 % matches the stock block's delay; Mix 50 % is 0.5 dB quieter than in v1.2.1-bass.6, the ends are unchanged. No new knob.
-- Every mono distortion, the 17 legacy ones included. Obsidian 7000, which mixes a clean path of its own, gets Frequency and Mode only; Minotaur gets Mix as well. Pillars names the new Mode knob Crossover. Kinky Boost, Vital Boost, Regal Bass DI and the stereo distortions stay stock; Xenomorph Fuzz gets the knobs only in a build without NAM A2 Lite.
-- Each of these blocks then counts 1% more toward the DSP limit. It goes with every choice on the setup page, 3 NAM A2 Lite blocks included.
-
-<img src="docs/assets/dist-mix-levels.svg" width="760" alt="Loudness of drive and clean over Mix with Auto-Gain, Teemah!, the same at every Gain">
-
-<img src="docs/assets/dist-autogain.svg" width="760" alt="Auto-Gain: wet level at Mix 100 % over Gain, median of all blocks with Mix, the three most different ones, Teemah! and Clawthorn Drive">
-
-The graphs are drawn from the same curves the firmware writes (`tools/patch_dist.py`), not from a recording.
-
-<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/di-blend.svg" width="28" height="28" align="top" alt=""> DI Blend
-
-*Path A's Output block, knob DI Blend (next to Pan and Level); DI Delay on the next page*
-
-- Mixes the unprocessed input under the processed sound, like a second DI track: Off (the default) or −120 to +12 dB, saved with the preset.
-- The DI's level is DI Blend plus Output Level, so the balance stays when you turn Output Level. It goes to Main L/R, the phones and USB 1/2, with no delay against the processed sound unless DI Delay sets one. With Path A Out on Send/USB or USB Only it stays silent.
-- **DI Delay**, on the Output block's second page, plays the DI 0 to 20 ms later in 0.1 ms steps, to line it up with amps and cabs that delay the processed sound. Presets without the knob load with 0 ms.
-- Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
-
-<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 ### <img src="docs/assets/icons/transient-shaper.svg" width="28" height="28" align="top" alt=""> Transient Shaper
 
@@ -109,8 +84,104 @@ Since LoXtra 2.0, LoXtra Edit also shows and edits both block rows of More Block
 
 In a build with More Snapshots, LoXtra Edit also shows six snapshots on the HX Stomp: select, edit, rename, color, copy and paste snapshots 4–6 as you do 1–3, and Save Preset, preset and setlist exports and imports and a backup keep all six. The setup page builds what it needs into every HX Stomp build (`HX_EDIT_SNAPSHOTS=1` from the command line). With HX Edit 3.82 on a Mac with Apple silicon; the copy's Intel code ran under Rosetta, not on an Intel Mac, and the Windows copy stays at three. Ran on an HX Stomp with the build installed; see [docs/hx-edit.md](docs/hx-edit.md#snapshots-46).
 
-Planned next: a port to the Helix Floor. See the [Roadmap](#roadmap).
+## Done differently in LoXtra
 
+HXtra has these too, some of them in its development version `next`. Each section says what LoXtra does its own way.
+
+### <img src="docs/assets/icons/gr-meter.svg" width="28" height="28" align="top" alt=""> Compressor Gain Reduction Meter
+
+*In every build. New settings on the Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester, Red Squeeze and 3-Band compressors; Global Settings › GR Meter*
+
+**Different from HXtra:** HXtra measures one compressor, the one whose meter was turned on last, with DSP code of its own. LoXtra reads the values the compressors report anyway: the DSP stays with your sound, two compressors get a bar each, and the 3-Band Comp has one too.
+
+- **Mtr Size** (Off, S, M, L, XL): the meter's thickness. Each size is an additional 5px; off disables the meter.
+- **Mtr Pos** (Middle, Top, Left, Bottom, Right): Location of the meter on the Home screen and on the compressor's edit screen. Middle takes the place of the line across the middle, and disables breathing line.
+- **Mtr Dir** (Normal, Reverse): Normal fills left to right or top to bottom; Reverse the other way. Useful for Left/Right position settings.
+- **Segment Size** (Large, Small, Number), in Global Settings › GR Meter: Large draws the ten lights; Small draws 24 evenly spaced segments of 1 dB; Number shows the reduction alone in tenths (e.g. -18.1dB), in the knob values' font, where the bar's end would be. Small and Number at Middle hide the middle line while they show; it comes back when they're off. The Breathing Line runs with them as with the lights: off at Middle, on at the other positions. On the Home screen and in the compressor's Edit view.
+- **Show dB** (Off, On), in Global Settings › GR Meter: adds the reduction in whole dB (e.g. -8dB), in the knob values' font, at the end of the compressor's bar: at Middle, Top and Bottom beside its right end (the left in Reverse), at Left and Right beside its bottom end (the top in Reverse), always on the screen. At Middle it hides the middle line, which comes back when it's off; at the other positions the Breathing Line keeps running.
+- Each compressor has its own number (Number or Show dB); a 3-Band Comp the largest reduction of its three bands. The Edit view shows the selected compressor's number alone. In the Edit view a number at Top sits at the middle line's end instead, as at Middle, since the page count holds the top row; the middle line and the Breathing Line give way to it there. Two numbers at the same position move apart just far enough not to touch; at Left or Right they sit side by side.
+- Segment Size and Show dB are HX Stomp only: the HX Stomp XL has no GR Meter section, and its meter always draws the ten lights.
+
+The first two compressors in the preset each get their own bar when their Mtr Size is on, the 3-Band Comp one per band, six at most on the Home screen. The HX Stomp XL draws one bar, for the first compressor (not tested on an XL). The meter also shows while you edit the compressor, so you can dial in Threshold, Ratio, Attack and Release while you play.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
+### <img src="docs/assets/icons/dist-xover.svg" width="28" height="28" align="top" alt=""> Distortion Mix
+
+*Frequency, Mode and Mix knobs on the mono distortions*
+
+**Different from HXtra:** HXtra's `next` has Distortion Mix too. LoXtra adds Dry Align. A drive delays its signal by a few samples; mixed with a clean signal that comes earlier, some frequencies cancel out (phase cancellation) and the sound turns hollow. So LoXtra delays the clean signal to match, block by block.
+
+- Clean lows under a driven top, for bass and for parallel drive: only the input above Frequency goes into the drive, and the clean input is mixed back in after the block.
+- **Frequency** (Off, 20–1000 Hz) sets where the drive starts. **Mode** sets what the clean signal carries: the full range (Full) or only what lies below Frequency (Xover, a 4th-order Linkwitz-Riley crossover), so the clean lows and the driven top meet at Frequency.
+- **Mix** (0–100 %) sets the balance: 0 % is the clean input alone, 100 % the drive alone. The block's own Level still sets the volume of the whole block.
+- **Auto-Gain** is a global setting, On or Off for all presets (Global Settings > Distortion > Dist Mix Auto-Gain, **Off by default**, as in upstream HXtra). Off, the drive keeps its stock level. On, the block stays about as loud as its clean input, whatever Gain, Frequency and Mix are set to. How it works: a drive sounds louder than the clean input, and more so the higher its Gain. Mix lowers the drive by that much, measured on each block over its Gain knob and weighted by ear, so the block stays about as loud as its input at every Mix and Gain, and turning Mix or Gain changes the sound more than the volume. How far depends on the block (second graph); with Frequency on, the drive's share is raised again for the lows it no longer gets.
+- At the defaults (Frequency Off, Mix 100 %, Full, Auto-Gain Off) a block sounds as on stock firmware. With Auto-Gain On it sits at the volume of its clean input: for the stock volume, turn its Level up by the drop in the second graph.
+- Where Auto-Gain is off the mark: between Gain 0 and 1.25 on Valve Driver, Pocket Fuzz, Classic Distortion and Deranged Master, whose drive is silent at Gain 0. With Mix in between, the block is quieter there than its input: at Gain 0.6 and Mix 50 % by about 2.5 dB with Frequency at 300 Hz in Full, and by about 9 dB at 200 Hz in Xover (Valve Driver and Pocket Fuzz, measured). And Auto-Gain is matched to a bass at playing level: played much softer, a drive distorts less and loses more to Frequency than Auto-Gain gives back. Pocket Fuzz at Drive 5 and Frequency 500 Hz loses 5 dB at playing level and 13.5 dB played 16 dB softer, and gets 5 dB back either way. Both are known and stay as they are.
+- **Dry Align** (LoXtra 2.0): the clean path of the Mix knob is delayed by the drive's own latency, fixed per block (a few samples), so clean and drive add in step and Mix makes no comb filter. Mix 0 % matches the stock block's delay; Mix 50 % is 0.5 dB quieter than in v1.2.1-bass.6, the ends are unchanged. No new knob.
+- Every mono distortion, the 17 legacy ones included. Obsidian 7000, which mixes a clean path of its own, gets Frequency and Mode only; Minotaur gets Mix as well. Pillars names the new Mode knob Crossover. Kinky Boost, Vital Boost, Regal Bass DI and the stereo distortions stay stock; Xenomorph Fuzz gets the knobs only in a build without NAM A2 Lite.
+- Each of these blocks then counts 1% more toward the DSP limit. It goes with every choice on the setup page, 3 NAM A2 Lite blocks included.
+
+<img src="docs/assets/dist-mix-levels.svg" width="760" alt="Loudness of drive and clean over Mix with Auto-Gain, Teemah!, the same at every Gain">
+
+<img src="docs/assets/dist-autogain.svg" width="760" alt="Auto-Gain: wet level at Mix 100 % over Gain, median of all blocks with Mix, the three most different ones, Teemah! and Clawthorn Drive">
+
+The graphs are drawn from the same curves the firmware writes (`tools/patch_dist.py`), not from a recording.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
+### <img src="docs/assets/icons/di-blend.svg" width="28" height="28" align="top" alt=""> DI Blend
+
+*Path A's Output block, knob DI Blend (next to Pan and Level); DI Delay on the next page*
+
+**Different from HXtra:** HXtra's `next` has DI Blend too, as a level knob. LoXtra adds DI Delay, to line the DI up with your chain and reduce phase cancellation.
+
+- Mixes the unprocessed input under the processed sound, like a second DI track: Off (the default) or −120 to +12 dB, saved with the preset.
+- The DI's level is DI Blend plus Output Level, so the balance stays when you turn Output Level. It goes to Main L/R, the phones and USB 1/2. With Path A Out on Send/USB or USB Only it stays silent.
+- The DI comes straight from the input and skips every block. The processed sound comes later: how much depends on how many blocks are on and on the sum of their latencies. Mixed, the two can cancel each other in places, which makes the sound thin.
+- **DI Delay**, on the Output block's second page, lets the DI wait for the chain: 0 to 20 ms in 0.1 ms steps. Presets without the knob load with 0 ms.
+- Full range on purpose, no filter: with a cab block it brings back the lows and highs the cab cuts. Presets without the knob load with DI Blend Off.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
+### <img src="docs/assets/icons/more-blocks.svg" width="28" height="28" align="top" alt=""> More Blocks
+
+*Global Settings › More Blocks; the Edit view; the Lower Knob on the Output or the Merge block. HX Stomp only*
+
+**Different from HXtra:** HXtra's `next` has More Blocks too, but HX Edit shows only the top row there. LoXtra Edit shows and edits both rows.
+
+Up to 16 blocks a preset, on the two rows of eight the Edit view already has: the top row, and the bottom row between the Split and the Merge.
+
+- **More Blocks** (Off, On): On lets you put blocks on both rows of a column and make a preset serial or tail, as below. Off, the default, keeps a preset with one block in each column working as stock; presets made with it On still open, play and can be edited with it Off.
+- **Parallel**, as stock: the two rows play side by side. Between the Split and the Merge, the Upper Knob stops on both rows' cells, empty ones too, so you can put a block on either row there from the model list; elsewhere it stops as on stock. To make the bottom row longer, move a block down with the Path knob in move mode, as on stock.
+- **Serial**: the bottom row plays after the top row, one chain of up to 16 blocks, drawn as a Z. Select the Output block and turn the Lower Knob right; turn it left for parallel again. A serial preset's Output reads Serial Main L/R, and the Upper Knob steps through every cell of both rows, empty ones too.
+- **Tail**: the bottom row's cells after the Merge play after the top row's, one chain after the Mixer, drawn on past the Merge. With the Merge after column 4 to 7, select it and turn the Lower Knob right; turn it left for parallel again. The Merge reads Mixer + Serial and stays where it is while the preset is a tail one: turn tail off to move it.
+- **Move mode** moves the selected block within its own row. The Path knob moves it to the other row when that row's cell is empty.
+- A preset with no Split looks and works as stock.
+- **HX Edit**, as installed, shows the top row's 8 blocks only. While a preset has two blocks in a column, or is serial or tail with a block on the bottom row, the HX Stomp refuses HX Edit's drags that would rewrite the whole preset ("Failed to move item(s)"), so nothing on the bottom row is lost. Edit those presets on the HX Stomp or in LoXtra Edit.
+- **[LoXtra Edit](docs/hx-edit.md#more-blocks-both-rows)** shows and edits both rows when it is made with `tools/hxedit_patch.py` or the setup page, on a Mac (Apple silicon or Intel) or on Windows (HX Edit 3.82, not yet run on a Windows PC), for a build whose More Blocks takes both rows from HX Edit (LoXtra 2.0). A serial preset shows as two rows with a Split and a Merge and stays serial. In a build with DI Blend the Output block's knob **Rows** (Parallel, Serial, Tail) shows how the preset plays and switches it, and exported `.hlx` files keep it. Move the blocks of a preset with a tail on the HX Stomp.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#more-blocks"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
+
+### <img src="docs/assets/icons/snapshots.svg" width="104" height="32" align="top" alt=""> More Snapshots (4-6)
+
+*Global Settings › Footswitches*
+
+**Different from HXtra:** HXtra has snapshots 4–6 on the unit too, but HX Edit's exports hold only 1–3. LoXtra Edit on a Mac shows, edits, exports and imports all six.
+
+- Six snapshots per preset: hold FS1 or FS2 for 1 s and the snapshot footswitches select snapshots 1–3 or 4–6, then tap one to select it. A hold changes no sound.
+- **Snapshot BankSel** (Hold, Tap): Hold, the default, works as above. With Tap, press the lit snapshot footswitch again to flip between 1–3 and 4–6.
+- The first time you go to a preset's 4–6, each starts as a copy of its counterpart in 1–3 (4 of 1, 5 of 2, 6 of 3), then keeps its own sound.
+- On 4–6, the preset list's snapshot knob (Knob 2) shows 4, 5 or 6 and the CC 69 value that selects it, so you can rename 4–6 there as you do 1–3. Clear Snapshot Name gives back SNAPSHOT 4, 5 or 6.
+- Once a preset has snapshots 4–6, next and previous snapshot (SnpshtUp, SnpshtDn, MIDI CC 69) step through all six: next on 3 goes to 4, and next on 6 back to 1.
+- MIDI CC 69 selects any of the six directly: values 0–2 for snapshots 1–3, 3–5 for 4–6.
+- With the snapshot CC send on in Global Settings, selecting a snapshot sends MIDI CC 69 out with the same values, so other gear can tell 4–6 from 1–3 (on the HX Stomp XL, 5–8 send 4–7). A save sends none. A preset saved on snapshot 4–6 (5–8 on the HX Stomp XL) sends its CC 69 when it loads; on 1–3 it sends none, as stock does.
+- A preset opens on the snapshot it was saved on, 4–6 included (5–8 on the HX Stomp XL). One saved in 4–6 with an earlier HXtra opens in 1–3 (on the HX Stomp XL, 5–8 in 1–4) until you save it again.
+- In Hold, a snapshot change from MIDI CC 69 or HX Edit switches the sound but leaves the footswitches on the bank they show; hold a footswitch to move them.
+- The Command Center's Snpsht selects within the bank you hear, as HX Edit's snapshot buttons do: SNAP 1 selects 4 in 4–6, and its Next and Prev stay within the bank. With Tap, SNAP on the lit snapshot flips between 1–3 and 4–6, as the lit footswitch does: on 4, SNAP 1 selects 1.
+- **HX Stomp XL**: snapshots 1–4 and 5–8. Press the lit snapshot footswitch again to switch banks; MIDI CC 69 values 0–7 select 1–8. Snapshot BankSel, the copy of 1–3 and the preset list's 4–6 are HX Stomp only.
+
+<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#more-snapshots"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/#recovery"><img src="docs/assets/safe.svg" alt="100% safe for your HX Stomp: LoXtra never touches the bootloader, so the stock firmware can always go back on." width="100%"></a>
 
@@ -156,11 +227,11 @@ The setup page builds LoXtra locally from your own firmware file, right in your 
 
 <p align="center"><a href="https://muetze-online.github.io/hxtra-bass/web/"><img src="docs/assets/install-loxtra.svg" alt="Install LoXtra" width="60%"></a></p>
 
-LoXtra runs on the HX Stomp and the HX Stomp XL. **muetze has not tested the HX Stomp XL build on an HX Stomp XL: use it at your own risk.** It has most of the features: see the [FAQ](#faq) for what it gets.
+LoXtra runs on the HX Stomp and the HX Stomp XL; the Helix Floor joins them with LoXtra 2.0. **muetze has not tested the HX Stomp XL build on an HX Stomp XL: use it at your own risk.** It has most of the features: see the [FAQ](#faq) for what it gets.
 
-## From HXtra v1.2.1 by wisemandenny
+## From HXtra, by wisemandenny
 
-By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `687a396`](https://github.com/wisemandenny/hxtra/commit/687a396); LoXtra has all of them.
+Ideas and HX Stomp versions by wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `687a396`](https://github.com/wisemandenny/hxtra/commit/687a396); LoXtra has all of them. The Helix Floor versions are muetze's port. The [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) went the other way: muetze found and fixed it, and HXtra's `next` has it now.
 
 <div align="center">
 
@@ -215,22 +286,6 @@ LoXtra's settings and block knobs have teal labels, so you can tell them from th
 - **Total** (Small, Large, Off): the total in the top right corner. Small, the default, draws it in the meter's small digits; Large in the title's font; Off leaves the corner to the title, so a long preset name isn't covered.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#dsp-usage-display"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/gr-meter.svg" width="28" height="28" align="top" alt=""> Compressor Gain Reduction Meter
-
-*In every build. New settings on the Deluxe, LA Studio, Kinky, Ampeg Opto, Rochester, Red Squeeze and 3-Band compressors; Global Settings › GR Meter*
-
-- **Mtr Size** (Off, S, M, L, XL): the meter's thickness. Each size is an additional 5px; off disables the meter.
-- **Mtr Pos** (Middle, Top, Left, Bottom, Right): Location of the meter on the Home screen and on the compressor's edit screen. Middle takes the place of the line across the middle, and disables breathing line.
-- **Mtr Dir** (Normal, Reverse): Normal fills left to right or top to bottom; Reverse the other way. Useful for Left/Right position settings.
-- **Segment Size** (Large, Small, Number), in Global Settings › GR Meter: Large draws the ten lights; Small draws 24 evenly spaced segments of 1 dB; Number shows the reduction alone in tenths (e.g. -18.1dB), in the knob values' font, where the bar's end would be. Small and Number at Middle hide the middle line while they show; it comes back when they're off. The Breathing Line runs with them as with the lights: off at Middle, on at the other positions. On the Home screen and in the compressor's Edit view.
-- **Show dB** (Off, On), in Global Settings › GR Meter: adds the reduction in whole dB (e.g. -8dB), in the knob values' font, at the end of the compressor's bar: at Middle, Top and Bottom beside its right end (the left in Reverse), at Left and Right beside its bottom end (the top in Reverse), always on the screen. At Middle it hides the middle line, which comes back when it's off; at the other positions the Breathing Line keeps running.
-- Each compressor has its own number (Number or Show dB); a 3-Band Comp the largest reduction of its three bands. The Edit view shows the selected compressor's number alone. In the Edit view a number at Top sits at the middle line's end instead, as at Middle, since the page count holds the top row; the middle line and the Breathing Line give way to it there. Two numbers at the same position move apart just far enough not to touch; at Left or Right they sit side by side.
-- Segment Size and Show dB are HX Stomp only: the HX Stomp XL has no GR Meter section, and its meter always draws the ten lights.
-
-The first two compressors in the preset (up to three on the HX Stomp XL, not verified on an XL) each get their own bar when their Mtr Size is on, the 3-Band Comp one per band, six at most on the Home screen. The meter also shows while you edit the compressor, so you can dial in Threshold, Ratio, Attack and Release while you play.
-
-<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 ### <img src="docs/assets/icons/exp-display.svg" width="28" height="28" align="top" alt=""> EXP Display
 
@@ -289,24 +344,6 @@ The first two compressors in the preset (up to three on the HX Stomp XL, not ver
 - **Looper DblPress** (Release, Stock): how long a quick double press stops the loop. On stock, the second press has to come within about 0.2 s of the first press, while a press on a playing loop starts an overdub about 0.2 s after you lift it, so a second press between the two starts the overdub instead of stopping. Release lets the second press stop the loop until about 0.2 s after you lift the first press, the moment that overdub would start, whenever the loop is playing as you lift it (also after a press that closes the loop or ends an overdub); after the press that starts recording, and in play once, the timing stays stock. Stock, the default, keeps the stock timing. Everything else the footswitch does stays as stock.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#looper"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
-
-### <img src="docs/assets/icons/snapshots.svg" width="104" height="32" align="top" alt=""> More Snapshots (4-6)
-
-*Global Settings › Footswitches*
-
-- Six snapshots per preset: hold FS1 or FS2 for 1 s and the snapshot footswitches select snapshots 1–3 or 4–6, then tap one to select it. A hold changes no sound.
-- **Snapshot BankSel** (Hold, Tap): Hold, the default, works as above. With Tap, press the lit snapshot footswitch again to flip between 1–3 and 4–6.
-- The first time you go to a preset's 4–6, each starts as a copy of its counterpart in 1–3 (4 of 1, 5 of 2, 6 of 3), then keeps its own sound.
-- On 4–6, the preset list's snapshot knob (Knob 2) shows 4, 5 or 6 and the CC 69 value that selects it, so you can rename 4–6 there as you do 1–3. Clear Snapshot Name gives back SNAPSHOT 4, 5 or 6.
-- Once a preset has snapshots 4–6, next and previous snapshot (SnpshtUp, SnpshtDn, MIDI CC 69) step through all six: next on 3 goes to 4, and next on 6 back to 1.
-- MIDI CC 69 selects any of the six directly: values 0–2 for snapshots 1–3, 3–5 for 4–6.
-- With the snapshot CC send on in Global Settings, selecting a snapshot sends MIDI CC 69 out with the same values, so other gear can tell 4–6 from 1–3 (on the HX Stomp XL, 5–8 send 4–7). A save sends none. A preset saved on snapshot 4–6 (5–8 on the HX Stomp XL) sends its CC 69 when it loads; on 1–3 it sends none, as stock does.
-- A preset opens on the snapshot it was saved on, 4–6 included (5–8 on the HX Stomp XL). One saved in 4–6 with an earlier HXtra opens in 1–3 (on the HX Stomp XL, 5–8 in 1–4) until you save it again.
-- In Hold, a snapshot change from MIDI CC 69 or HX Edit switches the sound but leaves the footswitches on the bank they show; hold a footswitch to move them.
-- The Command Center's Snpsht selects within the bank you hear, as HX Edit's snapshot buttons do: SNAP 1 selects 4 in 4–6, and its Next and Prev stay within the bank. With Tap, SNAP on the lit snapshot flips between 1–3 and 4–6, as the lit footswitch does: on 4, SNAP 1 selects 1.
-- **HX Stomp XL**: snapshots 1–4 and 5–8. Press the lit snapshot footswitch again to switch banks; MIDI CC 69 values 0–7 select 1–8. Snapshot BankSel, the copy of 1–3 and the preset list's 4–6 are HX Stomp only.
-
-<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#more-snapshots"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 ### <img src="docs/assets/icons/snapshots.svg" width="104" height="32" align="top" alt=""> Lit Snapshot Switches
 
@@ -402,23 +439,6 @@ Sends a MIDI message out of MIDI Out and USB when the block turns on or off (a f
 *Global Settings › Ins/Outs › Volume Controls*
 
 - **Volume Controls** (Phones, Main+HP, Off): Off makes the VOLUME knob do nothing. The phones and Main L/R both play at unity (0 dB), the level of the knob fully up, from power-up on. With Phones Monitor it makes the HX Stomp a signal splitter with no block. Phones and Main+HP are the stock choices; switching back from Off returns to where the knob is. HX Edit shows Off as Phones.
-
-### <img src="docs/assets/icons/more-blocks.svg" width="28" height="28" align="top" alt=""> More Blocks
-
-*Global Settings › More Blocks; the Edit view; the Lower Knob on the Output or the Merge block. HX Stomp only*
-
-Up to 16 blocks a preset, on the two rows of eight the Edit view already has: the top row, and the bottom row between the Split and the Merge.
-
-- **More Blocks** (Off, On): On lets you put blocks on both rows of a column and make a preset serial or tail, as below. Off, the default, keeps a preset with one block in each column working as stock; presets made with it On still open, play and can be edited with it Off.
-- **Parallel**, as stock: the two rows play side by side. Between the Split and the Merge, the Upper Knob stops on both rows' cells, empty ones too, so you can put a block on either row there from the model list; elsewhere it stops as on stock. To make the bottom row longer, move a block down with the Path knob in move mode, as on stock.
-- **Serial**: the bottom row plays after the top row, one chain of up to 16 blocks, drawn as a Z. Select the Output block and turn the Lower Knob right; turn it left for parallel again. A serial preset's Output reads Serial Main L/R, and the Upper Knob steps through every cell of both rows, empty ones too.
-- **Tail**: the bottom row's cells after the Merge play after the top row's, one chain after the Mixer, drawn on past the Merge. With the Merge after column 4 to 7, select it and turn the Lower Knob right; turn it left for parallel again. The Merge reads Mixer + Serial and stays where it is while the preset is a tail one: turn tail off to move it.
-- **Move mode** moves the selected block within its own row. The Path knob moves it to the other row when that row's cell is empty.
-- A preset with no Split looks and works as stock.
-- **HX Edit**, as installed, shows the top row's 8 blocks only. While a preset has two blocks in a column, or is serial or tail with a block on the bottom row, the HX Stomp refuses HX Edit's drags that would rewrite the whole preset ("Failed to move item(s)"), so nothing on the bottom row is lost. Edit those presets on the HX Stomp or in LoXtra Edit.
-- **[LoXtra Edit](docs/hx-edit.md#more-blocks-both-rows)** shows and edits both rows when it is made with `tools/hxedit_patch.py` or the setup page, on a Mac (Apple silicon or Intel) or on Windows (HX Edit 3.82, not yet run on a Windows PC), for a build whose More Blocks takes both rows from HX Edit (LoXtra 2.0). A serial preset shows as two rows with a Split and a Merge and stays serial. In a build with DI Blend the Output block's knob **Rows** (Parallel, Serial, Tail) shows how the preset plays and switches it, and exported `.hlx` files keep it. Move the blocks of a preset with a tail on the HX Stomp.
-
-<a href="https://muetze-online.github.io/hxtra-bass/web/features.html#more-blocks"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
 ### <img src="docs/assets/icons/real-names.svg" width="28" height="28" align="top" alt=""> Real Block Names
 
@@ -574,7 +594,7 @@ HXtra works the same way: one person, wisemandenny, chose every feature and deci
 
 &nbsp;
 
-### <img src="docs/assets/icons/faq-xl.svg" width="28" height="28" align="top" alt=""> Does HXtra run on the HX Stomp XL?
+### <img src="docs/assets/icons/faq-xl.svg" width="28" height="28" align="top" alt=""> Does LoXtra run on the HX Stomp XL?
 **Not tested: muetze has not tested LoXtra on an HX Stomp XL, so use it there at your own risk.** There is a build for it, with fewer features than on the HX Stomp.
 
 - Pick HX Stomp XL in the setup page's first step and give it your own HX Stomp XL 3.80.0 firmware file. The page builds every feature the HX Stomp XL has, with 2 NAM A2 Lite blocks; Real block names is the one choice.
@@ -671,7 +691,7 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 
 **Next**
 
-- **Port to the Helix Floor**, planned for the next release:
+- **The Helix Floor**, muetze's port, comes with LoXtra 2.0:
   - ✅ Runs installed on muetze's Helix Floor, with and without NAM A2 Lite.
   - ✅ The HX Stomp's features ported, those the Floor lacks and has room for.
   - ✅ The Floor in the setup page (built, not published yet).
@@ -713,9 +733,11 @@ Found something else? [Open an issue](https://github.com/muetze-online/hxtra-bas
 
 ## Acknowledgements
 
-- **[wisemandenny](https://github.com/wisemandenny)**, for [HXtra](https://github.com/wisemandenny/hxtra), which this fork is built on: everything here but what [LoXtra adds](#what-loxtra-adds) comes from there.
+LoXtra would not exist without the work of others. Thank you to:
+
+- **[wisemandenny](https://github.com/wisemandenny)**, for [HXtra](https://github.com/wisemandenny/hxtra), which this fork is built on: LoXtra is built from its code, and the features [from HXtra](#from-hxtra-by-wisemandenny) and the first versions of some of those [done differently](#done-differently-in-loxtra) come from there.
 - **[Derek Bui (nocaseguy)](https://github.com/nocaseguy)**, for [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), the foundation HXtra is forked from. It brought the SHARC assembler and simulator, the NAM A2 Lite kernel, the firmware container tools, the RAM loader and the setup page, and it showed that the HX Stomp's firmware can be changed safely.
-- **[Suddl3](https://github.com/Suddl3)**, for [HX Unbound Floor](https://github.com/Suddl3/hx-unbound-floor): NAM A2 Lite on the Helix Floor is theirs, built on [savedadodo's port](https://github.com/savedadodo/helix-floor-nam-lite). Our builds run its scripts unchanged (`unbound/`).
+- **[Suddl3](https://github.com/Suddl3)**, for [HX Unbound Floor](https://github.com/Suddl3/hx-unbound-floor): NAM A2 Lite on the Helix Floor is theirs, built on [savedadodo's port](https://github.com/savedadodo/helix-floor-nam-lite). Our builds run its scripts unchanged (`unbound/`). The DSP Usage display on the Floor is theirs too, unchanged (`src/m4/floor/floor_dsp_meter.s`), and the settings page there builds on their code (`tools/patch_floor_menu.py`).
 - **[ghidra-sharc](https://github.com/roblg/ghidra-sharc)**, whose SHARC opcode tables the assembler adapts.
 - **[Neural Amp Modeler](https://github.com/sdatkinson/neural-amp-modeler)**, by Steven Atkinson.
 - **[Jason Shimmy](https://jasonshimmy.com/)**, for [HelixHelp](https://helixhelp.com/), whose model list gives Real block names the gear each model is based on.

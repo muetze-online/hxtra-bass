@@ -1613,3 +1613,83 @@ def test_pad_labels(monkeypatch):
     got = hp.pad_labels('with')
     assert len(got) == 51 and got[:4] == PAD[:4] and got[-1] == '+12.0 dB' and '+0.0 dB' not in got
     assert hp.pad_labels('stock') is None
+
+
+# A donor model that is another unit's too (EXCHANGE): an entry of its own under that unit's id and knob keys.
+def exchange_app(app, monkeypatch, stub=True):
+    make_donor_app(app, monkeypatch, stub)
+    r = app / 'Contents' / 'Resources'
+    cat = json.loads((r / 'HX_ModelCatalog.json').read_text())
+    cat['categories'].append({'name': 'Amp', 'id': 9, 'subcategories': [{'name': 'Guitar', 'id': 1, 'models': [
+        {'id': 'HD2_Amp1', 'name': 'Amp1', 'image': 'a.png', 'params': [{'Drive': None}]}]}]})
+    (r / 'HX_ModelCatalog.json').write_text(cat_json_text(cat))
+    (r / 'HX_ModelCatalog.bin').write_bytes(hp.pack(zcat(cat)))
+    set_donor_image(monkeypatch, NAM_LISTS())
+    monkeypatch.setattr(hp, 'DONOR_PLACES', {'HD2_Nam': ('Amp', 'NAM')})
+    monkeypatch.setattr(hp, 'EXCHANGE', {'HD2_Nam': ('HD2_AmpNam', {'Pol': 'Polarity', 'Model': 'Index'})})
+    return app
+
+
+@pytest.mark.parametrize('stub', [True, False])
+def test_exchange(app, monkeypatch, stub):
+    exchange_app(app, monkeypatch, stub)
+    plan = patch(app)
+    assert not plan['relabel'] and 'HD2_Nam' not in plan['skipped'] and plan['add']['HD2_Nam']['replaces'] == 'HD2_DonMono'
+    cat = hp.Catalog(hp.resources(str(app)))
+    assert hp.sym_entries(cat)[7] == ('HD2_AmpNamMono', ['Drive', 'Polarity', 'Index'])
+    assert cat.defs_by_id['HD2_Don'] == DON_DEF
+    assert cat.json_occ('HD2_Don') == [('Stereo', DON_CAT)] and cat.bin_occ('HD2_Don') == [('Stereo', zcat(DON_CAT))]
+    want = {'id': 'HD2_AmpNam', 'name': 'NAM Lite', 'image': 'd.png',
+            'params': [{'Drive': 'Input'}, {'Polarity': None}, {'Index': 'Model'}]}
+    assert cat.json_occ('HD2_AmpNam') == [('NAM', want)] and cat.bin_occ('HD2_AmpNam') == [('NAM', zcat(want))]
+    d = cat.defs_by_id['HD2_AmpNam']
+    assert d[z('mono')] is True and d[z('stereo')] is False and cat.def_names('HD2_AmpNam')[-1] == '@enabled'
+    assert hp.def_types(cat, 'HD2_AmpNam')['Index'] == 'hxtra_index'
+    assert check_nam(app) == [] and patch(app) is None
+
+
+def test_exchange_kept_and_older_copies(app, monkeypatch):
+    """--keep-xenomorph makes no such entry; a copy from before it is told to be made anew."""
+    exchange_app(app, monkeypatch)
+    ex = hp.EXCHANGE
+    monkeypatch.setattr(hp, 'EXCHANGE', {})
+    patch(app)
+    assert check_nam(app) == []
+    monkeypatch.setattr(hp, 'EXCHANGE', ex)
+    assert ['make a new copy' in b for b in check_nam(app)] == [True]
+
+
+def test_exchange_keep(app, monkeypatch):
+    exchange_app(app, monkeypatch)
+    plan = patch(app, shared='keep')
+    assert plan['kept'] == {'HD2_Nam': 'HD2_DonMono'} and 'HD2_Nam' not in plan['add'] and not plan['gone']
+    assert check_nam(app) == []
+
+
+def test_check_finds_the_donor_back(app, monkeypatch):
+    exchange_app(app, monkeypatch)
+    patch(app)
+    r = app / 'Contents' / 'Resources'
+    cat = json.loads((r / 'HX_ModelCatalog.json').read_text())
+    cat['categories'][0]['subcategories'][0]['models'].append(DON_CAT)
+    (r / 'HX_ModelCatalog.json').write_text(json.dumps(cat))
+    assert any('still listed' in b for b in check_nam(app)), check_nam(app)
+
+
+def test_exchange_model_shows_names(app, monkeypatch, tmp_path):
+    """Model as a float knob of the entry gets the names of the slots where the program can take it, else its number."""
+    import hxedit_irnames as hi
+    exchange_app(app, monkeypatch)
+    prog = tmp_path / 'prog'
+    prog.write_bytes(b'x')
+    for ok in (True, False):
+        def change(data):
+            if not ok:
+                raise hi.RowsError('unknown')
+            return b'y'
+        monkeypatch.setattr(hi, 'patch', change)
+        im = hp.plan_inputs('stock.hxf', 'image.hxf')
+        plan = hp.make_plan(*im[:2], hp.Catalog(hp.resources(str(app))), 'own', im[2])
+        hi.plan_names(plan, im[1], str(prog), hp.INDEX_TYPE)
+        e = next(e for e in plan['add']['HD2_Nam']['def']['params'] if e['symbolicID'] == 'Index')
+        assert (e['displayType'], plan['slot_names']) == ((hi.IR_SELECT, 'program') if ok else (hp.INDEX_TYPE, 'unknown'))

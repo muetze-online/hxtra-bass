@@ -476,6 +476,7 @@ def test_release_attaches_both_unit_caches(tmp_path, monkeypatch):
 
     monkeypatch.setattr(release, "ROOT", str(tmp_path))
     monkeypatch.setattr(release, "check_version", lambda *_: None)
+    monkeypatch.setattr(release, "check_languages", lambda path: None)
     monkeypatch.setattr(release, "git", lambda *args: (
         "" if args[0] == "status" or args[0] == "rev-parse" and "-q" in args else
         "https://github.com/example/hxtra.git" if args[0] == "remote" else "ready"))

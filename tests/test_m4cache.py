@@ -400,6 +400,7 @@ def test_release_needs_node_and_npm(monkeypatch):
     import sys
     import release
     monkeypatch.setattr(release, "check_version", lambda tag, text: None)
+    monkeypatch.setattr(release, "check_languages", lambda path: None)
     monkeypatch.setattr(release.shutil, "which", lambda tool: None if tool == "npm" else "/bin/" + tool)
     monkeypatch.setattr(sys, "argv", ["release.py", "s.hxf", "v9.9.9", "--xl-stock", "xl.hxf", "--no-floor"])
     with pytest.raises(SystemExit, match="npm is needed"):

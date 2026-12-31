@@ -141,14 +141,32 @@ def tags(text):
     return parser.items
 
 
+def pending():
+    """The languages whose translation of the page is still to come: they may miss strings, which then show in English."""
+    return set(re.search(r"^// LANGS-PENDING:(.*)$", page(), re.M).group(1).split())
+
+
 def test_every_language_has_every_string_with_the_same_tags():
     en, data = english(), langs()
     names = re.findall(r"(\w+): \"", page().split("var LANG_NAMES = {")[1].split("};")[0])
     assert sorted(data) == sorted(n for n in names if n != "en")
+    assert pending() <= set(data)
     for code, strings in data.items():
-        assert sorted(strings) == sorted(en), f"{code}: keys differ from the page's"
-        bad = [k for k in en if tags(strings[k]) != tags(en[k])]
+        missing, extra = set(en) - set(strings), set(strings) - set(en)
+        assert not extra and (not missing or code in pending()), f"{code}: keys differ from the page's: {missing | extra}"
+        bad = [k for k in strings if tags(strings[k]) != tags(en[k])]
         assert not bad, f"{code}: tags differ in {bad}"
+
+
+def test_every_card_is_in_the_overview_and_says_its_units():
+    overview = page().split('<section id="overview">')[1].split("</section>")[0]
+    listed = re.findall(r'<li><a href="#([\w-]+)"', overview)
+    cards = re.findall(r'<section class="card feat" id="([\w-]+)">\n\s*<h2>.*?</h2>\n\s*(<p class="devs">)?', page())
+    assert listed == [c for c, _ in cards] and all(units for _, units in cards)
+
+
+def test_every_link_inside_the_page_has_a_target():
+    assert not set(re.findall(r'href=\\?"#([\w-]+)', page())) - ids()
 
 
 def test_language_names_match_the_setup_page():
