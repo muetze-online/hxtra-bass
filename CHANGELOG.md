@@ -8,6 +8,11 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2026-12-31
+
+- **LoXtra Edit is named after its unit** ([docs/hx-edit.md](docs/hx-edit.md#two-units-two-copies)): LoXtra Edit Stomp, LoXtra Edit Stomp XL or LoXtra Edit Floor, from the setup page and from `tools/hxedit_patch.py` (`--name` still picks another). A copy fits one unit only; now two lie side by side, and installing one leaves the other alone. A copy from before, called HXtra bass Edit, stays where it is.
+- **The setup page makes a copy for the Helix Floor too** ([web/index.html](web/index.html)), where it offers firmware for the Floor, and says in all ten languages what two units need: a copy each, never one with the other unit, and presets exchanged as `.hlx` files. That exchange is tested from the Floor to the HX Stomp, not the other way; a NAM A2 Lite block doesn't come along.
+
 ## 2026-12-30
 
 - **Where Auto-Gain is off the mark, said on the features page** ([web/features.html](web/features.html#distortion-crossover), [README](README.md)): below Gain 1.25 on Valve Driver, Pocket Fuzz, Classic Distortion and Deranged Master, and with a bass played much softer than playing level. Both were measured on an HX Stomp and stay as they are; the numbers are in [distortion-mix.md](docs/research/features/distortion-mix.md). In all ten languages. No firmware change.
