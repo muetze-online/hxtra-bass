@@ -155,7 +155,7 @@ def test_icon_ps1_is_the_patchers(made_win):
 
 def test_page_has_the_windows_texts_in_every_language():
     page = (ROOT / "web/index.html").read_text()
-    keys = ("hxe.dropSubWin", "hxe.notAppTextWin", "hxe.w1", "hxe.w2", "hxe.w3", "hxe.w4", "hxe.winNote", "hxe.note3", "hxe.two1", "hxe.two2", "hxe.two3", "hxe.two4")
+    keys = ("hxe.dropSubWin", "hxe.notAppTextWin", "hxe.w1", "hxe.w2", "hxe.w3", "hxe.w4", "hxe.winNote", "hxe.note3", "hxe.note4", "hxe.two1", "hxe.two2", "hxe.two3", "hxe.two4")
     for k in keys:
         assert page.count(f'"{k}": ') == 10, k                   # EN and the nine other languages
     assert page.count("(Mac)") == 0 and page.count("（Mac）") == 0  # step 5's title names Windows too
