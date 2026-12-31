@@ -144,8 +144,8 @@ def test_words_name_the_floor_and_never_a_base():
 for (const lang in args[1]) for (const k in args[1].en) out[lang + " " + k] = Floor.words(lang, k, args[1][lang][k] || args[1].en[k]);
 console.log(JSON.stringify(out))''', data(), {'en': en, **langs})
     assert len(words) == len(en) * (1 + len(langs))
-    hidden = ('ram.', 'hxe.', 's5.kMid', 's5.kCut', 'feat.', 'dsp.', 'opt.o', 'device.', 'nav.', 's1.c1', 's3.li7', 'rec.xl', 'faq.q7',
-              'faq.a7', 'faq.a8', 'xl.warn')            # xl.warn is about the HX Stomp XL on every unit's page
+    hidden = ('ram.', 'hxe.two', 's5.kMid', 's5.kCut', 'feat.', 'dsp.', 'opt.o', 'device.', 'nav.', 's1.c1', 's3.li7', 'rec.xl', 'faq.q7',
+              'faq.a7', 'xl.warn')            # hxe.two names both units; xl.warn is about the HX Stomp XL on every unit's page
     for k, text in words.items():
         lang, key = k.split()
         if not key.startswith(hidden):
@@ -162,6 +162,12 @@ def test_floor_texts_have_both_languages():
     text = (ROOT / 'web/floor.js').read_text()
     en, de = (re.findall(r'^      "([\w.]+)":', part, re.M) for part in re.search(r'    en: \{(.*?)    de: \{(.*?)\n  \};', text, re.S).groups())
     assert en == de and len(en) > 20
+
+
+def test_the_floor_has_loxtra_edit_too():
+    text = (ROOT / 'web/floor.js').read_text()
+    assert '#hx-edit' not in ''.join(re.findall(r'hide\("body\.floor".*?\]', text, re.S))
+    assert 'getElementById("hxeTwo").hidden = false' in text and 'id="hxeTwo" hidden' in PAGE    # with the Floor on offer
 
 
 # ---- the HX Stomp's page ----

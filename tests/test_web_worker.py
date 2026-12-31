@@ -257,8 +257,9 @@ def test_hxedit_names_the_changed_files_and_the_md5_of_every_original(tmp_path, 
         return 'plan'
 
     patcher = types.SimpleNamespace(patch_app=patch_app, report=lambda plan, log: log(f'report of the {plan}'),
-                                    check=lambda app, image, stock: ['a problem'])
+                                    check=lambda app, image, stock: ['a problem'], copy_name=lambda image: f'name for {image}')
     res = json.loads(hxedit_python(patcher).hxedit(str(tmp_path), 'image', 'stock', 'keep'))
     assert asked == [(str(tmp_path), 'image', 'stock', False, 'keep', 'later')]
     assert res == {'changed': sorted([next(iter(files)), 'new.txt']), 'report': 'patched\nreport of the plan\n', 'problems': ['a problem'],
-                   'version': '3.82', 'layout': 'win' if win else 'mac', 'md5': {f: hashlib.md5(b).hexdigest() for f, b in files.items()}}
+                   'version': '3.82', 'layout': 'win' if win else 'mac', 'name': 'name for image',
+                   'md5': {f: hashlib.md5(b).hexdigest() for f, b in files.items()}}

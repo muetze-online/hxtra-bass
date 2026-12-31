@@ -25,10 +25,14 @@ const files = [{ path: "Contents/Info.plist", bytes: new TextEncoder().encode("p
                { path: "Contents/MacOS/HX Edit", bytes: new TextEncoder().encode("program").buffer },
                { path: "Contents/Resources/hxtra-knobs.json", bytes: new TextEncoder().encode("{}").buffer }];
 const md5 = Object.fromEntries(H.NEED.map((n, i) => [n, i.toString(16).padStart(32, "0")]));
-const blob = H.makeZip({ files, md5, version: "3.82" }, process.argv[3]);
+const done = { files, md5, version: "3.82", name: "LoXtra Edit Stomp" };
+const bad = ["LoXtra Edit", "LoXtra Edit 'x", "LoXtra Edit ../x", undefined].filter((name) => {
+  try { H.makeZip({ ...done, name }, "i"); return true; } catch (e) { return false; }
+});
+const blob = H.makeZip(done, process.argv[3]);
 blob.arrayBuffer().then((b) => {
   require("fs").writeFileSync(process.argv[2], Buffer.from(b));
-  console.log(JSON.stringify({ NAME: H.NAME, DIR: H.DIR, NEED: H.NEED, ICON_JS: H.ICON_JS }));
+  console.log(JSON.stringify({ NAME: H.NAME, bad, DIR: H.dirName(done), NEED: H.NEED, ICON_JS: H.ICON_JS }));
 });
 """
 
@@ -44,7 +48,8 @@ def made(tmp_path_factory):
 def test_names_match_the_patcher(made):
     _, h = made
     assert h["NAME"] == hp.APP_NAME
-    assert h["DIR"] == "Install " + hp.APP_NAME
+    assert h["DIR"] == "Install " + hp.APP_NAME + " Stomp"
+    assert h["bad"] == []                                     # no unit, or what could break out of the script's quotes
 
 
 def test_zip(made):
@@ -68,6 +73,7 @@ def test_zip(made):
     assert script.index(f'chmod 755 "$dst/{hp.PROGRAM}"') < script.index("codesign --force")
     for rel in h["NEED"]:
         assert f"'{rel}'" in script
+    assert "name='LoXtra Edit Stomp'" in script and 'dst=$dir/$name.app' in script   # another unit's copy stays
 
 
 @pytest.mark.skipif(shutil.which("zsh") is None, reason="zsh is not installed")
@@ -96,10 +102,10 @@ const md5 = Object.fromEntries(H.NEED_WIN.map((n, i) => [n, i.toString(16).padSt
 const pick = ["Line6/HX Edit/HX Edit.exe", "Line6/HX Edit/HX Edit Uninstaller.exe", "Line6/HX Edit/res/amp.models"]
   .concat(H.NEED_WIN.slice(1).map((n) => "Line6/HX Edit/" + n))
   .map((p) => ({ webkitRelativePath: p, arrayBuffer: async () => new TextEncoder().encode(p).buffer }));
-Promise.all([H.makeZip({ files, md5, version: "3.82.0", layout: "win" }, process.argv[3]).arrayBuffer(),
+Promise.all([H.makeZip({ files, md5, version: "3.82.0", layout: "win", name: "LoXtra Edit Floor" }, process.argv[3]).arrayBuffer(),
              H.readPick(pick), H.readPick(pick.slice(1)).then(() => "read", (e) => e.message)]).then(([b, got, noExe]) => {
   require("fs").writeFileSync(process.argv[2], Buffer.from(b));
-  console.log(JSON.stringify({ DIR: H.DIR, NEED_WIN: H.NEED_WIN, ICON_PS1: H.ICON_PS1, picked: Object.keys(got).sort(), noExe }));
+  console.log(JSON.stringify({ DIR: H.dirName({ name: "LoXtra Edit Floor" }), NEED_WIN: H.NEED_WIN, ICON_PS1: H.ICON_PS1, picked: Object.keys(got).sort(), noExe }));
 });
 """
 
@@ -138,7 +144,7 @@ def test_win_zip(made_win):
     assert "HX Edit 3.82.0 and HXtra_v1.hxf__ touch _tmp_hxe-_USER_ _" in script   # the image's name can't break out
     assert '"; touch' not in script and "$USER" not in script and "@@" not in script
     assert f"{hp.ICON_FILE}.ico" in script and "'LoXtra'" in script and hp.WIN_UNINSTALLER in script
-    assert f"'{hp.APP_NAME}'" in script and r"Programs\$name" in script    # where hxedit_patch's docs put the copy
+    assert f"$name = '{hp.APP_NAME} Floor'" in script and r"Programs\$name" in script    # where hxedit_patch's docs put the copy
     assert "res\\hxtra-knobs.json" in script                                  # hxedit_patch.MARKER: only its own copies are replaced
 
 
@@ -149,7 +155,14 @@ def test_icon_ps1_is_the_patchers(made_win):
 
 def test_page_has_the_windows_texts_in_every_language():
     page = (ROOT / "web/index.html").read_text()
-    keys = ("hxe.dropSubWin", "hxe.notAppTextWin", "hxe.w1", "hxe.w2", "hxe.w3", "hxe.w4", "hxe.winNote")
+    keys = ("hxe.dropSubWin", "hxe.notAppTextWin", "hxe.w1", "hxe.w2", "hxe.w3", "hxe.w4", "hxe.winNote", "hxe.note3", "hxe.two1", "hxe.two2", "hxe.two3", "hxe.two4")
     for k in keys:
         assert page.count(f'"{k}": ') == 10, k                   # EN and the nine other languages
     assert page.count("(Mac)") == 0 and page.count("（Mac）") == 0  # step 5's title names Windows too
+
+
+def test_page_names_the_copy_as_the_patcher(monkeypatch):
+    page = (ROOT / "web/index.html").read_text()
+    for unit in ("HX Stomp", "HX Stomp XL", "Helix Floor"):
+        monkeypatch.setattr(hp, "device_name", lambda image: unit)
+        assert f'"{hp.copy_name("image.hxf")}"' in page
