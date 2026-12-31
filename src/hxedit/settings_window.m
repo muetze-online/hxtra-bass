@@ -374,8 +374,11 @@ static int read_all(uint32_t device, NSData **all) {
 }
 
 // An HX Stomp that is asked for its settings (0x55) right after a change has hung until it was switched off, also after it had said that
-// it was done. So nothing is sent to it for this long after a change
+// it was done. So nothing is sent to it for this long after a change (seconds). Copies with this 1 s changed, backed up and restored
+// settings on a unit; the shortest rest that is safe was not measured
 static double rest_one = 1;
+// After ERR_LATE the unit may still be at it, for how long is not known: no question before this, and none but the user's. Not measured
+static double rest_late = 10;
 enum { ERR_LATE = -28 };                                            // HX Edit has waited 5 s for the unit's word
 
 static int write_one(uint32_t device, int sid, NSData *value) {
@@ -416,6 +419,8 @@ static NSString *error_text(int rc, NSString *device) {
 @property NSButton *backUp, *restore;
 @property NSInteger shown;                                          // the page drawn
 @property BOOL resting;                                             // the unit takes over a change: ask it nothing
+@property NSDate *quiet;                                            // ask it nothing before this, resting or not
+@property BOOL late;                                                // it never said that it was done: only the user has it asked again
 @property BOOL saved;                                               // a safety copy was made since the window opened
 @end
 
@@ -485,11 +490,53 @@ static NSString *error_text(int rc, NSString *device) {
 - (void)show:(id)sender {
     if (!self.window) [self build];
     self.saved = NO;
+    [self say:self.late ? error_text(ERR_LATE, self.device) : @"" error:self.late];
     [self.window makeKeyAndOrderFront:nil];
-    [self refresh:nil];
+    [self readSoon];
 }
 
-- (void)windowDidBecomeKey:(NSNotification *)n { if (!self.window.attachedSheet) [self refresh:nil]; }
+// ---- reading. The window in front reads the unit by itself, but not at once: the user may come from a change in HX Edit's Preferences
+// or at the unit a moment ago. Every 0x55 goes through read:, which waits for what is left of a rest
+
+- (void)windowDidBecomeKey:(NSNotification *)n { [self readSoon]; }
+
+- (void)windowDidResignKey:(NSNotification *)n {                    // the user goes to change something elsewhere
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(readByItself) object:nil];
+}
+
+- (void)readSoon {
+    if (self.resting || self.late || self.window.attachedSheet) return;
+    [self keepQuiet:rest_one];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(readByItself) object:nil];
+    [self performSelector:@selector(readByItself) withObject:nil afterDelay:rest_one];
+}
+
+- (void)readByItself {
+    if (self.resting || self.late || self.window.attachedSheet) return;
+    if ([self.window.firstResponder isKindOfClass:NSTextView.class]) { [self readSoon]; return; }     // a number half typed: later
+    NSString *told = self.all && self.status.textColor != NSColor.systemRedColor ? self.status.stringValue : @"";
+    [self refresh:nil];
+    if (self.all && told.length) [self say:told error:NO];          // what the last change or backup came to
+}
+
+- (void)keepQuiet:(double)seconds {
+    NSDate *end = [NSDate dateWithTimeIntervalSinceNow:seconds];
+    self.quiet = self.quiet ? [self.quiet laterDate:end] : end;
+}
+
+- (int)read:(NSData **)all {
+    double left = self.quiet.timeIntervalSinceNow;
+    if (left > 0) {
+        self.resting = YES;
+        [self say:@"Waiting for the unit…" error:NO];
+        [self pass:left];
+        self.resting = NO;
+    }
+    int rc = read_all(self.deviceID, all);
+    self.late = rc == ERR_LATE;
+    if (self.late) [self keepQuiet:rest_late];
+    return rc;
+}
 
 // Write and leave the unit alone for a while. The run loop goes on: HX Edit takes the unit's messages about the new values
 - (int)rest:(double)seconds after:(int (^)(void))write {
@@ -498,7 +545,9 @@ static NSString *error_text(int rc, NSString *device) {
     [self say:@"The unit takes it over…" error:NO];                 // about a second for each setting
     [self.window displayIfNeeded];
     int rc = write();
-    if (rc < ERR_SYMBOLS || rc > ERR_DEVICE) [self pass:seconds];   // else nothing was sent
+    self.late = rc == ERR_LATE;
+    if (self.late) [self keepQuiet:rest_late];
+    else if (rc < ERR_SYMBOLS || rc > ERR_DEVICE) [self pass:seconds];      // else nothing was sent
     self.resting = NO;
     return rc;
 }
@@ -524,22 +573,24 @@ static NSString *error_text(int rc, NSString *device) {
 // The unit's settings after a change; the page shows them
 - (int)readBack {
     __block NSData *all = nil;
-    int rc = [self patiently:^{ return read_all(self.deviceID, &all); }];
-    self.all = rc < 0 ? nil : all;
-    self.backUp.enabled = self.restore.enabled = self.all != nil;
-    [self showPage];
+    int rc = [self patiently:^{ return [self read:&all]; }];
+    [self take:rc < 0 ? nil : all];
     return rc;
+}
+
+- (void)take:(NSData *)all {                                        // the unit's settings, nil: not known
+    self.all = all;
+    self.backUp.enabled = self.restore.enabled = all != nil;
+    [self showPage];
 }
 
 - (void)refresh:(id)sender {
     if (self.resting) return;
     NSData *all = nil;
-    int rc = read_all(self.deviceID, &all);
-    self.all = rc < 0 ? nil : all;
+    int rc = [self read:&all];
     if (rc < 0) [self say:error_text(rc, self.device) error:YES];
     else [self say:@"A change is on the unit at once." error:NO];
-    self.backUp.enabled = self.restore.enabled = self.all != nil;
-    [self showPage];
+    [self take:rc < 0 ? nil : all];
 }
 
 - (NSInteger)numberOfRowsInTableView:(NSTableView *)t { return [self.catalog[@"pages"] count]; }
@@ -627,7 +678,7 @@ static NSString *error_text(int rc, NSString *device) {
 - (void)set:(NSDictionary *)item to:(double)value {
     if (self.resting) return;                                       // the page is drawn anew after it
     NSData *before = nil;
-    int rc = read_all(self.deviceID, &before);                      // the unit's knobs may have moved since the page was drawn
+    int rc = [self read:&before];                                   // the unit's knobs may have moved since the page was drawn
     NSArray *field = item[@"field"];
     HXRecord *r = rc < 0 ? nil : record_of(records(before), field ? [field[0] intValue] : [item[@"id"] intValue]);
     NSData *bytes = r ? packed(item, r, value, self.catalog) : nil;
@@ -635,8 +686,10 @@ static NSString *error_text(int rc, NSString *device) {
     if (rc >= 0 && ![self safetyCopy:before]) return;
     if (rc >= 0) rc = [self rest:rest_one after:^{ return write_one(self.deviceID, r.sid, bytes); }];
     if (rc == ERR_REFUSED && field) rc = ERR_OLD;
-    int back = rc == ERR_OFFLINE ? rc : [self readBack];
+    int back = rc;
     if (rc == ERR_OFFLINE) [self refresh:nil];
+    else if (rc == ERR_LATE) [self take:nil];                       // Refresh asks it, when the user wants
+    else back = [self readBack];
     NSData *after = self.all;
     if (rc < 0 || back < 0) { [self say:error_text(rc < 0 ? rc : back, self.device) error:YES]; return; }
     NSNumber *now = value_of(item, records(after), self.catalog);
@@ -744,13 +797,15 @@ static NSString *unfit(NSData *file, NSData *now) {
         return;
     }
     NSData *file = [[NSData alloc] initWithBase64EncodedString:d[@"settings"] options:0];
-    int rc = read_all(self.deviceID, &before);
+    int rc = [self read:&before];
     NSString *why = rc < 0 ? error_text(rc, self.device) : unfit(file, before);
     if (why) { [self alert:@"Nothing restored" text:why]; return; }
     self.saved = NO;                                                // always a copy of what a restore replaces
     if (![self safetyCopy:before]) return;
     rc = [self write:file over:before];
-    if (rc == ERR_OFFLINE) [self refresh:nil]; else [self readBack];
+    if (rc == ERR_OFFLINE) [self refresh:nil];
+    else if (rc == ERR_LATE) { [self take:nil]; [self say:error_text(rc, self.device) error:YES]; }
+    else [self readBack];
     NSData *after = self.all;
     if (rc < 0) {
         [self alert:@"Not everything restored" text:[error_text(rc, self.device) stringByAppendingString:@" Restore… again sends what is missing."]];

@@ -199,6 +199,47 @@ def test_waits_for_a_unit_that_was_lost(window, tmp_path):
 
 
 @mac
+@pytest.mark.parametrize('ask', ['refresh', 'set 0 2 9'])
+def test_a_unit_that_never_said_it_was_done_is_asked_by_the_user_only(window, ask):
+    """HX Edit waited 5 s for the unit's word on a change: it may still be at it, and 0x55 then hangs an HX Stomp. So the window
+    reads nothing back, not when it comes to the front either; Refresh waits first (the fixture counts a question too early)."""
+    late, front, later, asked, after = window(a_unit(), 'refuse -28', 'set 0 2 7', 'front', 'wait 3', 'refresh', ask)
+    assert 'has not said that it is done' in late['status'] and late['values'] == [None] * 4
+    assert late['reads'] == front['reads'] == later['reads'] == 1, 'the one before the change'
+    assert asked['reads'] == 2 and asked['values'][2] == 3 and after['reads'] > 2
+
+
+@mac
+def test_a_restore_that_ends_late_reads_nothing_back(window, tmp_path):
+    f = tmp_path / 'all.hxglobals'
+    saved, changed, late, front, asked = window(a_unit(), f'save {f}', 'set 0 2 7', 'refuse -28', f'restore {f}', 'front', 'refresh')
+    assert late['alert'].startswith('Not everything restored') and late['reads'] == front['reads'] == changed['reads'] + 1
+    assert 'has not said' in late['status'] and asked['reads'] == front['reads'] + 1 and asked['values'][2] == 7
+
+
+@mac
+def test_the_window_in_front_reads_after_a_rest(window):
+    """The user comes from a change in HX Edit's Preferences or at the unit: the window waits as after one of its own."""
+    front, soon, read = window(a_unit(), 'touch', 'front', 'wait 0.3', 'wait 1.5')
+    assert (front['reads'], soon['reads'], read['reads']) == (0, 0, 1)
+    changed, = window(a_unit(), 'touch', 'front', 'set 0 2 7')[1:]                           # a click before that waits too
+    assert changed['status'].endswith(' is set.') and changed['values'][2] == 7
+
+
+@mac
+def test_the_window_that_goes_behind_reads_nothing(window):
+    """The user goes on to HX Edit's Preferences: a read still to come would meet the change made there."""
+    front, back, later = window(a_unit(), 'front', 'back', 'wait 2')
+    assert later['reads'] == 0
+
+
+@mac
+def test_a_read_by_itself_keeps_what_the_last_change_came_to(window):
+    got = window(a_unit(), 'set 0 2 7', 'front', 'wait 2')
+    assert got[2]['reads'] == got[0]['reads'] + 1 and got[2]['status'] == got[0]['status'] == 'Channel is set.'
+
+
+@mac
 def test_no_unit(window):
     got = window(a_unit(), 'off', 'set 0 2 7')
     assert all(g['status'] == 'No unit connected.' and g['values'] == [None] * 4 and not g['writes'] for g in got)
