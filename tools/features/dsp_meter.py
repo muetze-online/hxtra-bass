@@ -1,9 +1,8 @@
 """DSP meter: each block in the Edit view shows its share of the DSP in per cent, and the top right corner the blocks' total as used/75;
 the model browser shows each listed model's share between its icon and name.
 
-Global Settings > Meters: Model Browser and Edit Blocks (On, Off) turn the numbers on or off in the model browser and
-the Edit view's blocks; Total (Small, Large, Off) the corner's
-used/75: Small, the default, draws it in the meter's 3x5 digits at 2x, Large in the title's font, as before these settings,
+Global Settings > Meters: DSP Meter Browser and DSP Meter Blocks (On, Off) turn the numbers on or off in the model browser and
+the Edit view's blocks; DSP Meter Total (Small, Large, Off) the corner's used/75: Small, the default, draws it in the meter's 3x5 digits at 2x, Large in the title's font, as before these settings,
 Off not at all, leaving the corner to the title."""
 import types
 

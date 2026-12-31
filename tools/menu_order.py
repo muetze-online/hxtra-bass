@@ -33,7 +33,7 @@ LABELS = {
     'breathing_line.motion': b'Type\nBreathing', 'breathing_line.color': b'Color\nBreathing',
     'breathing_line.speed': b'Speed\nBreathing', 'breathing_line.thickness': b'Size\nBreathing',
     'gr.seg_size': b'Size\nGR Meter', 'gr.show_db': b'dB\nGR Meter',
-    'dsp_meter.browser': b'Browser\nDSP Model', 'dsp_meter.blocks': b'Blocks\nDSP Edit', 'dsp_meter.total': b'Total\nDSP',
+    'dsp_meter.browser': b'Browser\nDSP Meter', 'dsp_meter.blocks': b'Blocks\nDSP Meter', 'dsp_meter.total': b'Total\nDSP Meter',
 }
 
 DESIGN, HALF, SAMPLES = 44.0, 0.75, 4           # an icon's design square, half a stroke in pixels (the stock icons', at both sizes),

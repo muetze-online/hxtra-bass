@@ -36,13 +36,13 @@ FONT = {                            # what the glyphs must look like, independen
 }
 GLYPH = {tuple(rows): ch for ch, rows in FONT.items()}
 EDIT_BLOCKS, MODEL_BROWSER, TOTAL = IDS['dsp_meter.blocks'], IDS['dsp_meter.browser'], IDS['dsp_meter.total']
-ON, OFF = 0, 1                      # Edit Blocks, Model Browser
+ON, OFF = 0, 1                      # DSP Meter Blocks, DSP Meter Browser
 T_SMALL, T_LARGE, T_OFF = 0, 1, 2   # DSP > Total
 WHITE, BLACK = 0xffffff, 0
 
 
 def test_settings():
-    """Model Browser and Edit Blocks (On, Off) and Total (Small, Large, Off), all 0 when unset; they sit in 107 past the retired DSP Display,
+    """DSP Meter Browser and Blocks (On, Off) and Total (Small, Large, Off), all 0 when unset; they sit in 107 past the retired DSP Display,
     whose field stays, as units may hold a value in it."""
     assert [(s.key, s.label, s.values, s.default) for s in dsp_meter.SETTINGS] == [
         ('browser', b'Browser\nModel', (b'On', b'Off'), 0), ('blocks', b'Blocks\nEdit', (b'On', b'Off'), 0),

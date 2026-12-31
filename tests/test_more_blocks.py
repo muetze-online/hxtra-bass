@@ -1546,7 +1546,7 @@ def test_the_row_a_blocks_get_dsp_meters_numbers(with_dsp):
 
 def test_the_numbers_follow_dsp_meters_settings(with_dsp):
     calls, _, _ = numbers(with_dsp, {0: (1, 0x21, 7)}, flags=1)
-    assert 'lock' not in calls and not any(c[0] == 'number' for c in calls if isinstance(c, tuple)), 'Edit Blocks Off'
+    assert 'lock' not in calls and not any(c[0] == 'number' for c in calls if isinstance(c, tuple)), 'DSP Meter Blocks Off'
     calls, _, _ = numbers(with_dsp, {0: (1, 0x21, 7)}, model=0)
     assert calls == [], 'no DSP model yet'
 
