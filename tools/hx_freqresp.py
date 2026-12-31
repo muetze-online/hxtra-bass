@@ -51,7 +51,7 @@ Helpers (built once; HX_MAC_HELPERS names their folder, default build/):
   swiftc -O tools/mac/noise_mac.swift -o build/noise_mac
   swiftc -O tools/mac/record_mac.swift -o build/record_mac
 """
-import argparse, csv, glob, json, math, os, struct, subprocess, sys, tempfile, time
+import argparse, csv, glob, json, math, os, re, struct, subprocess, sys, tempfile, time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hx_ctl
@@ -220,18 +220,31 @@ def own_silence(faults):
     return bool(faults) and all(f.startswith("silence") for f in faults)
 
 
+WITHIN = re.compile(r"not played: ([\d.]+) s within the signal, ([\d.]+) s in$")
+
+
+def _within(faults):
+    """(start, end) in seconds of each stretch signal_faults found unplayed within the signal."""
+    return [(float(m[2]), float(m[2]) + float(m[1])) for m in map(WITHIN.match, faults) if m]
+
+
 def clean_take(wav, once, tries=3):
     """Call once() (records `wav`, returns its faults) until a take is clean, up to `tries` times; the last one stays,
-    with a warning. Silence in two takes on end is the block's own and is kept. Returns the faults of the take kept."""
-    name, muted = os.path.basename(wav), False
+    with a warning. Silence in two takes on end is the block's own and is kept; so is a stretch of the signal that two
+    takes on end lack at the same place (to 0.1 s), which then reads "silence where ...": a player that drops out does
+    so elsewhere each time. Returns the faults of the take kept."""
+    name, muted, gone = os.path.basename(wav), False, []
     for n in range(1, tries + 1):
         faults = once()
         if not faults:
             return []
+        here = _within(faults)
+        if here and all(any(a < d + 0.1 and c < b + 0.1 for c, d in gone) for a, b in here):
+            faults = [WITHIN.sub(r"silence where the signal is: \1 s within the signal, \2 s in", f) for f in faults]
         if muted and own_silence(faults):
             print(f"{name}: {'; '.join(faults)}, in the repeat too: the block's own (a gate?), kept", flush=True)
             return faults
-        muted = any(f.startswith("silence") for f in faults)
+        muted, gone = any(f.startswith("silence") for f in faults) or bool(here), here
         print(f"{name}: disturbed take {n} of {tries}: {'; '.join(faults)}"
               + ("" if n < tries else "; KEPT, check this case"), flush=True)
     return faults
@@ -442,9 +455,12 @@ def signal_faults(y, sig, mute=32, quiet=1e-4):
 
 
 def unplayed(y, ref, k, hop=2400):
-    """Ends of the take where ref (the signal as the block colours it, from sample k of y on) should sound and only the
-    block's own noise is there: the player started late or stopped early. A gate and a high pass mute quiet notes at
-    an end too, so a step of `hop` samples counts only when ref is louder there than in most steps that do sound."""
+    """Stretches of the take where ref (the signal as the block colours it, from sample k of y on) should sound and only
+    the block's own noise is there: the player started late, stopped early or dropped out in between. A gate and a
+    high pass mute quiet notes too, so a step of `hop` samples counts only when ref is louder there than in most steps
+    that do sound, and two such steps make a fault. Within the signal that is all that counts, so a dropout reads as
+    long as its loud steps are and one under a note's quiet end is not seen; at an end ref must also be louder than
+    every step the block muted in between."""
     a, b = max(k, 0), min(k + len(ref), len(y))
     want, got = _levels(ref[a - k:b - k], hop), _levels(y[a:b], hop)
     if len(got) < 8:
@@ -457,11 +473,14 @@ def unplayed(y, ref, k, hop=2400):
     inner = np.arange(len(on))
     inner = (inner >= first) & (inner < last)
     need = np.median(want[inner & on])
+    gone = np.flatnonzero(np.diff(np.concatenate([[0], inner & ~on & (want > need), [0]]).astype(int)))
+    out = [f"not played: {(e - s) * hop / RATE:.2f} s within the signal, {(a - k + s * hop) / RATE:.2f} s in"
+           for s, e in zip(gone[::2], gone[1::2]) if e - s >= 2]
     mute = want[inner & ~on]
     if len(mute):
         need = max(need, float(mute.max()))
-    return [f"not played: the {words} {len(part) * hop / RATE:.2f} s of the signal"
-            for part, words in ((want[:first], "first"), (want[last:], "last")) if np.sum(part > need) >= 2]
+    return out + [f"not played: the {words} {len(part) * hop / RATE:.2f} s of the signal"
+                  for part, words in ((want[:first], "first"), (want[last:], "last")) if np.sum(part > need) >= 2]
 
 
 def welch(y, x=None, n=NFFT):

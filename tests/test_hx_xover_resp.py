@@ -86,6 +86,13 @@ def test_a_failed_helper_is_no_take(monkeypatch, tmp_path, rec, play, said):
     assert not rec or not (tmp_path / "a.wav").exists()
 
 
+def _dropout(sig, at, secs=0.3, block=lambda v: v):
+    """The player stops for `secs`, `at` seconds into the signal, and the block goes on with its noise."""
+    played = sig.copy()
+    played[int(at * RATE):int((at + secs) * RATE)] = 0
+    return _signal_take(played, block=block)
+
+
 def _hole(y):
     y = y.copy()
     y[int(0.85 * RATE):int(0.9 * RATE)] = 0                          # inside the first note
@@ -100,7 +107,8 @@ def _hole(y):
     (lambda s: (1e-6 * np.random.default_rng(5).standard_normal(int(6.51 * RATE)), 0), "not found"),
     (lambda s: (np.zeros(int(6.51 * RATE)), 0), "silence"),
     (lambda s: (_hole(_signal_take(s)), 0), "silence"),
-], ids="gap short late early nothing zeros hole".split())
+    (lambda s: (_dropout(s, 2.0), 0), "within the signal"),
+], ids="gap short late early nothing zeros hole dropout".split())
 def test_a_bad_signal_take_is_repeated_and_named(monkeypatch, tmp_path, bad, said):
     sig = _riff()
     audio, go = _take_signal(monkeypatch, tmp_path, [bad(sig), (_signal_take(sig), 0)], sig)
@@ -191,6 +199,35 @@ def test_a_disturbed_take_is_found_behind_any_block(block, part, said):
         y = noise
     faults = fr.signal_faults(y, sig)
     assert faults and any(said in f for f in faults)
+
+
+@pytest.mark.parametrize("block", BLOCKS)
+@pytest.mark.parametrize("secs", [0.3, 0.75, 1.5])
+@pytest.mark.parametrize("at", [1.5, 3.0])
+def test_a_dropout_within_the_signal_is_found_behind_any_block(block, secs, at):
+    """The player stops in the middle of the take and comes back; the block's noise fills the gap, so no sample is 0."""
+    sig = _bass()
+    y = _dropout(sig, at, secs, BLOCKS[block])
+    assert np.all(np.abs(y) > 0)
+    faults = fr.signal_faults(y, sig)
+    assert [f for f in faults if "within the signal" in f][0].endswith(f"{at:.2f} s in")
+    assert not fr.own_silence(faults)
+
+
+def test_a_dropout_elsewhere_in_each_take_is_a_disturbed_take(monkeypatch, tmp_path, capsys):
+    sig = _riff()
+    audio, go = _take_signal(monkeypatch, tmp_path, [(_dropout(sig, at), 0) for at in (1.0, 2.0, 3.0)], sig)
+    faults = go()
+    assert faults and not fr.own_silence(faults)
+    assert audio.made == 3 and "KEPT" in capsys.readouterr().out
+
+
+def test_a_stretch_muted_in_the_repeat_too_is_the_blocks_own(monkeypatch, tmp_path):
+    """A block that mutes a loud note does so take after take (a tremolo, a gate's side chain): kept, and named."""
+    sig = _riff()
+    audio, go = _take_signal(monkeypatch, tmp_path, [(_dropout(sig, 2.0), 0)], sig)
+    faults = go()
+    assert fr.own_silence(faults) and "within the signal" in faults[0] and audio.made == 2
 
 
 # --------------------------------------------------------------------------- main
