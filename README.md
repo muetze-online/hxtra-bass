@@ -10,6 +10,9 @@
 
 </div>
 
+> [!IMPORTANT]
+> **LoXtra 2.0 is still in progress and not released yet.** This page already describes it. The current release is [v1.2.1-bass.6](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.6), and the setup page builds that one.
+
 **BYOFX: build your own firmware.** Works with the Line 6 HX Stomp and HX Stomp XL, and from LoXtra 2.0 on with the Helix Floor. Based on [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny.
 
 > [!CAUTION]
@@ -21,7 +24,7 @@
 > - **[Done differently](#done-differently-in-loxtra):** a [gain reduction meter](#-compressor-gain-reduction-meter) for two compressors at once, and [More Blocks](#-more-blocks) and [More Snapshots](#-more-snapshots-4-6) shown in full in LoXtra Edit.
 > - **The Helix Floor:** muetze ported all of it, [the features from HXtra](#from-hxtra-by-wisemandenny) included. NAM A2 Lite and DSP Usage Display there are from [Suddl3](https://github.com/Suddl3/hx-unbound-floor). The Floor's firmware has only about a quarter of the HX Stomp's free DSP memory for added features, so Hold Sustain doesn't fit; all the features offered for the Floor fit together, with NAM A2 Lite too. It comes with LoXtra 2.0.
 >
-> Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) · [Try it from RAM first](RAM_RUN.md)
+> Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.6) · [Try it from RAM first](RAM_RUN.md)
 
 ## LoXtra and HXtra compared
 
