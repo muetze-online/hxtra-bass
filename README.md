@@ -17,7 +17,7 @@
 
 > **LoXtra 2.0, by muetze** (called HXtra bass until v1.2.1-bass.6; from 2.0 on LoXtra counts its own versions, so LoXtra 2.0 is not HXtra v2.0.0)**:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `687a396`](https://github.com/wisemandenny/hxtra/commit/687a396) (2026-12-31, after v1.2.1). Three things set it apart:
 >
-> - **[Only in LoXtra](#only-in-loxtra):** [Instrument Level](#-instrument-level) (swap basses, keep your sound), the [Transient Shaper](#-transient-shaper) and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), a copy of HX Edit that knows the new knobs.
+> - **[Only in LoXtra](#only-in-loxtra):** [Instrument Level](#-instrument-level) (one level per instrument for all presets), the [Transient Shaper](#-transient-shaper) and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), a copy of HX Edit that knows the new knobs.
 > - **[Done differently](#done-differently-in-loxtra):** a [gain reduction meter](#-compressor-gain-reduction-meter) for two compressors at once, [Distortion Mix](#-distortion-mix) and [DI Blend](#-di-blend) with the clean and the processed sound lined up in time.
 > - **The Helix Floor:** muetze ported all of it, [the features from HXtra](#from-hxtra-by-wisemandenny) included. NAM A2 Lite and the DSP Usage display there are from [Suddl3](https://github.com/Suddl3/hx-unbound-floor). It comes with LoXtra 2.0.
 >
@@ -55,7 +55,7 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 
 *Global Settings › Instrument; Guitar Pad on the Input block. HX Stomp and Helix Floor*
 
-**Swap basses, keep your sound.** Set each instrument once, pick the one in your hands, and every preset follows. And each preset can have an input level of its own, in dB, with no Gain block and no DSP.
+**One level per instrument, for all presets.** Set a level for each instrument once and choose the one you are playing; the presets then get about the same input level from each. Each preset can also have an input level of its own, in dB, with no Gain block and no DSP.
 
 - A level from −15 to +15 dB for each of up to seven basses or guitars. Pick the one you play in **Active Instr.**, and every preset gets it at about the same level.
 - Press **Active Instr.** to name it, up to eight characters.
