@@ -85,10 +85,12 @@ def preset(first, second=(), magic='l6-helix\0'):
 
 
 class Unit:
-    """The emulated M4; blocks: {position: (preset ID, its first list's values)}, the edit buffer before the write."""
+    """The emulated M4; blocks: {position: (preset ID, its first list's values)}, the edit buffer before the write; with a third
+    item, the values the read gives past that list (a synced block's, docs/research/features/edit-keep.md)."""
 
     def __init__(self, m4emu, e0, tmp_path, blocks):
         self.m, self.blocks, self.seen, self.one_path = machine(m4emu, e0), blocks, [], None
+        self.counts = {}                # {position: the info's count}, where it is not the list's
         m = self.m
         src = tmp_path / 'loop.s'
         src.write_text(LOOP_SRC)
@@ -108,6 +110,8 @@ class Unit:
         """As the firmware's: 0 at an empty position too, with the model -1."""
         block = self.blocks.get(m.reg('r1'), (NO_BLOCK,))
         m.write(m.reg('r2') + 1, struct.pack('<I', block[0]))
+        if len(block) > 1:              # the first list's count, as a preset holds it
+            m.write(m.reg('r2') + 0x1c, struct.pack('<I', self.counts.get(m.reg('r1'), len(block[1]))))
         m.reg('r0', 0)
 
     def param(self, m):
@@ -115,7 +119,7 @@ class Unit:
         assert m.u32(request) == 0xfffffffe and m.read(request + 8, 1) == b'\0', 'a parameter by its index, in the first list'
         assert m.stack_args(2) == [0, 0]
         assert m.reg('r1') in self.blocks, 'an empty position has no values to read'
-        vals, index = self.blocks[m.reg('r1')][1], m.u32(request + 4)
+        vals, index = [v for part in self.blocks[m.reg('r1')][1:] for v in part], m.u32(request + 4)
         if index >= len(vals):
             return m.reg('r0', -3)
         m.write(m.reg('r3'), vals[index])
@@ -275,6 +279,27 @@ def test_a_second_write_notes_the_blocks_again(unit):
     theirs = SHORT_LOOP + TRAILS
     assert u.write(record(NOISE_GATE, 3, values(-9.0, 0.1, 0.0)), record(FX_LOOP, 3, theirs), stream=preset([(EFFECT, NOISE_GATE)])) == [
         (4, 4, values(-9.0, 0.1, 0.0, False)), (4, 3, theirs)]
+
+
+DELAY = values(0.375, 0.48, True, 0.28, 0.2, 0.0, 1.0, 0.272, 0.1, 3.0, 5.0, True)     # a delay's twelve; Trails is its second list
+DELAY_ID = 86
+
+
+def test_a_read_that_goes_on_past_the_first_list_is_not_noted(unit):
+    """The unit's own preset written back whole: a delay's thirteenth value read must not make its record's twelve look short, or
+    the loader drops the whole preset over the value put in. A block beside it still gets its added knobs."""
+    u = unit({3: (DELAY_ID, DELAY, values(False)), 24: (FX_LOOP, LOOP, TRAILS)})
+    theirs = DELAY + values(False)
+    assert u.write(record(DELAY_ID, 12, theirs), record(FX_LOOP, 3, SHORT_LOOP + values(True))) == [
+        (13, 12, theirs), (7, 6, LOOP + values(True))]
+    assert len(u.m.calls(PARAM_READ)) == 12 + 6, 'as many reads as the infos count'
+
+
+def test_a_read_that_fails_before_the_infos_count_ends_the_note(unit):
+    u = unit({1: (NOISE_GATE, GATE)})
+    u.counts[1] = 9
+    assert u.write(record(NOISE_GATE, 3, SHORT)) == [(4, 4, GATE)]
+    assert len(u.m.calls(PARAM_READ)) == 5
 
 
 @pytest.mark.parametrize('extra, grows', [(MOST - FIRST, True), (MOST - FIRST + 1, False)])
