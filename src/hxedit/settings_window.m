@@ -249,7 +249,7 @@ static NSArray<HXRecord *> *records(NSData *all) {
         if (!skip(&c)) return nil;
         if (!head(&list, false, &count)) continue;                  // a store of another shape: only a backup's bytes hold it
         while (count--) {
-            if (!head(&list, true, &one) || one != 1 || !integer(&list, &sid)) break;
+            if (!head(&list, true, &one) || one != 1 || !integer(&list, &sid)) return nil;
             HXRecord *r = [HXRecord new];
             const uint8_t *at = list.p;
             if (!skip(&list)) return nil;

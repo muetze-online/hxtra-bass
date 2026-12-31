@@ -1776,6 +1776,9 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=N
     note['slot_names'] = plan['slot_names']
     note['settings'] = plan['settings'] = patch_settings(app, image)
     note['snapshots'] = plan['snapshots'] = patch_snaps(app, image)
+    six = (note['snapshots'] or '').split(';')[0]
+    if layout(app) == 'mac' and (six == 'six' or 'x86_64' in six):
+        log('snapshots on x86_64 (Intel Mac, Rosetta): tried in an emulator only, not on a Mac')
     note['branded'] = brand_app(app, name or copy_name(image), log, icon)
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)

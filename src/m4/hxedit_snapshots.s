@@ -381,8 +381,8 @@ six_parse_key:
     beq six_parse_broken
     subs r7, #1
     b six_parse_key
-six_parse_broken:                   @ a section that cannot be walked: a list the parser would take for more than three is cut all
-    cmp r9, #0                      @ the same, and the parser stops at what follows its three
+six_parse_broken:                   @ a section that cannot be walked: a list of 4..15 entries (array16: by its low byte, 16 and
+    cmp r9, #0                      @ more stays as stock reads it) is cut all the same, and the parser stops after three
     beq six_parse_out
     adds r1, r9, #2
     cmp r1, r6
@@ -814,6 +814,8 @@ six_labels:                         @ the labels and rings again, at the next ti
 
 .thumb_func
 .global six_colour
+@ Known limit: the lock is off again before stock's setter runs (it posts to the editor), so a bank change from a footswitch in
+@ between sends the colour to the same number of the other bank.
 six_colour:                         @ in place of set snapshot colour's (0x62) call of the setter (manager, index, colour): 0..5
     adr.w r3, six_data
     ldrb r3, [r3, #DIALECT]
