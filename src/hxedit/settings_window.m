@@ -247,7 +247,7 @@ static NSArray<HXRecord *> *records(NSData *all) {
         if (!integer(&c, &store)) return nil;
         Cursor list = c;
         if (!skip(&c)) return nil;
-        if (!head(&list, false, &count)) continue;                  // a store of another shape: kept and compared as bytes only
+        if (!head(&list, false, &count)) continue;                  // a store of another shape: only a backup's bytes hold it
         while (count--) {
             if (!head(&list, true, &one) || one != 1 || !integer(&list, &sid)) break;
             HXRecord *r = [HXRecord new];
@@ -271,8 +271,18 @@ static NSArray<HXRecord *> *records(NSData *all) {
 
 enum { MAIN = 2, TEMPO = 15, PRESET = 28 };                                                  // stores 0 (I/O), 1 and 2 have IDs of one numbering; 3 and 4 their own
 
+// May the window write it? 0x19 names a setting by its ID alone, which is one of stores 0 to 2. Whether an ID of the others can be
+// written at all is not known: a restore leaves them and says so
+static bool writable(HXRecord *r) { return r.store <= MAIN; }
+
+static NSString *named(NSArray<HXRecord *> *some) {                 // "20, 105 in store 3"
+    NSMutableArray *out = [NSMutableArray array];
+    for (HXRecord *r in some) [out addObject:writable(r) ? @(r.sid).stringValue : [NSString stringWithFormat:@"%d in store %d", r.sid, r.store]];
+    return [out componentsJoinedByString:@", "];
+}
+
 static HXRecord *record_of(NSArray<HXRecord *> *all, int sid) {
-    for (HXRecord *r in all) if (r.store <= MAIN && r.sid == sid) return r;
+    for (HXRecord *r in all) if (writable(r) && r.sid == sid) return r;
     return nil;
 }
 
@@ -303,15 +313,14 @@ static bool same(NSData *a, HXRecord *x, NSData *b, HXRecord *y, NSDictionary *c
 }
 
 // The settings that differ between two answers, but for ONLY; nil if they have not the same settings
-static NSArray<NSNumber *> *differences(NSData *a, NSData *b, int only, NSDictionary *catalog) {
+static NSArray<HXRecord *> *differences(NSData *a, NSData *b, int only, NSDictionary *catalog) {
     NSArray<HXRecord *> *x = records(a), *y = records(b);
     if (!x || x.count != y.count) return nil;
     NSMutableArray *out = [NSMutableArray array];
     for (NSUInteger i = 0; i < x.count; i++) {
         if (x[i].store != y[i].store || x[i].sid != y[i].sid) return nil;
-        if (moves(x[i]) || (x[i].store <= MAIN && x[i].sid == only)) continue;
-        if (!same(a, x[i], b, y[i], catalog))
-            [out addObject:@(x[i].sid)];
+        if (moves(x[i]) || (writable(x[i]) && x[i].sid == only)) continue;
+        if (!same(a, x[i], b, y[i], catalog)) [out addObject:x[i]];
     }
     return out;
 }
@@ -631,10 +640,10 @@ static NSString *error_text(int rc, NSString *device) {
     NSData *after = self.all;
     if (rc < 0 || back < 0) { [self say:error_text(rc < 0 ? rc : back, self.device) error:YES]; return; }
     NSNumber *now = value_of(item, records(after), self.catalog);
-    NSArray *others = differences(before, after, r.sid, self.catalog);
+    NSArray<HXRecord *> *others = differences(before, after, r.sid, self.catalog);
     if (!others || others.count)
         [self alert:@"Other settings changed too" text:[NSString stringWithFormat:@"Settings %@ are not as before. The settings from before "
-            "the first change are in %@: Restore… brings them back.", [others componentsJoinedByString:@", "] ?: @"?", self.safetyFolder.path]];
+            "the first change are in %@: Restore… brings them back.", others ? named(others) : @"?", self.safetyFolder.path]];
     if (!now || fabs(now.doubleValue - value) > 0.01) [self say:[item[@"name"] stringByAppendingString:@": the unit kept another value."] error:YES];
     else [self say:[NSString stringWithFormat:@"%@ is set.%@", item[@"name"], preset_note(before, after)] error:NO];
 }
@@ -713,7 +722,7 @@ static NSString *unfit(NSData *file, NSData *now) {
     NSArray<HXRecord *> *x = records(file), *y = records(before);
     NSMutableArray *todo = [NSMutableArray array];
     for (NSUInteger i = 0; i < x.count; i++) {
-        if (x[i].store > MAIN || (moves(x[i]) && x[i].sid != TEMPO) || same(file, x[i], before, y[i], self.catalog)) continue;
+        if (!writable(x[i]) || (moves(x[i]) && x[i].sid != TEMPO) || same(file, x[i], before, y[i], self.catalog)) continue;
         [todo addObject:@[@(x[i].sid), holds_fields(x[i], self.catalog) && x[i].type != 'i' ? pack_bits(field_bits(x[i], self.catalog), self.catalog)
                                                                         : [file subdataWithRange:x[i].range]]];
     }
@@ -747,12 +756,15 @@ static NSString *unfit(NSData *file, NSData *now) {
         [self alert:@"Not everything restored" text:[error_text(rc, self.device) stringByAppendingString:@" Restore… again sends what is missing."]];
         return;
     }
-    NSArray *others = after ? differences(file, after, -1, self.catalog) : nil;
+    NSArray<HXRecord *> *others = after ? differences(file, after, -1, self.catalog) : nil;
+    NSPredicate *sent = [NSPredicate predicateWithBlock:^(HXRecord *r, NSDictionary *b) { return (BOOL)writable(r); }];
+    NSArray *kept = [others filteredArrayUsingPredicate:sent], *left = [others filteredArrayUsingPredicate:[NSCompoundPredicate notPredicateWithSubpredicate:sent]];
+    NSString *rest = left.count ? [NSString stringWithFormat:@" Not restored: %@.", named(left)] : @"";
     if (!others) [self say:@"Restored, but the unit's settings could not be read back." error:YES];
-    else if (others.count) [self alert:@"Restored, but not all" text:[@"These settings are not as in the file: "
-        stringByAppendingString:[others componentsJoinedByString:@", "]]];
-    else [self say:[@"Restored: every setting is as in the file. Settings of HXtra may show on the unit after a restart."
-        stringByAppendingString:preset_note(before, after)] error:NO];
+    else if (kept.count) [self alert:@"Restored, but not all" text:[NSString stringWithFormat:@"These settings are not as in the file: %@%@",
+        named(kept), left.count ? [@"." stringByAppendingString:rest] : @""]];
+    else [self say:[NSString stringWithFormat:@"Restored: every setting%@ is as in the file. Settings of HXtra may show on the unit after a "
+        "restart.%@%@", left.count ? @" the window can write" : @"", preset_note(before, after), rest] error:NO];
 }
 
 // ---- the menu item

@@ -242,6 +242,20 @@ def test_restore_names_what_the_unit_refuses_and_sends_the_rest(window, tmp_path
 
 
 @mac
+def test_restore_says_which_stores_it_does_not_write(window, tmp_path):
+    """0x19 names a setting by its ID alone, which is one of stores 0 to 2. What differs in another store is not sent, so it is no
+    setting the unit kept from the restore: the window names it with its store, as its ID is another setting's in stores 0 to 2."""
+    stores, f = a_unit(c105=0x3f5), tmp_path / 'all.hxglobals'
+    saved = {**stores, 0: {**stores[0], 150: True}, 3: {0: 1.0, 105: 9}}
+    f.write_text(json.dumps({'format': 'hxtra global settings 1', 'device': 'Test', 'settings': base64.b64encode(pack(saved)).decode()}))
+    got, = window(stores, f'restore {f}')
+    assert len(got['writes']) == 1 and unpack(got['unit']) == unpack(pack({**saved, 3: stores[3]}))
+    assert not got['alert'] and got['status'].startswith('Restored') and got['status'].endswith('Not restored: 105 in store 3.')
+    got, = window(stores, 'old', 'refuse -21', f'restore {f}')                              # a setting the unit refused is still an alert
+    assert got['alert'].startswith('Restored, but not all') and got['alert'].endswith(': 150. Not restored: 105 in store 3.')
+
+
+@mac
 def test_restore_stops_when_the_unit_goes(window, tmp_path):
     f = tmp_path / 'all.hxglobals'
     got = window(a_unit(), f'save {f}', 'set 0 0 1', 'set 0 2 7', 'refuse -28', f'restore {f}')
