@@ -733,6 +733,8 @@ Found something else? [Open an issue](https://github.com/muetze-online/hxtra-bas
 
 ## Acknowledgements
 
+LoXtra would not exist without the work of others. Thank you to:
+
 - **[wisemandenny](https://github.com/wisemandenny)**, for [HXtra](https://github.com/wisemandenny/hxtra), which this fork is built on: LoXtra is built from its code, and the features [from HXtra](#from-hxtra-by-wisemandenny) and the first versions of some of those [done differently](#done-differently-in-loxtra) come from there.
 - **[Derek Bui (nocaseguy)](https://github.com/nocaseguy)**, for [hx-stomp-nam-lite](https://github.com/nocaseguy/hx-stomp-nam-lite), the foundation HXtra is forked from. It brought the SHARC assembler and simulator, the NAM A2 Lite kernel, the firmware container tools, the RAM loader and the setup page, and it showed that the HX Stomp's firmware can be changed safely.
 - **[Suddl3](https://github.com/Suddl3)**, for [HX Unbound Floor](https://github.com/Suddl3/hx-unbound-floor): NAM A2 Lite on the Helix Floor is theirs, built on [savedadodo's port](https://github.com/savedadodo/helix-floor-nam-lite). Our builds run its scripts unchanged (`unbound/`). The DSP Usage display on the Floor is theirs too, unchanged (`src/m4/floor/floor_dsp_meter.s`), and the settings page there builds on their code (`tools/patch_floor_menu.py`).

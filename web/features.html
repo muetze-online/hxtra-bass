@@ -2200,6 +2200,18 @@
     </section>
   </section>
 
+  <section class="port" id="thanks">
+    <h2 data-i18n="thanks.name">Thanks</h2>
+    <p data-i18n="thanks.p">LoXtra would not exist without the work of others. Thank you for it, and for making it open source!</p>
+    <ul>
+    <li data-i18n="thanks.li1"><strong>wisemandenny</strong> and the contributors to <a href="https://github.com/wisemandenny/hxtra">HXtra</a>: LoXtra is built from their code. The features <a href="#from-hxtra">from HXtra</a> come from there, and so do the first versions of some of those done differently here.</li>
+    <li data-i18n="thanks.li2"><strong>Derek Bui (nocaseguy)</strong>: HXtra is forked from <a href="https://github.com/nocaseguy/hx-stomp-nam-lite">hx-stomp-nam-lite</a>. It brought NAM A2 Lite and the tools for changing the firmware.</li>
+    <li data-i18n="thanks.li3"><strong>Suddl3</strong> and the contributors to <a href="https://github.com/Suddl3/hx-unbound-floor">HX Unbound Floor</a>: NAM A2 Lite and the DSP Usage display on the Helix Floor come from there, and the settings page builds on its code.</li>
+    <li data-i18n="thanks.li4"><strong>savedadodo</strong>: HX Unbound Floor builds on <a href="https://github.com/savedadodo/helix-floor-nam-lite">helix-floor-nam-lite</a>, the port of NAM A2 Lite to the Helix Floor.</li>
+    </ul>
+    <p class="note" data-i18n="thanks.more">All sources and licenses: <a href="https://github.com/muetze-online/hxtra-bass#acknowledgements">Acknowledgements in the README</a>.</p>
+  </section>
+
   <footer><a href="./" data-i18n="footer.1">Build and install LoXtra on the setup page</a> · <a href="https://github.com/wisemandenny/hxtra" data-i18n="footer.2">HXtra on GitHub</a></footer>
 </div>
 <script>
@@ -4144,7 +4156,14 @@ var LANGS = {
     "save-fix.pt2": "<strong>Auch in HXtra:</strong> Dessen Entwicklungsversion hat die Korrektur übernommen.",
     "save-fix.how": "Bevor er ein Preset speichert, kopiert der HX Stomp den aktuellen Wert jedes Snapshot-Controllers in den Snapshot. Kann er einen Wert nicht lesen, speichert die Original-Firmware, was gerade im Speicher stand, und schreibt einen Wert unbekannten Typs als nichts: Ab dieser Stelle ist das Preset ein Byte zu kurz, und weder HX Edit noch der HX Stomp können es laden. LoXtra setzt den Wert vor dem Lesen auf leer, sodass ein gescheitertes Lesen einen leeren Wert speichert und das Preset ganz bleibt.",
     "distortion-crossover.pt5": "<strong>Auto-Gain</strong> ist eine globale Einstellung, On oder Off für alle Presets. <strong>Off</strong> (ab Werk): Die Verzerrung behält ihren Stock-Pegel und wird lauter, wenn du Gain aufdrehst. <strong>On</strong>: Der Block bleibt etwa so laut wie sein cleaner Eingang, egal wie Gain, Frequency und Mix stehen. Dafür senkt Auto-Gain die Verzerrung um das ab, was Gain hinzufügt, und gleicht die Tiefen aus, die Frequency von ihr fernhält. An diesen Reglern änderst du dann den Klang, nicht die Lautstärke. Die Werte sind für jeden Block gemessen.",
-    "sub": "Angepasst an die Bedürfnisse von Bassist:innen, aber alles auch für die Sechssaiter-Fraktion geeignet"
+    "sub": "Angepasst an die Bedürfnisse von Bassist:innen, aber alles auch für die Sechssaiter-Fraktion geeignet",
+    "thanks.name": "Dank",
+    "thanks.p": "Ohne die Arbeit anderer gäbe es LoXtra nicht. Danke dafür und dafür, dass sie quelloffen ist!",
+    "thanks.li1": "<strong>wisemandenny</strong> und die Mitwirkenden an <a href=\"https://github.com/wisemandenny/hxtra\">HXtra</a>: LoXtra ist aus deren Code gebaut. Die Funktionen <a href=\"#from-hxtra\">aus HXtra</a> stammen von dort, ebenso die ersten Fassungen einiger Funktionen, die hier anders gelöst sind.",
+    "thanks.li2": "<strong>Derek Bui (nocaseguy)</strong>: HXtra ist aus <a href=\"https://github.com/nocaseguy/hx-stomp-nam-lite\">hx-stomp-nam-lite</a> hervorgegangen. Von dort stammen NAM A2 Lite und die Werkzeuge, mit denen sich die Firmware ändern lässt.",
+    "thanks.li3": "<strong>Suddl3</strong> und die Mitwirkenden an <a href=\"https://github.com/Suddl3/hx-unbound-floor\">HX Unbound Floor</a>: NAM A2 Lite und die DSP-Anzeige am Helix Floor kommen von dort, und die Einstellungsseite baut auf diesem Code auf.",
+    "thanks.li4": "<strong>savedadodo</strong>: HX Unbound Floor baut auf <a href=\"https://github.com/savedadodo/helix-floor-nam-lite\">helix-floor-nam-lite</a> auf, der Portierung von NAM A2 Lite auf den Helix Floor.",
+    "thanks.more": "Alle Quellen und Lizenzen: <a href=\"https://github.com/muetze-online/hxtra-bass#acknowledgements\">Danksagung in der README</a>."
   },
   "it": {
     "th.feature": "Funzione",
