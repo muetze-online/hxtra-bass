@@ -1,6 +1,6 @@
 # Overload Guard
 
-The setup page builds it always, as the I/O meters (no box, no setting); `HX_OVERLOAD_GUARD=1` for `build.py`. HX Stomp only. `tools/features/overload_guard.py`, `tools/patch_overload.py`, `src/sharc/overload_guard.asm`, `src/m4/overload_guard.s`, `tests/test_overload_guard.py`, `tests/test_overload_notice.py`. [Hang Guard](hang-guard.md) is its other half.
+The setup page builds it always, as the I/O meters (no box, no setting); `HX_OVERLOAD_GUARD=1` for `build.py`. HX Stomp; the Helix Floor's own port is [below](#on-the-helix-floor). `tools/features/overload_guard.py`, `tools/patch_overload.py`, `src/sharc/overload_guard.asm`, `src/m4/overload_guard.s`, `tests/test_overload_guard.py`, `tests/test_overload_notice.py`. [Hang Guard](hang-guard.md) is its other half.
 
 ## The fault [on unit, 2026-12; stock 3.80 run from RAM]
 
@@ -120,3 +120,11 @@ The final code, built with the daily all-in's other features, run from RAM after
 - A notice was shown at each start of an overload, while the write was still going on.
 - The first mirror frame after the write returned, 0.15 s later, showed the notice 1.80 s after it was shown. It closed at 2.0 s, ended by the hold's SysTick count (2.005 s).
 - The key loop's ticks never paused for more than 63 ms during the write, so the notice is drawn while the preset loads.
+
+## On the Helix Floor
+
+`tools/patch_floor_overload.py`, `src/sharc/floor_overload_guard.asm`, `src/m4/floor/floor_overload.s`, `tests/test_floor_overload.py`; in every Floor build, on both DSPs. The link's receive callback and packet return are the HX Stomp's instruction for instruction at other addresses (the callback's argument at `DM(0xc7461)`, the free buffers at `+24` of it) [verified offline: disassembly]. Since 2026-12-31 the wait decides as on the HX Stomp: a block goes only while the link task has messages to take or right after one that went, and one waiting block in 512 goes in any case.
+
+- One value the Stomp's code keeps in a data word is on the C stack here: 5 data words.
+- **Stock base**: 146 words of Block 3 (with the padding its LDR blocks need) and 604 bytes of Entry 2.
+- **Beside NAM** Block 3 is full, so the code is VISA over dead stock code in DDR2, now in three pieces (`floor_sharc.DEAD`): the two small ones are what the I/O meter's routines leave free of theirs. The new decisions take no more of Entry 2, which has 44 bytes left there.

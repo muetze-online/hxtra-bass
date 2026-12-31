@@ -77,8 +77,8 @@ NEEDS = {
     'midi_block': dict(m4=796, meta=49_860, db=1_260),
     # Off for the VOLUME knob (patch_floor_volume_off): a range and a text in place, nothing to count
     'volume_off': dict(),
-    # Overload Guard (patch_floor_overload): DSP code in Block 3 and its LDR blocks, the notice's M4 code; measured 2026-12-24
-    'overload_guard': dict(entry2=472, block3=113, m4=396),
+    # Overload Guard (patch_floor_overload): DSP code in Block 3 and its LDR blocks, the notice's M4 code; measured 2026-12-31
+    'overload_guard': dict(entry2=604, block3=146, m4=396),
     # I/O Meters (patch_floor_iometer): DSP code in Block 3 and its LDR blocks, the display's M4 code, both DSP apps' blobs in Entry 5; measured
     # 2026-12-26
     'io_meter': dict(entry2=900, block3=234, m4=2_612, db=21_800),
