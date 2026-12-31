@@ -31,7 +31,7 @@ This writes `build/HX_Stomp_v3.80.0_HXtra.hxf`. It takes about 2 minutes, most o
 
 For XL, supply its stock file instead. NAM A2 Lite uses the same slot counts and DSP memory budget as on the HX Stomp. Only features marked `XL_PORTED` are supported on XL.
 
-The build is deterministic. The default HX Stomp build (no switches) has MD5 `4a2d9ba3de6687b3a2ae610494d016ce`, pinned in `tests/test_firmware.py`.
+The build is deterministic. The default HX Stomp build (no switches) has MD5 `f2b91087125f3838424121d1b80670d2`, pinned in `tests/test_firmware.py`.
 
 A default build changes only 5 of the 15 parts of the firmware: the main application, the DSP program, the model list, the DSP graph library and the image store (the boot picture; emoji in the boot text also change the font table). **The bootloader is never touched**, which is what keeps [recovery](https://muetze-online.github.io/hxtra-bass/web/#recovery) possible.
 
@@ -168,7 +168,7 @@ This writes `build/HX_Stomp_XL_v3.80.0_HXtra.hxf` (`-o` names another file). The
 
 The port goes feature by feature ([#222](https://github.com/wisemandenny/hxtra/issues/222)). A ported feature keeps one `tools/features/<name>.py` and its HX Stomp `src/m4/<name>.s`; XL code that needs its own file goes in `src/m4/<name>_xl.s` (see [CONTRIBUTING.md](../CONTRIBUTING.md#rules)). The XL browser release includes NAM A2 Lite with two slots, the boot screen, the GR meter (its lights alone, without its Global Settings section) and all supported web features: `HX_BPM`, `HX_BREATHING_LINE`, `HX_CC_TAP`, `HX_CLICK`, `HX_DSP_METER`, `HX_FX_GATE`, `HX_GATE_SC`, `HX_LABEL_COLOR`, `HX_LONG_PRESS`, `HX_LOOPER`, `HX_MORE_SNAPSHOTS`, `HX_PRESET_COLOR`, `HX_REAL_NAMES`, `HX_TAP_COLOR`, `HX_TUNER`, `HX_USB_MONITOR` and `HX_VOLUME_OFF`. The XL USB In 3/4 Trim and looper ports have been tested offline, but not yet on an XL unit. Real Names is the only release option, off or on. `HX_SCREEN_MIRROR` and `HX_USB_INPUT` are XL-ported developer tools; they are not included in browser release builds.
 
-The remaining feature switches, `HX_EXP_DISPLAY`, `HX_FOOTSWITCH_VIEW`, `HX_HOLD_SUSTAIN`, `HX_MIDI_BLOCK` and `HX_PHONES_BLOCK`, are not ported. Enabling one for an XL build stops `patch-menu` with `patch-menu: HX Stomp XL features are not ported yet`.
+The remaining feature switches are not ported. Enabling `HX_DI_BLEND`, `HX_DIST_XOVER`, `HX_EXP_DISPLAY`, `HX_FOOTSWITCH_VIEW`, `HX_MIDI_BLOCK` or `HX_PHONES_BLOCK` for an XL build stops `patch-menu` with `patch-menu: HX Stomp XL features are not ported yet`. An XL build leaves out `HX_IO_METER`, `HX_MORE_BLOCKS` and `HX_OVERLOAD_GUARD`.
 
 Then run it from RAM as in [Try it first, from RAM](#try-it-first-from-ram), with `--stock` naming your HX Stomp XL file (the HX Stomp XL must have stock 3.80.0 installed), or install it with Line 6 Updater.
 

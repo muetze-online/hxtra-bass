@@ -287,8 +287,8 @@ def test_hx_edits_load_through_more_blocks_raises_the_flag_too(m4emu, callbacks)
 
 
 MIDI_BUILT_MD5 = {
-    'HX_MIDI_BLOCK': '3d54c5886bd54da6fe2b24aae7c869ba',
-    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': '33b6da22a26f8dac721a128d8958bf5f',  # beside every DSP option
+    'HX_MIDI_BLOCK': '2952678cfdd50ba78e323fa0ccf8245c',
+    'HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=1': 'd9e51d0b70bd6b53bd542d43318170b6',  # beside every DSP option
 }
 
 

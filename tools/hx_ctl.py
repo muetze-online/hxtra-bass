@@ -37,7 +37,7 @@ every run and program that uses this file, and the tool stops at WRITE_LIMIT; a 
 USB session (WriteCounter). --max-writes N or HX_MAX_WRITES=N sets another limit (0: none), "writes
 --limit N" one for this start of the unit.
 
-"verified" means that everything written came back (missing()); what the unit filled in itself is listed.
+"verified" means that everything written came back (missing()); what the unit filled in or changed itself is listed.
 Exit status: 0 done, 1 error, 3 written but not all of it came back, 4 write limit reached.
 
 Preset blob (l6-helix): fixstr "l6-helix\\0", str16 48-byte offset table (12 x u32 LE),
@@ -48,6 +48,11 @@ Blocks: preset[0][22] is a list of 20 entries {19: type, 20: body}:
   19 join. type 8 = empty slot (body None), 6 = processing block with
   body {24: {23: amp+cab?, 25: preset_id, 26: cab id or -1}, 9: kind, 10: enabled,
         11: {2: n, 3: n, 4: [values]}, 12: {2: 0, 3: 0, 4: []}}.
+preset[0][21] is the routing byte beside that list. Low nibble: stock's routing, which the unit works out anew on a
+write (0 no split, 1 split and join up, 2 join down, 3 split down, 4 both down). High nibble: More Blocks' 1 serial
+(0x10) or 2 tail (0x20). docs/research/features/more-blocks.md
+Split {15: {13: position, ..}, 18: on} and join {17: {13: position, ..}, 18: on} are on while path B holds a
+block; with the join on and path B empty the unit refuses the preset (-304) or drops it. docs/research/m4/split-routing.md
 
 Examples:
   hx_ctl.py status
@@ -101,6 +106,7 @@ EDIT_WRITES = (CMD_SET_EDITBUF, CMD_MOVE_BLOCK)     # what WriteCounter counts
 
 PATH_A_SLOTS = list(range(1, 9))       # preset[0][22] indices
 PATH_B_SLOTS = list(range(11, 19))
+K_FLAGS, ROUTING = 21, 0x0f            # preset[0][21] and its low nibble, stock's routing
 EMPTY_TYPE = 8
 BLOCK_TYPE = 6
 SECTION_ORDER = [0, 1, 3, 4, 2, 5, 6, 7, 10]   # offset-table order after the map offset
@@ -552,7 +558,7 @@ def set_model(sec, path, pos, model_id, params=None, kind=None, enabled=True, cl
             tpl[11] = {2: len(params), 3: len(params) - short, 4: list(params)}
         tpl[10] = bool(enabled)
         bl[i] = {19: BLOCK_TYPE, 20: tpl}
-        _clear(bl, path, pos, clear_after, clear_path_b)
+        _clear(sec, path, pos, clear_after, clear_path_b)
         check_position_free(sec, path, pos)
         return sec
     if kind is None:
@@ -569,12 +575,14 @@ def set_model(sec, path, pos, model_id, params=None, kind=None, enabled=True, cl
                                   11: {2: len(params), 3: len(params) - (kind in SHORT_COUNT_KINDS),
                                        4: list(params)},
                                   12: {2: 0, 3: 0, 4: []}}}
-    _clear(bl, path, pos, clear_after, clear_path_b)
+    _clear(sec, path, pos, clear_after, clear_path_b)
     check_position_free(sec, path, pos)
     return sec
 
 
-def _clear(bl, path, pos, clear_after, clear_path_b):
+def _clear(sec, path, pos, clear_after, clear_path_b):
+    """Empty what set_model is asked to, then keep split, join and preset[0][21] in step with path B (_path_b)."""
+    bl = blocks(sec)
     if clear_after:
         idxs = PATH_A_SLOTS if path == 0 else PATH_B_SLOTS
         for j in idxs[pos + 1:]:
@@ -582,6 +590,31 @@ def _clear(bl, path, pos, clear_after, clear_path_b):
     if clear_path_b:
         for j in PATH_B_SLOTS:
             bl[j] = {19: EMPTY_TYPE, 20: None}
+    _path_b(sec)
+
+
+def _path_b(sec):
+    """What the unit does itself: split and join come on with the first block on path B (split before it, join at the end) and
+    go off with the last one; in between they make way for a block outside them. It refuses or drops a preset with the join on
+    and path B empty."""
+    bl = blocks(sec)
+    used = [j for j in PATH_B_SLOTS if bl[j][19] == BLOCK_TYPE]
+    flags = sec[0].get(K_FLAGS)
+    if type(flags) is int:
+        low = flags & ROUTING
+        sec[0][K_FLAGS] = flags & ~ROUTING | ((low or 1) if used else 0)      # 2..4 are a split or join down: kept
+    for at, part in ((10, 15), (19, 17)):
+        body = bl[at][20]
+        if not isinstance(body, dict) or type(body.get(18)) is not bool or not isinstance(body.get(part), dict):
+            continue
+        was, now = body[18], body[part].get(13, 0)
+        if used and at == 10:
+            now = min(now, used[0] - 10) if was else used[0] - 10       # a position is the grid column it stands before
+        elif used:
+            now = max(now, used[-1] - 9) if was else 9
+        elif was:
+            now = 0
+        body[18], body[part][13] = bool(used), now
 
 
 # --------------------------------------------------------------------------- read-back
@@ -603,7 +636,7 @@ def _assignments(entries):
 def missing(sent, got, at='preset'):
     """(lost, added): what of `sent` did not come back in `got`, and what `got` has beyond it, as lists of texts.
     A switch is not a number. Values a list has more at its end and keys a map has more were filled in by the unit
-    (a build's added knobs): `added`."""
+    (a build's added knobs): `added`, and so is another preset[0][21], which the unit works out itself."""
     if isinstance(sent, dict) and isinstance(got, dict):
         lost, added = [], ['%s[%s]' % (at, k) for k in got if k not in sent]
         sent = dict(sent)
@@ -634,6 +667,8 @@ def missing(sent, got, at='preset'):
         same = _same_number(sent, got)
     else:
         same = type(sent) is type(got) and sent == got
+    if not same and at == 'preset[0][%d]' % K_FLAGS and type(sent) is type(got) is int:
+        return [], ['%s: sent %d, came back %d' % (at, sent, got)]
     return ([] if same else ['%s: sent %.60r, came back %.60r' % (at, sent, got)]), []
 
 
@@ -1113,7 +1148,7 @@ def parse_params(text):
 
 def _print_changes(lost, added, most=12):
     """What missing() found, on stdout."""
-    for head, items in (('did not come back', lost), ('filled in by the unit', added)):
+    for head, items in (('did not come back', lost), ('filled in or changed by the unit', added)):
         for x in items[:most]:
             print('  %s: %s' % (head, x))
         if len(items) > most:

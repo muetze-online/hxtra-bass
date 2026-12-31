@@ -15,11 +15,11 @@
 > [!CAUTION]
 > **HX Stomp XL: NOT TESTED.** muetze has not tested LoXtra on an HX Stomp XL. Use it there at your own risk.
 
-> **LoXtra 2.0, by muetze** (called HXtra bass until v1.2.1-bass.6; from 2.0 on LoXtra counts its own versions, so LoXtra 2.0 is not HXtra v2.0.0)**:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4) (2026-12-22, after v1.2.1). It adds [Instrument Level](#-instrument-level) (swap basses, keep your sound, plus an input level of its own for each preset), [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) with DI Delay, the [Transient Shaper](#-transient-shaper), the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny) and in upstream `next` so far. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) · [Try it from RAM first](RAM_RUN.md)
+> **LoXtra 2.0, by muetze** (called HXtra bass until v1.2.1-bass.6; from 2.0 on LoXtra counts its own versions, so LoXtra 2.0 is not HXtra v2.0.0)**:** a bass player's fork of [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny, built on upstream [`next` @ `687a396`](https://github.com/wisemandenny/hxtra/commit/687a396) (2026-12-31, after v1.2.1). It adds [Instrument Level](#-instrument-level) (swap basses, keep your sound, plus an input level of its own for each preset), [Distortion Mix](#-distortion-mix), [DI Blend](#-di-blend) with DI Delay, the [Transient Shaper](#-transient-shaper), the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), and keeps [everything in HXtra v1.2.1](#from-hxtra-v121-by-wisemandenny) and in upstream `next` so far. Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) · [Try it from RAM first](RAM_RUN.md)
 
 ## LoXtra and HXtra compared
 
-As of 2026-12-27. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) is wisemandenny's current release (2026-11-19), `next` its development version, not released yet ([`34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4), 2026-12-23). The LoXtra column is LoXtra 2.0, not released yet either; the current LoXtra release is v1.2.1-bass.6.
+As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) is wisemandenny's current release (2026-11-19), `next` its development version, not released yet ([`687a396`](https://github.com/wisemandenny/hxtra/commit/687a396), 2026-12-31). The LoXtra column is LoXtra 2.0, not released yet either; the current LoXtra release is v1.2.1-bass.6.
 
 | | HXtra v1.2.1 | HXtra `next` | LoXtra |
 |---|---|---|---|
@@ -160,7 +160,7 @@ LoXtra runs on the HX Stomp and the HX Stomp XL. **muetze has not tested the HX 
 
 ## From HXtra v1.2.1 by wisemandenny
 
-By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `34153d4`](https://github.com/wisemandenny/hxtra/commit/34153d4); LoXtra has all of them.
+By wisemandenny and the HXtra contributors, from [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) and the unreleased upstream [`next` @ `687a396`](https://github.com/wisemandenny/hxtra/commit/687a396); LoXtra has all of them.
 
 <div align="center">
 
@@ -505,7 +505,7 @@ The patcher makes up its own setting IDs and packs their values into unused reco
 </td>
 <td valign="top">
 
-### <img src="docs/assets/icons/dev-pipeline.svg" width="28" height="28" align="top" alt=""> From Python to HX Stomp
+### <img src="docs/assets/icons/dev-pipeline.svg" width="28" height="28" align="top" alt=""> From Python to HX Stomp/XL
 `tools/m4asm.py` assembles each feature's code with `clang`, the patcher places it in free space in the firmware and points the hooked stock calls at it, and `tools/hxf.py` packs the result into a new `.hxf`.
 
 &nbsp;
@@ -706,9 +706,8 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 - **Don't save presets while LoXtra runs from RAM** (setup page or `tools/hxf_ram.py`). A save can still reach the HX Stomp's preset memory, and on the first RAM run after power-on a saved preset came back empty or with blocks from other presets (seen on an HX Stomp with v1.2.1-bass.3, 2026-12-03). Installed, the same build saved and reloaded every preset normally.
 - After loading a preset that's over the DSP limit (it loads empty), Path A Out acts as Main L/R until you change Path A Out (turn it away and back).
 - Parts from upstream `next` (the MIDI and Phones blocks, Hold Sustain, Volume Off and more) are not in an upstream release yet. Their authors tried them on the unit; muetze has not tried all of them.
-- HX Stomp XL: opening the Command Center sometimes leaves the Home screen's preset number, name and snapshot icon showing under it ([#385](https://github.com/wisemandenny/hxtra/issues/385)).
 - HX Stomp XL: the Breathing Line stops moving while the TAP tempo pop-up or a header notice is up ([#387](https://github.com/wisemandenny/hxtra/issues/387)).
-- HX Stomp XL, Preset mode: as you switch presets, a footswitch's LED and tile can flash the wrong colour for a moment ([#403](https://github.com/wisemandenny/hxtra/issues/403)), and a preset's tile sometimes shows its colour with no name on it ([#404](https://github.com/wisemandenny/hxtra/issues/404)).
+- HX Stomp XL: with the gain reduction meter at Middle, its band covers the tails of g, j, p and y in the preset name on the Play view ([#483](https://github.com/wisemandenny/hxtra/issues/483)).
 
 Found something else? [Open an issue](https://github.com/muetze-online/hxtra-bass/issues/new/choose).
 

@@ -10,7 +10,7 @@ Step 4 of the [setup page](https://wisemandenny.github.io/hxtra/web/#try-without
 
 - Chrome or Edge on a computer (WebUSB);
 - HX Edit and Line 6 Updater closed, because they hold the USB connection;
-- stock 3.80.0 (or this same build) installed on the unit; see [The eMMC](#the-emmc).
+- stock 3.80.0 installed on the unit; see [The eMMC](#the-emmc).
 
 The browser asks for a device three times: the running unit, the unit in update mode and the RAM loader. The last two are new USB devices each time the unit restarts, so the browser doesn't remember them. If it ever already has permission for one, the page goes on without the click.
 
