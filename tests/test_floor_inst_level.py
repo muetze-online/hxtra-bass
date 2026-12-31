@@ -25,7 +25,7 @@ import m4asm  # noqa: E402
 import patch_floor_inst_level as il  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 from floor_images import machine  # noqa: E402
-from test_floor_menu import hx_pages, limits, value_text  # noqa: E402
+from test_floor_menu import hx_pages, hx_places, limits, value_text  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 ALL = 'dist_mix,auto_gain,dsp_meter,tap_color,bpm,tuner,gr,breathing_line,preset_color,long_press,inst_level'
@@ -154,7 +154,7 @@ def test_settings(m4emu, images):
     """Place, labels, limits; the Guitar Pad's range is wider only with the feature, its default stays Global."""
     for names, e0 in images.items():
         m = machine(m4emu, e0)
-        assert ([il.ACTIVE, il.LEVEL] in hx_pages(m)) == bool(names)
+        assert any(p[:2] == [il.ACTIVE, il.LEVEL] for p in hx_pages(m)) == bool(names)
         done, types, (value, low, top, default) = limits(m, il.PAD)
         assert done == 0 and (value, low, default) == (0, 0, 0) and top == (il.PAD_TOP if names else 2)
         if names:
@@ -261,8 +261,8 @@ def test_garbage(m4emu, images, names):
 def test_paint(unit):
     """The two slots: text and ring; the instrument's repaints the level's beside it. Another setting's slot is the stock's."""
     u = unit
-    page = next(i for i, ids in enumerate(hx_pages(u.m)) if ids == [il.ACTIVE, il.LEVEL])
-    u.m.write(PANEL, bytes(10) + bytes([6, page]))
+    place = next(place for place, ids in hx_places(u.m).items() if ids[:2] == [il.ACTIVE, il.LEVEL])
+    u.m.write(PANEL, bytes(10) + bytes(place))
     u.turn(il.ACTIVE, 12)
     u.turn(il.LEVEL, 4 * 15)
     u.m.call(PAINT, PANEL, 1)

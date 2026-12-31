@@ -14,9 +14,9 @@ Line's window. After the second one comes the address of the module's gr_covered
 the line), by which patch_floor_breathing_line.py finds it: the line holds still then, as on the Stomp. So the feature goes after every other one that
 takes these places (dsp_meter, bpm) and before breathing_line.
 
-Mtr Position: Middle (on the line), Top, Left, Bottom, Right. Global Settings > LoXtra > Meters, as the Stomp's GR Meter section:
-"Segment Size" Large (the default, the ten lights), Small (24 segments of 1 dB) or Number (the reduction in tenths of a dB, no bar),
-"Show dB" Off (the default) or On (the bars and the reduction in whole dB). SETTINGS gives them to patch_floor_menu.py, which makes
+Mtr Position: Middle (on the line), Top, Left, Bottom, Right. Global Settings > Displays, as the Stomp's GR Meter section:
+"GR Meter / Size" Large (the default, the ten lights), Small (24 segments of 1 dB) or Number (the reduction in tenths of a dB, no bar),
+"GR Meter / dB" Off (the default) or On (the bars and the reduction in whole dB). SETTINGS gives them to patch_floor_menu.py, which makes
 their limits, value texts and page. Each compressor has its own number, a 3-Band Comp its largest band's, at the end its bars fill
 toward; two at one Position move apart. At Left and Right they stand in the free rows between the paths' blocks, one above the other,
 as the Home view's input images say where the paths are; with Number at the edge itself. At Top they stand under the title bar's
@@ -81,8 +81,8 @@ STOCK = (            # what else the module relies on: (address, bytes, what)
 )
 SEG_SIZE, SHOW_DB = gr.SETTINGS
 SETTINGS = (         # spare main-store IDs (HX Unbound Floor FINDINGS), as patch_floor_breathing_line.SETTINGS; their records: floor_gr.s
-    (132, b'Segment\nSize', SEG_SIZE.values, SEG_SIZE.default),
-    (119, b'Show dB', SHOW_DB.values, SHOW_DB.default),
+    (132, b'GR Meter\nSize', SEG_SIZE.values, SEG_SIZE.default),
+    (119, b'GR Meter\ndB', SHOW_DB.values, SHOW_DB.default),
 )
 SLEEP_SITE, SLEEP_ARG, SLEEP = bpm.SLEEP_SITE, bpm.SLEEP_ARG, bpm.SLEEP
 PAINT_SITE, PAINT_BEFORE, PANEL_PAINT = bl.PAINT_SITE, bl.PAINT_BEFORE, bl.PANEL_PAINT

@@ -2,8 +2,8 @@
 """patch_floor_iometer.py - I/O Meters on the Helix Floor (floor_overlay feature io_meter; the HX Stomp's tools/patch_iometer.py and
 tools/features/io_meter.py): two bars on the Home screen between the title bar and the paths, the peak of Input 1A as selected (left)
 and of one output (right), in 32 segments of 2.5 dB up to 0 dBFS, and as numbers beside them their momentary loudness in LUFS (BS.1770,
-400 ms), live or the loudest of the last 10 s. Global Settings > LoXtra > Meters: Meters I/O (Off, 1/4", XLR, Digital, USB: the output
-measured), Number I/O (Off, Live, Max 10s); both Off by default. The number needs the bars, as on the HX Stomp.
+400 ms), live or the loudest of the last 10 s. Global Settings > Displays: I/O Meter Source (Off, 1/4", XLR, Digital, USB: the output
+measured), I/O Meter Number (Off, Live, Max 10s); both Off by default. The number needs the bars, as on the HX Stomp.
 
   Entry 2  src/sharc/floor_io_meter.asm, entered from four registry rows (ROWS): DSP 0 measures the input, DSP 1 the output, each
            sends its own words in its frames to the M4. The fourth row is the control function that takes the output's bus. Stock base: under the Overload Guard's place in Block 3. Beside NAM: in
@@ -12,7 +12,7 @@ measured), Number I/O (Off, Live, Max 10s); both Off by default. The number need
   Entry 0  src/m4/floor/floor_io_meter.s behind segment 0 (patch_floor_mirror.add_code), entered through three literals (LITERALS):
            the DSP streams' receive callback and the short message's tick, as the Overload Guard's, and the Home view's paint
   Entry 5  one integer parameter (slot SLOT) in both DSP apps' blobs, wired to the bus as control BUS_PID of the member READER
-           (app_blobs); the M4 sets it from Meters I/O. Bus 0 is Off: neither DSP measures
+           (app_blobs); the M4 sets it from I/O Meter Source. Bus 0 is Off: neither DSP measures
   the two settings are virtual (patch_floor_virtual, floor_setting_ids)
 
 What it measures: the input ahead of Instrument Level (its gain comes right after the stock input meter this enters), so the M4 adds that
@@ -62,7 +62,7 @@ ROWS = (                                            # registry id, the row's wor
 )
 DATA = (('IO_K', 8), ('IO_SUM', 1), ('IO_ARM', 1), ('IO_BUS', 1), ('IO_CNT', 1), ('IO_PEAK', 1), ('IO_I2', 1))
 NAM_DATA = dict(IO_K=0x9ba56, IO_SUM=0x9ba5e, IO_ARM=0xe6748, IO_BUS=0xe6749, IO_PEAK=0x326e00, IO_I2=0x326e01, IO_CNT=0x326e02)   # floor_sharc's free words
-OUTPUTS = (('Off', 0), ('1/4"', 2), ('XLR', 3), ('Digital', 4), ('USB', 7))    # Meters I/O: its values, the stereo bus of each (src/sharc/floor_di_blend.asm)
+OUTPUTS = (('Off', 0), ('1/4"', 2), ('XLR', 3), ('Digital', 4), ('USB', 7))    # I/O Meter Source: its values, the stereo bus of each (src/sharc/floor_di_blend.asm)
 APPS = (('HD2_AppDSP0', 0x600000), ('HD2_AppDSP1', 0x600001))   # each DSP's app and root composite
 BLOB_MAX = 0xd4fb                                   # words the DSP takes in a blob (compared at 0x17897e; the stock's largest is 29,118)
 READER, READER_BUS, BUS_PID, SLOT = 0x261a, 2, 100, 65          # the member that gets the bus as its control BUS_PID; the parameter's slot (Phones has 64)

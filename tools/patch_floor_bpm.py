@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """patch_floor_bpm.py - BPM Display on the Helix Floor's Home screen (floor_overlay feature bpm), the HX Stomp's tools/features/bpm.py:
 the tempo as a whole BPM under the preset number, and a dot left or right of it, lit while the TAP footswitch's ring is, red on a tap.
-Global Settings > LoXtra > BPM Display, virtual settings (patch_floor_virtual) with the Stomp's choices and defaults:
+Global Settings > Displays, "BPM / Font Size" to "BPM / Dot Position", virtual settings (patch_floor_virtual) with the Stomp's choices and defaults:
   Font Size     XL, L, M, S, Off; default L. The firmware's own fonts: 23 bold and light (50 px high), 13 bold (30), 10 regular (23).
                 Their numbers are the boot's order (FONT_NAMES), which is not the image store's: 2 is 23 bold, 3 is 13 light
   Color         White, Gray, Red, Orange, Yellow, Green, Cyan, Blue, Purple, Tempo (the TAP ring's: Tap LED Color's, the stock red, the

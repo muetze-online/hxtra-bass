@@ -1,7 +1,7 @@
 @ floor_breathing_line.s - Helix Floor: the Home screen's divider animated (tools/patch_floor_breathing_line.py; the HX Stomp's
 @ src/m4/breathing_line.s). The divider is the block parameter panel's page indicator at y 350: a 1 px track and a 2 px thumb
-@ in the selected block's colour (rect widgets TRACK and THUMB, drawn by the panel paint 0x280cc764). Global Settings > LoXtra >
-@ Breathing Line: Type (Off, the default, then the Stomp's), Color (Block, the thumb's colour, the default, then the Stomp's),
+@ in the selected block's colour (rect widgets TRACK and THUMB, drawn by the panel paint 0x280cc764). Global Settings > Displays,
+@ Breathing: Type (Off, the default, then the Stomp's), Color (Block, the thumb's colour, the default, then the Stomp's),
 @ Speed (the Stomp's) and Size (Normal, then 2 px more above the line for each step). After each panel paint on the home view
 @ the line is filled straight into the frame in 80 strips of 10 px over the track and the thumb, each as tall as the stock one
 @ and skipped where it is hidden; the beat task's 1 ms tick asks for a repaint of the panel every FRAME_MS while it runs.

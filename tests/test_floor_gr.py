@@ -129,7 +129,7 @@ def images(request, tmp_path_factory):
 @pytest.mark.firmware
 def test_only_its_entries_change(images):
     a, b = images[''].entries, images['gr'].entries
-    assert [k for k, (x, y) in enumerate(zip(a, b)) if x != y] == [0, 4, 5, 9]      # 9: the LoXtra category's picture (menu)
+    assert [k for k, (x, y) in enumerate(zip(a, b)) if x != y] == [0, 4, 5]     # not 9: no LoXtra category, its settings are in Displays
 
 
 @pytest.mark.firmware
@@ -139,7 +139,8 @@ def test_needs(images):
     assert len(images['gr'].module()[1]) == need['m4']
     grown = [len(y) - len(x) for x, y in zip(a, b)]
     ids = mn.own(images['gr'].rd)              # the menu's table and texts come with the settings
-    menu = len(mn.data(ids, mn.pages(set(ids)), 0)[0])
+    stock = mn.stock_pages(images[''].rd)
+    menu = len(mn.data(ids, mn.pages(set(ids)), {cat: stock[cat] + own for cat, own in mn.behind(set(ids)).items()}, 0)[0])
     assert menu <= bud.NEEDS['menu']['m4']
     # Unbound's base has gaps the module goes into and moves its tables: its entries' lengths say nothing there
     assert images[''].base != 'stock' or grown[0] == need['m4'] + menu and grown[5] == need['db'] and need['meta'] - 400 < grown[4] <= need['meta'], grown
