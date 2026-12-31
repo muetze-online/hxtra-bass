@@ -363,10 +363,9 @@ STOCK_TABLES = (0x28e3b540, 0x28e3b5b8)     # every category's page table, from 
 def page_table(read, cat, site='lookup', layout=pm.STOMP_MENU):
     """The table a built dispatch cave loads for cat: its movw/movt after the cmp/beq for cat."""
     cave = branch_target(layout.sites[site][0], read(layout.sites[site][0], 4))
-    code = read(cave, 160)
-    at = next(i for i in range(0, 156, 2) if code[i:i + 2] == bytes([cat, 0x28 + layout.sites[site][1]]))
-    target = at + 2 + 4 + 2 * code[at + 2] + 2   # the beq's target, past the ldrb page
-    lo, hi = struct.unpack_from('<2I', code, target)
+    at = next(i for i in range(0, 156, 2) if read(cave + i, 2) == bytes([cat, 0x28 + layout.sites[site][1]]))
+    target = at + 2 + 4 + 2 * read(cave + at + 2, 1)[0] + 2   # the beq's target, past the ldrb page
+    lo, hi = struct.unpack('<2I', read(cave + target, 8))
     imm = lambda w: ((w >> 16 & 0xff) | (w >> 28 & 7) << 8 | (w >> 10 & 1) << 11 | (w & 0xf) << 12)
     return imm(lo) | imm(hi) << 16
 

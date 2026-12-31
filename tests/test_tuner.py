@@ -392,9 +392,9 @@ def test_without_its_flag_the_tuner_is_stock():
 def test_hxtra_holds_only_the_other_features_settings():
     read, on = built({'HX_TUNER': '1', 'HX_BPM': '1'}, without_gr())
     assert on == ['tuner', 'bpm', 'edit_keep', 'fs_xl_ids', 'hang_guard', 'nam_title', 'save_fix', 'splash']
-    assert read(pm.NAV_CMP, 2) == b'\x06\x2b'
+    assert read(pm.NAV_CMP, 2) == b'\x05\x2b', "BPM's settings are in Displays: no category more than stock"
     pages = struct.unpack('<I', read(pm.ARRAYS['pages'][1][0], 4))[0]
-    assert struct.unpack('<I', read(pages + 4 * 6, 4))[0] == 1, "BPM's three settings: one page"
+    assert struct.unpack('<I', read(pages + 4 * 5, 4))[0] == 2, "LED Rings, then BPM's three settings on a page of their own"
     assert read(pm.VIRTUAL_HOOKS['label'][0], 4) != pm.VIRTUAL_HOOKS['label'][1], 'the engine labels BPM\'s virtual settings'
 
 
