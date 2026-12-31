@@ -13,7 +13,7 @@ import patch_amp as pa
 import patch_menu as pm
 from features import hxedit_snapshots as hs, more_snapshots as ms
 from firmware import built_e0, seen_modules, stock_e0
-from test_hxedit_snapshot_files import LIB_PUT, NAMES, REFUSED, preset_file
+from test_hxedit_snapshot_files import LIB_PUT, LIB_PUT_NAMED, NAMES, REFUSED, preset_file
 from test_hxedit_snapshots import A, B, CONTROLLERS, CUR, FLAGS, NAME, RECS, SWITCHES, fields, section
 from test_more_snapshots import MODS, IDS, REC
 
@@ -22,6 +22,7 @@ pytestmark = pytest.mark.firmware
 ENV = {'HX_MORE_SNAPSHOTS': '1', 'HX_EDIT_SNAPSHOTS': '1'}
 FREE = 0x28600000                           # the test's own data: SDRAM no segment of the image fills
 STREAM, REQUEST, DATA, FS, VT, IN_USE = (FREE + i * 0x10000 for i in range(6))
+NAME_AT = REQUEST + 0x100                   # a request's name, which the next request writes over
 MGR, SECTION, OUT = FREE + 0x60000, FREE + 0x70000, FREE + 0x80000
 SRAM = (0x20000000, 0x40000)
 OPEN, FS_READ, FILE_ABORT = 0x28daaad8, 0x28daa268, 0x28daa3f0
@@ -85,9 +86,13 @@ class Store(Stock):
         m.stub(FILE_ID, lambda m: m.reg('r0', FILE))
         m.stub(DELETE_RAW, lambda m: m.reg('r0', 0))
         m.stub(SAME_SETLIST, lambda m: m.reg('r0', 1))
-        m.stub(NAME_SET, lambda m: self.names.append((m.reg('r0'), m.reg('r1'))))
+        m.stub(NAME_SET, self._name)
         m.stub(ERROR_TEXT, lambda m: m.reg('r0', 0))
         m.stub(REPLY, lambda m: self.replies.append(m.reg('r2')))
+
+    def _name(self, m):
+        """The preset list's name of a place: (setlist, place, the name up to its zero, the writes before it)."""
+        self.names.append((m.reg('r0'), m.reg('r1'), m.read(m.reg('r2'), 40).split(b'\0')[0], len(self.writes)))
 
     def _open(self, m):
         m.u32(m.reg('r0'), VT)
@@ -113,16 +118,18 @@ class Store(Stock):
         self.pos[h] += n
         m.reg('r0', n)
 
-    def put(self, file, command='sf_put', chunk=0x190):
-        """Write preset, a request per chunk -> the last request's result."""
+    def put(self, file, command='sf_put', chunk=0x190, name=b'Named\0'):
+        """Write preset, a request per chunk -> the last request's result. The name is the first request's alone."""
         del self.writes[:], self.names[:], self.replies[:]
-        self.m.write(REQUEST, struct.pack('<I2x2xI4xBB2xHH', 0, 7, 0, FILE, len(file), 0))
+        self.m.write(REQUEST, struct.pack('<I2x2xI4xBB2xHH', NAME_AT, 7, 0, FILE, len(file), 0))
+        self.m.write(NAME_AT, name)
         for i in range(0, len(file), chunk):
             part = file[i:i + chunk]
             self.m.write(DATA, part)
             self.m.u32(STREAM + 0x20, DATA)
             self.m.u32(STREAM + 0x0c, len(part) + (0 if i else 0x170))
-            result = self.m.call(LIB_PUT if command == 'stock' else self.at(command), STREAM, REQUEST)
+            result = self.m.call(STOCK.get(command) or self.at(command), STREAM, REQUEST)
+            self.m.write(NAME_AT, b'\xee' * 64)
             if result:
                 break
         return result
@@ -156,6 +163,9 @@ class Store(Stock):
     def locked(self):
         """What an open for a write holds: the copies' marks of a file in use, and the store's count of files open for one."""
         return [self.m.read(IN_USE + 0x800 * i + FILE, 1)[0] for i in range(2)], self.m.u32(FS + 0x78)
+
+
+STOCK = {'stock': LIB_PUT, 'stock named': LIB_PUT_NAMED}        # the librarian's own 5 and 8, past the feature's commands
 
 
 @pytest.fixture
@@ -193,11 +203,30 @@ def test_a_refused_write_leaves_the_preset_in_its_place(store, command, file, re
     assert store.put(of_three(3), command) == 0 and store.get() == of_three(3)
 
 
-def test_a_refused_write_with_a_name_has_named_the_preset(store):
-    """Stock sets the name in the preset list right after it opened the place, before any byte: a refusal comes too late for it, as
-    does an error of the storage without the feature."""
+@pytest.mark.parametrize('file', [r[1] for r in refusals()], ids=[r[0] for r in refusals()])
+def test_a_refused_write_with_a_name_leaves_the_name(store, file):
+    """Stock sets the name in the preset list right after it opened the place, before any byte, where a refusal at the file's
+    last request would come too late: for the feature's command the name waits for the file. The next write has no name from it."""
     assert store.put(of_three(1)) == 0
-    assert store.put(next(refusals())[1], 'sf_put_named') == REFUSED and len(store.names) == 1
+    assert store.put(file, 'sf_put_named') == REFUSED and store.names == []
+    assert store.put(of_three(2)) == 0 and store.names == [] and store.get() == of_three(2)
+
+
+@pytest.mark.parametrize('name, listed', [(b'Named\0', b'Named'), (bytes(range(0x41, 0x60)) + b'{|}', bytes(range(0x41, 0x60)))],
+                         ids=['a name', 'a fixstr of 31 without its zero'])
+def test_a_write_with_a_name_names_the_preset_once_its_file_is_taken(store, name, listed):
+    """Once, by the name of the first request, which is gone by the last, and before the file's first byte as in stock."""
+    file = of_three(1)
+    assert len(file) > 0x40 and store.put(file, 'sf_put_named', chunk=0x40, name=name) == 0
+    assert store.names == [(0, FILE, listed, 0)] and store.writes and store.get() == file
+
+
+def test_the_librarians_own_write_with_a_name_names_the_preset_as_stock_does(store):
+    """At the first request, whatever becomes of the file: stock's 8 is not the feature's."""
+    assert store.put(of_three(1), 'stock named') == 0 and store.names == [(0, FILE, b'Named', 0)]
+    store.fail = 1
+    assert store.put(of_three(2), 'stock named') == -5 & 0xffffffff and store.names == [(0, FILE, b'Named', 0)]
+    store.fail = None
 
 
 @pytest.mark.parametrize('saves', [2, 3])

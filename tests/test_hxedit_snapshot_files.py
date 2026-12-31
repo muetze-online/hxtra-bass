@@ -514,7 +514,8 @@ def test_build_hooks_the_librarian_for_six(m4emu):
     snaps = module_of(read, msym)
     code, sym = m4emu.assemble(hs.MODULE, MODS, IDS, inc={'six.inc': hs.six_inc(lambda s: snaps + msym[s])})
     module = branch_target(hs.WRITER_CALL, read(hs.WRITER_CALL, 4)) - sym['six_write']
-    hooks = ((hs.LENGTH_CALL, 'sf_length'), (hs.READ_CALL, 'sf_read'), *((site, 'sf_write') for site in hs.WRITE_CALLS))
+    hooks = ((hs.LENGTH_CALL, 'sf_length'), (hs.READ_CALL, 'sf_read'), *((site, 'sf_write') for site in hs.WRITE_CALLS),
+             (hs.NAME_CALL, 'sf_name'))
     assert [branch_target(s, read(s, 4)) for s, _ in hooks] == [module + sym[h] for _, h in hooks]
     assert read(module + sym['sf_data'], 64) == bytes(64)
 
@@ -523,5 +524,6 @@ def test_build_hooks_the_librarian_for_six(m4emu):
 def test_a_build_without_the_feature_keeps_the_librarians_calls():
     read, on = built({'HX_MORE_SNAPSHOTS': '1'})
     assert 'hxedit_snapshots' not in on
-    for site, target in ((hs.LENGTH_CALL, hs.FILE_LENGTH), (hs.READ_CALL, hs.FILE_READ), *((s, hs.FILE_WRITE) for s in hs.WRITE_CALLS)):
+    for site, target in ((hs.LENGTH_CALL, hs.FILE_LENGTH), (hs.READ_CALL, hs.FILE_READ), *((s, hs.FILE_WRITE) for s in hs.WRITE_CALLS),
+                         (hs.NAME_CALL, hs.NAME_SET)):
         assert branch_target(site, read(site, 4)) == target
