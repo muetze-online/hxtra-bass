@@ -61,6 +61,7 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 - A level from −15 to +15 dB for each of up to seven basses or guitars. Pick the one you play in **Active Instr.**, and every preset gets it at about the same level.
 - Press **Active Instr.** to name it, up to eight characters.
 - It adds to a preset's own [Preset Input Level](#-preset-input-level), to at most +20 dB.
+- It acts before the Input block's gate, so the gate reacts to it: with your instruments evened out, one Threshold suits them all.
 - Only the instrument input changes; Return, USB and the dry signal on USB 5/6 stay as they are. At 0 dB everything sounds as on stock firmware.
 - The I/O Meters show the input with the level, as the preset gets it; red still shows a clipped input at any level.
 
@@ -74,6 +75,7 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 
 - **Guitar Pad** goes on after Global, Off and On: from −12 to +12 dB. With a level the pad itself is off, even while the global Guitar Pad is on.
 - It adds to the instrument's level, to at most +20 dB, and works at the instrument input only.
+- It acts before the Input block's gate too: at +6 dB the gate opens at a signal 6 dB softer. A Noise Gate with Input Sidechain on and DI Blend take the signal before both levels.
 - The installed HX Edit shows such a level as On and exports it as On; LoXtra Edit keeps it.
 
 <a href="https://muetze-online.github.io/hxtra-bass/web/features.html#preset-input-level"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
