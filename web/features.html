@@ -328,7 +328,7 @@
     <li><a href="#save-fix" data-i18n="save-fix.name">Save Fix</a><span data-i18n="save-fix.short">Corrects a stock bug that can save a preset so that it no longer loads. By muetze, now in HXtra too.</span><span class="devs"><span>Stomp</span><span class="un">XL</span><span>Floor</span></span></li>
     </ul>
     <p data-i18n="overview.labels">LoXtra's settings and block knobs have teal labels, so you can tell them from the stock ones at a glance. Label Color (Global Settings &gt; Displays, beside Tap LED Color) picks another colour, or White for stock labels.</p>
-    <p class="note" id="demos" data-i18n="demos.note">Demos were recorded from a real HX Stomp's screen, along with its audio and button presses, then overlaid on a simulated HX Stomp. Those marked Helix Floor show a real Helix Floor's screen in a photo of one, with the footswitch rings drawn in.</p>
+    <p class="note" id="demos" data-i18n="demos.note">Demos were recorded from a real HX Stomp's screen, along with its audio and button presses, then overlaid on a simulated HX Stomp. Those marked Helix Floor show a real Helix Floor's screen in a photo of one, with the footswitch rings drawn in. Those of LoXtra Edit show the program on a Mac.</p>
   </section>
 
   <section class="group" id="only-loxtra">
@@ -437,6 +437,7 @@
       </ul>
       <!-- demo: hx-edit -->
       <div class="demos">
+        <figure><video src="https://github.com/user-attachments/assets/d9811a4c-15f8-41ce-b0f7-5bf83fadc6ba" width="1580" height="1230" controls preload="metadata" playsinline></video></figure>
         <figure><img src="https://github.com/user-attachments/assets/07e3ec98-cc9c-46d2-808a-53cb1175bfb2" width="2224" height="1240" alt="LoXtra Edit with the drive Teemah!: the added knobs Frequency, Mode (Full, Xover) and Mix, at 60 %, below its own" data-i18n-alt="hx-edit.alt1" loading="lazy"></figure>
       </div>
       <p class="warn" data-i18n="hx-edit.li1"><strong>Only for your build:</strong> the copy fits the <code>.hxf</code> it was patched for. Run <code>probe</code> before you use it: firmware without the patched knobs drops a whole preset the copy sends. After an HX Edit update or a new build, patch a new copy. The HX Stomp and the Helix Floor each need their own copy; presets move between them as <code>.hlx</code> files.</p>
@@ -507,10 +508,12 @@
       <p class="diff" data-i18n="gr-meter.diff"><strong>Different from HXtra:</strong> HXtra measures one compressor, the one whose meter was turned on last, with DSP code of its own. LoXtra reads the values the compressors report anyway. It needs no extra DSP, shows two compressors at once and also reads the 3-Band Comp. The firmware reports ten values a second, so the bar can miss a very short peak.</p>
       <!-- demo: gr-meter -->
       <div class="demos two" data-device="HX Stomp">
+        <figure><video src="https://github.com/user-attachments/assets/ab34886b-90e1-4288-9f2f-cd180bf754cd" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
         <figure><video src="https://github.com/user-attachments/assets/a4d85d28-8547-41d0-b2b3-e9bbdaf54713" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
         <figure><video src="https://github.com/user-attachments/assets/cefdf659-8d41-4186-86c6-cc3fe80c7764" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
       </div>
       <div class="demos" data-device="Helix Floor">
+        <figure><video src="https://github.com/user-attachments/assets/37edccaf-133d-4422-910c-9806b9e2786e" width="1600" height="644" controls preload="metadata" playsinline></video></figure>
         <figure><video src="https://github.com/user-attachments/assets/2ad87c87-2efc-4637-b855-6cff5ebe25ac" width="1600" height="644" controls preload="metadata" playsinline></video></figure>
         <figure><video src="https://github.com/user-attachments/assets/4b722f58-3934-4da5-86c5-1d1d622431a2" width="1600" height="644" controls preload="metadata" playsinline></video></figure>
         <figure><video src="https://github.com/user-attachments/assets/8fa7225d-1253-44a9-8848-0430625bf726" width="1600" height="644" controls preload="metadata" playsinline></video></figure>
@@ -582,7 +585,7 @@
       <p class="diff" data-i18n="distortion-crossover.diff"><strong>Different from HXtra:</strong> HXtra’s development version has Distortion Mix too. LoXtra adds Dry Align. A drive delays its signal by a few samples; mix it with a clean signal that comes earlier, and you get phase cancellation: some frequencies cancel out, and the sound turns hollow. So LoXtra delays the clean signal to match, block by block, and the two add up in step.</p>
       <!-- demo: distortion-crossover -->
       <div class="demos" data-device="HX Stomp">
-        <figure><video src="https://github.com/user-attachments/assets/bdea8689-b4c9-4c18-9a8b-55a068bdc040" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+        <figure><video src="https://github.com/user-attachments/assets/cf81e3ed-05b9-4e32-bed6-f9ac2a579844" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
       </div>
       <div class="demos" data-device="Helix Floor">
         <figure><video src="https://github.com/user-attachments/assets/d72c5ab7-370f-4a5d-b835-311fab4ccfe1" width="1600" height="644" controls preload="metadata" playsinline></video></figure>
@@ -708,8 +711,11 @@
       </ul>
       <p class="diff" data-i18n="more-blocks.diff"><strong>Different from HXtra:</strong> HXtra’s development version has More Blocks too, but HX Edit shows only the top row there. LoXtra Edit shows and edits both rows, and in a build with DI Blend it switches between Parallel, Serial and Tail.</p>
       <!-- demo: more-blocks -->
-      <div class="demos">
+      <div class="demos" data-device="HX Stomp">
         <figure><video src="https://github.com/user-attachments/assets/0d4333df-e078-4a98-8c3d-332207629503" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
+      <div class="demos" data-device="LoXtra Edit">
+        <figure><video src="https://github.com/user-attachments/assets/23dad7bd-86f0-4970-960a-84e44066ce3b" width="1580" height="1230" controls preload="metadata" playsinline></video></figure>
       </div>
       <p class="warn" data-i18n="more-blocks.li6"><strong>On stock firmware and older HXtra releases</strong>, a preset with more than 8 blocks opens with no blocks, and a serial or tail one plays as parallel.</p>
       <details class="more">
@@ -757,8 +763,12 @@
       </ul>
       <p class="diff" data-i18n="more-snapshots.diff"><strong>Different from HXtra:</strong> HXtra has snapshots 4–6 on the unit too, but HX Edit’s exports hold only 1–3. LoXtra Edit on a Mac shows, edits, exports and imports all six.</p>
       <!-- demo: snapshots -->
-      <div class="demos">
+      <div class="demos two" data-device="HX Stomp">
         <figure><video src="https://github.com/user-attachments/assets/e8e5110e-fbe2-489f-939a-6ccf48294934" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+        <figure><video src="https://github.com/user-attachments/assets/26bf9bd9-cc38-4251-98f0-c95e213fbe6d" width="1280" height="960" controls preload="metadata" playsinline></video></figure>
+      </div>
+      <div class="demos" data-device="LoXtra Edit">
+        <figure><video src="https://github.com/user-attachments/assets/2e76e509-a61f-44e4-ba0a-1a7519931cda" width="1580" height="1230" controls preload="metadata" playsinline></video></figure>
       </div>
       <p class="warn" data-i18n="more-snapshots.li11"><strong>Stock firmware and HX Edit:</strong> a preset saved with 4–6 still loads on a stock firmware, as snapshots 1–3, and the stock firmware drops 4–6 if it saves the preset again. HX Edit opens, exports and imports these presets, but its exports (<code>.hlx</code>) and backups (<code>.hxb</code>) hold snapshots 1–3 only. With the installed HX Edit, snapshots 4–6 live on the HX Stomp only; <a href="#hx-edit">LoXtra Edit</a> shows, edits, exports and imports all six.</p>
       <details class="more">
@@ -2331,7 +2341,7 @@ var LANGS = {
     "cmp.choose": "Los presets con controles o bloques que HXtra no tiene pueden no cargarse allí.",
     "cmp.xl2": "✓ <b>no probado</b>",
     "xl.warn": "<b>HX Stomp XL: NO PROBADO.</b> muetze no ha probado LoXtra en un HX Stomp XL. Úsalo ahí bajo tu propia responsabilidad.",
-    "demos.note": "Las demos se grabaron de la pantalla de un HX Stomp real, junto con su audio y las pulsaciones de los botones, y luego se superpusieron sobre un HX Stomp simulado. Las marcadas como Helix Floor muestran la pantalla de un Helix Floor real dentro de una foto del equipo, con los anillos de los footswitches dibujados.",
+    "demos.note": "Las demos se grabaron de la pantalla de un HX Stomp real, junto con su audio y las pulsaciones de los botones, y luego se superpusieron sobre un HX Stomp simulado. Las marcadas como Helix Floor muestran la pantalla de un Helix Floor real dentro de una foto del equipo, con los anillos de los footswitches dibujados. Las de LoXtra Edit muestran el programa en un Mac.",
     "bpm.alt1": "La pantalla Home a 90 BPM: Font Size S, con el punto de pulso a la derecha del número de preset",
     "bpm.li1": "<strong>El tempo</strong> es el que usa el HX Stomp, el global o el del preset según indique Tempo Select, como número entero. Lleva una <code>X</code> detrás mientras el tempo viene del reloj MIDI (Extrnl en la pantalla de tempo), y muestra <code>--</code> si no hay tempo.",
     "bpm.li2": "<strong>El punto</strong> marca el pulso en todos los modos de footswitch, también con Tap LED Color en Off: el anillo queda apagado mientras el punto parpadea.",
@@ -2755,7 +2765,7 @@ var LANGS = {
     "cmp.choose": "Presets com controles ou blocos que o HXtra não tem podem não carregar lá.",
     "cmp.xl2": "✓ <b>não testado</b>",
     "xl.warn": "<b>HX Stomp XL: NÃO TESTADO.</b> muetze não testou o LoXtra em um HX Stomp XL. Use nele por sua conta e risco.",
-    "demos.note": "As demonstrações foram gravadas da tela de um HX Stomp real, junto com o áudio e os botões pressionados, e depois sobrepostas a um HX Stomp simulado. As marcadas como Helix Floor mostram a tela de um Helix Floor real dentro de uma foto do aparelho, com os anéis dos footswitches desenhados.",
+    "demos.note": "As demonstrações foram gravadas da tela de um HX Stomp real, junto com o áudio e os botões pressionados, e depois sobrepostas a um HX Stomp simulado. As marcadas como Helix Floor mostram a tela de um Helix Floor real dentro de uma foto do aparelho, com os anéis dos footswitches desenhados. As do LoXtra Edit mostram o programa em um Mac.",
     "bpm.alt1": "A tela Home a 90 BPM: Font Size S, com o ponto de batida à direita do número do preset",
     "bpm.li1": "<strong>O andamento</strong> é o que o HX Stomp está usando, o global ou o do preset, conforme Tempo Select, como número inteiro. Ele mostra <code>X</code> depois do número enquanto o andamento vem do MIDI clock (Extrnl na tela de andamento) e <code>--</code> quando não há andamento.",
     "bpm.li2": "<strong>O ponto</strong> marca a batida em todos os modos de footswitch, e também com Tap LED Color desligado: aí o anel fica apagado enquanto o ponto pisca.",
@@ -3179,7 +3189,7 @@ var LANGS = {
     "cmp.choose": "Les presets avec des réglages ou des blocs que HXtra n’a pas peuvent ne pas s’y charger.",
     "cmp.xl2": "✓ <b>non testé</b>",
     "xl.warn": "<b>HX Stomp XL : NON TESTÉ.</b> muetze n’a pas testé LoXtra sur un HX Stomp XL. Utilisation sur cet appareil à vos risques et périls.",
-    "demos.note": "Les démos ont été enregistrées depuis l'écran d'un vrai HX Stomp, avec son audio et les appuis sur ses boutons, puis superposées à un HX Stomp simulé. Celles marquées Helix Floor montrent l'écran d'un vrai Helix Floor dans une photo de l'appareil, avec les anneaux des footswitches dessinés.",
+    "demos.note": "Les démos ont été enregistrées depuis l'écran d'un vrai HX Stomp, avec son audio et les appuis sur ses boutons, puis superposées à un HX Stomp simulé. Celles marquées Helix Floor montrent l'écran d'un vrai Helix Floor dans une photo de l'appareil, avec les anneaux des footswitches dessinés. Celles de LoXtra Edit montrent le programme sur un Mac.",
     "bpm.alt1": "L'écran Home à 90 BPM : Font Size S, le point de pulsation à droite du numéro de preset",
     "bpm.li1": "<strong>Le tempo</strong> est celui qu'utilise le HX Stomp, le global ou celui du preset selon Tempo Select, en nombre entier. Il est suivi de <code>X</code> quand le tempo vient de l'horloge MIDI (Extrnl sur l'écran du tempo), et remplacé par <code>--</code> en l'absence de tempo.",
     "bpm.li2": "<strong>Le point</strong> bat la mesure dans tous les modes de footswitch, même avec Tap LED Color sur Off : l'anneau reste alors éteint pendant que le point clignote.",
@@ -3610,7 +3620,7 @@ var LANGS = {
     "cmp.choose": "Presets mit Reglern oder Blöcken, die HXtra nicht hat, laden dort möglicherweise nicht.",
     "cmp.xl2": "✓ <b>nicht getestet</b>",
     "xl.warn": "<b>HX Stomp XL: NICHT GETESTET.</b> muetze hat LoXtra nicht auf einem HX Stomp XL getestet. Nutzung dort auf eigene Gefahr.",
-    "demos.note": "Die Demos wurden vom Bildschirm eines echten HX Stomp aufgenommen, samt Audio und Tastendrücken, und dann über einen simulierten HX Stomp gelegt. Die mit Helix Floor beschrifteten zeigen den Bildschirm eines echten Helix Floor in einem Foto des Geräts, die Ringe der Fußschalter sind eingezeichnet.",
+    "demos.note": "Die Demos wurden vom Bildschirm eines echten HX Stomp aufgenommen, samt Audio und Tastendrücken, und dann über einen simulierten HX Stomp gelegt. Die mit Helix Floor beschrifteten zeigen den Bildschirm eines echten Helix Floor in einem Foto des Geräts, die Ringe der Fußschalter sind eingezeichnet. Die von LoXtra Edit zeigen das Programm auf einem Mac.",
     "bpm.alt1": "Der Home-Bildschirm bei 90 BPM: Font Size S, der Beat-Punkt rechts neben der Preset-Nummer",
     "bpm.p1": "<strong>Zeigt das Tempo auf dem Home-Bildschirm.</strong> Ein Punkt neben der Preset-Nummer blinkt im Takt.",
     "bpm.li1": "<strong>Das Tempo</strong> ist das, mit dem der HX Stomp gerade arbeitet, das globale oder das des Presets, je nach Tempo Select, als ganze Zahl. Dahinter steht <code>X</code>, solange das Tempo von der MIDI-Clock kommt (Extrnl im Tempo-Bildschirm), und <code>--</code>, wenn es kein Tempo gibt.",
@@ -4276,7 +4286,7 @@ var LANGS = {
     "cmp.choose": "I preset con controlli o blocchi che HXtra non ha potrebbero non caricarsi lì.",
     "cmp.xl2": "✓ <b>non testato</b>",
     "xl.warn": "<b>HX Stomp XL: NON TESTATO.</b> muetze non ha testato LoXtra su un HX Stomp XL. Usalo lì a tuo rischio.",
-    "demos.note": "Le demo sono state registrate dallo schermo di un vero HX Stomp, insieme al suo audio e alle pressioni dei pulsanti, poi sovrapposte a un HX Stomp simulato. Quelle contrassegnate Helix Floor mostrano lo schermo di un vero Helix Floor in una foto del dispositivo, con gli anelli dei footswitch disegnati.",
+    "demos.note": "Le demo sono state registrate dallo schermo di un vero HX Stomp, insieme al suo audio e alle pressioni dei pulsanti, poi sovrapposte a un HX Stomp simulato. Quelle contrassegnate Helix Floor mostrano lo schermo di un vero Helix Floor in una foto del dispositivo, con gli anelli dei footswitch disegnati. Quelle di LoXtra Edit mostrano il programma su un Mac.",
     "bpm.alt1": "La schermata Home a 90 BPM: Font Size S, con il punto di battuta a destra del numero del preset",
     "bpm.li1": "<strong>Il tempo</strong> è quello che l'HX Stomp sta usando, globale o del preset secondo Tempo Select, come numero intero. Dopo il numero mostra <code>X</code> quando il tempo arriva dal MIDI clock (Extrnl nella schermata del tempo) e <code>--</code> se non c'è tempo.",
     "bpm.li2": "<strong>Il punto</strong> segue il battito in ogni modalità footswitch, anche con Tap LED Color su Off: l'anello allora resta spento mentre il punto lampeggia.",
@@ -4700,7 +4710,7 @@ var LANGS = {
     "cmp.choose": "HXtra にないノブやブロックを含むプリセットは、HXtra では読み込めない場合があります。",
     "cmp.xl2": "✓ <b>未テスト</b>",
     "xl.warn": "<b>HX Stomp XL：未テスト。</b>muetze は HX Stomp XL で LoXtra をテストしていません。使用は自己責任でお願いします。",
-    "demos.note": "デモは実機の HX Stomp の画面を、音声やボタン操作とともに録画し、シミュレーションした HX Stomp に重ねたものです。 「Helix Floor」と表示されたものは、実機の Helix Floor の画面を本体の写真に重ねたもので、フットスイッチのリングは描き足しています。",
+    "demos.note": "デモは実機の HX Stomp の画面を、音声やボタン操作とともに録画し、シミュレーションした HX Stomp に重ねたものです。 「Helix Floor」と表示されたものは、実機の Helix Floor の画面を本体の写真に重ねたもので、フットスイッチのリングは描き足しています。 LoXtra Edit のデモは、Mac 上のプログラムの画面です。",
     "bpm.alt1": "90 BPM の Home 画面：Font Size S、拍のドットはプリセット番号の右",
     "bpm.li1": "<strong>テンポ</strong>は HX Stomp が使っているテンポ（Tempo Select の設定に従い、グローバルまたはプリセットのテンポ）を整数で表示します。MIDI クロックからテンポを受けているとき（テンポ画面の Extrnl）は後ろに <code>X</code> が付き、テンポがないときは <code>--</code> と表示されます。",
     "bpm.li2": "<strong>ドット</strong>はどのフットスイッチ・モードでも、Tap LED Color が Off のときでも拍を刻みます。その場合、リングは消灯したままドットだけが点滅します。",
@@ -5124,7 +5134,7 @@ var LANGS = {
     "cmp.choose": "含有 HXtra 所没有的旋钮或模块的预设，在 HXtra 上可能无法加载。",
     "cmp.xl2": "✓ <b>未经测试</b>",
     "xl.warn": "<b>HX Stomp XL：未经测试。</b>muetze 没有在 HX Stomp XL 上测试过 LoXtra。在该设备上使用，风险自负。",
-    "demos.note": "演示录自真实 HX Stomp 的屏幕，连同它的声音和按键操作，再叠加到模拟的 HX Stomp 上。标有 Helix Floor 的演示将真实 Helix Floor 的屏幕叠加到其照片上，脚踏开关的光圈为后期绘制。",
+    "demos.note": "演示录自真实 HX Stomp 的屏幕，连同它的声音和按键操作，再叠加到模拟的 HX Stomp 上。标有 Helix Floor 的演示将真实 Helix Floor 的屏幕叠加到其照片上，脚踏开关的光圈为后期绘制。LoXtra Edit 的演示展示的是 Mac 上的程序。",
     "bpm.alt1": "90 BPM 时的 Home 画面：Font Size S，节拍点在预设编号右侧",
     "bpm.li1": "<strong>速度</strong>即 HX Stomp 正在使用的速度，按 Tempo Select 的设置取全局速度或预设速度，显示为整数。速度来自 MIDI 时钟时（速度界面中的 Extrnl），后面显示 <code>X</code>；没有速度时显示 <code>--</code>。",
     "bpm.li2": "<strong>节拍点</strong>在所有脚踏开关模式下都会打拍，Tap LED Color 关闭时也一样：此时灯环保持熄灭，只有节拍点闪烁。",
@@ -5548,7 +5558,7 @@ var LANGS = {
     "cmp.choose": "HXtra에 없는 노브나 블록이 있는 프리셋은 HXtra에서 불러오지 못할 수 있습니다.",
     "cmp.xl2": "✓ <b>테스트되지 않음</b>",
     "xl.warn": "<b>HX Stomp XL: 테스트되지 않음.</b> muetze는 HX Stomp XL에서 LoXtra를 테스트하지 않았습니다. 해당 기기에서의 사용은 본인 책임입니다.",
-    "demos.note": "데모는 실제 HX Stomp의 화면을 오디오, 버튼 입력과 함께 녹화한 뒤, 시뮬레이션한 HX Stomp 위에 겹쳐 만들었습니다. Helix Floor라고 표시된 데모는 실제 Helix Floor의 화면을 기기 사진에 겹친 것이며, 풋스위치의 링은 그려 넣었습니다.",
+    "demos.note": "데모는 실제 HX Stomp의 화면을 오디오, 버튼 입력과 함께 녹화한 뒤, 시뮬레이션한 HX Stomp 위에 겹쳐 만들었습니다. Helix Floor라고 표시된 데모는 실제 Helix Floor의 화면을 기기 사진에 겹친 것이며, 풋스위치의 링은 그려 넣었습니다. LoXtra Edit 데모는 Mac에서 실행한 프로그램 화면입니다.",
     "bpm.alt1": "90 BPM의 Home 화면: Font Size S, 비트 점은 프리셋 번호 오른쪽",
     "bpm.li1": "<strong>템포</strong>는 HX Stomp가 쓰고 있는 템포로, Tempo Select에 따라 글로벌 템포나 프리셋 템포를 정수로 표시합니다. MIDI 클럭에서 템포를 받는 동안(템포 화면의 Extrnl)에는 뒤에 <code>X</code>가 붙고, 템포가 없으면 <code>--</code>로 표시됩니다.",
     "bpm.li2": "<strong>박자 점</strong>은 모든 풋스위치 모드에서, Tap LED Color가 Off일 때도 박자를 표시합니다. 이때 링은 꺼져 있고 점만 깜박입니다.",
@@ -5972,7 +5982,7 @@ var LANGS = {
     "cmp.choose": "Пресеты с регуляторами или блоками, которых нет в HXtra, могут там не загрузиться.",
     "cmp.xl2": "✓ <b>не проверено</b>",
     "xl.warn": "<b>HX Stomp XL: НЕ ПРОВЕРЕНО.</b> Проверки LoXtra на HX Stomp XL со стороны muetze не было. Используйте там на свой страх и риск.",
-    "demos.note": "Демо записаны с экрана настоящего HX Stomp вместе со звуком и нажатиями кнопок, а затем наложены на симулированный HX Stomp. Демо с пометкой Helix Floor показывают экран настоящего Helix Floor на его фотографии; кольца футсвитчей дорисованы.",
+    "demos.note": "Демо записаны с экрана настоящего HX Stomp вместе со звуком и нажатиями кнопок, а затем наложены на симулированный HX Stomp. Демо с пометкой Helix Floor показывают экран настоящего Helix Floor на его фотографии; кольца футсвитчей дорисованы. Демо LoXtra Edit показывают программу на Mac.",
     "bpm.alt1": "Экран Home на 90 BPM: Font Size S, точка доли справа от номера пресета",
     "bpm.li1": "<strong>Темп</strong> — тот, который использует HX Stomp: глобальный или пресета, как указано в Tempo Select, целым числом. Пока темп идёт от MIDI clock (Extrnl на экране темпа), после него стоит <code>X</code>, а без темпа показывается <code>--</code>.",
     "bpm.li2": "<strong>Точка</strong> отбивает долю в любом режиме футсвичей, и при выключенном Tap LED Color тоже: кольцо тогда остаётся тёмным, а точка мигает.",
