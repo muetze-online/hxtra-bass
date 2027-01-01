@@ -129,7 +129,8 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
   screen_mirror   the screen on a computer, remote input and the live poke (tools/patch_floor_mirror.py): a development
              aid, to try M4 code without a flash. Stock base only: the Unbound base has it already. Its addresses go
              to <out.hxf>.live.json, in the form Unbound's host tools read (HX_LIVE_JSON); on the Unbound base the base's own
-             mirror's addresses go there (BASES live).
+             mirror's addresses go there (BASES live). --no-mirror leaves that one out of use (tools/patch_floor_mirror_off.py),
+             without the .live.json; tools/floor_choice.py passes it.
 """
 import argparse
 import hashlib
@@ -167,6 +168,7 @@ import patch_floor_looper  # noqa: E402
 import patch_floor_menu  # noqa: E402
 import patch_floor_midi  # noqa: E402
 import patch_floor_mirror  # noqa: E402
+import patch_floor_mirror_off  # noqa: E402
 import patch_floor_nam_title  # noqa: E402
 import patch_floor_overload  # noqa: E402
 import patch_floor_phones  # noqa: E402
@@ -315,6 +317,7 @@ def main():
     ap.add_argument("base", help="a pinned base image (.hxf): the Floor's stock file or the HX Unbound Floor base")
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--features", default=os.environ.get("HX_FLOOR_FEATURES", ""))
+    ap.add_argument("--no-mirror", action="store_true", help="the Unbound base without its own screen mirror")
     a = ap.parse_args()
     base_name, base = base_of(a.base)
     names = with_menu([n for n in a.features.split(",") if n])
@@ -328,6 +331,9 @@ def main():
     LIVE.clear()
     LIVE.update(base.get('live', {}))
     data = overlay(data, names)
+    if a.no_mirror and "live" in base:
+        data = patch_floor_mirror_off.patch(data, base["live"]["mirror"])
+        LIVE.clear()
     work = a.out + ".l6ia"
     open(work, "wb").write(data)
     try:
