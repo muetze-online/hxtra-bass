@@ -51,7 +51,7 @@ A knob on path A's Output block that adds the unprocessed input under the proces
 
 - The knob: a new parameter on `HelixStomp_AppDSPFlowOutputMain` (model 856, slots 1 Pan, 2 Level −120..20, 3 select) as a copy of Level (`patch_teemah.e3_add_param`), default at the bottom (Off).
 - HX Edit's `Helix.sym` lists the model with `[ "pan", "gain", "select" ]`, and `HelixModelDefs.bin` and `HX_ModelCatalog` have entries for it, so `tools/hxedit_patch.py`'s per-model path can add a fourth value. Whether HX Edit's Output inspector shows it is not checked.
-- A preset with the knob loaded on stock firmware: the unit drops a whole preset when a block carries more values than it knows (`tools/hxedit_patch.py`'s docstring), so such presets are lost on stock, as other HXtra knobs are ("Back up your presets").
+- A preset with the knobs on stock firmware [verified on unit, 2027-01-01: stock 3.80.0 run from RAM on an HX Stomp; presets read back from a LoXtra build (six Output values) and written into the edit buffer with `hx_ctl.py` (`0x15`), nothing saved]: it opens with all its blocks, and the Output reads back with its two stock values. DI Blend −10 dB, DI Blend −10 dB with DI Delay 12.5 ms, and both knobs on the Snapshots controller gave the same; the controller assignments stay in the preset. The same preset with a compressor that holds added knobs opened with no blocks: stock drops a whole preset for a *block* with more values than it knows (`tools/hxedit_patch.py`'s docstring), not for the Output. HXtra found the same for its one knob ([#546](https://github.com/wisemandenny/hxtra/pull/546)). Not tried: loading such a preset from the unit's storage, changing snapshots with the knobs assigned.
 
 ## Room [verified offline, `tools/block3.py`, 2026-12-17]
 
