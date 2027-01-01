@@ -36,7 +36,6 @@ import floor_block
 import floor_sharc
 import kit_patch_amp as kp
 import l6ia
-import m4asm
 import patch_amp as pa
 import patch_floor_gr
 import patch_floor_inst_level
@@ -242,7 +241,7 @@ def level_function(rd):
     got = rd(site, 8)
     if got[:4] != jump(0)[:4]:
         return 0
-    code, sym = m4asm.assemble_module(il.SRC)
+    code, sym = il.assemble()
     base = (struct.unpack('<I', got[4:])[0] & ~1) - sym[entry]
     if rd(base + sym['level'], sym['put'] - sym['level']) != code[sym['level']:sym['put']]:
         raise SystemExit(f'patch_floor_iometer.py: {site:#x} jumps to {base + sym[entry]:#x}, not Instrument Level')

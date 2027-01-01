@@ -10,11 +10,12 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2027-01-01
 
+- **LoXtra Edit's Global Settings window names the instruments** (`src/hxedit/settings_window.m`, `src/m4/inst_names_usb.inc`), on the HX Stomp and the Helix Floor: a field Name beside each Inst Level, and Active Instr. lists the names. **Back Up…** and **Restore…** carry them; before, a restore left the names on the unit as they were, against what [docs/hx-edit.md](docs/hx-edit.md#global-settings-on-the-mac) said, and a backup from before the first name was refused on the HX Stomp once one was given. Type them one after the other: the window sends each in turn, about a second apart. It needs firmware with this change and a copy made with it. Ran on an HX Stomp and a Helix Floor (base with NAM) with the firmware started from RAM; that the names outlast a restart with the firmware installed is not checked yet, and the Floor build without NAM is checked offline only.
 - **Two more Hang Guard fixes from upstream's `next`** ([hang-guard.md](docs/research/features/hang-guard.md)), in every build and without a setting; both are faults of the stock firmware:
   - **Storing IRs right after power-on no longer restarts the HX Stomp** ([#531](https://github.com/wisemandenny/hxtra/pull/531) by julianoAffonso): two messages to the DSP could mix. HX Stomp only.
   - **A computer that keeps the unit's messages open without reading them no longer restarts it** ([#530](https://github.com/wisemandenny/hxtra/pull/530)): the unit keeps the message for later. HX Stomp and HX Stomp XL.
   - The Helix Floor has neither yet.
-- **README: which presets open empty on stock firmware** follows the check on a unit in [#546](https://github.com/wisemandenny/hxtra/pull/546): a preset saved with a knob LoXtra adds to a stock block, even at Off.
+- **README and features page (all ten languages): which presets open empty on stock firmware** follows the check on a unit in [#546](https://github.com/wisemandenny/hxtra/pull/546): a preset saved with a knob LoXtra adds to a stock block, even at Off.
 
 ## 2026-12-31
 
