@@ -23,7 +23,6 @@ ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
 import kit_patch_amp as kp  # noqa: E402
-import m4asm  # noqa: E402
 import floor_images as fi  # noqa: E402
 import floor_setting_ids as ids  # noqa: E402
 import patch_dist as pd  # noqa: E402
@@ -330,7 +329,7 @@ def test_reset_behind_instrument_level(m4emu, tmp_path, base):
     out = str(tmp_path / 'out.hxf')
     fi.built(base, out, 'dist_mix,auto_gain,inst_level')
     image = Image(kp.load_l6ia_from_any(out)[0])
-    code, sym = m4asm.assemble_module(il.SRC)
+    code, sym = il.assemble()
     first = fm.offset(image.e0, RESET, 8)
     at = fm.offset(image.e0, struct.unpack_from('<I', image.e0, first + 4)[0] & ~1, 16)
     assert image.e0[at:at + 16] == code[sym['il_reset']:sym['il_reset'] + 16]

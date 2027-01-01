@@ -5,7 +5,8 @@ sends the sum (at most +20 dB) to the app's inputGain.0 and .1, which the stock 
 source is the instrument input; Return and USB stay at 0 dB (docs/research/features/inst-level.md).
 
 A press on Active Instr. opens the stock name editor for the picked instrument (src/m4/inst_names.s): eight characters, shown as
-its choices and kept in records of the main settings store (setting_ids.INST_NAMES).
+its choices and kept in records of the main settings store (setting_ids.INST_NAMES). A command of HX Edit's editor service reads
+and sets them too (src/m4/inst_names_usb.inc), for the Global Settings window of a patched HX Edit.
 
 One virtual ID serves the seven levels: its table entry in src/m4/virtual_settings.s names a container and a first bit, and
 inst_level.s points it at the picked instrument's field. tools/setting_ids.py holds the seven fields (FIELDS)."""
@@ -13,6 +14,7 @@ import struct
 
 import patch_menu as pm
 import setting_ids
+import usb_commands
 from features import Setting, io_meter
 
 FLAG = 'HX_INST_LEVEL'
@@ -58,6 +60,8 @@ SHOW_VIEW, SHOW_PANEL = 0x28d96320, 0x28d9638c
 CHAR_SET_LIT = 0x28dcb004           # points at the editor's 81 characters
 CHAR_SET = b' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_+=!@#$&()?:\'",./'
 PARAM_FIND, PARAM_SEND = 0x28df35a0, 0x28df35e8
+REGISTER_ALL_CALL, REGISTER_ALL = 0x28d96adc, 0x28e1661c           # the boot's call of the editor's command registrations
+NO_PARAMS, SEND = 0x28e19204, 0x28e15b30                            # the check of a command without parameters; (stream, seq, status, data, size)
 SETTINGS_CTX, SETTER = 0x28e007ec, 0x28e1f8f4                       # () -> its first argument; (it, ID, {type, value}, source)
 
 
@@ -84,7 +88,8 @@ def inst_inc(level_entry, io_level=0):
 def names_inc(names, char_set, click_stock, key_stock, cursor_stock):
     words = {'SLOT_ID': SLOT_ID | 1, 'EDITOR': EDITOR | 1, 'SET_TEXT': SET_TEXT | 1, 'SHOW_VIEW': SHOW_VIEW | 1,
              'SHOW_PANEL': SHOW_PANEL | 1, 'CLICK_STOCK': click_stock | 1, 'KEY_STOCK': key_stock | 1,
-             'CURSOR_STOCK': cursor_stock | 1, 'GET_VALUE': pm.GET_VALUE | 1, 'NAMES': names, 'CHAR_SET': char_set, 'UNSAVED': pm.VIRTUAL_ADDRESSES['DIRTY'],
+             'CURSOR_STOCK': cursor_stock | 1, 'GET_VALUE': pm.GET_VALUE | 1, 'NAMES': names, 'CHAR_SET': char_set,
+             'REGISTER': usb_commands.REGISTER | 1, 'NO_PARAMS': NO_PARAMS | 1, 'SEND': SEND | 1, 'UNSAVED': pm.VIRTUAL_ADDRESSES['DIRTY'],
              'RECORDS_FIRST': pm.VIRTUAL_ADDRESSES['RECORDS'] + 40 * setting_ids.INST_NAMES.start + 8}
     return ''.join(f'.equ {name}, {value:#x}\n' for name, value in words.items())
 
@@ -105,7 +110,7 @@ def apply(p):
     click = p.own_entry(CLICK, CLICK_STOCK, "a knob's press in Global Settings")
     key = p.own_entry(KEY, KEY_STOCK, "the name editor's buttons")
     cursor = p.own_entry(CURSOR, CURSOR_STOCK, "the name editor's cursor")
-    n = p.module(NAMES_MODULE, inc={'inst_names.inc': names_inc(p.value_texts[p.id('inst_level.instrument')], char_set,
+    n = p.module(NAMES_MODULE, inc={'usb.inc': usb_commands.inc('inst_level'), 'inst_names.inc': names_inc(p.value_texts[p.id('inst_level.instrument')], char_set,
                                                                  click.stock, key.stock, cursor.stock)})
     click.to(n['in_click'])
     key.to(n['in_key'])
@@ -114,3 +119,4 @@ def apply(p):
     p.chain_bl(LOAD_CALL, LOAD, after=n['in_loaded'])
     p.chain_bl(RESET_CALL, RESET, after=n['in_reset'])
     p.chain_bl(UPLOAD_TAKEN_CALL, UPLOAD_TAKEN, before=n['in_restored'])
+    p.chain_bl(REGISTER_ALL_CALL, REGISTER_ALL, after=n['nu_register'])

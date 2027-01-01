@@ -5,7 +5,8 @@
 @ holds them: 60 characters in base 81, five to a record, the last four a check. in_save writes them right before each save of
 @ that store, so nothing that changed the records in between counts (a preset from a Helix can); a set that checks out and that
 @ this unit did not write, from a backup restored bit for bit, is taken over instead. Stock HX Edit's restore is none: it sends four of the
-@ twelve as a bool or a float, so the set fails and the unit keeps its names (inst-level.md).
+@ twelve as a bool or a float, so the set fails and the unit keeps its names (inst-level.md). The Global Settings window of a patched
+@ HX Edit reads and sets them with a command of ours, for its name fields and its backups (inst_names_usb.inc).
 .syntax unified
 .thumb
 .include "hxtra.inc"
@@ -156,22 +157,39 @@ show:                               @ (view, panel)
     bx r3
 
 take:                               @ (editor): its name to the instrument's text; an empty one is the default again
-    push {r4, r5, r6, lr}
-    addw r4, r0, #ED_NAME
-    ldr r5, [r0, #ED_INDEX]
-    cmp r5, #INSTRUMENTS
-    bhs 9f
+    addw r1, r0, #ED_NAME
+    ldr r0, [r0, #ED_INDEX]
+    cmp r0, #INSTRUMENTS
+    blo nu_put
+    bx lr
+
+nu_put:                             @ (instrument, NAME_MAX characters): a new name, from the unit's editor or the computer
+    push {r4, lr}
     movs r2, #1
     adr r3, in_named
     strb r2, [r3]
     strb r2, [r3, #1]               @ in_edited: before the text, so a save meanwhile does not take the old names back
-    mov r0, r5
-    mov r1, r4
     bl put_name
     ldr r3, =UNSAVED
     movs r2, #1
     strb r2, [r3]                   @ the save worker writes the main store, and in_save the names before it
-9:  pop {r4, r5, r6, pc}
+    pop {r4, pc}
+
+nu_get:                             @ (instrument, out NAME_MAX + 1 bytes): its name, 0s behind it
+    ldr r3, =NAMES
+    movs r2, #TEXT_STRIDE
+    mla r3, r0, r2, r3
+    movs r2, #0
+    str r2, [r1]
+    str r2, [r1, #4]
+    strb r2, [r1, #NAME_MAX]
+1:  ldrb r0, [r3, r2]
+    cbz r0, 2f
+    strb r0, [r1, r2]
+    adds r2, #1
+    cmp r2, #NAME_MAX
+    blo 1b
+2:  bx lr
 
 put_name:                           @ (instrument, NAME_MAX characters): its text, without the spaces after it
     push {r4, r5, lr}
@@ -389,6 +407,8 @@ check:                              @ (CHARS digits) -> r0 their check, below BA
     udiv r3, r1, r2
     mls r0, r3, r2, r1
     pop {r3, r4, pc}
+
+.include "inst_names_usb.inc"       @ the command that reads and sets them from the computer
 
 HXTRA_SETTING_GET
 .ltorg
