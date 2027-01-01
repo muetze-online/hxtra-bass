@@ -1785,9 +1785,14 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=N
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)
     if sign and layout(app) == 'mac' and sys.platform == 'darwin':
-        subprocess.run(['xattr', '-dr', 'com.apple.quarantine', app], check=False)
-        subprocess.run(['codesign', '--force', '--deep', '-s', '-', app], check=True, capture_output=True)
-        subprocess.run(['codesign', '--verify', '--deep', app], check=True, capture_output=True)
+        try:
+            subprocess.run(['xattr', '-dr', 'com.apple.quarantine', app], check=False)
+            subprocess.run(['codesign', '--force', '--deep', '-s', '-', app], check=True, capture_output=True)
+            subprocess.run(['codesign', '--verify', '--deep', app], check=True, capture_output=True)
+        except BaseException:                             # the note is sealed with the rest, so it is written before: not signed,
+            with open(mk, 'w') as f:                      # the copy is no finished one either
+                json.dump({**note, 'unfinished': True}, f, indent=1)
+            raise
     return plan
 
 

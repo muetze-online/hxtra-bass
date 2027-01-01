@@ -1305,6 +1305,24 @@ def test_a_finished_copy_is_not_unfinished(app):
     assert 'unfinished' not in json.loads((app / 'Contents' / 'Resources' / hp.MARKER).read_text())
 
 
+def test_a_copy_that_could_not_be_signed_is_no_finished_one(app, monkeypatch):
+    """The note is written before the signing, which seals it. When the signing fails, a second run does not take the copy for
+    patched with nothing left to do."""
+    def run(cmd, **k):
+        if cmd[0] == 'codesign':
+            raise subprocess.CalledProcessError(1, cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+    d = app.parent
+    with monkeypatch.context() as m:
+        m.setattr(hp.sys, 'platform', 'darwin')
+        m.setattr(hp.subprocess, 'run', run)
+        with pytest.raises(subprocess.CalledProcessError):
+            hp.patch_app(str(app), str(d / 'image.hxf'), str(d / 'stock.hxf'), sign=True, log=lambda *a: None)
+    assert json.loads((app / 'Contents' / 'Resources' / hp.MARKER).read_text())['unfinished'] is True
+    with pytest.raises(hp.PatchError, match='half patched'):
+        patch(app)
+
+
 def test_rows_noted(app, monkeypatch):
     """An image that takes both block rows: the state is noted, and a copy from before that is told to be made anew."""
     monkeypatch.setattr(hp, 'takes_rows', lambda hxf: True)
