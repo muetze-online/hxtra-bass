@@ -82,6 +82,7 @@ class Layout:
     label_up: bool = True
     floats: bool = True     # a record of virtual settings is a float until HXtra stores in it (an int below 2^25 from then on)
     skip: tuple = ()        # settings that belong to the preset, not to the unit
+    tags: int = 0           # a literal: -> u32 tags of the texts of a parameter's numbers, the number 0's at [9]; 0 where the menu has every text itself
     extra: tuple = ()       # (container, first bit, name, the virtual ID it is like): fields without an ID
 
 
@@ -106,7 +107,7 @@ def layouts():
 FLOOR = Layout('Helix Floor', 0x210001, 0x10088a30, lookup=0x280c2cd8, slots=6, label=0x28094020, limits=0x2814ea2c, limits_of=0x28150be8, get=0x28150828,
                text=0x280941c0, text_len=33, io_keys=0x28151790, params=4, store=0x284e80ac, containers=(57, 61, 62), counts=0x280c301c,
                titles=0x280c2f54, last=5, stubs=(0x2808ee38, 0x2808ee44, 0x10089148, 0x10089168, 0x2809305c), title_at=0x280cd274,
-               label_up=False, floats=False, skip=(124,))
+               label_up=False, floats=False, skip=(124,), tags=0x28123074)
 
 
 class Unit:
@@ -225,9 +226,24 @@ class Unit:
         self.write(at, struct.pack('<2I', INT, value & 0xffffffff))
 
 
+KIND, LOWEST = 0x1e, 0x3d                       # tags of a parameter's texts: what it is (UNITS, or a list), and the text at its minimum
+UNITS = {'hz': 'Hz', 'db': 'dB'}
+
+
+def _io_texts(unit, params, at):
+    """{tag: text} that the parameter record AT in PARAMS has: {tag, 7, string} each. The unit takes them from there by way of an
+    object it makes at its start, which is why its own function gives none here."""
+    from features.real_names import strings
+    count, first = struct.unpack_from('<2I', params, at)
+    if not unit.layout.tags or first + 12 * count > len(params):
+        return {}
+    names = strings(params)
+    return {tag: names[n] for tag, kind, n in struct.iter_unpack('<3I', params[first:first + 12 * count]) if kind == 7 and n < len(names)}
+
+
 def _io_limits(unit, params):
-    """{ID: (type, min, max, default)} of the I/O settings that set a parameter, from its 32-byte record in the entry PARAMS: {display
-    count and offset, name, type, handle, min, max, default}. A name can have an older record too; the last one is the unit's."""
+    """{ID: (type, min, max, default, where its record is)} of the I/O settings that set a parameter, from its 32-byte record in the
+    entry PARAMS: {display count and offset, name, type, handle, min, max, default}. A name can have an older record too; the last one is the unit's."""
     out = {}
     for i, key in enumerate(struct.unpack('<15i', unit.read(unit.layout.io_keys, 60))):
         if key < 0:
@@ -241,7 +257,7 @@ def _io_limits(unit, params):
                 low, high, default = (unit.number(kind, w) for w in (low, high, default))
                 high = 1 if kind == BOOL else high
                 if low < high and low <= default <= high and abs(low) < 1e4 and abs(high) < 1e4:
-                    out[0x96 + i] = kind, low, high, default
+                    out[0x96 + i] = kind, low, high, default, at
     return out
 
 
@@ -309,7 +325,8 @@ def _titles(unit, category, page):
 def catalog_of(entry0, params, layout):
     """The settings of an image as {'device', 'device_id', 'floats', 'pages': [{'title', 'items': [...]}], 'containers',
     'float_or_int' (the records that are a float until HXtra stores in them)}. An item has 'id', 'name', 'type', 'min', 'max', 'default'
-    and, but for a float, 'choices' [[value, text], ...], else 'unit'. One in bits of a record also has 'field' [record, first bit,
+    and, but for a float, 'choices' [[value, text], ...], else 'unit' and, if the unit has a text for the minimum, 'low_text'. 'untold' marks
+    one whose texts were not found: its choices are bare numbers, or its unit is missing. One in bits of a record also has 'field' [record, first bit,
     bits], 'reads' (the value of each stored number) and 'stores' (of each choice).
     An image whose instruments' names the computer can set has 'names' (_names)."""
     unit = Unit(entry0, layout)
@@ -328,7 +345,7 @@ def catalog_of(entry0, params, layout):
                 sid = unit.slot(category, page, slot)
                 if sid not in seen:
                     seen.add(sid)
-                    pages[-1]['items'].append(_item(unit, sid, io))
+                    pages[-1]['items'].append(_item(unit, sid, io, params))
     if not layout.floats:
         for page in pages:
             page['items'] = _floor_instruments(page['items'])
@@ -366,19 +383,32 @@ def _names(pages, layout):
             'records': list(setting_ids.INST_NAMES) if layout.floats else []}
 
 
-def _item(unit, sid, io):
+def _item(unit, sid, io, params):
+    at = None
     if 0x96 <= sid <= 0xa4:
         if sid not in io:
             raise SettingsError(f'no limits for I/O setting {sid}')
-        kind, low, high, default = io[sid]
+        kind, low, high, default, at = io[sid]
     else:
         kind, low, high, default = unit.limits(sid)
     item = {'id': sid, 'name': _name(unit.label(sid), unit.layout.label_up), 'type': TYPES[kind], 'min': low, 'max': high, 'default': default}
     if kind == FLOAT:
-        item['unit'] = 'dB' if (unit.text(sid, kind, low) or '').endswith('dB') else ''
+        text = unit.text(sid, kind, low)
+        texts = {} if text or at is None else _io_texts(unit, params, at)
+        item['unit'] = UNITS.get(texts.get(KIND), '') if texts else 'dB' if (text or '').endswith('dB') else ''
+        if LOWEST in texts:
+            item['low_text'] = texts[LOWEST]
+        if not text and not item['unit']:
+            item['untold'] = True
     elif 0 <= high - low < MOST:
         texts = [[v, unit.text(sid, kind, v)] for v in range(low, high + 1)]
-        item['choices'] = [t for t in texts if t[1] is not None] or [[v, str(v)] for v, _ in texts]
+        if at is not None and all(t is None for _, t in texts):
+            told = _io_texts(unit, params, at)
+            tags = unit.word(unit.layout.tags) if told else 0
+            texts = [[v, told.get(unit.word(tags + 4 * (v + 9))) if told else None] for v, _ in texts]
+        item['choices'] = [t for t in texts if t[1] is not None]
+        if not item['choices']:
+            item['choices'], item['untold'] = [[v, str(v)] for v, _ in texts], True
     else:
         item['choices'] = []
     return item
@@ -563,7 +593,7 @@ def main(argv=None):
         print(page['title'])
         for item in page['items']:
             texts = [t for _, t in item.get('choices', [])]
-            shown = ', '.join(texts if len(texts) < 13 else texts[:2] + ['...', texts[-1]]) or f'{item["min"]:g} to {item["max"]:g} {item["unit"]}'
+            shown = ', '.join(texts if len(texts) < 13 else texts[:2] + ['...', texts[-1]]) or f'{item.get("low_text") or format(item["min"], "g")} to {item["max"]:g} {item["unit"]}'
             print(f'  {item["name"]}: {shown}')
     return 0
 
