@@ -452,6 +452,13 @@ static NSString *error_text(int rc, NSString *device) {
 @interface HXNameFormat : NSFormatter                               // lets only a name of an instrument be typed
 @property NSDictionary *catalog;
 @end
+// VALUE as a number field shows it: the unit's own text at the minimum if it has one (Mic In Low Cut's Off), a frequency without ".0"
+static NSString *shown_number(NSDictionary *item, double value) {
+    if (item[@"low_text"] && value < [item[@"min"] doubleValue] + 0.001) return item[@"low_text"];
+    NSString *text = [NSString stringWithFormat:@"%.1f", value];
+    return [item[@"unit"] isEqual:@"Hz"] && [text hasSuffix:@".0"] ? [text substringToIndex:text.length - 2] : text;
+}
+
 @implementation HXNameFormat
 - (NSString *)stringForObjectValue:(id)v { return [v isKindOfClass:NSString.class] ? v : @""; }
 - (BOOL)getObjectValue:(id *)v forString:(NSString *)s errorDescription:(NSString **)e { *v = s; return YES; }
@@ -469,6 +476,7 @@ static NSString *error_text(int rc, NSString *device) {
 @property NSScrollView *scroll;
 @property NSTextField *status;
 @property NSButton *backUp, *restore;
+@property (nonatomic) CGFloat width;                                // of every list and number field
 @property NSInteger shown;                                          // the page drawn
 @property NSArray *half;                                            // an entry half typed whose field let go of it: action, tag, text (null: as drawn), selection
 @property (nonatomic) BOOL resting;                                 // the unit takes over a change: ask it nothing, and the page is locked
@@ -725,6 +733,17 @@ static NSString *error_text(int rc, NSString *device) {
     }
 }
 
+- (CGFloat)width {                                                  // the widest list's of all pages, a name of eight broad letters in it
+    if (_width) return _width;
+    NSPopUpButton *b = [NSPopUpButton new];
+    NSMutableSet *titles = [NSMutableSet setWithArray:self.catalog[@"names"] ? @[@"WWWWWWWW"] : @[]];
+    for (NSDictionary *page in self.catalog[@"pages"])
+        for (NSDictionary *item in page[@"items"])
+            for (NSArray *choice in item[@"choices"]) [titles addObject:choice[1]];
+    for (NSString *title in titles) [b.menu addItem:[[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""]];
+    return _width = ceil(MAX(b.intrinsicContentSize.width, 80));
+}
+
 - (void)showPage {
     BOOL stays = self.shown == self.pages.selectedRow;
     NSTextField *edited = self.edited;
@@ -756,7 +775,10 @@ static NSString *error_text(int rc, NSString *device) {
             b.action = @selector(picked:);
             b.enabled = value != nil;
             b.tag = tag;
+            [b.widthAnchor constraintEqualToConstant:self.width].active = YES;
             control = b;
+            if (item[@"instruments"])                               // once, above the names: beside each it would not fit in the window
+                control = [NSStackView stackViewWithViews:@[b, [NSTextField labelWithString:[NSString stringWithFormat:@"Names: up to %d characters", NAME_LENGTH]]]];
             if (item[@"instrument"]) {
                 int n = [item[@"instrument"] intValue];
                 NSTextField *f = [NSTextField textFieldWithString:all && n < (int)self.names.count ? self.waiting[@(n)] ?: self.names[n] : @""];
@@ -775,15 +797,16 @@ static NSString *error_text(int rc, NSString *device) {
                 control = [NSStackView stackViewWithViews:@[b, [NSTextField labelWithString:@"Name"], f]];
             }
         } else {
-            NSTextField *f = [NSTextField textFieldWithString:value ? [NSString stringWithFormat:@"%.1f", value.doubleValue] : @""];
+            NSTextField *f = [NSTextField textFieldWithString:value ? shown_number(item, value.doubleValue) : @""];
             [f.cell setRepresentedObject:f.stringValue];
-            [f.widthAnchor constraintEqualToConstant:80].active = YES;
+            [f.widthAnchor constraintEqualToConstant:self.width].active = YES;
             f.target = self;
             f.action = @selector(typed:);
             f.enabled = value != nil;
             f.tag = tag;
             [f.cell setSendsActionOnEndEditing:YES];
-            NSString *range = [NSString stringWithFormat:@"%@ (%.0f to %.0f)", item[@"unit"], [item[@"min"] doubleValue], [item[@"max"] doubleValue]];
+            NSString *low = item[@"low_text"] ? [item[@"low_text"] stringByAppendingString:@", "] : @"";
+            NSString *range = [NSString stringWithFormat:@"%@ (%@%.0f to %.0f)", item[@"unit"], low, [item[@"min"] doubleValue], [item[@"max"] doubleValue]];
             control = [NSStackView stackViewWithViews:@[f, [NSTextField labelWithString:range]]];
         }
         [rows addObject:@[name, control]];
@@ -815,12 +838,15 @@ static NSString *error_text(int rc, NSString *device) {
 - (void)typed:(NSTextField *)f {
     NSDictionary *item = self.items[f.tag];
     NSNumber *was = self.all ? value_of(item, records(self.all), self.catalog) : nil;
+    NSString *text = [f.stringValue stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+    BOOL lowest = item[@"low_text"] && [text caseInsensitiveCompare:item[@"low_text"]] == NSOrderedSame;
     NSScanner *s = [NSScanner scannerWithString:[f.stringValue stringByReplacingOccurrencesOfString:@"," withString:@"."]];
     double v;
-    BOOL fits = [s scanDouble:&v] && s.atEnd && v >= [item[@"min"] doubleValue] && v <= [item[@"max"] doubleValue];
+    if (lowest) v = [item[@"min"] doubleValue];
+    BOOL fits = lowest || [s scanDouble:&v] && s.atEnd && v >= [item[@"min"] doubleValue] && v <= [item[@"max"] doubleValue];
     if (!was) return;
     if (!fits) NSBeep();
-    if (!fits || fabs(v - was.doubleValue) < 0.05) { f.stringValue = [NSString stringWithFormat:@"%.1f", was.doubleValue]; return; }
+    if (!fits || fabs(v - was.doubleValue) < 0.05) { f.stringValue = shown_number(item, was.doubleValue); return; }
     f.action = nil;                                                 // typed to the end: nothing to go on with when the page is drawn anew
     [self set:item to:v];
     f.action = @selector(typed:);

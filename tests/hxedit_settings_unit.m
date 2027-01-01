@@ -12,7 +12,7 @@
 // turn PAGE (the user goes to that page while the unit takes over the next change); wait SECONDS (of the unit's time); menu TITLE|TITLE|... (a
 // menu bar whose Window menu has these items, - is a line; the answer's "menu" has them with the window's own).
 // After each a line of JSON: the status line, an alert, the writes, the unit's settings, the page's values, how often the unit was
-// asked for all settings, how many of the page's controls can be used ("usable") and how many could at any time while the unit took over
+// asked for all settings, how wide the page's lists and numbers are ("widths"), the page's texts ("labels"), whether it fits in the window's width ("fits"), how many of the page's controls can be used ("usable") and how many could at any time while the unit took over
 // a change ("loose"), and how often it was asked something while it still took over a change (that hangs an HX Stomp).
 // How long the unit takes is this file's own, not the window's: a window that waits less than that is caught. The times are a guess
 // too (no unit was measured), a little below what the window waits. Both run at a tenth of their time.
@@ -103,6 +103,13 @@ static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply)
 - (NSURL *)safetyFolder { return self.folder; }
 - (void)alert:(NSString *)title text:(NSString *)text { self.alerted = [NSString stringWithFormat:@"%@: %@", title, text]; }
 @end
+
+static NSArray<NSString *> *labels_of(NSView *v) {
+    if ([v isKindOfClass:NSTextField.class] && ![(NSTextField *)v isEditable]) return @[[(NSTextField *)v stringValue]];
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSView *s in v.subviews) [out addObjectsFromArray:labels_of(s)];
+    return out;
+}
 
 static int usable(NSView *v, id target) {
     NSControl *c = (NSControl *)v;
@@ -196,9 +203,15 @@ int main(int argc, char **argv) {
             else if (!strncmp(line, "off", 3)) { offline = 1; [w refresh:nil]; }
             NSMutableArray *values = [NSMutableArray array];
             for (NSDictionary *i in w.items) [values addObject:(w.all ? value_of(i, records(w.all), w.catalog) : nil) ?: NSNull.null];
+            [w.window layoutIfNeeded];
+            NSMutableArray *widths = [NSMutableArray array];        // of the page's lists and numbers
+            for (int i = 0; i < (int)w.items.count; i++) {
+                NSView *c = [w control:@selector(picked:) tag:i] ?: [w control:@selector(typed:) tag:i];
+                [widths addObject:@([c alignmentRectForFrame:c.frame].size.width)];
+            }
             NSMutableArray *titles = [NSMutableArray array];
             for (NSMenuItem *i in shown.itemArray) [titles addObject:i.separatorItem ? @"-" : i.title];
-            NSDictionary *out = @{@"menu": titles, @"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"names": w.names ?: @[], @"typing": [w.window.firstResponder isKindOfClass:NSText.class] ? @[@([(id)[(NSText *)w.window.firstResponder delegate] tag]), [(NSText *)w.window.firstResponder string]] : @[], @"rows": w.rows, @"tip": [[w control:@selector(named:) tag:0] toolTip] ?: @"", @"early": @(early), @"reads": @(reads), @"loose": @(loose), @"usable": @(usable(w.scroll.documentView, w)),
+            NSDictionary *out = @{@"menu": titles, @"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"names": w.names ?: @[], @"typing": [w.window.firstResponder isKindOfClass:NSText.class] ? @[@([(id)[(NSText *)w.window.firstResponder delegate] tag]), [(NSText *)w.window.firstResponder string]] : @[], @"rows": w.rows, @"widths": widths, @"labels": labels_of(w.scroll.documentView), @"fits": @(w.scroll.documentView.fittingSize.width <= w.scroll.contentView.bounds.size.width), @"tip": [[w control:@selector(named:) tag:0] toolTip] ?: @"", @"early": @(early), @"reads": @(reads), @"loose": @(loose), @"usable": @(usable(w.scroll.documentView, w)),
                                   @"unit": [unit base64EncodedStringWithOptions:0]};
             printf("%s\n", [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] encoding:NSUTF8StringEncoding].UTF8String);
         }
