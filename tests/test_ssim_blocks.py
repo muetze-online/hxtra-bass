@@ -170,4 +170,4 @@ def test_random_code_ends_in_the_same_state(part, dma, monkeypatch):
         got, _ = outcome(seed, words, dma, True, monkeypatch)
         assert got == want or stepped.unclear, f"seed {seed}: {[f'{w:012x}' for w in words]}"
         whole += type(want) is tuple and not stepped.signalling
-    assert whole > 60 and len(ssim_blocks.MADE) > made + 200         # it did run to the end, and as functions
+    assert whole > 120 and len(ssim_blocks.MADE) > made + 200         # it did run to the end, and as functions

@@ -12,7 +12,7 @@ import patch_menu as pm
 import usb_commands
 from features import hxedit_snapshots as hs, more_snapshots as ms
 from firmware import branch_target, built
-from test_hxedit_snapshots import A, B, HEADER, STREAM, USB_REGISTER, Six, entry, fields, rec, section
+from test_hxedit_snapshots import A, B, HEADER, NAME, STREAM, USB_REGISTER, Six, entry, fields, rec, section
 from test_more_snapshots import ENGINE, IDS, MGR, MODS, OPEN, REC, head, module_of
 
 LIB, HANDLE, H_POS = hs.LIB_STATE, hs.LIB_STATE + 0xc, 0x44
@@ -323,6 +323,33 @@ def refused():
     yield 'more than the buffer holds', preset_file(six, filler(FILE_MAX - 15 - len(preset_file(six, filler(0)))))
 
 
+def long_entries(n):
+    """Bank B's three entries in n bytes: the first with a name longer than the unit keeps, a str16."""
+    pad = n - sum(map(len, E[3:])) - 2
+    name = B[0][NAME:NAME + 10].split(b'\0')[0]
+    head, rest = E[3].split(bytes([0xa0 | len(name)]) + name)
+    size = len(name) + pad
+    out = [head + b'\xda' + struct.pack('>H', size) + name + bytes(size - len(name)) + rest, *E[4:]]
+    assert sum(map(len, out)) == n
+    return out
+
+
+@pytest.mark.parametrize('n', [3059, 3060, 3061, 3072])
+def test_whatever_a_write_stores_under_the_key_a_load_takes(files, n):
+    """The key is 12 bytes longer than the entries, and 3072 bytes of entries are the most a write takes: with them too the preset
+    comes back with bank B, by a load and by HX Edit's read, and is not stored with a key that nothing reads."""
+    rest = long_entries(n)
+    stored, result = files.put(preset_file(section(4, E[:3] + rest), NAMES))
+    assert result == 0 and stored == preset_file(section(1, E[:3]), NAMES + our_key(rest, 1))
+    assert files.load(stored) == 0
+    assert [fields(r) for r in files.shadow()] == [fields(r) for r in B] and files.mgr.data(1) == 1
+    assert files.get(stored) == preset_file(section(4, E[:3] + rest), NAMES + our_key(rest, 1))
+
+
+def test_a_write_with_longer_entries_is_refused(files):
+    assert files.put(preset_file(section(0, E[:3] + long_entries(3073)))) == (b'', REFUSED) and files.events == ['abort']
+
+
 @pytest.mark.parametrize('what, file', list(refused()), ids=[w for w, _ in refused()])
 def test_a_write_the_feature_cannot_cut_is_refused(files, what, file):
     """Nothing of it reaches the storage, so no file there lists more than three."""
@@ -463,7 +490,7 @@ def test_a_file_read_and_written_back_as_it_is_does_not_grow(files, tail):
     stored, result = files.put(six)
     assert result == 0 and files.get(stored) == files.get(files.put(files.get(stored))[0])
     assert len(files.put(files.get(stored))[0]) == len(stored) and files.load(stored) == 0
-    assert [fields(r) for r in files.shadow()] == [fields(r) for r in (B if tail[:1] == b'\x64' else A[:0] + B)]
+    assert [fields(r) for r in files.shadow()] == [fields(r) for r in B]
 
 
 @pytest.mark.parametrize('command, ours, stock', [('sf_get', 0x1f, 4), ('sf_put', 0x20, 5), ('sf_put_named', 0x26, 8)])
@@ -487,7 +514,8 @@ def test_build_hooks_the_librarian_for_six(m4emu):
     snaps = module_of(read, msym)
     code, sym = m4emu.assemble(hs.MODULE, MODS, IDS, inc={'six.inc': hs.six_inc(lambda s: snaps + msym[s])})
     module = branch_target(hs.WRITER_CALL, read(hs.WRITER_CALL, 4)) - sym['six_write']
-    hooks = ((hs.LENGTH_CALL, 'sf_length'), (hs.READ_CALL, 'sf_read'), *((site, 'sf_write') for site in hs.WRITE_CALLS))
+    hooks = ((hs.LENGTH_CALL, 'sf_length'), (hs.READ_CALL, 'sf_read'), *((site, 'sf_write') for site in hs.WRITE_CALLS),
+             (hs.NAME_CALL, 'sf_name'))
     assert [branch_target(s, read(s, 4)) for s, _ in hooks] == [module + sym[h] for _, h in hooks]
     assert read(module + sym['sf_data'], 64) == bytes(64)
 
@@ -496,5 +524,6 @@ def test_build_hooks_the_librarian_for_six(m4emu):
 def test_a_build_without_the_feature_keeps_the_librarians_calls():
     read, on = built({'HX_MORE_SNAPSHOTS': '1'})
     assert 'hxedit_snapshots' not in on
-    for site, target in ((hs.LENGTH_CALL, hs.FILE_LENGTH), (hs.READ_CALL, hs.FILE_READ), *((s, hs.FILE_WRITE) for s in hs.WRITE_CALLS)):
+    for site, target in ((hs.LENGTH_CALL, hs.FILE_LENGTH), (hs.READ_CALL, hs.FILE_READ), *((s, hs.FILE_WRITE) for s in hs.WRITE_CALLS),
+                         (hs.NAME_CALL, hs.NAME_SET)):
         assert branch_target(site, read(site, 4)) == target

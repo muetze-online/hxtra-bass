@@ -1,6 +1,7 @@
 """Tests of hxedit_irnames on made-up programs with the instructions it looks for (Mac, both codes, and Windows), and with
 HX_EDIT_APP and HX_EDIT_EXE set (see tests/test_hxedit_rows.py) on the real ones, only read: there the changed instructions
-also run in an emulator."""
+also run in an emulator. The made-up ones are built from the patcher's own patterns: they test the mechanics; only the tests on
+the real programs pin the bytes."""
 import json
 import os
 import struct
