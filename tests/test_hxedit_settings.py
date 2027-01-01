@@ -272,7 +272,7 @@ def test_restore_of_a_record_without_hxtra_values_writes_the_defaults(window, tm
 
 
 @mac
-@pytest.mark.parametrize('held', [0.0, 0.5, -3.0])
+@pytest.mark.parametrize('held', [0.0, 0.5, -3.0, 2.0, float(ONE)])
 def test_a_record_that_is_no_int_holds_no_bits(window, tmp_path, held):
     """The unit reads such a record as unset, whatever it holds (value in src/m4/virtual_settings.s, test_virtual_settings.py's
     test_get_reads_defaults_while_the_container_is_unset); only HX Edit's upload makes an int of a whole float, and that record
@@ -284,6 +284,13 @@ def test_a_record_that_is_no_int_holds_no_bits(window, tmp_path, held):
                              'settings': base64.b64encode(pack(a_unit(c114=held))).decode()}))
     got = window(a_unit(c114=5), f'restore {f}', 'show 1 /dev/null')
     assert not got[0]['writes'] and (2, 114, int, 5) in unpack(got[0]['unit']) and got[1]['values'] == [0, 0, 0]
+
+
+@mac
+def test_a_change_leaves_the_others_of_a_record_that_is_no_int_unset(window):
+    """The unit read A and B of such a record as their defaults. A change of A does not set B to what the float would hold as bits."""
+    got, = window(a_unit(c105=float(0x35)), 'set 1 0 9')
+    assert (2, 105, int, 9) in unpack(got['unit']) and got['values'] == [9, 0, 0]
 
 
 def backup(stores, **more):

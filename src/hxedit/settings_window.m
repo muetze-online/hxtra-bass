@@ -329,13 +329,12 @@ static NSArray<HXRecord *> *differences(NSData *a, NSData *b, int only, NSDictio
 
 static const int64_t ONE = 0x1000000;                               // the HX Stomp's record of a virtual setting that would hold 1
 
-// The bits in a virtual setting's record; the record's defaults where HXtra has stored none yet (float 1.0 on the HX Stomp)
+// The bits in a virtual setting's record; the record's defaults where HXtra has stored none yet. On the HX Stomp that is every record
+// that is no int, whatever it holds (float 1.0 from stock): the unit reads it as unset, so the window does
 static uint32_t field_bits(HXRecord *r, NSDictionary *catalog) {
     NSNumber *unset = catalog[@"containers"][@(r.sid).stringValue];
     if (![catalog[@"floats"] boolValue]) return (uint32_t)(int64_t)r.value;
-    if (r.type == 'i') return (uint32_t)(int64_t)r.value & (ONE - 1);
-    if (r.type == 'f' && r.value > 1 && r.value <= ONE && r.value == (int64_t)r.value) return r.value == ONE ? 1 : (uint32_t)r.value;
-    return unset.unsignedIntValue;
+    return r.type == 'i' ? (uint32_t)(int64_t)r.value & (ONE - 1) : unset.unsignedIntValue;
 }
 
 static NSNumber *value_of(NSDictionary *item, NSArray<HXRecord *> *all, NSDictionary *catalog) {
