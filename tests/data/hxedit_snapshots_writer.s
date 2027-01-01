@@ -3,6 +3,8 @@
 @ varying length and a tail of 24 bytes, written in calls that straddle the head's end and the tail's start.
 @ Head: 86 06 cur 07 switches 08 controllers 09 14 0a 93. Entry: 85 00 valid 03 [record byte 0] 04 name 0e renamed 0c colour.
 @ Tail: 0d dc 00 14 and the manager's 20 flags as bools.
+@ Stock's entry is longer, a map of 8 with the footswitches, controllers and blocks (keys 1-3) and the tempo (5), and its name ends
+@ with a 0: tests/test_hxedit_snapshots_stock.py holds the head, list and tail and the keys above against stock's own writer.
 .syntax unified
 .thumb
 .equ REC, 0x260

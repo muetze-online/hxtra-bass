@@ -149,7 +149,7 @@ class Six:
 
     def _parse(self, m):
         """The stock parser (manager, data from the section's key byte, length, flag): the defaults, then what the map gives,
-        entry k into record k whatever k is; -3 for a key it does not know."""
+        entry k into record k whatever k is; -3 for a key it does not know (stock's own: test_hxedit_snapshots_stock.py)."""
         mgr, raw = m.reg('r0'), m.read(m.reg('r1'), m.reg('r2'))
         assert mgr == MGR
         self.parses.append(raw)
@@ -179,7 +179,7 @@ class Six:
                     r = mgr + RECS + REC * k
                     for ek, ev in e.items():
                         if ek == 4:
-                            m.write(r + NAME, ev.ljust(11, b'\0'))
+                            m.write(r + NAME, ev[:10].ljust(11, b'\0'))
                         elif ek in (0, 3, 0xc, 0xe):
                             m.u8(r + {0: VALID, 3: 0, 0xc: COLOUR, 0xe: RENAMED}[ek], int(ev))
                         else:
@@ -633,7 +633,6 @@ def test_build_hooks_the_editor_for_six(m4emu):
 def test_a_build_without_the_feature_keeps_the_stock_calls():
     read, on = built({'HX_MORE_SNAPSHOTS': '1'})
     assert 'hxedit_snapshots' not in on
-    for site, target in ((hs.SERIALIZE_CALL, None), (hs.WRITER_CALL, hs.WRITER), (hs.RECALL_CALL, None), (hs.RENAME_CALL, hs.RENAME),
+    for site, target in ((hs.SERIALIZE_CALL, hs.SERIALIZE), (hs.WRITER_CALL, hs.WRITER), (hs.RECALL_CALL, ms.SELECT), (hs.RENAME_CALL, hs.RENAME),
                          (hs.COLOUR_CALL, hs.COLOUR_SET), (hs.NOTIFY_CUR_CALL, ms.CUR_GET)) + tuple((s, hs.POST) for s in hs.POST_CALLS):
-        if target:
-            assert branch_target(site, read(site, 4)) == target
+        assert branch_target(site, read(site, 4)) == target

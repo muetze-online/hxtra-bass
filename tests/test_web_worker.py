@@ -199,7 +199,7 @@ HXEDIT_RUN = r"""
 
 @needs_node
 @pytest.mark.parametrize('win', [False, True], ids=['mac', 'win'])
-@pytest.mark.parametrize('keep, name, image', [(False, 'my/new.hxf', 'my_new.hxf'), (True, None, 'hxtra.hxf'), (False, 'stock.hxf', 'hxtra.hxf')])
+@pytest.mark.parametrize('keep, name, image', [(False, 'my/new.hxf', 'my_new.hxf'), (True, None, 'loxtra.hxf'), (False, 'stock.hxf', 'loxtra.hxf')])
 def test_worker_patches_hx_edits_files_and_sends_the_changed_ones_back(win, keep, name, image):
     res, exe = ('res/', {'HX Edit.exe': 'MZ'}) if win else ('Contents/Resources/', {'Contents/Info.plist': 'plist'})
     app = '/hxe/HX Edit' if win else '/hxe/HX Edit.app'

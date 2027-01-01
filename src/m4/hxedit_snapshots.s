@@ -381,8 +381,8 @@ six_parse_key:
     beq six_parse_broken
     subs r7, #1
     b six_parse_key
-six_parse_broken:                   @ a section that cannot be walked: a list the parser would take for more than three is cut all
-    cmp r9, #0                      @ the same, and the parser stops at what follows its three
+six_parse_broken:                   @ a section that cannot be walked: a list of 4..15 entries (array16: by its low byte, 16 and
+    cmp r9, #0                      @ more stays as stock reads it) is cut all the same, and the parser stops after three
     beq six_parse_out
     adds r1, r9, #2
     cmp r1, r6
@@ -814,6 +814,8 @@ six_labels:                         @ the labels and rings again, at the next ti
 
 .thumb_func
 .global six_colour
+@ Known limit: the lock is off again before stock's setter runs (it posts to the editor), so a bank change from a footswitch in
+@ between sends the colour to the same number of the other bank.
 six_colour:                         @ in place of set snapshot colour's (0x62) call of the setter (manager, index, colour): 0..5
     adr.w r3, six_data
     ldrb r3, [r3, #DIALECT]
@@ -950,6 +952,8 @@ six_data:                           @ REQ, DIALECT, NEST, BUMPED
 @ with a list of three, the only one the stock parser has room for, and its entries 4..6 under FILE_KEY as they came; a load reads
 @ them into bank B (six_parse_three). The unit's own save writes bank B as More Snapshots' key again and not FILE_KEY. The
 @ librarian's own numbers pass their files as they are.
+@ A write with a name: stock names the preset in the preset list as soon as the place is open, before the file's first byte. For
+@ CMD_FILE_PUT_NAMED the name waits (sf_name) until sf_write has the whole file and takes it; a file refused leaves the list as it is.
 @ The current snapshot of a file read: a save on the unit in bank B flips to bank A for its serializer (snaps_saving), so that
 @ file's blocks hold bank A's snapshot of the same number, and it goes out with that one 0..2 as its current snapshot. HX Edit
 @ takes the current snapshot's values from the blocks; named 3..5, the file would give it bank A's values for a snapshot of bank
@@ -969,6 +973,7 @@ six_data:                           @ REQ, DIALECT, NEST, BUMPED
 .equ FILE_LENGTH, 0x28daa3ed        @ (handle) -> the open file's length
 .equ FILE_READ, 0x28daa269          @ (handle, to, n) -> the bytes read, negative on an error
 .equ FILE_WRITE, 0x28daa369         @ (handle, from, n) -> negative on an error
+.equ NAME_SET, 0x28df0205           @ (setlist, place, name): the preset's name in the preset list, 16 bytes of it, and its event
 .equ REFUSED, -0x2e                 @ the librarian's answer to a file longer than the storage takes
 .equ BANK_KEY, 0x64                 @ More Snapshots' key in a file: "HX6B", 1, 1 for a save in bank B, two spare, bank B's records
 .equ BANK_LEN, 8 + 3 * REC
@@ -980,6 +985,7 @@ six_data:                           @ REQ, DIALECT, NEST, BUMPED
 .equ MAP, 61                        @ the file's map, a fixmap
 .equ S_MODE, 0                      @ in sf_data: one of our three commands runs
 .equ S_SERVE, 1                     @ the sender's reads come from the buffer
+.equ S_NAMED, 2                     @ a name waits for its file
 .equ S_POS, 4                       @ the bytes of it served,
 .equ S_LEN, 8                       @ of all it holds
 .equ S_FILL, 12                     @ the bytes of a file being written that are in the buffer
@@ -1002,7 +1008,9 @@ six_data:                           @ REQ, DIALECT, NEST, BUMPED
 .equ S_OUT_AT, S_FM + FM_SIZE       @ entries 4..6 on their way
 .equ OUT_SIZE, 0xc00                @ three entries of the longest form and the writer's head and tail
 .equ S_STAGE, S_OUT_AT + OUT_SIZE   @ FILE_KEY's data from the file's read to the parser's call
-.equ STAGE_SIZE, 0xc00
+.equ STAGE_SIZE, OUT_SIZE + 12      @ every key sf_three writes: its head and OUT_SIZE of entries
+.equ S_NAME, S_STAGE + STAGE_SIZE   @ the name that waits: its setlist, its place and the name,
+.equ NAME_SIZE, 32                  @ a fixstr's 31 bytes at most and a zero
 
 .equ STREAM_CMD, 0x18               @ in a handler's stream: the command it runs for
 .equ LIB_CMD_GET, 4                 @ stock's numbers of read preset, write preset and write preset with a name
@@ -1059,6 +1067,11 @@ sf_run:                             @ r3 stock's number of the command: the hand
     str r3, [r5, #STREAM_CMD]
     mov.w lr, #1
     strb.w lr, [r4, #S_MODE]
+    ldr r3, =LIB                    @ a transfer's first request: no name waits from one that broke off
+    ldrb r3, [r3]
+    cbnz r3, sf_run_handler
+    strb r3, [r4, #S_NAMED]
+sf_run_handler:
     blx r12
     str r6, [r5, #STREAM_CMD]
     movs r3, #0
@@ -1190,6 +1203,17 @@ sf_write_more:
     ldr r1, [r1, #STORE_MAX]
     cmp r9, r1
     bhi sf_write_refuse
+    ldrb r0, [r4, #S_NAMED]         @ the file is taken: its name into the preset list, before the first byte as stock sets it
+    cbz r0, sf_write_piece
+    movs r0, #0
+    strb r0, [r4, #S_NAMED]
+    bl sf_named
+    mov r2, r0
+    ldr r0, [r2]
+    ldr r1, [r2, #4]
+    adds r2, #8
+    ldr r3, =NAME_SET
+    blx r3
 sf_write_piece:
     cmp.w r9, #0
     beq sf_write_ok
@@ -1211,12 +1235,38 @@ sf_write_ok:
     movs r0, #0
 sf_write_out:
     pop {r3-r9, pc}
-sf_write_refuse:
-    mvn r0, #-REFUSED - 1
-    b sf_write_out
+sf_write_refuse:                    @ stock has opened the preset's place, but voids the older of its two copies with FILE_WRITE's
+    mvn r0, #-REFUSED - 1           @ first byte only: refused before that, the place keeps its preset (test_hxedit_snapshots_stock.py).
+    b sf_write_out                  @ The name of a write with one still waits, and the next transfer drops it
 sf_write_stock:
     pop {r3-r9, lr}
     ldr r3, =FILE_WRITE
+    bx r3
+
+.thumb_func
+.global sf_name
+sf_name:                            @ in place of write preset with a name's call that names the preset (setlist, place, name), with
+    push {r4, lr}                   @ the place open and none of the file written: for our command the name waits for sf_write to
+    adr.w r4, sf_data               @ take the file, as the request it came in may be gone by then, a copy of it
+    ldrb r3, [r4, #S_MODE]
+    cbz r3, sf_name_stock
+    movs r3, #1
+    strb r3, [r4, #S_NAMED]
+    mov r3, r0
+    bl sf_named
+    str r3, [r0]
+    str r1, [r0, #4]
+    adds r0, #8
+    movs r3, #0
+    strb r3, [r0, #NAME_SIZE - 1]
+    mov r1, r2
+    movs r2, #NAME_SIZE - 1
+    ldr r3, =MEMCPY
+    blx r3
+    pop {r4, pc}
+sf_name_stock:
+    pop {r4, lr}
+    ldr r3, =NAME_SET
     bx r3
 
 sf_walk:                            @ (file, length) -> 1 with the snapshot section's places in sf_data, 0 for a file not walked
@@ -1909,7 +1959,7 @@ sf_staged:                          @ -> r0 the staged section of entries 4..6, 
 sf_staged_done:
     bx lr
 
-sf_file:                            @ -> r0 the file's place in the buffer; these four keep r1-r3
+sf_file:                            @ -> r0 the file's place in the buffer; these five keep r1-r3
     adr.w r0, sf_data
     adds r0, #S_BUF + PAD
     bx lr
@@ -1928,6 +1978,11 @@ sf_stage:
     movw r12, #S_STAGE
     add r0, r12
     bx lr
+sf_named:
+    adr.w r0, sf_data
+    movw r12, #S_NAME
+    add r0, r12
+    bx lr
 
 .ltorg
 .balign 4
@@ -1935,4 +1990,4 @@ sf_key_head:                        @ FILE_KEY's data up to its entries
     .ascii "HX6E"
     .byte 1, 0, 0, 0, 10, 0x81, 10, 0x93
 sf_data:
-    .space S_STAGE + STAGE_SIZE
+    .space S_NAME + 8 + NAME_SIZE

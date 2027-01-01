@@ -2,9 +2,13 @@
 //   hxedit_settings_unit CATALOG.json SETTINGS FOLDER < commands
 // SETTINGS is the unit's answer to 0x55; FOLDER takes the safety copies. One command a line: set PAGE ITEM VALUE; save FILE; restore FILE;
 // spoil ID (the next write also changes that setting); refuse CODE (the next write answers CODE); preset N (the next write brings preset N); lose N (after the next write the unit is gone for N
-// questions); old (an HXtra that refuses the records of its settings); off (no unit); show PAGE FILE.png.
+// questions); old (an HXtra that refuses the records of its settings); off (no unit); show PAGE FILE.png; touch (somebody changes a
+// setting at the unit or in HX Edit's Preferences); front, back (the window is the key window, or no longer); refresh (the button);
+// wait SECONDS (of the unit's time).
 // After each a line of JSON: the status line, an alert, the writes, the unit's settings, the page's values, how often the unit was
-// asked something while it still took over a change (that hangs an HX Stomp).
+// asked for all settings, and how often it was asked something while it still took over a change (that hangs an HX Stomp).
+// How long the unit takes is this file's own, not the window's: a window that waits less than that is caught. The times are a guess
+// too (no unit was measured), a little below what the window waits. Both run at a tenth of their time.
 #define SELFTEST
 #include "../src/hxedit/settings_window.m"
 
@@ -13,18 +17,21 @@ static NSMutableArray *writes;
 static int spoil = -1, preset = -1, refuse, offline, lose, gone;
 static BOOL floats, old;                                          // old: an HXtra whose 0x19 refuses the records of virtual settings
 static NSDate *busy;                                                // until then the unit takes over a change
-static int early;
+static int early, reads;
+static const double SCALE = 0.1, TAKES = 0.9 * SCALE, TAKES_LATE = 9 * SCALE;   // a change it confirms, and one it does not in time
+
+static void busy_for(double seconds) { busy = [NSDate dateWithTimeIntervalSinceNow:seconds]; }
 
 static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply) {
     if (offline) return ERR_OFFLINE;
     if (gone) { gone--; return ERR_OFFLINE; }
     if (busy.timeIntervalSinceNow > 0) early++;
-    if (cmd == 0x55) { *reply = [unit copy]; return 0; }
+    if (cmd == 0x55) { reads++; *reply = [unit copy]; return 0; }
     NSMutableString *hex = [NSMutableString stringWithFormat:@"%02x:", cmd];
     for (NSUInteger i = 0; i < MIN(params.length, 12); i++) [hex appendFormat:@"%02x", ((const uint8_t *)params.bytes)[i]];
     [writes addObject:hex];
+    busy_for(refuse == ERR_LATE ? TAKES_LATE : TAKES);
     if (refuse) { int rc = refuse; refuse = 0; return rc; }
-    busy = [NSDate dateWithTimeIntervalSinceNow:rest_one - 0.02];
     const uint8_t *p = params.bytes;
     int sid = p[3] << 8 | p[4];
     HXRecord *r = record_of(records(unit), sid);
@@ -54,15 +61,17 @@ int main(int argc, char **argv) {
         w.folder = [NSURL fileURLWithPath:@(argv[3])];
         unit = [NSMutableData dataWithContentsOfFile:@(argv[2])];
         floats = [w.catalog[@"floats"] boolValue];
-        rest_one = 0.1;
+        rest_one *= SCALE;
+        rest_late *= SCALE;
         [w build];
         // What a user does meanwhile: another window in front and back, a click
         [NSTimer scheduledTimerWithTimeInterval:0.03 repeats:YES block:^(NSTimer *t) { if (w.resting) { [w windowDidBecomeKey:nil]; [w set:w.items[0] to:0]; } }];
         [w refresh:nil];
+        reads = 0;
         char line[2000], file[1500];
         while (fgets(line, sizeof line, stdin)) {
             int page = 0, item = 0;
-            double value;
+            double value, seconds;
             writes = [NSMutableArray array];
             w.alerted = nil;
             if (sscanf(line, "set %d %d %lf", &page, &item, &value) == 3) {
@@ -79,11 +88,16 @@ int main(int argc, char **argv) {
                 [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@(file) atomically:YES];
             } else if (sscanf(line, "spoil %d", &spoil) == 1 || sscanf(line, "refuse %d", &refuse) == 1
                        || sscanf(line, "preset %d", &preset) == 1 || sscanf(line, "lose %d", &lose) == 1) continue;
+            else if (sscanf(line, "wait %lf", &seconds) == 1) [w pass:seconds * SCALE];
+            else if (!strncmp(line, "touch", 5)) { busy_for(TAKES); continue; }
+            else if (!strncmp(line, "front", 5)) [w windowDidBecomeKey:nil];
+            else if (!strncmp(line, "back", 4)) [w windowDidResignKey:nil];
+            else if (!strncmp(line, "refresh", 7)) [w refresh:nil];
             else if (!strncmp(line, "old", 3)) { old = YES; continue; }
             else if (!strncmp(line, "off", 3)) { offline = 1; [w refresh:nil]; }
             NSMutableArray *values = [NSMutableArray array];
             for (NSDictionary *i in w.items) [values addObject:(w.all ? value_of(i, records(w.all), w.catalog) : nil) ?: NSNull.null];
-            NSDictionary *out = @{@"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"early": @(early),
+            NSDictionary *out = @{@"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"early": @(early), @"reads": @(reads),
                                   @"unit": [unit base64EncodedStringWithOptions:0]};
             printf("%s\n", [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] encoding:NSUTF8StringEncoding].UTF8String);
         }

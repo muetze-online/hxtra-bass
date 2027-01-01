@@ -564,7 +564,6 @@ def test_rows_with_more_blocks(monkeypatch):
     assert [m['meta'][k] for k in '012'] == ['Parallel', 'Serial', 'Tail']
 
 
-@pytest.mark.firmware
 def test_an_xl_build_gets_no_rows(monkeypatch):
     # its build leaves More Blocks out (STOMP_ONLY)
     monkeypatch.setattr(pd.pa, '_parse_e0_segments', lambda e0: None)
