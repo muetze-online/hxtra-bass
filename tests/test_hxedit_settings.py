@@ -35,7 +35,8 @@ def packed(name, cid, first, bits, xor=0, choices=None):
 
 
 def a_catalog(floats):
-    return dict(device='Test', device_id=1, floats=floats, containers={'105': 0, '114': 5}, pages=[
+    return dict(device='Test', device_id=1, floats=floats, image='this.hxf', containers={'105': 0, '114': 5},
+                float_or_int=[105, 110, 114] if floats else [], pages=[
         dict(title='Stock', items=[item(150, 'Pad', 'bool', 0, 1, 0), item(190, 'Trim', 'float', -60.0, 18.0, 0.0),
                                    item(20, 'Channel', 'int', 0, 300, 0), item(33, 'Tuning', 'int', -300, 300, 0)]),
         dict(title='HXtra', items=[packed('A', 105, 0, 4), packed('B', 105, 4, 6, 0, range(-30, 31)), packed('C', 114, 0, 3, 5)])])
@@ -78,8 +79,8 @@ def program(tmp_path_factory):
 
 @pytest.fixture
 def window(program, tmp_path):
-    def run(stores, *commands, floats=True):
-        (tmp_path / 'catalog.json').write_text(json.dumps(a_catalog(floats)))
+    def run(stores, *commands, floats=True, catalog=None):
+        (tmp_path / 'catalog.json').write_text(json.dumps(catalog or a_catalog(floats)))
         (tmp_path / 'unit.bin').write_bytes(stores if isinstance(stores, bytes) else pack(stores))
         r = subprocess.run([program, *(str(tmp_path / n) for n in ('catalog.json', 'unit.bin', 'copies'))], input='\n'.join(commands) + '\n',
                            capture_output=True, text=True, check=True, timeout=60)
@@ -280,6 +281,89 @@ def test_no_unit(window):
     assert all(g['status'] == 'No unit connected.' and g['values'] == [None] * 4 and not g['writes'] for g in got)
 
 
+# ---- the instruments' names
+NAMES = [f'Inst {n}' for n in range(1, 8)]
+
+
+def with_names():
+    cat = a_catalog(True)
+    cat['pages'].insert(0, dict(title='Instrument', items=[
+        {**packed('Active Instr.', 114, 0, 3, 0, range(7)), 'choices': [[n, t] for n, t in enumerate(NAMES)]},
+        packed('Inst 1 Level', 105, 0, 4), packed('Inst 2 Level', 105, 4, 4)]))
+    cat['names'] = hs._names(cat['pages'], hs.layouts()['stomp'])
+    return cat
+
+
+@mac
+def test_the_page_shows_the_instruments_names(window):
+    first, got = window(a_unit(c105=0x12), 'refresh', 'name 0 P-Bass', catalog=with_names())
+    assert first['rows'] == ['Inst 6', '2', 'Inst 1', '1', 'Inst 2'] and first['names'] == NAMES and not first['writes']
+    assert got['rows'] == ['Inst 6', '2', 'P-Bass', '1', 'Inst 2'] and got['names'] == ['P-Bass'] + NAMES[1:]
+
+
+@mac
+def test_a_name_goes_to_the_unit_and_is_read_back(window):
+    """The HX Stomp keeps the names in records of the same store: that these change is no other setting's change."""
+    got = window(a_unit(), 'name 5 WMWMWMWM', 'name 5 WMWMWMWM', 'name 5  A /b', 'name 5 ', catalog=with_names())
+    assert got[0]['writes'] == ['2c:8105cf574d574d574d574d'] and got[0]['status'] == 'Instrument 6 is WMWMWMWM.'
+    assert not got[1]['writes'] and got[2]['names'][5] in (' A /b', 'A /b') and not any(g['alert'] for g in got)
+    assert got[3]['writes'] == ['2c:8105cf2020202020202020'] and got[3]['status'] == 'Instrument 6 is Inst 6.' and got[3]['names'] == NAMES
+
+
+@mac
+@pytest.mark.parametrize('name', ['123456789', 'Kölsch', 'a*b', 'a\tb'])
+def test_a_name_the_unit_cannot_show_is_not_sent(window, name):
+    got, = window(a_unit(), f'name 1 {name}', catalog=with_names())
+    assert not got['writes'] and got['names'] == NAMES
+
+
+@mac
+def test_names_typed_one_after_the_other_all_arrive(window):
+    """The unit takes a second for each and the page is drawn anew after it: what is typed meanwhile stays, and nothing half typed is sent."""
+    got = window(a_unit(c105=0x12), 'refresh', 'tab 0', 'keys P-Bass', 'tab 1', 'keys Ja', 'settle', 'keys zz', 'tab 0', 'keys Fretless', 'tab 1',
+                 'tab 9', 'settle', catalog=with_names())
+    assert got[5]['typing'] == [1, 'Ja'] and got[5]['names'] == ['P-Bass'] + NAMES[1:]
+    assert got[6]['typing'] == [1, 'Jazz'] and got[7]['typing'] == [0, 'P-Bass'] and got[-1]['typing'] == []
+    assert got[-1]['names'] == ['Fretless', 'Jazz'] + NAMES[2:] and got[-1]['rows'][2:] == ['Fretless', '1', 'Jazz']
+    assert [w[:4] for g in got for w in g['writes']] == ['2c:8'] * 3 and not any(g['alert'] for g in got)
+
+
+@mac
+def test_a_name_refused_drops_those_that_wait(window):
+    got = window(a_unit(c105=0x12), 'refresh', 'refuse -21', 'tab 0', 'keys A', 'tab 1', 'keys B', 'tab 9', 'settle', catalog=with_names())
+    assert got[-1]['names'] == NAMES and got[-1]['rows'][2] == 'Inst 1' and 'Instrument' not in got[-1]['status']
+
+
+@mac
+def test_a_backup_holds_the_names(window, tmp_path):
+    f, stores = tmp_path / 'all.hxglobals', a_unit(c105=3)
+    got = window(stores, 'name 1 Jazz', 'name 2 x', f'save {f}', 'name 1 Other', 'name 2 ', 'name 3 New', f'restore {f}', catalog=with_names())
+    assert json.loads(f.read_text())['names'] == ['Inst 1', 'Jazz', 'x'] + NAMES[3:]
+    assert got[-1]['names'] == ['Inst 1', 'Jazz', 'x'] + NAMES[3:] and len(got[-1]['writes']) == 3
+    assert got[-1]['status'].startswith('Restored: every setting') and not got[-1]['alert'] and 'names' not in got[-1]['status']
+
+
+@mac
+def test_a_backup_from_before_the_first_name_fits(window, tmp_path):
+    """The HX Stomp's records of the names are floats until a name is given, then numbers."""
+    f, cat = tmp_path / 'all.hxglobals', with_names()
+    stores = a_unit(**{f'c{i}': 1.0 for i in range(33, 45)})
+    window(stores, f'save {f}', catalog=cat)
+    got, = window(a_unit(**{f'c{i}': 77 for i in range(33, 45)}, c20=9), f'restore {f}', catalog=cat)
+    assert got['status'].startswith('Restored: every setting') and [w[:10] for w in got['writes']] == ['19:8276cd0']
+
+
+@mac
+def test_a_backup_without_names_leaves_them_and_one_with_names_says_what_it_could_not(window, tmp_path):
+    plain, full = tmp_path / 'plain.hxglobals', tmp_path / 'full.hxglobals'
+    window(a_unit(), f'save {plain}')
+    assert 'names' not in json.loads(plain.read_text())
+    got = window(a_unit(), 'name 0 Jazz', f'save {full}', f'restore {plain}', 'nameless', f'restore {full}', catalog=with_names())
+    assert got[2]['names'][0] == 'Jazz' and not got[2]['writes'] and "names" not in got[2]['status']
+    assert got[3]['rows'][2::2] == [None, None]
+    assert got[4]['status'].endswith("The instruments' names are not as in the file.")
+
+
 @mac
 def test_restore_brings_back_every_setting(window, tmp_path):
     stores, f = a_unit(c105=0x3f5), tmp_path / 'all.hxglobals'
@@ -293,6 +377,62 @@ def test_restore_of_a_record_without_hxtra_values_writes_the_defaults(window, tm
     f = tmp_path / 'all.hxglobals'
     got = window(a_unit(), f'save {f}', 'set 1 2 3', f'restore {f}')
     assert (2, 114, int, 5) in unpack(got[-1]['unit']) and not got[-1]['alert'] and got[-1]['values'] == [0, 0, 0]
+
+
+@mac
+@pytest.mark.parametrize('held', [0.0, 0.5, -3.0, 2.0, float(ONE)])
+def test_a_record_that_is_no_int_holds_no_bits(window, tmp_path, held):
+    """The unit reads such a record as unset, whatever it holds (value in src/m4/virtual_settings.s, test_virtual_settings.py's
+    test_get_reads_defaults_while_the_container_is_unset); only HX Edit's upload makes an int of a whole float, and that record
+    is an int from then on. So the window shows the defaults, and a restore of such a file leaves the defaults on the unit."""
+    got, = window(a_unit(c114=held), 'show 1 /dev/null')
+    assert got['values'] == [0, 0, 0]
+    f = tmp_path / 'all.hxglobals'
+    f.write_text(json.dumps({'format': 'hxtra global settings 1', 'device': 'Test',
+                             'settings': base64.b64encode(pack(a_unit(c114=held))).decode()}))
+    got = window(a_unit(c114=5), f'restore {f}', 'show 1 /dev/null')
+    assert not got[0]['writes'] and (2, 114, int, 5) in unpack(got[0]['unit']) and got[1]['values'] == [0, 0, 0]
+
+
+@mac
+def test_a_change_leaves_the_others_of_a_record_that_is_no_int_unset(window):
+    """The unit read A and B of such a record as their defaults. A change of A does not set B to what the float would hold as bits."""
+    got, = window(a_unit(c105=float(0x35)), 'set 1 0 9')
+    assert (2, 105, int, 9) in unpack(got['unit']) and got['values'] == [9, 0, 0]
+
+
+def backup(stores, **more):
+    return json.dumps({'format': 'hxtra global settings 1', 'device': 'Test', 'settings': base64.b64encode(pack(stores)).decode(), **more})
+
+
+@mac
+def test_restore_takes_an_int_for_a_float_in_the_units_records_only(window, tmp_path):
+    """Which records may be either comes from the catalog, also for one no setting of this build lies in."""
+    f = tmp_path / 'all.hxglobals'
+    f.write_text(backup(a_unit(c110=7)))
+    got, = window(a_unit(c110=1.0), f'restore {f}')
+    assert (2, 110, int, 7) in unpack(got['unit']) and not got['alert']
+    f.write_text(backup(a_unit(c106=7)))
+    got, = window(a_unit(c106=1.0), f'restore {f}')
+    assert 'Setting 106' in got['alert'] and not got['writes']
+    f.write_text(backup(a_unit(c105=5, c114=5, c110=7)))
+    got, = window(a_unit(c105=5, c114=5, c110=1.0), f'restore {f}', floats=False)
+    assert 'Setting 110' in got['alert'] and not got['writes']
+
+
+@mac
+def test_restore_says_the_file_is_from_another_build(window, tmp_path):
+    stores, f = a_unit(c105=0x3f5), tmp_path / 'all.hxglobals'
+    f.write_text(backup(stores, image='older.hxf'))
+    got, = window(stores, f'restore {f}')
+    assert got['status'].startswith('Restored') and got['status'].endswith('The file is from another build (older.hxf).')
+    f.write_text(backup({**stores, 0: {**stores[0], 150: True}}, image='older.hxf'))
+    got, = window(stores, 'refuse -21', f'restore {f}')
+    assert got['alert'].endswith(': 150. The file is from another build (older.hxf).')
+    for same in ({'image': 'this.hxf'}, {'image': ''}, {'image': 3}, {}):
+        f.write_text(backup(stores, **same))
+        got, = window(stores, f'restore {f}')
+        assert got['status'].startswith('Restored') and 'another build' not in got['status']
 
 
 @mac
@@ -534,6 +674,7 @@ def check_catalog(cat):
     items = [i for p in cat['pages'] for i in p['items']]
     ids = [i['id'] for i in items if i['id']]
     assert len(items) > 30 and len(set(ids)) == len(ids) and all(p['title'] and p['items'] for p in cat['pages'])
+    assert not cat['floats'] or {int(c) for c in cat['containers']} <= set(cat['float_or_int'])
     used = {}
     for i in items:
         assert i['name'] and i['type'] in ('bool', 'int', 'float') and i['min'] <= i['default'] <= i['max']
@@ -626,6 +767,20 @@ def test_catalog_of_stock():
 LEVELS = [f'Inst {n} Level' for n in range(1, 8)]
 
 
+@pytest.mark.parametrize('unit', ['stomp', 'floor'])
+def test_the_names_command_is_found_in_its_code(unit, m4emu):
+    import features
+    import patch_floor_inst_level
+    import usb_commands
+    from features import inst_level as il
+    if unit == 'floor':
+        code = patch_floor_inst_level.assemble()[0]
+    else:
+        code = m4emu.assemble(il.NAMES_MODULE, features.load(), setting_ids.by_name(), inc={'usb.inc': usb_commands.inc('inst_level'),
+                                                           'inst_names.inc': il.names_inc(0, 0, 0, 0, 0)})[0]
+    assert len(hs.NAMES_CODE.findall(b'\x07' * 9 + code + b'\x07' * 9)) == 1
+
+
 def test_floor_instruments_stand_where_their_records_do():
     rest = [item(sid, f'S{sid}', 'int', 0, 3, 0) for sid in (1, 233)]
     records = [item(63, 'Active Instr.', 'int', 0, 3, 0), item(120, 'Instr. Level', 'int', 0, 3, 0)]
@@ -653,6 +808,8 @@ def test_instrument_page_in_the_units_order(unit, names):
     check_catalog(cat)
     page, = [p for p in cat['pages'] if any(i['name'] == LEVELS[0] for i in p['items'])]
     assert [i['name'] for i in page['items']] == names
+    assert cat['names'] == {'command': 0x2c, 'count': 7, 'characters': hs.NAME_CHARACTERS, 'records': list(range(33, 45)) if unit == 'stomp' else []}
+    assert [i.get('instrument') for i in page['items']] == [None, *range(7), None] and page['items'][0]['instruments']
 
 
 @pytest.mark.firmware

@@ -4,6 +4,8 @@
 // spoil ID (the next write also changes that setting); refuse CODE (the next write answers CODE); preset N (the next write brings preset N); lose N (after the next write the unit is gone for N
 // questions); old (an HXtra that refuses the records of its settings); off (no unit); show PAGE FILE.png; touch (somebody changes a
 // setting at the unit or in HX Edit's Preferences); front, back (the window is the key window, or no longer); refresh (the button);
+// name N TEXT (typed in the field of instrument N, 0...); nameless (a firmware older than the copy: no command for the names);
+// tab N (the cursor goes to the name of instrument N, or to none), keys TEXT (typed there), settle (until all names are on the unit);
 // turn PAGE (the user goes to that page while the unit takes over the next change); wait SECONDS (of the unit's time); menu TITLE|TITLE|... (a
 // menu bar whose Window menu has these items, - is a line; the answer's "menu" has them with the window's own).
 // After each a line of JSON: the status line, an alert, the writes, the unit's settings, the page's values, how often the unit was
@@ -17,6 +19,7 @@
 static NSMutableData *unit;
 static NSMutableArray *writes;
 static int spoil = -1, preset = -1, refuse, offline, lose, gone;
+static NSMutableArray<NSString *> *instruments;                      // their names, nil: none to ask for
 static BOOL floats, old;                                          // old: an HXtra whose 0x19 refuses the records of virtual settings
 static NSDate *busy;                                                // until then the unit takes over a change
 static int early, reads, loose, turn = -1;
@@ -24,17 +27,34 @@ static const double SCALE = 0.1, TAKES = 0.9 * SCALE, TAKES_LATE = 9 * SCALE;   
 
 static void busy_for(double seconds) { busy = [NSDate dateWithTimeIntervalSinceNow:seconds]; }
 
+static NSData *name_bytes(void) {                                   // the command's answer
+    NSMutableData *out = [NSMutableData dataWithLength:56];
+    for (int i = 0; i < 7; i++) memcpy((char *)out.mutableBytes + 8 * i, instruments[i].UTF8String, instruments[i].length);
+    return out;
+}
+
 static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply) {
     if (offline) return ERR_OFFLINE;
     if (gone) { gone--; return ERR_OFFLINE; }
     if (busy.timeIntervalSinceNow > 0) early++;
     if (cmd == 0x55) { reads++; *reply = [unit copy]; return 0; }
+    const uint8_t *p = params.bytes;
+    BOOL names = instruments && cmd == 0x2c;
+    if (cmd == 0x2c && !names) return ERR_REFUSED;
+    if (names && p[1] >= 7) { *reply = name_bytes(); return 0; }
     NSMutableString *hex = [NSMutableString stringWithFormat:@"%02x:", cmd];
     for (NSUInteger i = 0; i < MIN(params.length, 12); i++) [hex appendFormat:@"%02x", ((const uint8_t *)params.bytes)[i]];
     [writes addObject:hex];
     busy_for(refuse == ERR_LATE ? TAKES_LATE : TAKES);
     if (refuse) { int rc = refuse; refuse = 0; return rc; }
-    const uint8_t *p = params.bytes;
+    if (names) {
+        NSString *name = [[[NSString alloc] initWithBytes:p + 3 length:8 encoding:NSASCIIStringEncoding] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        instruments[p[1]] = name.length ? name : [NSString stringWithFormat:@"Inst %d", p[1] + 1];
+        HXRecord *r = record_of(records(unit), 40);                 // the HX Stomp's: one of the records that hold them
+        ((uint8_t *)unit.mutableBytes)[r.range.location] ^= 1;
+        *reply = name_bytes();
+        return 0;
+    }
     int sid = p[3] << 8 | p[4];
     HXRecord *r = record_of(records(unit), sid);
     if (cmd != 0x19 || !r || (floats && sid >= 105 && sid <= 116 && (old || p[6] == 0xca))) return ERR_REFUSED;
@@ -47,17 +67,38 @@ static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply)
 }
 
 @interface Tested : HXSettings
+@property (readonly) NSArray *rows;                                 // what the page's fields and pop-up buttons show; a field that is off as null
 @property NSURL *folder;
 @property NSString *alerted;
 @end
 @implementation Tested
+- (NSArray *)rows {
+    NSMutableArray *out = [NSMutableArray array], *todo = [NSMutableArray arrayWithObject:self.scroll.documentView];
+    while (todo.count) {
+        NSView *v = todo[0];
+        [todo removeObjectAtIndex:0];
+        if ([v isKindOfClass:NSPopUpButton.class]) [out addObject:((NSPopUpButton *)v).titleOfSelectedItem ?: @""];
+        else if ([v isKindOfClass:NSTextField.class] && ((NSTextField *)v).editable) [out addObject:((NSTextField *)v).enabled ? (id)((NSTextField *)v).stringValue : NSNull.null];
+        [todo addObjectsFromArray:v.subviews];
+    }
+    return out;
+}
+- (NSTextField *)nameField:(int)n {                                 // nil: none of them, as after a click elsewhere
+    NSMutableArray<NSView *> *todo = [@[self.scroll.documentView] mutableCopy];
+    for (NSView *v; (v = todo.lastObject);) {
+        [todo removeLastObject];
+        if ([v isKindOfClass:NSTextField.class] && ((NSTextField *)v).action == @selector(named:) && v.tag == n) return (NSTextField *)v;
+        [todo addObjectsFromArray:v.subviews];
+    }
+    return nil;
+}
 - (NSURL *)safetyFolder { return self.folder; }
 - (void)alert:(NSString *)title text:(NSString *)text { self.alerted = [NSString stringWithFormat:@"%@: %@", title, text]; }
 @end
 
 static int usable(NSView *v, id target) {
     NSControl *c = (NSControl *)v;
-    int n = [v isKindOfClass:NSControl.class] && c.target == target && c.enabled;
+    int n = [v isKindOfClass:NSControl.class] && c.target == target && c.enabled && c.action != @selector(named:);      // names wait their turn
     for (NSView *s in v.subviews) n += usable(s, target);
     return n;
 }
@@ -70,6 +111,7 @@ int main(int argc, char **argv) {
         w.folder = [NSURL fileURLWithPath:@(argv[3])];
         unit = [NSMutableData dataWithContentsOfFile:@(argv[2])];
         floats = [w.catalog[@"floats"] boolValue];
+        if (w.catalog[@"names"]) instruments = [@[@"Inst 1", @"Inst 2", @"Inst 3", @"Inst 4", @"Inst 5", @"Inst 6", @"Inst 7"] mutableCopy];
         rest_one *= SCALE;
         rest_late *= SCALE;
         [w build];
@@ -93,7 +135,7 @@ int main(int argc, char **argv) {
             if (sscanf(line, "set %d %d %lf", &page, &item, &value) == 3) {
                 [w.pages selectRowIndexes:[NSIndexSet indexSetWithIndex:page] byExtendingSelection:NO];
                 [w set:w.items[item] to:value];
-            } else if (sscanf(line, "save %1499[^\n]", file) == 1) [w save:unit to:[NSURL fileURLWithPath:@(file)]];
+            } else if (sscanf(line, "save %1499[^\n]", file) == 1) [w save:unit names:w.names to:[NSURL fileURLWithPath:@(file)]];
             else if (sscanf(line, "restore %1499[^\n]", file) == 1) [w restoreFrom:[NSURL fileURLWithPath:@(file)]];
             else if (sscanf(line, "show %d %1499[^\n]", &page, file) == 2) {
                 [w.pages selectRowIndexes:[NSIndexSet indexSetWithIndex:page] byExtendingSelection:NO];
@@ -109,6 +151,16 @@ int main(int argc, char **argv) {
             else if (!strncmp(line, "front", 5)) [w windowDidBecomeKey:nil];
             else if (!strncmp(line, "back", 4)) [w windowDidResignKey:nil];
             else if (!strncmp(line, "refresh", 7)) [w refresh:nil];
+            else if (!strncmp(line, "nameless", 8)) { instruments = nil; [w refresh:nil]; }
+            else if (sscanf(line, "name %d%1499[^\n]", &item, file) == 2) {
+                NSTextField *f = [NSTextField textFieldWithString:@(file + 1)];
+                f.tag = item;
+                [w named:f];
+                [w writeWaiting];
+            }
+            else if (sscanf(line, "tab %d", &item) == 1) [w.window makeFirstResponder:[w nameField:item]];
+            else if (sscanf(line, "keys %1499[^\n]", file) == 1) [(NSTextView *)w.window.firstResponder insertText:@(file) replacementRange:NSMakeRange(NSNotFound, 0)];
+            else if (!strncmp(line, "settle", 6)) { [w pass:0.01]; while (w.waiting.count || w.resting) [w pass:0.01]; }
             else if (!strncmp(line, "old", 3)) { old = YES; continue; }
             else if (sscanf(line, "menu %1499[^\n]", file) == 1) {
                 NSMenu *bar = [NSMenu new];
@@ -129,7 +181,7 @@ int main(int argc, char **argv) {
             for (NSDictionary *i in w.items) [values addObject:(w.all ? value_of(i, records(w.all), w.catalog) : nil) ?: NSNull.null];
             NSMutableArray *titles = [NSMutableArray array];
             for (NSMenuItem *i in shown.itemArray) [titles addObject:i.separatorItem ? @"-" : i.title];
-            NSDictionary *out = @{@"menu": titles, @"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"early": @(early), @"reads": @(reads), @"loose": @(loose), @"usable": @(usable(w.scroll.documentView, w)),
+            NSDictionary *out = @{@"menu": titles, @"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"names": w.names ?: @[], @"typing": [w.window.firstResponder isKindOfClass:NSText.class] ? @[@([(id)[(NSText *)w.window.firstResponder delegate] tag]), [(NSText *)w.window.firstResponder string]] : @[], @"rows": w.rows, @"early": @(early), @"reads": @(reads), @"loose": @(loose), @"usable": @(usable(w.scroll.documentView, w)),
                                   @"unit": [unit base64EncodedStringWithOptions:0]};
             printf("%s\n", [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] encoding:NSUTF8StringEncoding].UTF8String);
         }

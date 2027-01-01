@@ -18,7 +18,6 @@ import struct
 import floor_setting_ids as ids
 import kit_patch_amp as kp
 import l6ia
-import m4asm
 import patch_comp
 import patch_dist
 import patch_floor_inst_level as il
@@ -49,7 +48,7 @@ STOCK = (                                       # what the module calls or reads
 def reset_else(e0, got):
     """The address of il_reset_else, where Instrument Level's reset goes on to; got: the jump at the reset's start. It has to stay the
     first: it tells the reset to factory settings, which clears the instruments' names, from a restore by its caller (lr)."""
-    code, sym = m4asm.assemble_module(il.SRC)
+    code, sym = il.assemble()
     base = (struct.unpack('<I', got[4:])[0] & ~1) - sym['il_reset']
     at, word = offset(e0, base + sym['il_reset'], 16), offset(e0, base + sym['il_reset_else'], 4)
     if bytes(e0[at:at + 16]) != bytes(code[sym['il_reset']:sym['il_reset'] + 16]) or any(e0[word:word + 4]):

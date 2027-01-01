@@ -12,22 +12,28 @@ them itself. The Guitar Pad's preset numbers are the Stomp's.
 A press on "Active Instr." opens the stock's name editor on the picked instrument's name, eight characters. The store has no room
 for names (the Stomp keeps them in IDs that are the Variax's here), so they are in files of their own beside the settings', numbers
 6 and 7 of the partition's eight, which no stock code opens: the same in both, written with the settings and read once at the boot. A backup by HX Edit does not hold
-them, its restore leaves them, a reset to factory settings clears them.
+them, its restore leaves them, a reset to factory settings clears them. The HX Stomp's command reads and sets them over USB
+(src/m4/inst_names_usb.inc), for the Global Settings window of a patched HX Edit and its backups.
 After every feature with value texts, before virtual (setter, knob), auto_gain (reset) and menu, which gives the IDs their ranges and page.
 Checked 2026-12-23: tests/test_floor_inst_level.py (emulator, on the built image). On a Helix Floor from RAM 2026-12-22: the
 levels and the Guitar Pad's on both paths within 0.02 dB, USB as the source unchanged.
 2026-12-23: the name editor (save, cancel, Home), the name on the page and both files written and read back; flashed, two names, the
 picked instrument and its level are kept over a power-cycle. Eight of the widest letters (WMWMWMWM) lose the edge of the first on the page."""
 import os
+import shutil
 import struct
+import tempfile
 
 import kit_patch_amp as kp
 import l6ia
 import m4asm
 import patch_comp
+import usb_commands
 from patch_floor_mirror import add_code, jump, offset
 
-SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'm4', 'floor', 'floor_inst_level.s')
+M4 = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'm4')
+SRC = os.path.join(M4, 'floor', 'floor_inst_level.s')
+REGISTERED = 0x280ee622              # the end of the boot's registrations of HX Edit's editor commands, not its start: the mirror's place
 GAINS = ('inputGain.0', 'inputGain.1')
 
 # Device block: Helix Floor 3.80.0, Entries 0 and 4 (the model definitions)
@@ -66,8 +72,20 @@ STOCK = (                                       # what the module calls or reads
     (0x28112338, '002847d02de9f041', "a file's reading"),
     (0x28112498, 'f8b590f82030002b', "a file's writing"),
     (0x28112290, '002843d070b590f8', "a file's closing"),
+    (0x280ee19c, '7b28', "the editor command table's setter"),
+    (0x280f77fc, '00207047', 'the check of a command without parameters'),
+    (0x280ed960, '2de9f04fb0f80075', "a command's reply"),
+    (REGISTERED, '02f065f8002008bd00bf', "the last registration of the editor's commands, the return and a nop"),
     (0x280c394e, '8df0d5fa', "Global Settings' reset to factory settings"),
 )
+
+
+def assemble():
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, 'usb.inc'), 'w') as f:
+            f.write(usb_commands.inc('inst_level'))
+        shutil.copy(os.path.join(M4, 'inst_names_usb.inc'), d)          # alone: the code of a release is kept by what its sources include
+        return m4asm.assemble_module(SRC, include=(d,))
 
 
 def patch(l6ia_bytes, log=print):
@@ -80,7 +98,7 @@ def patch(l6ia_bytes, log=print):
     for va, want, what in STOCK:
         if rd(va, len(want) // 2).hex() != want:
             raise SystemExit(f'patch_floor_inst_level.py: {va:#x} ({what}) is not stock: {rd(va, len(want) // 2).hex()}')
-    code, sym = m4asm.assemble_module(SRC)
+    code, sym = assemble()
     code = bytearray(code)
     strings = patch_comp.e3_strings(e3)[3]
     struct.pack_into('<2I', code, sym['il_names'], *(strings[name] for name in GAINS))
@@ -104,5 +122,7 @@ def patch(l6ia_bytes, log=print):
             put(table + LABEL_LEN * sid, label)
     for va, _, name, _, _ in JUMPS:
         put(va, jump(at + sym[name]))
+    put(REGISTERED, bytes.fromhex('dff804f0'))                                      # ldr.w pc, [pc, #4]: not 4-byte aligned, so the
+    put(REGISTERED + 6, struct.pack('<I', at + sym['il_registered'] | 1))           # address comes after the next two bytes
     log(f'[+] Helix Floor: Instrument Level (Global Settings {ACTIVE}, {LEVEL}; Guitar Pad to {PAD_TOP}), {len(code)} B of M4 code at {at:#x}')
     return l6ia.rebuild_archive(l6ia_bytes, {0: bytes(e0)})[0]
