@@ -532,8 +532,7 @@ def install(program, resources, image):
     new = prepared(program)
     names = json.dumps(catalog(image), ensure_ascii=False)
     build(os.path.join(os.path.dirname(program), LIBRARY))
-    with open(os.path.join(resources, CATALOG), 'w', encoding='utf-8') as f:
-        f.write(names)
+    replace_file(os.path.join(resources, CATALOG), names.encode('utf-8'))
     replace_file(program, new)
 
 
