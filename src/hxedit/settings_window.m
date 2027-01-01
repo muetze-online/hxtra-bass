@@ -334,7 +334,7 @@ static uint32_t field_bits(HXRecord *r, NSDictionary *catalog) {
     NSNumber *unset = catalog[@"containers"][@(r.sid).stringValue];
     if (![catalog[@"floats"] boolValue]) return (uint32_t)(int64_t)r.value;
     if (r.type == 'i') return (uint32_t)(int64_t)r.value & (ONE - 1);
-    if (r.type == 'f' && r.value >= 0 && r.value != 1 && r.value <= ONE && r.value == (int64_t)r.value) return r.value == ONE ? 1 : (uint32_t)r.value;
+    if (r.type == 'f' && r.value > 1 && r.value <= ONE && r.value == (int64_t)r.value) return r.value == ONE ? 1 : (uint32_t)r.value;
     return unset.unsignedIntValue;
 }
 
