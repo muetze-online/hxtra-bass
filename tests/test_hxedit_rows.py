@@ -605,3 +605,19 @@ def test_real_exe():
     assert n == 52 and why == {'win32': None} and hr.has_both(new) == {'win32': True}
     pe = struct.unpack_from('<I', data, 0x3c)[0]
     assert struct.unpack_from('<I', data, pe + 24 + 64)[0] == hr._pe_checksum(data, pe + 24 + 64)   # Line 6's checksum
+
+
+def test_a_program_is_replaced_whole_or_not_at_all(tmp_path, monkeypatch):
+    program = tmp_path / 'HX Edit'
+    program.write_bytes(b'old')
+    program.chmod(0o755)
+
+    def fails(*a):
+        raise OSError('disk full')
+    with monkeypatch.context() as m:
+        m.setattr(hr.os, 'replace', fails)
+        with pytest.raises(OSError):
+            hr.replace_file(str(program), b'new')
+    assert program.read_bytes() == b'old' and [p.name for p in tmp_path.iterdir()] == ['HX Edit']
+    hr.replace_file(str(program), b'new')
+    assert program.read_bytes() == b'new' and program.stat().st_mode & 0o777 == 0o755 and len(list(tmp_path.iterdir())) == 1

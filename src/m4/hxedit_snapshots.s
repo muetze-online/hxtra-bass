@@ -381,21 +381,25 @@ six_parse_key:
     beq six_parse_broken
     subs r7, #1
     b six_parse_key
-six_parse_broken:                   @ a section that cannot be walked: a list of 4..15 entries (array16: by its low byte, 16 and
-    cmp r9, #0                      @ more stays as stock reads it) is cut all the same, and the parser stops after three
+six_parse_broken:                   @ a section that cannot be walked: a list of more than three entries is cut all the same, and
+    cmp r9, #0                      @ the parser stops after three
     beq six_parse_out
     adds r1, r9, #2
     cmp r1, r6
     bhs six_parse_out
     ldrb r0, [r9]
     cmp r0, #0xdc
-    ite eq
-    ldrbeq r0, [r9, #2]
-    subne r0, r0, #0x90
-    cmp r0, #3
-    bls six_parse_out
+    beq six_parse_broken16
+    subs r0, r0, #0x90
     cmp r0, #15                     @ past a fixarray's: not a list
     bhi six_parse_out
+    b six_parse_broken_count
+six_parse_broken16:
+    ldrh r0, [r9, #1]
+    rev16 r0, r0
+six_parse_broken_count:
+    cmp r0, #3
+    bls six_parse_out
     b six_parse_cut
 six_parse_walked:
     mov r10, r0                     @ the section's end
