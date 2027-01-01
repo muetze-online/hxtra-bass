@@ -42,24 +42,25 @@ def test_page_files_exist():
     assert not missing
 
 
-def test_every_demo_slot_has_sized_media():
+def test_every_demo_has_sized_media():
     # Sized media keep the layout still while the demos load, so an anchor lands on its section.
-    # A slot's first group follows its comment; the Helix Floor's group, where there is one, follows that.
-    slots = re.findall(r'<!-- demo: [^>]*-->\n\s*<div class="demos[^>]*>', page())
-    assert len(slots) == page().count("<!-- demo:") > 0
-    groups = re.findall(r'<div class="demos[^>]*>(.*?)</div>', page(), re.S)
-    assert len(groups) >= len(slots)
-    for slot in groups:
-        media = re.findall(r"<(?:img|video)\s+[^>]*>", slot)
+    demos = re.findall(r'<div class="demos?(?: two)?">(.*?)</div>', page(), re.S)
+    assert len(demos) == len(re.findall(r'class="demos?\b', page())) > 0
+    for demo in demos:
+        media = re.findall(r"<(?:img|video)\s+[^>]*>", demo)
         assert media and all(re.search(r'width="\d+"', m) and re.search(r'height="\d+"', m) for m in media)
 
 
+def cards():
+    """Each feature's id and its section."""
+    return re.findall(r'<section class="feat" id="([\w-]+)">(.*?)</section>', page(), re.S)
+
+
 def test_every_feature_card_ends_with_its_settings():
-    cards = re.findall(r'<section class="card feat" id="[\w-]+">(.*?)</section>', page(), re.S)
-    assert cards
-    for card in cards:
-        settings = card.rfind('<div class="settings">')
-        assert settings >= 0 and "<table>" not in card[:settings]
+    assert cards()
+    for name, card in cards():
+        settings = card.rfind('<h3 class="key" data-i18n="settings">')
+        assert settings >= 0 and "<table>" not in card[:settings], name
 
 
 class _Strings(HTMLParser):
@@ -160,9 +161,17 @@ def test_every_language_has_every_string_with_the_same_tags():
 
 def test_every_card_is_in_the_overview_and_says_its_units():
     overview = page().split('<section id="overview">')[1].split("</section>")[0]
-    listed = re.findall(r'<li><a href="#([\w-]+)"', overview)
-    cards = re.findall(r'<section class="card feat" id="([\w-]+)">\n\s*<h2>.*?</h2>\n\s*(<p class="devs">)?', page())
-    assert listed == [c for c, _ in cards] and all(units for _, units in cards)
+    listed = re.findall(r'<a class="name" href="#([\w-]+)"', overview)
+    assert listed == [name for name, _ in cards()]
+    for name, card in cards():
+        facts = card.split('<div class="facts">')[1].split("<ul")[0]
+        assert "<small>HX Stomp</small>" in facts or "<small>Helix Floor</small>" in facts, name
+
+
+def test_the_index_lists_every_card():
+    index = page().split('<nav class="index">')[1].split("</nav>")[0]
+    links = re.findall(r'href="#([\w-]+)"', index)
+    assert [a for a in links if a in dict(cards())] == [name for name, _ in cards()]
 
 
 def test_every_link_inside_the_page_has_a_target():

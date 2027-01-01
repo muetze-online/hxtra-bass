@@ -132,7 +132,7 @@ def test_a_new_feature_is_data_only(monkeypatch):
 # ---- the words ----
 
 # "step N" in the page's languages
-STEP = r'(?:step|schritt|étape|pas[so]|passaggi|шаг|ステップ|手順|第)\w*\s*[{n}]|[{n}]\s*(?:단계|步)'
+STEP = r'(?:step|schritt|étape|pas[so]|passaggi|кро[кц]|ステップ|手順|第)\w*\s*[{n}]|[{n}]\s*(?:단계|步)'
 
 
 @node
