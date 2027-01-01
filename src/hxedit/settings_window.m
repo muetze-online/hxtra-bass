@@ -337,13 +337,12 @@ static NSArray<HXRecord *> *differences(NSData *a, NSData *b, int only, NSDictio
 
 static const int64_t ONE = 0x1000000;                               // the HX Stomp's record of a virtual setting that would hold 1
 
-// The bits in a virtual setting's record; the record's defaults where HXtra has stored none yet (float 1.0 on the HX Stomp)
+// The bits in a virtual setting's record; the record's defaults where HXtra has stored none yet. On the HX Stomp that is every record
+// that is no int, whatever it holds (float 1.0 from stock): the unit reads it as unset, so the window does
 static uint32_t field_bits(HXRecord *r, NSDictionary *catalog) {
     NSNumber *unset = catalog[@"containers"][@(r.sid).stringValue];
     if (![catalog[@"floats"] boolValue]) return (uint32_t)(int64_t)r.value;
-    if (r.type == 'i') return (uint32_t)(int64_t)r.value & (ONE - 1);
-    if (r.type == 'f' && r.value > 1 && r.value <= ONE && r.value == (int64_t)r.value) return r.value == ONE ? 1 : (uint32_t)r.value;
-    return unset.unsignedIntValue;
+    return r.type == 'i' ? (uint32_t)(int64_t)r.value & (ONE - 1) : unset.unsignedIntValue;
 }
 
 static NSNumber *value_of(NSDictionary *item, NSArray<HXRecord *> *all, NSDictionary *catalog) {
@@ -925,13 +924,14 @@ static NSString *error_text(int rc, NSString *device) {
     }];
 }
 
-// Why a file's settings can't go to the unit that gave NOW, or nil: every setting has to be there in the unit's type
+// Why a file's settings can't go to the unit that gave NOW, or nil: every setting has to be there in the unit's type, but for the
+// records that are a float until HXtra stores in them
 static NSString *unfit(NSData *file, NSData *now, NSDictionary *catalog) {
     NSArray<HXRecord *> *x = file ? records(file) : nil, *y = records(now);
     if (!x) return @"It holds no Global Settings.";
     if (x.count != y.count) return @"It has another number of settings than the unit.";
     for (NSUInteger i = 0; i < x.count; i++) {
-        BOOL container = x[i].store == MAIN && x[i].sid >= 105 && x[i].sid <= 116 && strchr("if", x[i].type) && strchr("if", y[i].type);
+        BOOL container = x[i].store == MAIN && [catalog[@"float_or_int"] containsObject:@(x[i].sid)] && strchr("if", x[i].type) && strchr("if", y[i].type);
         container = container || holds_names(y[i], catalog);        // a number once a name was given
         if (x[i].store != y[i].store || x[i].sid != y[i].sid || (x[i].type != y[i].type && !container))
             return [NSString stringWithFormat:@"Setting %d does not fit the unit's.", y[i].sid];
@@ -1002,13 +1002,15 @@ static NSString *unfit(NSData *file, NSData *now, NSDictionary *catalog) {
     NSArray<HXRecord *> *others = after ? differences(file, after, -1, self.catalog) : nil;
     NSPredicate *sent = [NSPredicate predicateWithBlock:^(HXRecord *r, NSDictionary *b) { return (BOOL)writable(r); }];
     NSArray *kept = [others filteredArrayUsingPredicate:sent], *left = [others filteredArrayUsingPredicate:[NSCompoundPredicate notPredicateWithSubpredicate:sent]];
-    NSString *rest = left.count ? [NSString stringWithFormat:@" Not restored: %@.", named(left)] : @"";
+    NSString *rest = left.count ? [NSString stringWithFormat:@" Not restored: %@.", named(left)] : @"", *from = d[@"image"];
     BOOL lost = d[@"names"] && (!names || !self.names);
     for (int i = 0; names && i < (int)self.names.count; i++) {
         NSString *name = name_of(self.catalog, names[i]);
         lost = lost || !name || ![shown_name(name, i) isEqual:self.names[i]];
     }
     if (lost) rest = [rest stringByAppendingString:@" The instruments' names are not as in the file."];
+    BOOL other = [from isKindOfClass:NSString.class] && from.length && ![from isEqual:self.catalog[@"image"] ?: @""];
+    if (other) rest = [rest stringByAppendingFormat:@" The file is from another build (%@).", from];
     if (!others) [self say:@"Restored, but the unit's settings could not be read back." error:YES];
     else if (kept.count) [self alert:@"Restored, but not all" text:[NSString stringWithFormat:@"These settings are not as in the file: %@%@",
         named(kept), rest.length ? [@"." stringByAppendingString:rest] : @""]];

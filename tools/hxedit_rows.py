@@ -32,7 +32,9 @@ change breaks it). Any other HX Edit.exe is not changed.
 """
 import bisect
 import hashlib
+import os
 import re
+import shutil
 import struct
 
 ARM64, X86_64 = 0x0100000c, 0x01000007
@@ -88,6 +90,21 @@ ROUTING = _m(PRESET, 'ReadHelixCoreSignalFlow_P33')
 
 class RowsError(Exception):
     """This program is not one whose rows can be patched; nothing was changed."""
+
+
+def replace_file(path, data):
+    """DATA as the file at PATH, whole or not at all: written beside it, then put in its place with its mode. Every change of the
+    copy's program goes through this, so a patch that breaks off leaves no cut program."""
+    new = path + '.new'
+    try:
+        with open(new, 'wb') as f:
+            f.write(data)
+        shutil.copymode(path, new)
+        os.replace(new, path)
+    except BaseException:
+        if os.path.exists(new):
+            os.remove(new)
+        raise
 
 
 def arches(data):

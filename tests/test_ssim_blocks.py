@@ -10,6 +10,7 @@ import ssim_blocks
 RTS, NOP = 0x0A << 40 | 31 << 33, 0
 FLOATS = [0, 0x80000000, 0x3F800000, 0xBF800000, 0x40490FDB, 0x00000001, 0x80400000, 0x00800000, 0x7F7FFFFF, 0x4B000001, 0x3EFFFFFF]
 RD0 = 0x4000                                # where the pointers aim
+SUB = 0x400                                 # a routine that the code at 0x100 calls
 
 
 def field(rng, *parts):
@@ -70,14 +71,29 @@ def instruction(rng):
                        0x14 << 40 | rng.randrange(3) << 37 | rng.choice([ssim.PEYEN, ssim.TRUNC, ssim.CBUFEN, ssim.SRRFL, ssim.SRRFH])])
 
 
-def program(rng):
-    """Straight pieces, counted loops one in another, an RTS."""
+def branch(rng, call):
+    """A jump over the next instructions or a call of the code at SUB or a return, on any condition, delayed or not."""
+    cc, delayed = rng.choice([31, rng.randrange(32)]), rng.random() < 0.3
+    after = [instruction(rng) for _ in range(rng.randrange(2, 6))]
+    if call and rng.random() < 0.5:
+        word = 0x06 << 40 | 1 << 39 | SUB
+    elif not call and rng.random() < 0.5:
+        word = 0x0A << 40 | 1 << 25             # bit 25: its compute field (empty) goes with the return
+    else:
+        word = 0x07 << 40 | rng.randrange(1, len(after) + 2)
+    return [word | cc << 33 | delayed << 26, *after]
+
+
+def program(rng, call=None):
+    """Straight pieces, counted loops one in another, an RTS. With call (True, False) branches too, and among them calls, or returns."""
     def piece(depth):
         out = []
         for _ in range(rng.randrange(1, 4)):
             if depth and rng.random() < 0.5:
                 body = piece(depth - 1)
                 out += [0x0C << 40 | rng.choice([0, 1, 2, 5]) << 24 | len(body), *body]
+            elif call is not None and rng.random() < 0.6:
+                out += branch(rng, call)
             else:
                 out += [instruction(rng) for _ in range(rng.randrange(1, 7))]
         return out
@@ -158,6 +174,38 @@ def outcome(seed, words, dma, blocks, monkeypatch):
     except (ssim.SimError, ValueError, OverflowError) as e:
         return type(e), s
     return (s.u, s.dm, s._pack_flags(), s.alt, s.mrf, s.mrb, s.srrf, s.loops, s.pc, s.cycles, model and model.seen), s
+
+
+def two_calls(seed, dma, blocks, monkeypatch):
+    """Code with branches, entered anywhere, and once more after one of its instructions was replaced: the outcome of each call."""
+    monkeypatch.setattr(ssim, "BLOCKS", blocks)
+    rng = random.Random(seed)
+    words, routine = program(rng, call=True), program(rng, call=False)
+    s, model = start(seed, words, dma, blocks)
+    s.pm.update({SUB + i: w for i, w in enumerate(routine)})
+    entry, out = 0x100 + rng.choice([0, rng.randrange(len(words))]), []
+    changed = rng.choice([0x100 + rng.randrange(len(words)), SUB + rng.randrange(len(routine))])
+    for _ in range(2):
+        try:
+            s.call(entry, limit=600)
+        except (ssim.SimError, ValueError, OverflowError) as e:
+            return [*out, type(e)], s
+        out.append((dict(s.u) if isinstance(s.u, dict) else list(s.u), dict(s.dm), s._pack_flags(), list(s.alt), s.mrf, s.mrb, s.srrf,
+                    [list(lp) for lp in s.loops], list(s.pcstk), s.pc, s.cycles, model and list(model.seen)))
+        s.pm[changed] = instruction(rng)
+    return out, s
+
+
+@pytest.mark.parametrize("dma", [False, True])
+@pytest.mark.parametrize("part", range(4))
+def test_branches_entries_and_changed_code(part, dma, monkeypatch):
+    made, whole = len(ssim_blocks.MADE), 0
+    for seed in range(50000 + part * 1000, 50000 + part * 1000 + 250):
+        want, stepped = two_calls(seed, dma, False, monkeypatch)
+        got, _ = two_calls(seed, dma, True, monkeypatch)
+        assert got == want or stepped.unclear, f"seed {seed}"
+        whole += type(want[-1]) is tuple and not stepped.signalling
+    assert whole > 95 and len(ssim_blocks.MADE) > made + 400         # both calls did run to the end, and as functions
 
 
 @pytest.mark.parametrize("dma", [False, True])
