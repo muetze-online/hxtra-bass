@@ -1645,6 +1645,22 @@ def patch_snaps(app, image, write=True):
     return hxedit_snaps.patch_copy(program(app), nib, write)
 
 
+def snaps_untried(app, image):
+    """patch's line on the six snapshots where no Mac of that kind ran them, or None: the program's x86_64 code, if it has
+    them. Told by the program (hxedit_snaps.state), not by patch_snaps' text."""
+    if layout(app) != 'mac' or not takes_six(image) or not os.path.isfile(program(app)):
+        return None
+    import hxedit_snaps
+    from hxedit_rows import RowsError
+    with open(program(app), 'rb') as f:
+        data = f.read()
+    try:
+        six = hxedit_snaps.state(data).get('x86_64') is True
+    except RowsError:
+        return None
+    return 'snapshots on x86_64 (Intel Mac, Rosetta): ran under Rosetta on a Mac with Apple silicon, not tried on an Intel Mac' if six else None
+
+
 def check_snaps(app, image):
     """check's part for the snapshots: (problems, its line or None)."""
     import hxedit_snaps
@@ -1778,9 +1794,8 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=N
     note['slot_names'] = plan['slot_names']
     note['settings'] = plan['settings'] = patch_settings(app, image)
     note['snapshots'] = plan['snapshots'] = patch_snaps(app, image)
-    six = (note['snapshots'] or '').split(';')[0]
-    if layout(app) == 'mac' and (six == 'six' or 'x86_64' in six):
-        log('snapshots on x86_64 (Intel Mac, Rosetta): tried in an emulator only, not on a Mac')
+    if snaps_untried(app, image):
+        log(snaps_untried(app, image))
     note['branded'] = brand_app(app, name or copy_name(image), log, icon)
     with open(mk, 'w') as f:
         json.dump(note, f, indent=1)
