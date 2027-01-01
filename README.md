@@ -44,6 +44,7 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 | [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix) | – | ✓, from muetze | ✓ |
 | [Gain reduction meter](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter) | one meter | one meter | one per compressor (the first two), 3-Band Comp included, with no DSP code of its own |
 | The added knobs in HX Edit, also in exports and imports | – | – | ✓ [LoXtra Edit](docs/hx-edit.md) |
+| Global Settings in a window on the Mac, saved to a file of their own and restored from it | – | – | ✓ [LoXtra Edit](docs/hx-edit.md#global-settings-on-the-mac) |
 | HX Edit's Restore From Backup brings the added global settings back | – | – | ✓ |
 | An imported or pasted preset doesn't take knob values from the preset before it (Edit Keep) | no Edit Keep | – | ✓, but for a preset with exactly the same blocks |
 
@@ -139,6 +140,8 @@ HX Edit only knows the knobs in its own catalog, so it hides the ones LoXtra add
 Since LoXtra 2.0, LoXtra Edit also shows and edits both block rows of More Blocks (up to 16 blocks), on a Mac or on Windows (HX Edit 3.82), made with the command line or the setup page. Ran on an HX Stomp from RAM with parallel and serial presets; see [docs/hx-edit.md](docs/hx-edit.md#more-blocks-both-rows).
 
 In a build with More Snapshots, LoXtra Edit also shows six snapshots on the HX Stomp: select, edit, rename, color, copy and paste snapshots 4–6 as you do 1–3, and Save Preset, preset and setlist exports and imports and a backup keep all six. The setup page builds what it needs into every HX Stomp build (`HX_EDIT_SNAPSHOTS=1` from the command line). With HX Edit 3.82 on a Mac with Apple silicon; the copy's Intel code ran under Rosetta, not on an Intel Mac, and the Windows copy stays at three. Ran on an HX Stomp with the build installed; see [docs/hx-edit.md](docs/hx-edit.md#snapshots-46).
+
+**Your Global Settings as a file:** on a Mac, LoXtra Edit has a window for the unit's Global Settings, Line 6's and those LoXtra adds. **Back Up…** saves them to a file, with the names of your instruments, and **Restore…** brings them back, for example after trying something out or after a firmware update. A file fits the kind of unit it came from. Ran on an HX Stomp and a Helix Floor; what a restore leaves out is in [docs/hx-edit.md](docs/hx-edit.md#global-settings-on-the-mac).
 
 ## Done differently in LoXtra
 

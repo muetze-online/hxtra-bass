@@ -189,7 +189,7 @@
       <a href="#instrument-level"><img src="../docs/assets/icons/instrument-level.svg" width="28" height="28" alt=""><b data-i18n="instrument-level.name">Instrument Level</b><span data-i18n="lead.1">A global setting: one level per instrument, valid for all presets.</span></a>
       <a href="#gr-meter"><img src="../docs/assets/icons/gr-meter.svg" width="28" height="28" alt=""><b data-i18n="gr-meter.name">Compressor Gain Reduction Meter</b><span data-i18n="lead.2">Shows two compressors on the Home screen, each with its own bar.</span></a>
       <a href="#distortion-crossover"><img src="../docs/assets/icons/dist-xover.svg" width="28" height="28" alt=""><b data-i18n="distortion-crossover.name">Distortion Mix + Auto-Gain</b><span data-i18n="lead.3">Distorts only the highs and mixes in the clean signal. Auto-Gain keeps the loudness about even.</span></a>
-      <a href="#hx-edit"><img src="../docs/assets/icons/hx-edit.svg" width="28" height="28" alt=""><b data-i18n="hx-edit.name">LoXtra Edit: HX Edit with LoXtra knobs</b><span data-i18n="lead.4">A copy of HX Edit that shows and exports the added knobs.</span></a>
+      <a href="#hx-edit"><img src="../docs/assets/icons/hx-edit.svg" width="28" height="28" alt=""><b data-i18n="hx-edit.name">LoXtra Edit: HX Edit with LoXtra knobs</b><span data-i18n="lead.4">A copy of HX Edit that shows and exports the added knobs. On a Mac it also saves your Global Settings to a file and brings them back.</span></a>
     </div>
   </section>
 
@@ -261,6 +261,12 @@
     </tr>
     <tr>
     <td data-i18n="cmp.edit">The added knobs in HX Edit, also in exports and imports</td>
+    <td>–</td>
+    <td>–</td>
+    <td>✓ <a href="#hx-edit">LoXtra Edit</a></td>
+    </tr>
+    <tr>
+    <td data-i18n="cmp.globals">Global Settings in a window on the Mac, saved to a file of their own and restored from it</td>
     <td>–</td>
     <td>–</td>
     <td>✓ <a href="#hx-edit">LoXtra Edit</a></td>
@@ -620,7 +626,7 @@
       <ul class="points">
       <li data-i18n="hx-edit.pt1"><strong>Knobs and blocks:</strong> it shows what your build adds, from Distortion Mix to the Metronome, and keeps it in exports and imports.</li>
       <li data-i18n="hx-edit.pt2"><strong>More Blocks and More Snapshots:</strong> both block rows, and on a Mac all six snapshots.</li>
-      <li data-i18n="hx-edit.pt3"><strong>Global Settings on the Mac:</strong> a window for Line 6’s settings and LoXtra’s, with backup and restore.</li>
+      <li data-i18n="hx-edit.pt3"><strong>Your Global Settings as a file:</strong> on a Mac a window shows Line 6’s settings and LoXtra’s. <b>Back Up…</b> saves them to a file, with the names of your instruments, and <b>Restore…</b> brings them back, for example after trying something out or after a firmware update. A file fits the kind of unit it came from.</li>
       <li data-i18n="hx-edit.pt4"><strong>For the Helix Floor</strong> you make a copy of its own. Both block rows and eight snapshots are there from Line 6.</li>
       </ul>
       <!-- demo: hx-edit -->
@@ -2432,6 +2438,7 @@ var LANGS = {
     "cmp.keep2": "✓ y un preset importado no toma los valores del anterior",
     "cmp.gr2": "Uno por compresor (los dos primeros), también en el 3-Band Comp, sin código DSP propio",
     "cmp.edit": "Los controles añadidos en HX Edit, también al exportar e importar",
+    "cmp.globals": "Global Settings en una ventana del Mac, guardados en un archivo propio y recuperados desde él",
     "cmp.restore": "Restore From Backup de HX Edit recupera los ajustes globales añadidos",
     "cmp.gr1": "Un medidor, para un compresor cada vez",
     "cmp.choose": "Los presets con controles o bloques que HXtra no tiene pueden no cargarse allí.",
@@ -2830,7 +2837,7 @@ var LANGS = {
     "preset-led-color.pt4": "<strong>En el Helix Floor</strong> toman el color los anillos de los footswitches, no los iconos de la pantalla.",
     "hx-edit.alt1": "LoXtra Edit con el drive Teemah!: los controles añadidos Frequency, Mode (Full, Xover) y Mix, al 60 %, debajo de los suyos",
     "hx-edit.name": "LoXtra Edit: HX Edit con los controles de LoXtra",
-    "lead.4": "Una copia de HX Edit que muestra y exporta los controles añadidos.",
+    "lead.4": "Una copia de HX Edit que muestra y exporta los controles añadidos. En un Mac también guarda tus Global Settings en un archivo y los recupera.",
     "hx-edit.floc": "Una copia de HX Edit en un Mac o un PC con Windows",
     "hx-edit.where": "<code>tools/hxedit_patch.py</code>, ver <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>",
     "hx-edit.li1": "<strong>Solo para tu build:</strong> la copia corresponde al <code>.hxf</code> con el que se parcheó. Ejecuta <code>probe</code> antes de usarla: un firmware sin los controles parcheados descarta el preset entero que envía la copia. Tras una actualización de HX Edit o un build nuevo, parchea una copia nueva. El HX Stomp y el Helix Floor necesitan cada uno su propia copia; los presets pasan de uno a otro como archivos <code>.hlx</code>.",
@@ -2919,7 +2926,7 @@ var LANGS = {
     "hx-edit.p1": "<strong>Muestra en el ordenador los controles añadidos.</strong> HX Edit no conoce los controles que añade LoXtra y los omite al exportar. LoXtra Edit es una copia parcheada de HX Edit que sí los conoce. El HX Edit instalado no se modifica. Creada en un Mac con la línea de comandos, tiene también una ventana para los Global Settings del aparato.",
     "hx-edit.pt1": "<strong>Controles y bloques:</strong> muestra lo que añade tu build, desde Distortion Mix hasta el Metronome, y lo conserva al exportar e importar.",
     "hx-edit.pt2": "<strong>More Blocks y More Snapshots:</strong> las dos filas de bloques y, en un Mac, los seis snapshots.",
-    "hx-edit.pt3": "<strong>Global Settings en el Mac:</strong> una ventana para los ajustes de Line 6 y los de LoXtra, con copia de seguridad y restauración.",
+    "hx-edit.pt3": "<strong>Tus Global Settings en un archivo:</strong> en un Mac, una ventana muestra los ajustes de Line 6 y los de LoXtra. <b>Back Up…</b> los guarda en un archivo, con los nombres de tus instrumentos, y <b>Restore…</b> los recupera, por ejemplo después de probar algo o de actualizar el firmware. Cada archivo sirve para el tipo de aparato del que procede.",
     "hx-edit.pt4": "<strong>Para el Helix Floor</strong> creas una copia propia. Las dos filas de bloques y los ocho snapshots ya vienen de Line 6.",
     "hx-edit.swap": "<strong>Pasar presets y bloques entre HX Stomp y Helix Floor:</strong> ninguna copia muestra los dos equipos. Cada equipo tiene su propia copia, porque cada uno numera los bloques de LoXtra de forma distinta, y solo se abre una a la vez. Lo que quieras pasar va como archivo de preset (<code>.hlx</code>).",
     "hx-edit.swap1": "<strong>Un preset:</strong> expórtalo con la copia de un equipo y cierra esa copia. Abre la copia del otro equipo e importa el archivo. Probado en ambos sentidos.",
@@ -3092,6 +3099,7 @@ var LANGS = {
     "cmp.keep2": "✓ e um preset importado não pega os valores do anterior",
     "cmp.gr2": "Um por compressor (os dois primeiros), também no 3-Band Comp, sem código DSP próprio",
     "cmp.edit": "Os controles adicionados no HX Edit, também ao exportar e importar",
+    "cmp.globals": "Global Settings em uma janela no Mac, salvos em um arquivo próprio e recuperados dele",
     "cmp.restore": "O Restore From Backup do HX Edit recupera os ajustes globais adicionados",
     "cmp.gr1": "Um medidor, para um compressor de cada vez",
     "cmp.choose": "Presets com controles ou blocos que o HXtra não tem podem não carregar lá.",
@@ -3490,7 +3498,7 @@ var LANGS = {
     "preset-led-color.pt4": "<strong>No Helix Floor</strong> os anéis dos footswitches recebem a cor, não os ícones na tela.",
     "hx-edit.alt1": "LoXtra Edit com o drive Teemah!: os knobs adicionados Frequency, Mode (Full, Xover) e Mix, em 60 %, abaixo dos originais",
     "hx-edit.name": "LoXtra Edit: HX Edit com os controles do LoXtra",
-    "lead.4": "Uma cópia do HX Edit que mostra e exporta os controles adicionados.",
+    "lead.4": "Uma cópia do HX Edit que mostra e exporta os controles adicionados. Num Mac, também salva seus Global Settings em um arquivo e os recupera.",
     "hx-edit.floc": "Uma cópia do HX Edit em um Mac ou PC com Windows",
     "hx-edit.where": "<code>tools/hxedit_patch.py</code>, ver <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>",
     "hx-edit.li1": "<strong>Só para o seu build:</strong> a cópia corresponde ao <code>.hxf</code> com que recebeu o patch. Rode <code>probe</code> antes de usá-la: um firmware sem os controles do patch descarta o preset inteiro que a cópia envia. Depois de uma atualização do HX Edit ou de um build novo, aplique o patch numa cópia nova. O HX Stomp e o Helix Floor precisam cada um da própria cópia; os presets passam de um para o outro como arquivos <code>.hlx</code>.",
@@ -3579,7 +3587,7 @@ var LANGS = {
     "hx-edit.p1": "<strong>Mostra no computador os controles adicionados.</strong> O HX Edit não conhece os controles que o LoXtra adiciona e os deixa de fora ao exportar. O LoXtra Edit é uma cópia do HX Edit com patch, que os conhece. O HX Edit instalado continua como está. Criada num Mac com a linha de comando, a cópia tem também uma janela para os Global Settings do aparelho.",
     "hx-edit.pt1": "<strong>Controles e blocos:</strong> ele mostra o que o seu build adiciona, do Distortion Mix ao Metronome, e mantém isso ao exportar e importar.",
     "hx-edit.pt2": "<strong>More Blocks e More Snapshots:</strong> as duas fileiras de blocos e, num Mac, os seis snapshots.",
-    "hx-edit.pt3": "<strong>Global Settings no Mac:</strong> uma janela para os ajustes da Line 6 e os do LoXtra, com backup e restauração.",
+    "hx-edit.pt3": "<strong>Seus Global Settings em um arquivo:</strong> num Mac, uma janela mostra os ajustes da Line 6 e os do LoXtra. <b>Back Up…</b> os salva em um arquivo, com os nomes dos seus instrumentos, e <b>Restore…</b> os recupera, por exemplo depois de um teste ou de uma atualização do firmware. Cada arquivo serve para o tipo de aparelho de onde veio.",
     "hx-edit.pt4": "<strong>Para o Helix Floor</strong> você faz uma cópia própria. As duas fileiras de blocos e os oito snapshots já vêm da Line 6.",
     "hx-edit.swap": "<strong>Passar presets e blocos entre HX Stomp e Helix Floor:</strong> nenhuma cópia mostra os dois equipamentos. Cada equipamento tem a própria cópia, porque cada um numera os blocos do LoXtra de um jeito diferente, e só uma abre por vez. O que você quiser passar vai como arquivo de preset (<code>.hlx</code>).",
     "hx-edit.swap1": "<strong>Um preset:</strong> exporte-o com a cópia de um equipamento e feche essa cópia. Abra a cópia do outro equipamento e importe o arquivo. Testado nos dois sentidos.",
@@ -3752,6 +3760,7 @@ var LANGS = {
     "cmp.keep2": "✓ et un preset importé ne reprend pas les valeurs du précédent",
     "cmp.gr2": "Un par compresseur (les deux premiers), 3-Band Comp compris, sans code DSP propre",
     "cmp.edit": "Les réglages ajoutés dans HX Edit, y compris à l’export et à l’import",
+    "cmp.globals": "Global Settings dans une fenêtre sur le Mac, enregistrés dans leur propre fichier et rétablis à partir de celui-ci",
     "cmp.restore": "Restore From Backup de HX Edit rétablit les réglages globaux ajoutés",
     "cmp.gr1": "Un seul indicateur, pour un compresseur à la fois",
     "cmp.choose": "Les presets avec des réglages ou des blocs que HXtra n’a pas peuvent ne pas s’y charger.",
@@ -4150,7 +4159,7 @@ var LANGS = {
     "preset-led-color.pt4": "<strong>Sur le Helix Floor,</strong> les anneaux des footswitchs prennent la couleur, pas les icônes à l'écran.",
     "hx-edit.alt1": "LoXtra Edit avec la drive Teemah! : les boutons ajoutés Frequency, Mode (Full, Xover) et Mix, à 60 %, sous les siens",
     "hx-edit.name": "LoXtra Edit : HX Edit avec les réglages LoXtra",
-    "lead.4": "Une copie de HX Edit qui affiche et exporte les réglages ajoutés.",
+    "lead.4": "Une copie de HX Edit qui affiche et exporte les réglages ajoutés. Sur un Mac, elle enregistre aussi vos Global Settings dans un fichier et les rétablit.",
     "hx-edit.floc": "Une copie de HX Edit sur un Mac ou un PC Windows",
     "hx-edit.where": "<code>tools/hxedit_patch.py</code>, voir <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>",
     "hx-edit.li1": "<strong>Pour votre build seulement :</strong> la copie correspond au <code>.hxf</code> pour lequel elle a été patchée. Lancez <code>probe</code> avant de l'utiliser : un firmware sans les réglages patchés rejette tout le preset envoyé par la copie. Après une mise à jour de HX Edit ou un nouveau build, patchez une nouvelle copie. Le HX Stomp et le Helix Floor ont chacun besoin de leur propre copie ; les presets passent de l'un à l'autre en fichiers <code>.hlx</code>.",
@@ -4239,7 +4248,7 @@ var LANGS = {
     "hx-edit.p1": "<strong>Affiche les réglages ajoutés sur l'ordinateur.</strong> HX Edit ne connaît pas les réglages que LoXtra ajoute et les omet dans ses exports. LoXtra Edit est une copie patchée de HX Edit qui les connaît. Le HX Edit installé reste inchangé. Créée sur un Mac avec la ligne de commande, la copie a aussi une fenêtre pour les Global Settings de l'appareil.",
     "hx-edit.pt1": "<strong>Réglages et blocs :</strong> il affiche ce que votre build ajoute, de Distortion Mix au Metronome, et le conserve à l'export et à l'import.",
     "hx-edit.pt2": "<strong>More Blocks et More Snapshots :</strong> les deux rangées de blocs, et sur un Mac les six snapshots.",
-    "hx-edit.pt3": "<strong>Global Settings sur le Mac :</strong> une fenêtre pour les réglages de Line 6 et ceux de LoXtra, avec sauvegarde et restauration.",
+    "hx-edit.pt3": "<strong>Vos Global Settings dans un fichier :</strong> sur un Mac, une fenêtre affiche les réglages de Line 6 et ceux de LoXtra. <b>Back Up…</b> les enregistre dans un fichier, avec les noms de vos instruments, et <b>Restore…</b> les rétablit, par exemple après un essai ou une mise à jour du firmware. Un fichier convient au type d’appareil dont il provient.",
     "hx-edit.pt4": "<strong>Pour le Helix Floor,</strong> vous créez une copie à part. Les deux rangées de blocs et huit snapshots y sont déjà fournis par Line 6.",
     "hx-edit.swap": "<strong>Échanger des presets et des blocs entre HX Stomp et Helix Floor :</strong> aucune copie n'affiche les deux appareils. Chaque appareil a sa propre copie, car chacun numérote les blocs de LoXtra différemment, et une seule s'ouvre à la fois. Ce que vous voulez transférer passe par un fichier de preset (<code>.hlx</code>).",
     "hx-edit.swap1": "<strong>Un preset :</strong> exportez-le avec la copie d'un appareil et quittez cette copie. Ouvrez la copie de l'autre appareil et importez le fichier. Testé dans les deux sens.",
@@ -4394,6 +4403,7 @@ var LANGS = {
     "cmp.gr1": "Eine Anzeige, für jeweils einen Kompressor",
     "cmp.gr2": "Eine je Kompressor (die ersten zwei), auch beim 3-Band Comp, ohne eigenen DSP-Code",
     "cmp.edit": "Die zusätzlichen Regler in HX Edit, auch beim Export und Import",
+    "cmp.globals": "Global Settings in einem Fenster auf dem Mac, in eine eigene Datei gesichert und daraus wiederhergestellt",
     "cmp.restore": "Restore From Backup in HX Edit stellt die zusätzlichen globalen Einstellungen wieder her",
     "cmp.choose": "Presets mit Reglern oder Blöcken, die HXtra nicht hat, laden dort möglicherweise nicht.",
     "cmp.xl2": "✓ <b>nicht getestet</b>",
@@ -4762,7 +4772,7 @@ var LANGS = {
     "lead.1": "Eine globale Einstellung: ein Pegel je Instrument, gültig für alle Presets.",
     "lead.2": "Zeigt zwei Kompressoren auf dem Home-Bildschirm, jeden mit eigenem Balken.",
     "lead.3": "Verzerrt nur die Höhen und mischt das cleane Signal dazu. Auto-Gain hält die Lautheit etwa gleich.",
-    "lead.4": "Eine Kopie von HX Edit, die die zusätzlichen Regler zeigt und exportiert.",
+    "lead.4": "Eine Kopie von HX Edit, die die zusätzlichen Regler zeigt und exportiert. Auf einem Mac sichert sie auch deine Global Settings in eine Datei und stellt sie wieder her.",
     "floor.name": "Die Portierung auf den Helix Floor, von muetze",
     "floor.p": "HXtra läuft auf dem HX Stomp und dem HX Stomp XL. <strong>Die gesamte Portierung auf den Helix Floor ist die Arbeit von muetze.</strong> Der Floor hat zwei DSPs, einen größeren Bildschirm und innen anderen Code, jede Funktion musste also angepasst werden. Das gilt auch für die Funktionen, die aus HXtra stammen: Ihre Fassungen für den Helix Floor sind von muetze.",
     "floor.li1": "<strong>Die Einstellungen sind in die Kategorien von Line 6 einsortiert:</strong> Sie stehen in den Global Settings auf zusätzlichen Seiten von Footswitches, EXP Pedals und Displays. Eine eigene Kategorie LoXtra enthält den Rest: Instrumente, Auto-Gain, Tuner und Looper.",
@@ -4823,7 +4833,7 @@ var LANGS = {
     "transient-shaper.pt2": "<strong>Der Original-Block von Line 6,</strong> mit seinem Code und seinen Reglern. Du findest ihn unter Dynamics, am Ende der Mono- und der Stereo-Liste.",
     "hx-edit.pt1": "<strong>Regler und Blöcke:</strong> Es zeigt, was dein Build hinzufügt, von Distortion Mix bis zum Metronome, und behält es beim Export und Import.",
     "hx-edit.pt2": "<strong>More Blocks und More Snapshots:</strong> beide Blockreihen und auf dem Mac alle sechs Snapshots.",
-    "hx-edit.pt3": "<strong>Global Settings auf dem Mac:</strong> ein Fenster für die Einstellungen von Line 6 und von LoXtra, mit Sichern und Wiederherstellen.",
+    "hx-edit.pt3": "<strong>Deine Global Settings als Datei:</strong> Auf einem Mac zeigt ein Fenster die Einstellungen von Line 6 und von LoXtra. <b>Back Up…</b> sichert sie in eine Datei, mit den Namen deiner Instrumente, und <b>Restore…</b> holt sie zurück, zum Beispiel nach dem Ausprobieren oder nach einem Firmware-Update. Eine Datei passt zu der Geräteart, von der sie stammt.",
     "hx-edit.pt4": "<strong>Für den Helix Floor</strong> erstellst du eine eigene Kopie. Beide Blockreihen und acht Snapshots gibt es dort ab Werk.",
     "hx-edit.swap": "<strong>Presets und Blöcke zwischen HX Stomp und Helix Floor tauschen:</strong> Keine Kopie zeigt beide Geräte. Jedes Gerät hat seine eigene Kopie, weil beide die Blöcke von LoXtra verschieden nummerieren, und es läuft immer nur eine Kopie. Was du übertragen willst, geht als Preset-Datei (<code>.hlx</code>).",
     "hx-edit.swap1": "<strong>Ein Preset:</strong> Exportiere es mit der Kopie des einen Geräts und beende sie. Öffne die Kopie des anderen Geräts und importiere die Datei. In beide Richtungen getestet.",
@@ -5102,6 +5112,7 @@ var LANGS = {
     "cmp.keep2": "✓ e un preset importato non riprende i valori del precedente",
     "cmp.gr2": "Uno per compressore (i primi due), anche nel 3-Band Comp, senza codice DSP proprio",
     "cmp.edit": "I controlli aggiunti in HX Edit, anche in esportazione e importazione",
+    "cmp.globals": "Global Settings in una finestra sul Mac, salvati in un file proprio e ripristinati da esso",
     "cmp.restore": "Restore From Backup di HX Edit ripristina le impostazioni globali aggiunte",
     "cmp.gr1": "Un solo indicatore, per un compressore alla volta",
     "cmp.choose": "I preset con controlli o blocchi che HXtra non ha potrebbero non caricarsi lì.",
@@ -5500,7 +5511,7 @@ var LANGS = {
     "preset-led-color.pt4": "<strong>Sull'Helix Floor</strong> prendono il colore gli anelli dei footswitch, non le icone sullo schermo.",
     "hx-edit.alt1": "LoXtra Edit con il drive Teemah!: le manopole aggiunte Frequency, Mode (Full, Xover) e Mix, al 60 %, sotto le sue",
     "hx-edit.name": "LoXtra Edit: HX Edit con i controlli di LoXtra",
-    "lead.4": "Una copia di HX Edit che mostra ed esporta i controlli aggiunti.",
+    "lead.4": "Una copia di HX Edit che mostra ed esporta i controlli aggiunti. Su un Mac salva anche i tuoi Global Settings in un file e li ripristina.",
     "hx-edit.floc": "Una copia di HX Edit su un Mac o un PC Windows",
     "hx-edit.where": "<code>tools/hxedit_patch.py</code>, vedi <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>",
     "hx-edit.li1": "<strong>Solo per la tua build:</strong> la copia corrisponde al <code>.hxf</code> per cui è stata patchata. Esegui <code>probe</code> prima di usarla: un firmware senza i controlli patchati scarta l'intero preset inviato dalla copia. Dopo un aggiornamento di HX Edit o una nuova build, patcha una nuova copia. HX Stomp e Helix Floor hanno bisogno ciascuno della propria copia; i preset passano dall'uno all'altro come file <code>.hlx</code>.",
@@ -5589,7 +5600,7 @@ var LANGS = {
     "hx-edit.p1": "<strong>Mostra i controlli aggiunti sul computer.</strong> HX Edit non conosce i controlli che LoXtra aggiunge e li esclude dalle sue esportazioni. LoXtra Edit è una copia patchata di HX Edit che li conosce. L'HX Edit installato resta invariato. Creata su un Mac con la riga di comando, la copia ha anche una finestra per i Global Settings dell'unità.",
     "hx-edit.pt1": "<strong>Controlli e blocchi:</strong> mostra ciò che la tua build aggiunge, da Distortion Mix al Metronome, e lo conserva in esportazione e importazione.",
     "hx-edit.pt2": "<strong>More Blocks e More Snapshots:</strong> entrambe le file di blocchi e, su un Mac, tutti e sei gli snapshot.",
-    "hx-edit.pt3": "<strong>Global Settings sul Mac:</strong> una finestra per le impostazioni di Line 6 e quelle di LoXtra, con backup e ripristino.",
+    "hx-edit.pt3": "<strong>I tuoi Global Settings in un file:</strong> su un Mac una finestra mostra le impostazioni di Line 6 e quelle di LoXtra. <b>Back Up…</b> le salva in un file, con i nomi dei tuoi strumenti, e <b>Restore…</b> le ripristina, per esempio dopo una prova o un aggiornamento del firmware. Un file va bene per il tipo di unità da cui proviene.",
     "hx-edit.pt4": "<strong>Per l'Helix Floor</strong> crei una copia apposita. Entrambe le file di blocchi e otto snapshot lì ci sono già da Line 6.",
     "hx-edit.swap": "<strong>Scambiare preset e blocchi tra HX Stomp e Helix Floor:</strong> nessuna copia mostra entrambe le unità. Ogni unità ha la propria copia, perché le due numerano i blocchi di LoXtra in modo diverso, e se ne apre solo una alla volta. Quello che vuoi trasferire passa come file di preset (<code>.hlx</code>).",
     "hx-edit.swap1": "<strong>Un preset:</strong> esportalo con la copia di un'unità e chiudi quella copia. Apri la copia dell'altra unità e importa il file. Provato in entrambe le direzioni.",
@@ -5762,6 +5773,7 @@ var LANGS = {
     "cmp.keep2": "✓ さらに、読み込んだプリセットが直前のプリセットの値を引き継がない",
     "cmp.gr2": "コンプレッサーごとに 1 つ（最初の 2 台）、3-Band Comp にも対応、専用の DSP コードなし",
     "cmp.edit": "追加されたノブを HX Edit に表示し、書き出しと読み込みでも保持",
+    "cmp.globals": "Mac のウィンドウで Global Settings を表示し、専用ファイルに保存・復元",
     "cmp.restore": "HX Edit の Restore From Backup で追加のグローバル設定も復元",
     "cmp.gr1": "メーターは一つで、一度に一つのコンプレッサー",
     "cmp.choose": "HXtra にないノブやブロックを含むプリセットは、HXtra では読み込めない場合があります。",
@@ -6160,7 +6172,7 @@ var LANGS = {
     "preset-led-color.pt4": "<strong>Helix Floor では</strong>色が付くのはフットスイッチのリングで、画面のアイコンではありません。",
     "hx-edit.alt1": "ドライブ Teemah! を開いた LoXtra Edit：元のノブの下に、追加された Frequency、Mode（Full、Xover）と Mix（60 %）",
     "hx-edit.name": "LoXtra Edit：LoXtra のノブに対応した HX Edit",
-    "lead.4": "追加されたノブを表示し、書き出せる HX Edit のコピーです。",
+    "lead.4": "追加されたノブを表示し、書き出せる HX Edit のコピーです。Mac では Global Settings をファイルに保存し、復元することもできます。",
     "hx-edit.floc": "Mac または Windows PC 上の HX Edit のコピー",
     "hx-edit.where": "<code>tools/hxedit_patch.py</code>、<a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a> を参照",
     "hx-edit.li1": "<strong>お使いのビルド専用：</strong>コピーはパッチの元になった <code>.hxf</code> に対応します。使う前に <code>probe</code> を実行してください。パッチしたノブを持たないファームウェアは、コピーが送ったプリセットを丸ごと破棄します。HX Edit の更新後や新しいビルドでは、新しいコピーにパッチを当ててください。HX Stomp と Helix Floor にはそれぞれ専用のコピーが必要です。プリセットは <code>.hlx</code> ファイルで受け渡しします。",
@@ -6249,7 +6261,7 @@ var LANGS = {
     "hx-edit.p1": "<strong>追加されたノブをコンピューターに表示します。</strong>HX Edit は LoXtra が追加するノブを知らず、書き出しにも含めません。LoXtra Edit は、それらを認識するようにパッチを当てた HX Edit のコピーです。インストール済みの HX Edit は変更されません。Mac のコマンドラインで作成したコピーには、本体の Global Settings 用のウィンドウも付きます。",
     "hx-edit.pt1": "<strong>ノブとブロック：</strong>Distortion Mix から Metronome まで、お使いのビルドが追加するものを表示し、書き出しと読み込みでも保持します。",
     "hx-edit.pt2": "<strong>More Blocks と More Snapshots：</strong>ブロックの 2 段の両方と、Mac では 6 つすべてのスナップショット。",
-    "hx-edit.pt3": "<strong>Mac で Global Settings：</strong>Line 6 と LoXtra の設定をまとめたウィンドウで、バックアップと復元もできます。",
+    "hx-edit.pt3": "<strong>Global Settings をファイルに：</strong>Mac では、Line 6 と LoXtra の設定をひとつのウィンドウに表示します。<b>Back Up…</b> で楽器の名前も含めてファイルに保存し、<b>Restore…</b> で元に戻せます。設定を試したあとやファームウェア更新のあとに便利です。ファイルは、保存元と同じ種類の機器で使えます。",
     "hx-edit.pt4": "<strong>Helix Floor 用には</strong>専用のコピーを作ります。ブロックの 2 段と 8 つのスナップショットは、Line 6 の標準で備わっています。",
     "hx-edit.swap": "<strong>HX Stomp と Helix Floor の間でプリセットやブロックをやり取りする：</strong>1 つのコピーに両方の機器は表示されません。LoXtra のブロック番号が機器ごとに異なるため、機器ごとに専用のコピーがあり、起動できるのは一度に 1 つだけです。受け渡しはプリセットファイル（<code>.hlx</code>）で行います。",
     "hx-edit.swap1": "<strong>プリセット：</strong>一方の機器用のコピーでエクスポートし、そのコピーを終了します。もう一方の機器用のコピーを開き、ファイルをインポートします。どちらの方向も確認済みです。",
@@ -6422,6 +6434,7 @@ var LANGS = {
     "cmp.keep2": "✓ 而且导入的预设不会沿用上一个预设的数值",
     "cmp.gr2": "每个压缩器一个（前两个），包括 3-Band Comp，不占用自己的 DSP 代码",
     "cmp.edit": "在 HX Edit 中显示新增旋钮，导出和导入时也保留",
+    "cmp.globals": "在 Mac 的窗口中显示 Global Settings，可保存为单独的文件并从中恢复",
     "cmp.restore": "HX Edit 的 Restore From Backup 会恢复新增的全局设置",
     "cmp.gr1": "一个表，一次只显示一个压缩器",
     "cmp.choose": "含有 HXtra 所没有的旋钮或模块的预设，在 HXtra 上可能无法加载。",
@@ -6820,7 +6833,7 @@ var LANGS = {
     "preset-led-color.pt4": "<strong>在 Helix Floor 上，</strong>使用该颜色的是脚踏开关的灯环，而不是屏幕上的图标。",
     "hx-edit.alt1": "LoXtra Edit 中的驱动模块 Teemah!：原有旋钮下方是新增的 Frequency、Mode（Full、Xover）和 Mix（60 %）",
     "hx-edit.name": "LoXtra Edit：支持 LoXtra 旋钮的 HX Edit",
-    "lead.4": "一份可显示并导出新增旋钮的 HX Edit 副本。",
+    "lead.4": "一份可显示并导出新增旋钮的 HX Edit 副本。在 Mac 上，它还能把你的 Global Settings 保存为文件并恢复。",
     "hx-edit.floc": "Mac 或 Windows 电脑上的一份 HX Edit 副本",
     "hx-edit.where": "<code>tools/hxedit_patch.py</code>，见 <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>",
     "hx-edit.li1": "<strong>只适用于你的构建：</strong>副本对应打补丁时用的 <code>.hxf</code>。使用前先运行 <code>probe</code>：没有这些补丁旋钮的固件会丢弃副本发送的整个预设。HX Edit 更新后或换了新构建，请给新副本打补丁。HX Stomp 和 Helix Floor 各需要一份自己的副本；预设以 <code>.hlx</code> 文件在两者之间传递。",
@@ -6909,7 +6922,7 @@ var LANGS = {
     "hx-edit.p1": "<strong>在电脑上显示新增旋钮。</strong>HX Edit 不认识 LoXtra 新增的旋钮，导出时会将其丢掉。LoXtra Edit 是打过补丁、认识这些旋钮的 HX Edit 副本。已安装的 HX Edit 保持不变。在 Mac 上用命令行制作的副本还带有设备 Global Settings 的窗口。",
     "hx-edit.pt1": "<strong>旋钮和模块：</strong>它显示你的构建所添加的内容，从 Distortion Mix 到 Metronome，并在导出和导入时保留。",
     "hx-edit.pt2": "<strong>More Blocks 和 More Snapshots：</strong>显示两排模块，在 Mac 上还显示全部六个快照。",
-    "hx-edit.pt3": "<strong>Mac 上的 Global Settings：</strong>一个窗口管理 Line 6 和 LoXtra 的设置，支持备份与恢复。",
+    "hx-edit.pt3": "<strong>把 Global Settings 存成文件：</strong>在 Mac 上，一个窗口显示 Line 6 和 LoXtra 的设置。<b>Back Up…</b> 将它们连同乐器名称保存到文件，<b>Restore…</b> 再将它们恢复，例如在试验之后或固件更新之后。文件适用于与其来源相同类型的设备。",
     "hx-edit.pt4": "<strong>Helix Floor</strong> 需要单独制作一份副本。两排模块和八个快照在该设备上由 Line 6 原厂提供。",
     "hx-edit.swap": "<strong>在 HX Stomp 和 Helix Floor 之间交换预设和模块：</strong>没有一份副本能同时显示两台设备。两台设备对 LoXtra 模块的编号不同，因此各有自己的副本，并且一次只能运行一份。要传递的内容都以预设文件（<code>.hlx</code>）的形式传递。",
     "hx-edit.swap1": "<strong>预设：</strong>用一台设备的副本导出，然后退出该副本。打开另一台设备的副本并导入文件。两个方向均已测试。",
@@ -7082,6 +7095,7 @@ var LANGS = {
     "cmp.keep2": "✓ 그리고 가져온 프리셋이 이전 프리셋의 값을 이어받지 않음",
     "cmp.gr2": "컴프레서마다 하나(처음 두 개), 3-Band Comp 포함, 자체 DSP 코드 없음",
     "cmp.edit": "추가된 노브를 HX Edit에 표시하고 내보내기와 가져오기에서도 유지",
+    "cmp.globals": "Mac의 창에서 Global Settings를 표시하고 별도 파일로 저장 및 복원",
     "cmp.restore": "HX Edit의 Restore From Backup이 추가된 글로벌 설정도 복원",
     "cmp.gr1": "미터 하나, 한 번에 컴프레서 하나",
     "cmp.choose": "HXtra에 없는 노브나 블록이 있는 프리셋은 HXtra에서 불러오지 못할 수 있습니다.",
@@ -7480,7 +7494,7 @@ var LANGS = {
     "preset-led-color.pt4": "<strong>Helix Floor에서는</strong> 색이 화면의 아이콘이 아니라 풋스위치 링에 적용됩니다.",
     "hx-edit.alt1": "드라이브 Teemah!를 연 LoXtra Edit: 원래 노브 아래에 추가된 Frequency, Mode(Full, Xover)와 Mix(60 %)",
     "hx-edit.name": "LoXtra Edit: LoXtra 노브를 지원하는 HX Edit",
-    "lead.4": "추가된 노브를 표시하고 내보내는 HX Edit 사본입니다.",
+    "lead.4": "추가된 노브를 표시하고 내보내는 HX Edit 사본입니다. Mac에서는 Global Settings를 파일로 저장하고 복원할 수도 있습니다.",
     "hx-edit.floc": "Mac 또는 Windows PC에 있는 HX Edit 사본",
     "hx-edit.where": "<code>tools/hxedit_patch.py</code>, <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a> 참조",
     "hx-edit.li1": "<strong>사용자의 빌드 전용:</strong> 사본은 패치할 때 쓴 <code>.hxf</code>에 맞습니다. 쓰기 전에 <code>probe</code>를 실행하세요. 패치한 노브가 없는 펌웨어는 사본이 보낸 프리셋 전체를 버립니다. HX Edit 업데이트나 새 빌드 뒤에는 새 사본을 패치하세요. HX Stomp와 Helix Floor는 각각 자체 사본이 필요하며, 프리셋은 <code>.hlx</code> 파일로 주고받습니다.",
@@ -7569,7 +7583,7 @@ var LANGS = {
     "hx-edit.p1": "<strong>추가된 노브를 컴퓨터에서 보여 줍니다.</strong> HX Edit은 LoXtra가 추가하는 노브를 모르며, 내보낼 때도 빼 버립니다. LoXtra Edit은 이 노브를 인식하도록 패치한 HX Edit 사본입니다. 설치되어 있는 HX Edit은 바뀌지 않습니다. Mac에서 명령줄로 만든 사본에는 기기의 Global Settings 창도 있습니다.",
     "hx-edit.pt1": "<strong>노브와 블록:</strong> Distortion Mix부터 Metronome까지, 사용자의 빌드가 추가한 것을 보여 주고 내보내기와 가져오기에서 유지합니다.",
     "hx-edit.pt2": "<strong>More Blocks와 More Snapshots:</strong> 블록 두 줄 모두, Mac에서는 스냅샷 여섯 개 모두.",
-    "hx-edit.pt3": "<strong>Mac에서의 Global Settings:</strong> Line 6와 LoXtra의 설정을 담은 창이며, 백업과 복원이 됩니다.",
+    "hx-edit.pt3": "<strong>Global Settings를 파일로:</strong> Mac에서는 창 하나에 Line 6와 LoXtra의 설정이 표시됩니다. <b>Back Up…</b>은 악기 이름과 함께 설정을 파일로 저장하고, <b>Restore…</b>는 설정을 되돌립니다. 이것저것 시험해 본 뒤나 펌웨어 업데이트 뒤에 유용합니다. 파일은 저장한 기기와 같은 종류의 기기에 맞습니다.",
     "hx-edit.pt4": "<strong>Helix Floor용으로는</strong> 별도의 사본을 만듭니다. 블록 두 줄과 스냅샷 여덟 개는 Line 6 순정에 이미 있습니다.",
     "hx-edit.swap": "<strong>HX Stomp와 Helix Floor 사이에서 프리셋과 블록 주고받기:</strong> 두 기기를 함께 보여 주는 사본은 없습니다. 두 기기는 LoXtra 블록의 번호가 서로 달라 기기마다 자체 사본이 있고, 한 번에 하나만 실행됩니다. 옮길 내용은 프리셋 파일(<code>.hlx</code>)로 전달합니다.",
     "hx-edit.swap1": "<strong>프리셋:</strong> 한 기기의 사본에서 내보낸 뒤 그 사본을 종료하세요. 다른 기기의 사본을 열고 파일을 가져오세요. 양방향 모두 테스트했습니다.",
@@ -7742,6 +7756,7 @@ var LANGS = {
     "cmp.keep2": "✓ и импортированный пресет не подхватывает значения предыдущего",
     "cmp.gr2": "По одному на компрессор (первые два), включая 3-Band Comp, без собственного кода DSP",
     "cmp.edit": "Добавленные регуляторы в HX Edit, в том числе при экспорте и импорте",
+    "cmp.globals": "Global Settings в окне на Mac, с сохранением в отдельный файл и восстановлением из него",
     "cmp.restore": "Restore From Backup в HX Edit возвращает добавленные глобальные настройки",
     "cmp.gr1": "Один индикатор, для одного компрессора за раз",
     "cmp.choose": "Пресеты с регуляторами или блоками, которых нет в HXtra, могут там не загрузиться.",
@@ -8140,7 +8155,7 @@ var LANGS = {
     "preset-led-color.pt4": "<strong>На Helix Floor</strong> цвет получают кольца футсвичей, а не значки на экране.",
     "hx-edit.alt1": "LoXtra Edit с драйвом Teemah!: добавленные ручки Frequency, Mode (Full, Xover) и Mix, на 60 %, под его собственными",
     "hx-edit.name": "LoXtra Edit: HX Edit с регуляторами LoXtra",
-    "lead.4": "Копия HX Edit, которая показывает и экспортирует добавленные регуляторы.",
+    "lead.4": "Копия HX Edit, которая показывает и экспортирует добавленные регуляторы. На Mac она также сохраняет ваши Global Settings в файл и восстанавливает их.",
     "hx-edit.floc": "Копия HX Edit на Mac или ПК с Windows",
     "hx-edit.where": "<code>tools/hxedit_patch.py</code>, см. <a href=\"https://github.com/muetze-online/hxtra-bass/blob/bass/docs/hx-edit.md\">docs/hx-edit.md</a>",
     "hx-edit.li1": "<strong>Только для вашей сборки:</strong> копия подходит к <code>.hxf</code>, для которого её пропатчили. Перед работой запустите <code>probe</code>: прошивка без пропатченных регуляторов отбрасывает весь пресет, присланный копией. После обновления HX Edit или новой сборки пропатчите новую копию. HX Stomp и Helix Floor нужна каждому своя копия; пресеты переносятся между ними файлами <code>.hlx</code>.",
@@ -8229,7 +8244,7 @@ var LANGS = {
     "hx-edit.p1": "<strong>Показывает добавленные регуляторы на компьютере.</strong> HX Edit не знает регуляторов, которые добавляет LoXtra, и не включает их в экспорт. LoXtra Edit — это пропатченная копия HX Edit, которая их знает. Установленный HX Edit остаётся без изменений. У копии, созданной на Mac через командную строку, есть и окно для Global Settings устройства.",
     "hx-edit.pt1": "<strong>Регуляторы и блоки:</strong> она показывает то, что добавляет ваша сборка, от Distortion Mix до Metronome, и сохраняет это при экспорте и импорте.",
     "hx-edit.pt2": "<strong>More Blocks и More Snapshots:</strong> оба ряда блоков, а на Mac — все шесть снапшотов.",
-    "hx-edit.pt3": "<strong>Global Settings на Mac:</strong> окно для настроек Line 6 и LoXtra, с резервным копированием и восстановлением.",
+    "hx-edit.pt3": "<strong>Ваши Global Settings в файле:</strong> на Mac окно показывает настройки Line 6 и LoXtra. <b>Back Up…</b> сохраняет их в файл вместе с именами ваших инструментов, а <b>Restore…</b> возвращает их, например после экспериментов или обновления прошивки. Файл подходит к тому типу устройства, с которого он получен.",
     "hx-edit.pt4": "<strong>Для Helix Floor</strong> вы делаете отдельную копию. Оба ряда блоков и восемь снапшотов там есть от самой Line 6.",
     "hx-edit.swap": "<strong>Обмен пресетами и блоками между HX Stomp и Helix Floor:</strong> ни одна копия не показывает оба устройства. У каждого устройства своя копия, потому что блоки LoXtra в них пронумерованы по-разному, и запускается только одна за раз. Всё, что нужно перенести, передаётся файлом пресета (<code>.hlx</code>).",
     "hx-edit.swap1": "<strong>Пресет:</strong> экспортируйте его из копии одного устройства и закройте её. Откройте копию другого устройства и импортируйте файл. Проверено в обе стороны.",
