@@ -16,6 +16,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
   - **A computer that keeps the unit's messages open without reading them no longer restarts it** ([#530](https://github.com/wisemandenny/hxtra/pull/530)): the unit keeps the message for later. HX Stomp and HX Stomp XL.
   - The Helix Floor has neither yet.
 - **README and features page (all ten languages): which presets open empty on stock firmware** follows the check on a unit in [#546](https://github.com/wisemandenny/hxtra/pull/546): a preset saved with a knob LoXtra adds to a stock block, even at Off.
+- **Features page, DI Blend (all ten languages): stock firmware opens a preset with DI Blend**, all its blocks included, and leaves out only the DI Blend and DI Delay values. The page said it drops the preset. Checked on an HX Stomp with the stock firmware started from RAM ([di-blend.md](docs/research/features/di-blend.md)).
 
 ## 2026-12-31
 
