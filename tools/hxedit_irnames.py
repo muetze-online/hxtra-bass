@@ -24,7 +24,7 @@ import re
 import struct
 
 import hxedit_rows
-from hxedit_rows import ARCH, ARM64, WIN, Code, RowsError
+from hxedit_rows import ARCH, ARM64, WIN, Code, RowsError, replace_file
 
 IR_SELECT = 'ir_select'
 SLOTS = 128
@@ -263,8 +263,7 @@ def write(plan, path):
     """The change in the program at PATH, if plan_names found that PLAN needs it."""
     if plan['slot_names'] == 'program':
         new = patch(_read(path))
-        with open(path, 'wb') as f:
-            f.write(new)
+        replace_file(path, new)
 
 
 def said(plan):
