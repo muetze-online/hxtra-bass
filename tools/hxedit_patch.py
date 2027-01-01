@@ -2068,15 +2068,15 @@ def check(app, image, stock):
     changes: HX Edit names as many values as the image has, the new knobs at the image's places; per model it
     leaves alone: as many as stock. The edit view lists the new knobs in the subcategory of their variant only."""
     require_pair(stock, image)
+    mk = os.path.join(resources(app), MARKER)
+    note = json.load(open(mk)) if os.path.exists(mk) else {}
+    if note.get('unfinished'):                            # no more than that: its catalog files may be cut
+        return ['the copy is half patched, an earlier run broke off: start from an unpatched copy']
     cat = Catalog(resources(app))
     st = {m['name']: m for m in e3_models(stock)}
     add = added_knobs(list(st.values()), e3_models(image))
     add.pop(None)
-    mk = os.path.join(resources(app), MARKER)
-    note = json.load(open(mk)) if os.path.exists(mk) else {}
     bad = check_rows(app, image) + check_names(app, image) + check_settings(app)
-    if note.get('unfinished'):
-        bad.append('the copy is half patched, an earlier run broke off: start from an unpatched copy')
     for name, names in cat.sym.items():
         if name not in st:
             continue

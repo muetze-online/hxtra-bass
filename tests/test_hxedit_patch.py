@@ -1323,6 +1323,19 @@ def test_a_copy_that_could_not_be_signed_is_no_finished_one(app, monkeypatch):
         patch(app)
 
 
+def test_check_names_a_half_patched_copy_whose_catalog_is_cut(app, monkeypatch):
+    """The catalog files are written in place: a run that broke off in one leaves it cut, and check still says what the copy is."""
+    def breaks(*a, **k):
+        raise OSError('disk full')
+    with monkeypatch.context() as m:
+        m.setattr(hp, 'patch_rows', breaks)
+        with pytest.raises(OSError):
+            patch(app)
+    defs = app / 'Contents' / 'Resources' / 'HelixModelDefs.bin'
+    defs.write_bytes(defs.read_bytes()[:len(defs.read_bytes()) // 2])
+    assert any('half patched' in b for b in hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf')))
+
+
 def test_rows_noted(app, monkeypatch):
     """An image that takes both block rows: the state is noted, and a copy from before that is told to be made anew."""
     monkeypatch.setattr(hp, 'takes_rows', lambda hxf: True)
