@@ -1285,6 +1285,26 @@ def test_unhide_leaves_models_stock_lists(app, monkeypatch):
     assert patch(app)['unhide'] == {}
 
 
+def test_a_run_that_breaks_off_leaves_a_copy_that_says_so(app, monkeypatch):
+    """Half patched, the copy takes no second run for a finished one, whichever image it is for, and check names it."""
+    def breaks(*a, **k):
+        raise OSError('disk full')
+    with monkeypatch.context() as m:
+        m.setattr(hp, 'patch_rows', breaks)
+        with pytest.raises(OSError):
+            patch(app)
+    marker = json.loads((app / 'Contents' / 'Resources' / hp.MARKER).read_text())
+    assert marker['unfinished'] is True
+    with pytest.raises(hp.PatchError, match='half patched'):
+        patch(app)
+    assert any('half patched' in b for b in hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf')))
+
+
+def test_a_finished_copy_is_not_unfinished(app):
+    patch(app)
+    assert 'unfinished' not in json.loads((app / 'Contents' / 'Resources' / hp.MARKER).read_text())
+
+
 def test_rows_noted(app, monkeypatch):
     """An image that takes both block rows: the state is noted, and a copy from before that is told to be made anew."""
     monkeypatch.setattr(hp, 'takes_rows', lambda hxf: True)
@@ -1503,6 +1523,8 @@ def test_probe_counts_the_writes_before_it(forty, monkeypatch, capsys):
     assert forty(False)[0] == 2 and 'Restart the unit' in capsys.readouterr().err
     monkeypatch.setenv('FAKE_WRITES', 'no limit')
     assert forty(False)[::2] == (0, 40)
+    monkeypatch.setenv('FAKE_WRITES', 'remaining: 5')            # not as this reads it: not taken for no limit
+    assert forty(False)[::2] == (2, 0) and "cannot read" in capsys.readouterr().err
 
 
 def test_probe_stops_at_the_write_limit_and_reports_the_rest_as_not_tested(forty, capsys):

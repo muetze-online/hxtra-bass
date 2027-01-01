@@ -1593,8 +1593,7 @@ def patch_rows(app, image, write=True):
     except hxedit_rows.RowsError as e:
         return f'not a program this knows ({e})'
     if write:
-        with open(path, 'wb') as f:
-            f.write(new)
+        hxedit_rows.replace_file(path, new)
     left = {a: w for a, w in why.items() if w}
     if not left:
         return 'both'
@@ -1617,7 +1616,7 @@ def patch_names(app, image, write=True):
     if not os.path.isfile(path):
         return 'the program is not here (a setup page loaded before 2026-12-27 patches the catalog only: load it again)'
     import hxedit_globals
-    from hxedit_rows import WHERE, RowsError
+    from hxedit_rows import WHERE, RowsError, replace_file
     with open(path, 'rb') as f:
         data = f.read()
     try:
@@ -1626,8 +1625,7 @@ def patch_names(app, image, write=True):
         return f'not a program this knows ({e})'
     left = [f'{a} ({WHERE[a]}): {w}' for a, w in why.items() if w]
     if write and len(left) < len(why):
-        with open(path, 'wb') as f:
-            f.write(new)
+        replace_file(path, new)
     return 'not on ' + '; '.join(left) if left else 'kept'
 
 
@@ -1731,6 +1729,8 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=N
     mk = os.path.join(res, MARKER)
     if os.path.exists(mk):
         old = json.load(open(mk))
+        if old.get('unfinished'):
+            raise PatchError(f'{app} is half patched, an earlier run broke off: start from an unpatched copy')
         if all(old.get(k, 'donor' if k == 'shared' else None) == v for k, v in note.items()):
             log(f'{app}: already patched for this image; nothing to do')
             if old.get('rows') in (None, 'not on Windows yet') and takes_rows(image):   # Windows: before 2026-12-21
@@ -1748,6 +1748,8 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=N
     import hxedit_irnames                                 # here, as the program's other changes: a page may lack it
     hxedit_irnames.plan_names(plan, im, program(app), INDEX_TYPE)
     files = apply_plan(plan, cat)
+    with open(mk, 'w') as f:                              # until the last write below: a run that breaks off leaves this
+        json.dump({**note, 'unfinished': True}, f, indent=1)
     for n, data in files.items():
         if isinstance(data, bytes):
             with open(os.path.join(res, n), 'wb') as f:
@@ -2068,6 +2070,8 @@ def check(app, image, stock):
     mk = os.path.join(resources(app), MARKER)
     note = json.load(open(mk)) if os.path.exists(mk) else {}
     bad = check_rows(app, image) + check_names(app, image) + check_settings(app)
+    if note.get('unfinished'):
+        bad.append('the copy is half patched, an earlier run broke off: start from an unpatched copy')
     for name, names in cat.sym.items():
         if name not in st:
             continue
@@ -2452,6 +2456,8 @@ def probe(image, stock, slot='0:2', all_models=False, log=print, hx_ctl=None, py
     if g.returncode != 0:
         raise PatchError(f'writes failed: {g.stderr.strip()[-300:]}')
     left = re.search(r'(\d+) left', g.stdout)
+    if not left and 'no limit' not in g.stdout:
+        raise PatchError(f'cannot read from hx_ctl how many preset writes are left: {g.stdout.strip()[-300:]!r}')
     if left and int(left[1]) < CASE_WRITES:
         raise PatchError(f'no room for a case: {g.stdout.strip()}. Restart the unit with the same build')
     max_writes = min(max_writes, int(left[1])) if left else max_writes

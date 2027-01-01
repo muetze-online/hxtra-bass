@@ -334,7 +334,7 @@ static uint32_t field_bits(HXRecord *r, NSDictionary *catalog) {
     NSNumber *unset = catalog[@"containers"][@(r.sid).stringValue];
     if (![catalog[@"floats"] boolValue]) return (uint32_t)(int64_t)r.value;
     if (r.type == 'i') return (uint32_t)(int64_t)r.value & (ONE - 1);
-    if (r.type == 'f' && r.value > 1 && r.value <= ONE && r.value == (int64_t)r.value) return r.value == ONE ? 1 : (uint32_t)r.value;
+    if (r.type == 'f' && r.value >= 0 && r.value != 1 && r.value <= ONE && r.value == (int64_t)r.value) return r.value == ONE ? 1 : (uint32_t)r.value;
     return unset.unsignedIntValue;
 }
 
@@ -757,13 +757,14 @@ static NSString *error_text(int rc, NSString *device) {
     }];
 }
 
-// Why a file's settings can't go to the unit that gave NOW, or nil: every setting has to be there in the unit's type
-static NSString *unfit(NSData *file, NSData *now) {
+// Why a file's settings can't go to the unit that gave NOW, or nil: every setting has to be there in the unit's type, but for the
+// records that are a float until HXtra stores in them
+static NSString *unfit(NSData *file, NSData *now, NSDictionary *catalog) {
     NSArray<HXRecord *> *x = file ? records(file) : nil, *y = records(now);
     if (!x) return @"It holds no Global Settings.";
     if (x.count != y.count) return @"It has another number of settings than the unit.";
     for (NSUInteger i = 0; i < x.count; i++) {
-        BOOL container = x[i].store == MAIN && x[i].sid >= 105 && x[i].sid <= 116 && strchr("if", x[i].type) && strchr("if", y[i].type);
+        BOOL container = x[i].store == MAIN && [catalog[@"float_or_int"] containsObject:@(x[i].sid)] && strchr("if", x[i].type) && strchr("if", y[i].type);
         if (x[i].store != y[i].store || x[i].sid != y[i].sid || (x[i].type != y[i].type && !container))
             return [NSString stringWithFormat:@"Setting %d does not fit the unit's.", y[i].sid];
     }
@@ -798,7 +799,7 @@ static NSString *unfit(NSData *file, NSData *now) {
     }
     NSData *file = [[NSData alloc] initWithBase64EncodedString:d[@"settings"] options:0];
     int rc = [self read:&before];
-    NSString *why = rc < 0 ? error_text(rc, self.device) : unfit(file, before);
+    NSString *why = rc < 0 ? error_text(rc, self.device) : unfit(file, before, self.catalog);
     if (why) { [self alert:@"Nothing restored" text:why]; return; }
     self.saved = NO;                                                // always a copy of what a restore replaces
     if (![self safetyCopy:before]) return;
@@ -814,10 +815,12 @@ static NSString *unfit(NSData *file, NSData *now) {
     NSArray<HXRecord *> *others = after ? differences(file, after, -1, self.catalog) : nil;
     NSPredicate *sent = [NSPredicate predicateWithBlock:^(HXRecord *r, NSDictionary *b) { return (BOOL)writable(r); }];
     NSArray *kept = [others filteredArrayUsingPredicate:sent], *left = [others filteredArrayUsingPredicate:[NSCompoundPredicate notPredicateWithSubpredicate:sent]];
-    NSString *rest = left.count ? [NSString stringWithFormat:@" Not restored: %@.", named(left)] : @"";
+    NSString *rest = left.count ? [NSString stringWithFormat:@" Not restored: %@.", named(left)] : @"", *from = d[@"image"];
+    BOOL other = [from isKindOfClass:NSString.class] && from.length && ![from isEqual:self.catalog[@"image"] ?: @""];
+    if (other) rest = [rest stringByAppendingFormat:@" The file is from another build (%@).", from];
     if (!others) [self say:@"Restored, but the unit's settings could not be read back." error:YES];
     else if (kept.count) [self alert:@"Restored, but not all" text:[NSString stringWithFormat:@"These settings are not as in the file: %@%@",
-        named(kept), left.count ? [@"." stringByAppendingString:rest] : @""]];
+        named(kept), rest.length ? [@"." stringByAppendingString:rest] : @""]];
     else [self say:[NSString stringWithFormat:@"Restored: every setting%@ is as in the file. Settings of HXtra may show on the unit after a "
         "restart.%@%@", left.count ? @" the window can write" : @"", preset_note(before, after), rest] error:NO];
 }
