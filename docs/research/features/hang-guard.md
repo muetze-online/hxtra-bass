@@ -70,7 +70,7 @@ Storing an IR sends command `0x21` with 8208 bytes of data in one write, which t
 
 The DSP then takes a word of data for a header. Its dispatcher (SHARC `0x6098ff`) answers -43, no such command; the M4's receive task (`0x28da7adc`) gets it as an error message and stops at `cpsid i; bkpt`, `0x28da7b98`. Stock hangs there until a power cycle; with the restart above, the unit restarts.
 
-The fix points the 26 writers' entries in the table at `hg_link_send`, which takes the link's own mutex, runs the stock method with its stack arguments and lets the mutex go. Nothing but the table refers to the methods. The batched sends already hold the mutex when they call one, and it is recursive. A lock that is refused (in an interrupt) sends as stock does. The HX Stomp XL's link is not mapped yet and stays stock.
+The fix points the 26 writers' entries in the table at `hg_link_send`, which takes the link's own mutex, runs the stock method with its stack arguments and lets the mutex go. Nothing but the table refers to the methods. The batched sends already hold the mutex when they call one, and it is recursive. A lock that is refused (in an interrupt) sends as stock does. The HX Stomp XL's link is the same: its table is at `0x28e3f520`, its 28 methods (`0x28da9f60` to `0x28daa794`) are the HX Stomp's byte for byte, and its mutex is `0x281d46b0`, which its batched sends (`0x28daac0c`, `0x28dab218`, `0x28dab330`) take and let go with `0x28e2ae80` and `0x28e2aef8`. Its 26 writers go through `hg_link_send` too [2027-01-01, verified offline: tests/test_hang_guard.py; not run on an HX Stomp XL].
 
 ## On the Helix Floor
 

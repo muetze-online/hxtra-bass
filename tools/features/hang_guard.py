@@ -35,7 +35,7 @@ room. Stock holds the link's lock (0x281d3440, a recursive mutex) only around it
 another's: storing an IR writes 8208 bytes at once, over 8 ms in which the audio engine's messages of a preset that is still loading
 fall in the middle. The DSP then reads data as a command, answers -43 (no such command), and the M4's receive task stops at an
 assert (0x28da7b98): a hang on stock, a restart with the restart above. Every method that writes goes through hg_link_send, which
-takes that lock around the whole message."""
+takes that lock around the whole message. The HX Stomp XL has the same class at other addresses (0x28e3f520, its mutex 0x281d46b0)."""
 import struct
 import types
 
@@ -52,12 +52,14 @@ STOMP = types.SimpleNamespace(stop=0x28db89ac, stack_lit=0x28d96a58, stack_base=
                               link_table=0x28e390d4, link_code=0x28da7000, link_lock=0x281d3440, mutex=(0x28e24c00, 0x28e24bb0))
 XL = types.SimpleNamespace(stop=0x28dbbad4, stack_lit=0x28d996fc, stack_base=0x28124298, stack_size=0x28d99668, bkpt=0x28d94ded,
                            notify_call=0x28e19d5a, notify_blocks=0x28d962cc,
-                           link_table=None, link_lock=0, mutex=(0, 0))      # the XL's link is not mapped yet: it stays stock
+                           link_table=0x28e3f520, link_code=0x28da9f54, link_lock=0x281d46b0, mutex=(0x28e2ae80, 0x28e2aef8))
 STOP = STOMP.stop
-# the DSP link's class: 28 methods, one for each message, by their offset from link_code; 14 reads a message and 21 holds the stream
+# the DSP link's class: 28 methods, one for each message, by their offset from link_code; 14 reads a message and 21 holds the stream.
+# The HX Stomp XL's are the same code, 4 bytes further on from LINK_GAP
 LINK_METHODS, LINK_NO_WRITE = 28, (14, 21)
 LINK_OFFSETS = (0x14c, 0x16c, 0x190, 0x2c8, 0x458, 0x49c, 0x660, 0x6bc, 0x350, 0x410, 0x774, 0x390, 0x4e0, 0x200, 0x018, 0x288,
                 0x3d0, 0x718, 0x310, 0x608, 0x248, 0x00c, 0x1d8, 0x1b0, 0x528, 0x5b8, 0x570, 0x7d0)
+LINK_GAP = 0x200
 NOP = bytes.fromhex('00bf')
 STOCK = bytes.fromhex('00be 0bb0 f0bd')            # bkpt #0; add sp, #0x2c; pop {r4-r7, pc}
 STACK = 0x2000
@@ -73,6 +75,12 @@ SYSTICK, SYSTICK_HANDLER, CLOCK_LIT, CLOCK = 0x1000003c, 0x10000635, 0x100006b8,
 
 def layout_of(p):
     return XL if getattr(p, 'layout', pm.STOMP_MENU).base == pm.XL_MENU.base else STOMP
+
+
+def link_method(u, i):
+    """The stock address (Thumb) of the link's method i on the unit u."""
+    gap = 4 if u is XL and LINK_OFFSETS[i] >= LINK_GAP else 0
+    return u.link_code + LINK_OFFSETS[i] + gap | 1
 
 
 def apply(p):
@@ -92,11 +100,11 @@ def apply(p):
     p.expect(u.notify_blocks & ~1, NOTIFY_BLOCKS, 'the block allocator')
     m = p.module(MODULE, inc={'guard.inc': f'.equ NOTIFY_BLOCKS, {u.notify_blocks | 1:#x}\n.equ LINK_LOCK, {u.link_lock:#x}\n'
                                              f'.equ MUTEX_LOCK, {u.mutex[0] | 1:#x}\n.equ MUTEX_UNLOCK, {u.mutex[1] | 1:#x}\n'})
-    for i in range(LINK_METHODS if u.link_table else 0):
+    for i in range(LINK_METHODS):
         if i in LINK_NO_WRITE:
             continue
         method = p.u32(u.link_table + 4 * i)
-        p.expect(u.link_table + 4 * i, struct.pack('<I', u.link_code + LINK_OFFSETS[i] | 1), "the DSP link's methods")
+        p.expect(u.link_table + 4 * i, struct.pack('<I', link_method(u, i)), "the DSP link's methods")
         a = pm.Asm(p.next())
         a.movw_movt(12, method)
         code = a.bytes()
