@@ -308,6 +308,35 @@ def test_a_number_that_does_not_fit_or_changes_nothing_is_not_sent(window, text,
     assert not any(g['writes'] for g in got) and trim(got[3]) == (1.5, '1.5') and got[3]['reads'] == 0
 
 
+def with_low_cut():
+    """Trim as a Helix Floor has Mic In Low Cut: 19.9 is Off."""
+    cat = a_catalog(True)
+    cat['pages'][0]['items'][1].update(min=19.899999618530273, max=400.0, default=19.899999618530273, unit='Hz', low_text='Off')
+    return cat
+
+
+@mac
+@pytest.mark.parametrize('before, text, value, shown', [
+    (19.9, '20', 20, '20'), (19.9, '82.5', 82.5, '82.5'), (100.0, 'off', 19.9, 'Off'), (100.0, ' OFF', 19.9, 'Off'), (100.0, '19,9', 19.9, 'Off'),
+    (19.9, 'Off', None, 'Off'), (19.9, 'o', None, 'Off'), (19.9, '19', None, 'Off'), (100.0, 'of', None, '100'), (100.0, '401', None, '100')])
+def test_a_minimum_with_a_text_is_shown_and_typed_as_it(window, before, text, value, shown):
+    unit = a_unit()
+    unit[1][190] = before
+    first, _, got, left = window(unit, 'field 1', f'keys {text}', 'enter', 'leave', catalog=with_low_cut())
+    assert first['rows'][-1] == ('Off' if before == 19.9 else '100')
+    assert len(got['writes']) == (value is not None) and not left['writes'] and not got['alert']
+    assert trim(left) == (pytest.approx(before if value is None else value), shown)
+
+
+@mac
+def test_lists_and_numbers_are_equally_wide_on_every_page(window):
+    cat = with_names()
+    cat['pages'][1]['items'][0]['choices'][1][1] = 'A text that is longer than any other'
+    got = window(a_unit(), 'refresh', 'name 0 WWWWWWWW', 'show 1 /dev/null', 'show 2 /dev/null', catalog=cat)
+    widths = [w for g in got for w in g['widths']]
+    assert len(widths) == 3 + 3 + 4 + 3 and len(set(widths)) == 1 and widths[0] > 200
+
+
 @mac
 @pytest.mark.parametrize('item, choice, sid, value', [(0, 1, 150, True), (2, 0, 20, 0), (2, 300, 20, 300), (3, 0, 33, -300), (3, 293, 33, -7)])
 def test_what_is_picked_goes_to_the_unit(window, item, choice, sid, value):
@@ -773,6 +802,46 @@ def test_a_disk_that_fails_before_the_program_leaves_it(copy, monkeypatch):
 
 
 # ---------------------------------------------------------------- the catalog
+class TextlessUnit:
+    """A unit whose menu gives no text for its I/O settings, as a Helix Floor for some. Its tags: 50 for 1, 51 for 2, 52 for 3."""
+    class layout:
+        tags, label_up = 0x100, False
+
+    def word(self, at):
+        return 0x200 if at == 0x100 else 40 + (at - 0x200) // 4
+
+    def text(self, sid, kind, value):
+        return None
+
+    def label(self, sid):
+        return 'Some\nsetting'
+
+
+def parameter(*texts):
+    """An entry with one parameter record at 16, its {tag, 7, string} and the strings."""
+    names = [t for _, t in texts]
+    data, at = b''.join(n.encode() for n in names), 0
+    heads = b''
+    for n in names:
+        heads += struct.pack('<3I', at, 0, len(n))
+        at += len(n)
+    rules = b''.join(struct.pack('<3I', tag, 7, n) for n, (tag, _) in enumerate(texts))
+    first = 24
+    return struct.pack('<6I', 0, 0, 0, first + len(rules), len(texts), first) + rules + struct.pack('<2I', len(names), 0) + heads + data
+
+
+@pytest.mark.parametrize('kind, low, high, texts, want', [
+    (hs.INT, 1, 3, [(50, 'One'), (51, 'Two'), (52, 'Three'), (hs.KIND, 'list')], {'choices': [[1, 'One'], [2, 'Two'], [3, 'Three']]}),
+    (hs.INT, 1, 3, [(hs.KIND, 'list'), (52, 'Three'), (50, 'One')], {'choices': [[1, 'One'], [3, 'Three']]}),
+    (hs.INT, 1, 2, [(hs.KIND, 'list')], {'choices': [[1, '1'], [2, '2']], 'untold': True}),
+    (hs.FLOAT, 19.9, 400.0, [(hs.KIND, 'hz'), (hs.LOWEST, 'Off')], {'unit': 'Hz', 'low_text': 'Off'}),
+    (hs.FLOAT, -60.0, 18.0, [(hs.KIND, 'db')], {'unit': 'dB'}),
+    (hs.FLOAT, 0.0, 1.0, [], {'unit': '', 'untold': True})])
+def test_texts_from_the_parameters_record(kind, low, high, texts, want):
+    got = hs._item(TextlessUnit(), 160, {160: (kind, low, high, low, 16)}, parameter(*texts))
+    assert {k: got[k] for k in ('choices', 'unit', 'low_text', 'untold') if k in got} == want and got['default'] == low
+
+
 def test_stored_number_of_the_default():
     def stored(reads, default):
         return hs._stored({'reads': reads, 'default': default}, default)
@@ -796,6 +865,7 @@ def check_catalog(cat):
     for i in items:
         assert i['name'] and i['type'] in ('bool', 'int', 'float') and i['min'] <= i['default'] <= i['max']
         assert (i['type'] == 'float') == ('choices' not in i)
+        assert 'untold' not in i, f'{i["name"]}: no text of the unit'
         if 'field' in i:
             cid, first, bits = i['field']
             assert used.get(cid, 0) & (mask := ((1 << bits) - 1) << first) == 0, i['name']
