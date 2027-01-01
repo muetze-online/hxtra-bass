@@ -276,6 +276,17 @@ def test_restore_refuses_other_files(window, tmp_path):
 
 
 @mac
+@pytest.mark.parametrize('before, after', [
+    (['Show Librarian', '-', 'Command Center'], ['Global EQ', '-', 'Minimize', 'Zoom']),     # most units
+    (['Show Librarian', '-', 'Command Center'], ['-', 'Minimize', 'Zoom']),
+    (['Show Librarian', '-'], ['Global EQ', '-', 'Minimize', 'Zoom']),                       # a menu bar without Command Center
+    (['Show Librarian', '-', 'Minimize', 'Zoom'], [])])
+def test_the_menu_item_stands_below_command_center_once(window, before, after):
+    got = window(a_unit(), 'menu ' + '|'.join(before + after))[0]['menu']
+    assert [t for t in got if t in before + after + ['Global Settings…']] == before + ['Global Settings…'] + after
+
+
+@mac
 def test_library_builds_for_both_codes(tmp_path):
     out = str(tmp_path / hs.LIBRARY)
     hs.build(out)

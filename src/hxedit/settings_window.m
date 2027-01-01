@@ -761,14 +761,23 @@ static NSString *unfit(NSData *file, NSData *now) {
     for (NSMenuItem *top in NSApp.mainMenu.itemArray)
         for (NSMenuItem *i in top.submenu.itemArray) if (i.action == @selector(show:) && i.target == self) return;
     NSMenu *menu = nil;
-    for (NSMenuItem *top in NSApp.mainMenu.itemArray)
-        for (NSMenuItem *i in top.submenu.itemArray)
-            if ([i.title localizedCaseInsensitiveContainsString:@"Global EQ"]) menu = top.submenu;
-    if (!menu) menu = NSApp.windowsMenu ?: NSApp.mainMenu.itemArray.firstObject.submenu;
+    NSInteger at = 0;
+    for (NSString *title in @[@"Command Center", @"Global EQ"]) {     // below the one, or above the other where a menu bar lacks the first
+        for (NSMenuItem *top in NSApp.mainMenu.itemArray)
+            for (NSMenuItem *i in top.submenu.itemArray)
+                if (!menu && [i.title localizedCaseInsensitiveContainsString:title]) {
+                    menu = top.submenu;
+                    at = [menu indexOfItem:i] + [title isEqual:@"Command Center"];
+                }
+    }
+    if (!menu) {
+        menu = NSApp.windowsMenu ?: NSApp.mainMenu.itemArray.firstObject.submenu;
+        at = menu.numberOfItems;
+    }
     if (!menu) return;
     NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"Global Settings…" action:@selector(show:) keyEquivalent:@""];
     item.target = self;
-    [menu addItem:item];
+    [menu insertItem:item atIndex:at];
 }
 @end
 

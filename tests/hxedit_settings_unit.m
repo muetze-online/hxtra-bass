@@ -2,7 +2,8 @@
 //   hxedit_settings_unit CATALOG.json SETTINGS FOLDER < commands
 // SETTINGS is the unit's answer to 0x55; FOLDER takes the safety copies. One command a line: set PAGE ITEM VALUE; save FILE; restore FILE;
 // spoil ID (the next write also changes that setting); refuse CODE (the next write answers CODE); preset N (the next write brings preset N); lose N (after the next write the unit is gone for N
-// questions); old (an HXtra that refuses the records of its settings); off (no unit); show PAGE FILE.png.
+// questions); old (an HXtra that refuses the records of its settings); off (no unit); show PAGE FILE.png;
+// menu TITLE|TITLE|... (a menu bar whose Window menu has these items, - is a line; the answer's "menu" has them with the window's own).
 // After each a line of JSON: the status line, an alert, the writes, the unit's settings, the page's values, how often the unit was
 // asked something while it still took over a change (that hangs an HX Stomp).
 #define SELFTEST
@@ -60,6 +61,7 @@ int main(int argc, char **argv) {
         [NSTimer scheduledTimerWithTimeInterval:0.03 repeats:YES block:^(NSTimer *t) { if (w.resting) { [w windowDidBecomeKey:nil]; [w set:w.items[0] to:0]; } }];
         [w refresh:nil];
         char line[2000], file[1500];
+        NSMenu *shown = nil;
         while (fgets(line, sizeof line, stdin)) {
             int page = 0, item = 0;
             double value;
@@ -80,10 +82,26 @@ int main(int argc, char **argv) {
             } else if (sscanf(line, "spoil %d", &spoil) == 1 || sscanf(line, "refuse %d", &refuse) == 1
                        || sscanf(line, "preset %d", &preset) == 1 || sscanf(line, "lose %d", &lose) == 1) continue;
             else if (!strncmp(line, "old", 3)) { old = YES; continue; }
+            else if (sscanf(line, "menu %1499[^\n]", file) == 1) {
+                NSMenu *bar = [NSMenu new];
+                shown = [[NSMenu alloc] initWithTitle:@"Window"];
+                for (NSString *title in @[@"HX Edit", @"Window"]) {
+                    NSMenuItem *top = [bar addItemWithTitle:title action:nil keyEquivalent:@""];
+                    top.submenu = [title isEqual:@"Window"] ? shown : [[NSMenu alloc] initWithTitle:title];
+                }
+                for (NSString *title in [@(file) componentsSeparatedByString:@"|"])
+                    [shown addItem:[title isEqual:@"-"] ? NSMenuItem.separatorItem : [[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""]];
+                NSApp.mainMenu = bar;
+                NSApp.windowsMenu = shown;
+                [w addItem];
+                [w addItem];                                        // the timer asks every second
+            }
             else if (!strncmp(line, "off", 3)) { offline = 1; [w refresh:nil]; }
             NSMutableArray *values = [NSMutableArray array];
             for (NSDictionary *i in w.items) [values addObject:(w.all ? value_of(i, records(w.all), w.catalog) : nil) ?: NSNull.null];
-            NSDictionary *out = @{@"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"early": @(early),
+            NSMutableArray *titles = [NSMutableArray array];
+            for (NSMenuItem *i in shown.itemArray) [titles addObject:i.separatorItem ? @"-" : i.title];
+            NSDictionary *out = @{@"menu": titles, @"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"early": @(early),
                                   @"unit": [unit base64EncodedStringWithOptions:0]};
             printf("%s\n", [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] encoding:NSUTF8StringEncoding].UTF8String);
         }
