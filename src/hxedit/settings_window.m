@@ -435,7 +435,7 @@ static NSString *error_text(int rc, NSString *device) {
         case ERR_OFFLINE: return @"No unit connected.";
         case ERR_DEVICE: return [NSString stringWithFormat:@"The connected unit is not the %@ this copy was made for.", device];
         case ERR_ANSWER: return @"The unit's answer does not read as its Global Settings.";
-        case ERR_OLD: return @"The HXtra on the unit takes its own settings only from the unit's menu. A newer HXtra takes them from here.";
+        case ERR_OLD: return @"The LoXtra on the unit takes its own settings only from the unit's menu. A newer LoXtra takes them from here.";
         case ERR_START: return @"The unit is still starting up and refuses this for the first minutes. Try again in a while.";
         case ERR_LATE: return @"The unit has not said that it is done. Refresh shows what it has.";
         default: return [NSString stringWithFormat:@"The unit refused it (error %d).", rc];
@@ -470,7 +470,8 @@ static NSString *error_text(int rc, NSString *device) {
 @property NSTextField *status;
 @property NSButton *backUp, *restore;
 @property NSInteger shown;                                          // the page drawn
-@property BOOL resting;                                             // the unit takes over a change: ask it nothing
+@property (nonatomic) BOOL resting;                                 // the unit takes over a change: ask it nothing, and the page is locked
+@property NSArray<NSControl *> *locked;                             // what the page lets the user change again after that
 @property NSDate *quiet;                                            // ask it nothing before this, resting or not
 @property BOOL late;                                                // it never said that it was done: only the user has it asked again
 @property BOOL saved;                                               // a safety copy was made since the window opened
@@ -483,6 +484,29 @@ static NSString *error_text(int rc, NSString *device) {
 - (NSArray *)items {
     NSInteger page = self.pages.selectedRow;
     return page < 0 ? @[] : self.catalog[@"pages"][page][@"items"];
+}
+
+- (void)setResting:(BOOL)on {                                       // an entry made meanwhile would be lost
+    _resting = on;
+    if (on) { [self lock]; return; }
+    for (NSControl *c in self.locked) c.enabled = YES;
+    self.locked = nil;
+}
+
+- (void)lock {
+    NSMutableArray *found = [NSMutableArray arrayWithArray:self.locked ?: @[]];
+    NSMutableArray<NSView *> *todo = [NSMutableArray array];
+    if (self.scroll.documentView) [todo addObject:self.scroll.documentView];
+    while (todo.count) {
+        NSView *v = todo.lastObject;
+        [todo removeLastObject];
+        [todo addObjectsFromArray:v.subviews];
+        NSControl *c = (NSControl *)v;
+        if (![v isKindOfClass:NSControl.class] || c.target != self || !c.enabled || c.action == @selector(named:)) continue;      // names wait their turn
+        [found addObject:c];
+        c.enabled = NO;
+    }
+    self.locked = found;
 }
 
 - (void)say:(NSString *)text error:(BOOL)error {
@@ -752,6 +776,7 @@ static NSString *error_text(int rc, NSString *device) {
         if (![editor.string isEqual:typed]) [editor insertText:typed replacementRange:NSMakeRange(0, editor.string.length)];
         editor.selectedRange = selection;
     }
+    if (self.resting) [self lock];                                  // the user went to another page meanwhile
 }
 
 - (void)picked:(NSPopUpButton *)b {
@@ -987,7 +1012,7 @@ static NSString *unfit(NSData *file, NSData *now, NSDictionary *catalog) {
     if (!others) [self say:@"Restored, but the unit's settings could not be read back." error:YES];
     else if (kept.count) [self alert:@"Restored, but not all" text:[NSString stringWithFormat:@"These settings are not as in the file: %@%@",
         named(kept), rest.length ? [@"." stringByAppendingString:rest] : @""]];
-    else [self say:[NSString stringWithFormat:@"Restored: every setting%@ is as in the file. Settings of HXtra may show on the unit after a "
+    else [self say:[NSString stringWithFormat:@"Restored: every setting%@ is as in the file. Settings of LoXtra may show on the unit after a "
         "restart.%@%@", left.count ? @" the window can write" : @"", preset_note(before, after), rest] error:NO];
 }
 

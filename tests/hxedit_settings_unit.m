@@ -5,10 +5,12 @@
 // questions); old (an HXtra that refuses the records of its settings); off (no unit); show PAGE FILE.png; touch (somebody changes a
 // setting at the unit or in HX Edit's Preferences); front, back (the window is the key window, or no longer); refresh (the button);
 // name N TEXT (typed in the field of instrument N, 0...); nameless (a firmware older than the copy: no command for the names);
-// wait SECONDS (of the unit's time); menu TITLE|TITLE|... (a
+// tab N (the cursor goes to the name of instrument N, or to none), keys TEXT (typed there), settle (until all names are on the unit);
+// turn PAGE (the user goes to that page while the unit takes over the next change); wait SECONDS (of the unit's time); menu TITLE|TITLE|... (a
 // menu bar whose Window menu has these items, - is a line; the answer's "menu" has them with the window's own).
 // After each a line of JSON: the status line, an alert, the writes, the unit's settings, the page's values, how often the unit was
-// asked for all settings, and how often it was asked something while it still took over a change (that hangs an HX Stomp).
+// asked for all settings, how many of the page's controls can be used ("usable") and how many could at any time while the unit took over
+// a change ("loose"), and how often it was asked something while it still took over a change (that hangs an HX Stomp).
 // How long the unit takes is this file's own, not the window's: a window that waits less than that is caught. The times are a guess
 // too (no unit was measured), a little below what the window waits. Both run at a tenth of their time.
 #define SELFTEST
@@ -20,7 +22,7 @@ static int spoil = -1, preset = -1, refuse, offline, lose, gone;
 static NSMutableArray<NSString *> *instruments;                      // their names, nil: none to ask for
 static BOOL floats, old;                                          // old: an HXtra whose 0x19 refuses the records of virtual settings
 static NSDate *busy;                                                // until then the unit takes over a change
-static int early, reads;
+static int early, reads, loose, turn = -1;
 static const double SCALE = 0.1, TAKES = 0.9 * SCALE, TAKES_LATE = 9 * SCALE;   // a change it confirms, and one it does not in time
 
 static void busy_for(double seconds) { busy = [NSDate dateWithTimeIntervalSinceNow:seconds]; }
@@ -94,6 +96,13 @@ static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply)
 - (void)alert:(NSString *)title text:(NSString *)text { self.alerted = [NSString stringWithFormat:@"%@: %@", title, text]; }
 @end
 
+static int usable(NSView *v, id target) {
+    NSControl *c = (NSControl *)v;
+    int n = [v isKindOfClass:NSControl.class] && c.target == target && c.enabled && c.action != @selector(named:);      // names wait their turn
+    for (NSView *s in v.subviews) n += usable(s, target);
+    return n;
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         [NSApplication sharedApplication];
@@ -107,7 +116,13 @@ int main(int argc, char **argv) {
         rest_late *= SCALE;
         [w build];
         // What a user does meanwhile: another window in front and back, a click
-        [NSTimer scheduledTimerWithTimeInterval:0.03 repeats:YES block:^(NSTimer *t) { if (w.resting) { [w windowDidBecomeKey:nil]; [w set:w.items[0] to:0]; } }];
+        [NSTimer scheduledTimerWithTimeInterval:0.03 repeats:YES block:^(NSTimer *t) { 
+            if (!w.resting) return;
+            if (turn >= 0) { [w.pages selectRowIndexes:[NSIndexSet indexSetWithIndex:turn] byExtendingSelection:NO]; turn = -1; }
+            loose = MAX(loose, usable(w.scroll.documentView, w));
+            [w windowDidBecomeKey:nil];
+            [w set:w.items[0] to:0];
+        }];
         [w refresh:nil];
         reads = 0;
         char line[2000], file[1500];
@@ -130,7 +145,7 @@ int main(int argc, char **argv) {
                 [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
                 [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@(file) atomically:YES];
             } else if (sscanf(line, "spoil %d", &spoil) == 1 || sscanf(line, "refuse %d", &refuse) == 1
-                       || sscanf(line, "preset %d", &preset) == 1 || sscanf(line, "lose %d", &lose) == 1) continue;
+                       || sscanf(line, "preset %d", &preset) == 1 || sscanf(line, "lose %d", &lose) == 1 || sscanf(line, "turn %d", &turn) == 1) continue;
             else if (sscanf(line, "wait %lf", &seconds) == 1) [w pass:seconds * SCALE];
             else if (!strncmp(line, "touch", 5)) { busy_for(TAKES); continue; }
             else if (!strncmp(line, "front", 5)) [w windowDidBecomeKey:nil];
@@ -166,7 +181,7 @@ int main(int argc, char **argv) {
             for (NSDictionary *i in w.items) [values addObject:(w.all ? value_of(i, records(w.all), w.catalog) : nil) ?: NSNull.null];
             NSMutableArray *titles = [NSMutableArray array];
             for (NSMenuItem *i in shown.itemArray) [titles addObject:i.separatorItem ? @"-" : i.title];
-            NSDictionary *out = @{@"menu": titles, @"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"names": w.names ?: @[], @"typing": [w.window.firstResponder isKindOfClass:NSText.class] ? @[@([(id)[(NSText *)w.window.firstResponder delegate] tag]), [(NSText *)w.window.firstResponder string]] : @[], @"rows": w.rows, @"early": @(early), @"reads": @(reads),
+            NSDictionary *out = @{@"menu": titles, @"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"names": w.names ?: @[], @"typing": [w.window.firstResponder isKindOfClass:NSText.class] ? @[@([(id)[(NSText *)w.window.firstResponder delegate] tag]), [(NSText *)w.window.firstResponder string]] : @[], @"rows": w.rows, @"early": @(early), @"reads": @(reads), @"loose": @(loose), @"usable": @(usable(w.scroll.documentView, w)),
                                   @"unit": [unit base64EncodedStringWithOptions:0]};
             printf("%s\n", [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] encoding:NSUTF8StringEncoding].UTF8String);
         }

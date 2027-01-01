@@ -87,6 +87,7 @@ def window(program, tmp_path):
         for o in out:
             o['unit'] = base64.b64decode(o['unit'])
             assert o['early'] == 0, 'the unit was asked while it took over a change'
+            assert o['loose'] == 0, 'the page took an entry while the unit took over a change, and lost it'
         return out
     run.copies = tmp_path / 'copies'
     return run
@@ -241,6 +242,30 @@ def test_the_window_that_goes_behind_reads_nothing(window):
     """The user goes on to HX Edit's Preferences: a read still to come would meet the change made there."""
     front, back, later = window(a_unit(), 'front', 'back', 'wait 2')
     assert later['reads'] == 0
+
+
+@mac
+def test_the_page_is_locked_while_the_unit_takes_over_a_change(window, tmp_path):
+    """An entry made meanwhile would be lost without a word; afterwards the page can be used again, also another one the user went to."""
+    free, same, other = window(a_unit(), 'wait 0', 'set 0 2 7', 'turn 1', 'set 0 2 8')
+    assert (free['usable'], same['usable'], other['usable']) == (4, 4, 3)
+    assert other['status'] == 'Channel is set.' and len(other['values']) == 3
+    refused, = window(a_unit(), 'refuse -21', 'set 0 2 7')
+    assert refused['usable'] == 4
+    saved = tmp_path / 'saved'
+    *_, restored = window(a_unit(), f'save {saved}', 'set 0 2 7', f'restore {saved}')
+    assert restored['usable'] == 4
+
+
+@mac
+def test_a_page_that_rests_before_a_read_can_be_used_after_it(window, tmp_path):
+    """The file is refused after the pause and nothing draws the page anew."""
+    saved = tmp_path / 'saved'
+    window(a_unit(), f'save {saved}')
+    with_one_less = a_unit()
+    del with_one_less[2][136]
+    *_, last = window(with_one_less, 'set 0 2 7', 'touch', 'front', f'restore {saved}')
+    assert last['alert'].startswith('Nothing restored') and last['usable'] == 4
 
 
 @mac
@@ -400,7 +425,7 @@ def test_restore_stops_when_the_unit_goes(window, tmp_path):
 def test_older_hxtra_refuses_its_own_settings(window):
     stores = a_unit(c105=0x3f5)
     got, = window(stores, 'old', 'set 1 0 9')
-    assert 'A newer HXtra' in got['status'] and got['unit'] == pack(stores) and got['values'][0] == 5
+    assert 'A newer LoXtra' in got['status'] and got['unit'] == pack(stores) and got['values'][0] == 5
 
 
 @mac
