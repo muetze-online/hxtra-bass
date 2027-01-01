@@ -5,6 +5,9 @@
 @ get (stream, request): the file's length, then its bytes 0x200 at most at a time, each read handed to SEND (bytes, n); all in one
 @ call, as stock's. put (stream with total at +0x20, bytes, n): one request's bytes of a file of total, which the first request gives; CLOSE after the
 @ last, ABORT (result) after a write that fails.
+@ tests/test_hxedit_snapshots_stock.py runs stock's own write preset with the module: a file's length from its first request, the
+@ error and the abort after a write that is refused. Not held against stock there: read preset's sender, and the words to HX Edit that
+@ a write is done. Those two ran on an HX Stomp only (2026-12-29 and 2026-12-30: exports, imports, setlists and backups with the copy).
 .syntax unified
 .thumb
 .include "lib.inc"                  @ SF_LENGTH, SF_READ, SF_WRITE, SEND, CLOSE, ABORT

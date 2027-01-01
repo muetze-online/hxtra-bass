@@ -1,5 +1,5 @@
-// firmware-worker.js - build.py in the browser: the stock .hxf in, the HXtra
-// .hxf out, with NAM A2 Lite and the HXtra features the selected device
+// firmware-worker.js - build.py in the browser: the stock .hxf in, the LoXtra
+// .hxf out, with NAM A2 Lite and the LoXtra features the selected device
 // supports. Pyodide runs the repository's own Python tools, the same
 // commands build.py runs (without --check, the simulator run, which takes
 // minutes here). The features' M4 code comes from the release's m4cache.json
@@ -500,7 +500,7 @@ async function build(stock, flags, slots, requestedUnit) {
     // as in build.py: every entry against its flash partition
     step(6, "Checking every entry against its partition…",
          ["tools/partition_guard.py", "build/nam_lite.l6ia", "--stock", "build/stock.hxf"]);
-    var file = unit === "HX_Stomp_XL" ? "hxtra-xl.hxf" : "hxtra.hxf";
+    var file = unit === "HX_Stomp_XL" ? "loxtra-xl.hxf" : "loxtra.hxf";
     step(6, "Checking every checksum and packing the file…",
          ["tools/hxf.py", "pack", "build/nam_lite.l6ia", "build/" + file, "--donor", "build/stock.hxf"]);
     var ram = ramPlan(p, step, file);
@@ -623,7 +623,7 @@ async function hxedit(m) {
   var app = m.hxedit.files["HX Edit.exe"] ? "/hxe/HX Edit" : "/hxe/HX Edit.app";   // Windows: HX Edit's folder
   try { p.FS.mkdir("/hxe"); } catch (e) { /* exists */ }
   p.FS.writeFile("/repo/build/stock.hxf", new Uint8Array(m.stock));
-  var image = "/repo/build/" + (m.name && m.name !== "stock.hxf" ? m.name.replace(/[\/\\]/g, "_") : "hxtra.hxf");
+  var image = "/repo/build/" + (m.name && m.name !== "stock.hxf" ? m.name.replace(/[\/\\]/g, "_") : "loxtra.hxf");
   p.FS.writeFile(image, new Uint8Array(m.image));
   Object.keys(m.hxedit.files).forEach(function (rel) {
     var parts = (app + "/" + rel).split("/"), d = "";

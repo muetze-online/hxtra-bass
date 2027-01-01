@@ -180,7 +180,7 @@ def test_a_tone_near_the_last_bit_has_no_holes():
 @pytest.mark.parametrize("block", BLOCKS)
 @pytest.mark.parametrize("part, said", [("late", "not played: the first 3"), ("stopped", "not played: the last 3"),
                                         ("start", "cut off: the start"), ("end", "cut off: the end"), ("hole", "silence"),
-                                        ("noise", "")])
+                                        ("noise", "not found")])
 def test_a_disturbed_take_is_found_behind_any_block(block, part, said):
     """The player started late or stopped early (the block's noise goes on), the recorder did, samples are lost, or
     nothing was played."""

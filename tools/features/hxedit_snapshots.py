@@ -25,6 +25,9 @@ FILE_KEY = 0x66                     # entries 4-6 of a file the copy wrote: bin1
 LENGTH_CALL, FILE_LENGTH = 0x28e1aef6, 0x28daa3ec
 READ_CALL, FILE_READ = 0x28e159b2, 0x28daa268
 WRITE_CALLS, FILE_WRITE = (0x28e1a9a2, 0x28e19e5c), 0x28daa368
+# Write preset with a name names the preset in the preset list (0x28df0204: setlist, place, name) as soon as the place is open,
+# before the first of the file's bytes: for the copy's command the name waits until the whole file is there and taken
+NAME_CALL, NAME_SET = 0x28e19e3e, 0x28df0204
 LIB_STATE = 0x28458018
 LIB_STATE_LITERALS = (0x28e1af1c, 0x28e1aa10, 0x28e19ecc)
 # Get edit buffer (0x16, 0x28e1c55c) calls the serializer 0x28deacf4 under D, and that calls the snapshot writer with r2 0, the
@@ -97,4 +100,5 @@ def apply(p):
     p.own_call(READ_CALL, FILE_READ, "the file sender's read", m['sf_read'])
     for site in WRITE_CALLS:
         p.own_call(site, FILE_WRITE, "write preset's write", m['sf_write'])
+    p.own_call(NAME_CALL, NAME_SET, "write preset with a name's call that names the preset", m['sf_name'])
     p.preset_key(FILE_KEY, m['sf_key_write'], m['sf_key_found'])

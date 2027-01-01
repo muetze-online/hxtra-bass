@@ -32,6 +32,9 @@ CATALOG, LIBRARY = 'hxtra_settings.json', 'libhxtrasettings.dylib'
 LOAD = '@executable_path/' + LIBRARY            # beside the program, as HX Edit's own libusb is
 MIN_MACOS = '10.15'                             # HX Edit 3.82's own LSMinimumSystemVersion
 
+PROGRAMS = {'7B2A8E23-E299-3CF0-85FF-D9FF4ED62D65': 'HX Edit 3.82, arm64',      # the UUIDs its linker gave the program's codes. The window
+            'CD8026F0-968A-3C70-9EED-56F60C5B90F7': 'HX Edit 3.82, x86_64'}     # reaches into HX Edit's objects at offsets found in these
+
 EMPTY = 0x17e                                   # a menu slot without a setting
 BOOL, INT, FLOAT = 1, 2, 3                      # a record's types
 TYPES = {BOOL: 'bool', INT: 'int', FLOAT: 'float'}
@@ -474,14 +477,31 @@ def add_load(data):
     return bytes(out)
 
 
-def install(program, resources, image):
-    """Give the copy with PROGRAM and RESOURCES the window for IMAGE. All of it or nothing: raises SettingsError before it writes."""
+def known(data):
+    """Raises SettingsError unless each code of the program DATA is one the window was made for. The library finds HX Edit's functions by
+    name, but its objects' fields by offsets another version may have moved: there it would read a wrong pointer, or send to one."""
+    import hxedit_globals
+    for start, _, _ in hxedit_globals._slices(data).values():
+        uuids = {data[at + 8:at + 24].hex().upper() for at, cmd, _ in loads(data, start) if cmd == 0x1b}
+        if not uuids & {u.replace('-', '') for u in PROGRAMS}:
+            raise SettingsError('it is made for the Mac\'s HX Edit 3.82 only, and this is another version')
+
+
+def prepared(program):
+    """The bytes PROGRAM gets for the window; raises SettingsError for one that cannot have it."""
     from hxedit_rows import RowsError
     with open(program, 'rb') as f:
-        try:
-            new = add_load(f.read())
-        except RowsError as e:
-            raise SettingsError(f'not a program this knows ({e})')
+        data = f.read()
+    try:
+        known(data)
+        return add_load(data)
+    except RowsError as e:
+        raise SettingsError(f'not a program this knows ({e})')
+
+
+def install(program, resources, image):
+    """Give the copy with PROGRAM and RESOURCES the window for IMAGE. All of it or nothing: raises SettingsError before it writes."""
+    new = prepared(program)
     names = json.dumps(catalog(image), ensure_ascii=False)
     build(os.path.join(os.path.dirname(program), LIBRARY))
     with open(os.path.join(resources, CATALOG), 'w', encoding='utf-8') as f:

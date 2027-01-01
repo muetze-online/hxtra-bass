@@ -1,8 +1,8 @@
 """tools/hxedit_settings.py and the window src/hxedit/settings_window.m of a patched HX Edit.
 
 The window runs on a unit made of a file (hxedit_settings_unit.m) with settings made up here, so its tests need no Line 6 file, only
-the Mac's compiler. The catalog comes from an image: from HX_STOMP_HXF with this tree's HXtra settings built in, and from the files in
-HXTRA_TEST_IMAGES; the load command goes into the program of HX_EDIT_APP (read only) as well as into one made up here."""
+the Mac's compiler. The catalog comes from an image: from HX_STOMP_HXF and HX_STOMP_XL_HXF, stock and with this tree's HXtra settings
+built in, and from the files in HXTRA_TEST_IMAGES; the load command goes into the program of HX_EDIT_APP (read only) as well as into one made up here."""
 import base64
 import json
 import os
@@ -170,6 +170,16 @@ def test_first_change_saves_what_was_there(window):
 
 
 @mac
+def test_a_record_of_another_form_is_not_read_as_a_shorter_list(window):
+    """A store cut short at a bad record would compare equal on both sides of a restore, its settings silently left out."""
+    data = pack(a_unit())
+    record = b'\x81' + number(190) + number(1.5)
+    assert data.count(record) == 1
+    got, = window(data.replace(record, b'\x92' + record[1:]), 'refresh')
+    assert set(got['values']) == {None} and not got['writes']
+
+
+@mac
 def test_says_when_another_setting_changed(window):
     got, = window(a_unit(), 'spoil 40', 'set 0 2 7')
     assert got['alert'].startswith('Other settings changed too') and ' 40 ' in got['alert']
@@ -196,6 +206,47 @@ def test_waits_for_a_unit_that_was_lost(window, tmp_path):
     got = window(stores, f'save {f}', 'lose 3', 'set 0 1 9', 'set 0 2 7', 'lose 2', f'restore {f}', 'lose 99', 'set 0 2 7')
     assert got[1]['status'].endswith(' is set.') and got[3]['unit'] == pack(stores) and got[3]['status'].startswith('Restored: every setting')
     assert len(got[3]['writes']) == 2 and got[4]['status'] == 'No unit connected.'
+
+
+@mac
+@pytest.mark.parametrize('ask', ['refresh', 'set 0 2 9'])
+def test_a_unit_that_never_said_it_was_done_is_asked_by_the_user_only(window, ask):
+    """HX Edit waited 5 s for the unit's word on a change: it may still be at it, and 0x55 then hangs an HX Stomp. So the window
+    reads nothing back, not when it comes to the front either; Refresh waits first (the fixture counts a question too early)."""
+    late, front, later, asked, after = window(a_unit(), 'refuse -28', 'set 0 2 7', 'front', 'wait 3', 'refresh', ask)
+    assert 'has not said that it is done' in late['status'] and late['values'] == [None] * 4
+    assert late['reads'] == front['reads'] == later['reads'] == 1, 'the one before the change'
+    assert asked['reads'] == 2 and asked['values'][2] == 3 and after['reads'] > 2
+
+
+@mac
+def test_a_restore_that_ends_late_reads_nothing_back(window, tmp_path):
+    f = tmp_path / 'all.hxglobals'
+    saved, changed, late, front, asked = window(a_unit(), f'save {f}', 'set 0 2 7', 'refuse -28', f'restore {f}', 'front', 'refresh')
+    assert late['alert'].startswith('Not everything restored') and late['reads'] == front['reads'] == changed['reads'] + 1
+    assert 'has not said' in late['status'] and asked['reads'] == front['reads'] + 1 and asked['values'][2] == 7
+
+
+@mac
+def test_the_window_in_front_reads_after_a_rest(window):
+    """The user comes from a change in HX Edit's Preferences or at the unit: the window waits as after one of its own."""
+    front, soon, read = window(a_unit(), 'touch', 'front', 'wait 0.3', 'wait 1.5')
+    assert (front['reads'], soon['reads'], read['reads']) == (0, 0, 1)
+    changed, = window(a_unit(), 'touch', 'front', 'set 0 2 7')[1:]                           # a click before that waits too
+    assert changed['status'].endswith(' is set.') and changed['values'][2] == 7
+
+
+@mac
+def test_the_window_that_goes_behind_reads_nothing(window):
+    """The user goes on to HX Edit's Preferences: a read still to come would meet the change made there."""
+    front, back, later = window(a_unit(), 'front', 'back', 'wait 2')
+    assert later['reads'] == 0
+
+
+@mac
+def test_a_read_by_itself_keeps_what_the_last_change_came_to(window):
+    got = window(a_unit(), 'set 0 2 7', 'front', 'wait 2')
+    assert got[2]['reads'] == got[0]['reads'] + 1 and got[2]['status'] == got[0]['status'] == 'Channel is set.'
 
 
 @mac
@@ -239,6 +290,20 @@ def test_restore_names_what_the_unit_refuses_and_sends_the_rest(window, tmp_path
                              'settings': base64.b64encode(with_value({**stores, 0: {**stores[0], 150: True}}, 2, 105, 3)).decode()}))
     got, = window(stores, 'old', f'restore {f}')
     assert got['alert'].startswith('Restored, but not all') and got['alert'].endswith(': 105') and got['values'][0] == 1
+
+
+@mac
+def test_restore_says_which_stores_it_does_not_write(window, tmp_path):
+    """0x19 names a setting by its ID alone, which is one of stores 0 to 2. What differs in another store is not sent, so it is no
+    setting the unit kept from the restore: the window names it with its store, as its ID is another setting's in stores 0 to 2."""
+    stores, f = a_unit(c105=0x3f5), tmp_path / 'all.hxglobals'
+    saved = {**stores, 0: {**stores[0], 150: True}, 3: {0: 1.0, 105: 9}}
+    f.write_text(json.dumps({'format': 'hxtra global settings 1', 'device': 'Test', 'settings': base64.b64encode(pack(saved)).decode()}))
+    got, = window(stores, f'restore {f}')
+    assert len(got['writes']) == 1 and unpack(got['unit']) == unpack(pack({**saved, 3: stores[3]}))
+    assert not got['alert'] and got['status'].startswith('Restored') and got['status'].endswith('Not restored: 105 in store 3.')
+    got, = window(stores, 'old', 'refuse -21', f'restore {f}')                              # a setting the unit refused is still an alert
+    assert got['alert'].startswith('Restored, but not all') and got['alert'].endswith(': 150. Not restored: 105 in store 3.')
 
 
 @mac
@@ -294,13 +359,17 @@ def test_library_builds_for_both_codes(tmp_path):
 
 
 # ---------------------------------------------------------------- the load command
-def a_program(room=400):
-    """A Mach-O with one segment of one section, ROOM bytes behind the load commands."""
-    size = 72 + 80
+KNOWN = next(iter(hs.PROGRAMS))
+
+
+def a_program(room=400, uuid=KNOWN):
+    """A Mach-O with one segment of one section and the UUID its linker gave it, ROOM bytes behind the load commands."""
+    size = 72 + 80 + 24 * bool(uuid)
     first = 32 + size + room
-    seg = struct.pack('<2I16s4Q4I', 0x19, size, b'__TEXT', 0, 4096, 0, 4096, 5, 5, 1, 0)
+    seg = struct.pack('<2I16s4Q4I', 0x19, 72 + 80, b'__TEXT', 0, 4096, 0, 4096, 5, 5, 1, 0)
     sec = struct.pack('<16s16s2Q8I', b'__text', b'__TEXT', first, 8, first, 0, 0, 0, 0, 0, 0, 0)
-    return (struct.pack('<8I', 0xfeedfacf, 0x0100000c, 0, 2, 1, size, 0, 0) + seg + sec).ljust(first, b'\0') + b'code' * 2
+    ident = struct.pack('<2I', 0x1b, 24) + bytes.fromhex(uuid.replace('-', '')) if uuid else b''
+    return (struct.pack('<8I', 0xfeedfacf, 0x0100000c, 0, 2, 1 + bool(uuid), size, 0, 0) + seg + sec + ident).ljust(first, b'\0') + b'code' * 2
 
 
 def test_load_command_is_added_once():
@@ -326,6 +395,99 @@ def test_copy_without_a_window_says_why(tmp_path):
     (win / 'res').mkdir(parents=True)
     (win / 'res' / 'HelixModelDefs.bin').write_bytes(b'')
     assert 'on a Mac' in hxedit_patch.patch_settings(str(win), 'image.hxf')
+
+
+# ---------------------------------------------------------------- the window put into a copy
+@pytest.fixture
+def copy(tmp_path, monkeypatch):
+    """(app, program, resources) of a made-up copy, with a catalog of our own and a stand-in for the compiled library."""
+    app = tmp_path / 'A.app'
+    res, macos = app / 'Contents' / 'Resources', app / 'Contents' / 'MacOS'
+    res.mkdir(parents=True)
+    macos.mkdir()
+    (res / 'HelixModelDefs.bin').write_bytes(b'')
+    program = hxedit_patch.program(str(app))
+    with open(program, 'wb') as f:
+        f.write(a_program())
+    monkeypatch.setattr(hs, 'catalog', lambda image: a_catalog(True))
+    monkeypatch.setattr(hs, 'build', lambda out: open(out, 'wb').write(b'library'))
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    return str(app), program, str(res)
+
+
+def files(app):
+    return {os.path.relpath(os.path.join(d, f), app): open(os.path.join(d, f), 'rb').read() for d, _, fs in os.walk(app) for f in fs}
+
+
+def test_install_puts_three_files_in_and_a_second_time_changes_nothing(copy):
+    app, program, res = copy
+    before = files(app)
+    assert not hs.installed(program, res)
+    assert hxedit_patch.patch_settings(app, 'image.hxf') == 'shown' and hs.installed(program, res)
+    after = files(app)
+    macos = os.path.relpath(os.path.dirname(program), app)
+    assert set(after) - set(before) == {os.path.join(macos, hs.LIBRARY), os.path.join('Contents', 'Resources', hs.CATALOG)}
+    assert json.loads(after[os.path.join('Contents', 'Resources', hs.CATALOG)]) == a_catalog(True)
+    assert after[os.path.relpath(program, app)] == hs.add_load(a_program())
+    assert hxedit_patch.patch_settings(app, 'image.hxf') == 'shown' and files(app) == after
+
+
+@pytest.mark.parametrize('part', ['library', 'catalog', 'command'])
+def test_a_copy_that_lacks_a_part_is_named(copy, part):
+    app, program, res = copy
+    with open(os.path.join(res, hxedit_patch.MARKER), 'w') as f:
+        json.dump({'settings': hxedit_patch.patch_settings(app, 'image.hxf')}, f)
+    assert hxedit_patch.check_settings(app) == []
+    if part == 'command':
+        with open(program, 'wb') as f:
+            f.write(a_program())
+    else:
+        os.remove({'library': os.path.join(os.path.dirname(program), hs.LIBRARY), 'catalog': os.path.join(res, hs.CATALOG)}[part])
+    assert 'parts are missing' in hxedit_patch.check_settings(app)[0]
+
+
+def spoil(monkeypatch, program, what):
+    def stop(*args):
+        raise hs.SettingsError('not an image of a unit this knows')
+    if what == 'the image':
+        monkeypatch.setattr(hs, 'catalog', stop)
+    else:
+        with open(program, 'wb') as f:
+            f.write({'no room': a_program(room=40), 'another version': a_program(uuid='00' * 16), 'no version': a_program(uuid=None),
+                     'no program': b'#!/bin/sh'}[what])
+
+
+@pytest.mark.parametrize('what, why', [('the image', 'not an image'), ('no room', 'no room'), ('another version', 'HX Edit 3.82 only'),
+                                       ('no version', 'HX Edit 3.82 only'), ('no program', 'not a program')])
+def test_what_stops_the_window_is_said_and_changes_nothing(copy, monkeypatch, what, why):
+    """The copy is made without the window, and patch says why; so does plan, which writes nothing in any case."""
+    app, program, res = copy
+    spoil(monkeypatch, program, what)
+    before = files(app)
+    assert why in hxedit_patch.patch_settings(app, 'image.hxf') and files(app) == before and not os.listdir(os.path.dirname(program))[1:]
+    assert why in hxedit_patch.patch_settings(app, 'image.hxf', write=False)
+
+
+@mac
+def test_a_library_that_does_not_compile_is_said_and_changes_nothing(copy, monkeypatch, tmp_path):
+    app, program, res = copy
+    monkeypatch.undo()
+    monkeypatch.setattr(hs, 'catalog', lambda image: a_catalog(True))
+    monkeypatch.setattr(hs, 'SOURCE', str(tmp_path / 'broken.m'))
+    (tmp_path / 'broken.m').write_text('int main( {')
+    before = files(app)
+    assert 'the compiler stopped' in hxedit_patch.patch_settings(app, 'image.hxf') and files(app) == before
+
+
+def test_a_disk_that_fails_before_the_program_leaves_it(copy, monkeypatch):
+    """The program is written last: what fails before it leaves a copy that starts, without the window."""
+    app, program, res = copy
+    os.mkdir(os.path.join(res, hs.CATALOG))                     # the write of the names fails
+    with pytest.raises(OSError):
+        hxedit_patch.patch_settings(app, 'image.hxf')
+    with open(program, 'rb') as f:
+        assert f.read() == a_program()
+    assert not hs.installed(program, res)
 
 
 # ---------------------------------------------------------------- the catalog
@@ -363,9 +525,51 @@ def check_catalog(cat):
     return items
 
 
+OWN_PAGE = {'tuner.activate', 'tuner.lock', 'tuner.notes', 'preset_color.this'}     # on the tuner's page and the preset's, not the menu
+XL_ONLY = {'long_press.fs6_hold', 'long_press.fs7_hold', 'long_press.fs8_hold'}
+
+
+def built_catalog(unit):
+    """(the catalog of the stock menu with every setting this tree has for the unit, the settings by setting_ids' name)."""
+    import features
+    import firmware
+    import patch_menu as pm
+    entry = {'stomp': firmware.stock_entry, 'xl': firmware.stock_xl_entry}[unit]
+    kind = {'stomp': 'SETTINGS', 'xl': 'XL_SETTINGS'}[unit]
+    mods = [m for m in features.load() if getattr(m, kind, ())]
+    env = {flag: '1' for m in mods for flag in features.flags(m)}
+    if unit == 'stomp':
+        e0 = firmware.built_e0(env)
+    else:
+        e0 = pm.menu_entries(entry, None, env, None, layout=pm.XL_MENU)[0][0]
+    return hs.catalog_of(bytes(e0), bytes(entry(3)), hs.layouts()[unit]), \
+        {f'{features.name(m)}.{s.key}': s for m in mods for s in getattr(m, kind)}
+
+
 @pytest.mark.firmware
-def test_catalog_of_the_built_menu():
-    """The stock Stomp's menu with every HXtra setting of this tree: the bits found by trying are those of setting_ids."""
+@pytest.mark.parametrize('unit', ['stomp', 'xl'])
+def test_catalog_of_a_menu_with_every_setting(unit):
+    """Built here, so it runs wherever the stock file is: the bits found by trying are those of setting_ids, and each setting the
+    features add to the menu is there with its choices and its default."""
+    pytest.importorskip('unicorn')
+    cat, settings = built_catalog(unit)
+    items = [i for i in check_catalog(cat) if 'field' in i]
+    ids = {vid: name for vid, _, _, _, name, _ in setting_ids.VIRTUAL if name}
+    assert {ids[i['id']] for i in items if i['id']} == {n for n in settings if n in ids.values()} - OWN_PAGE - (XL_ONLY if unit == 'stomp' else set())
+    want = setting_ids.packing()
+    for i in items:
+        if i['id']:
+            setting = settings[ids[i['id']]]
+            assert tuple(i['field']) == tuple(want[i['id']]), i['name']
+            assert i['default'] == setting.default, i['name']
+            assert i['choices'] == [[n, v.decode()] for n, v in enumerate(setting.values) if v is not None], i['name']
+    levels = {i['name']: tuple(i['field']) for i in items if not i['id']}
+    assert levels == ({f'Inst {name[-1]} Level': (cid, bit, bits) for cid, bit, bits, name, _ in setting_ids.FIELDS} if unit == 'stomp' else {})
+
+
+@pytest.mark.firmware
+def test_catalog_of_images():
+    """The same for the images of HXTRA_TEST_IMAGES, the Floor's among them, which this tree does not build here."""
     pytest.importorskip('unicorn')
     if not IMAGES:
         pytest.skip('HXTRA_TEST_IMAGES is not set')
@@ -433,10 +637,14 @@ def test_load_command_in_hx_edit():
         pytest.skip('HX_EDIT_APP is not set')
     import hxedit_globals
     import hxedit_rows
+    import hxedit_snaps
     with open(hxedit_patch.program(app), 'rb') as f:
         data = f.read()
+    hs.known(data)
     new = hs.add_load(data)
+    hs.known(new)
     slices = hxedit_globals._slices(new)
     assert set(slices) == {'arm64', 'x86_64'} and all(hs._loaded(new, s) for s, _, _ in slices.values())
     assert hxedit_globals.state(new) == hxedit_globals.state(data)
     assert hxedit_rows.patch(new)[2] == hxedit_rows.patch(data)[2]
+    assert hxedit_snaps.state(new) == hxedit_snaps.state(data)     # the load command leaves room for the snapshots' code
