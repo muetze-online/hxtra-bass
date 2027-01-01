@@ -21,6 +21,7 @@ for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
 import floor_images  # noqa: E402
 import floor_overlay as fo  # noqa: E402
+import hxedit_settings as hs  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_inst_level as il  # noqa: E402
@@ -219,6 +220,41 @@ def test_each_instrument_keeps_its_own(unit):
         assert u.turn(il.ACTIVE, 4) == (1, every(steps[i] / 2))
     assert u.m.call(RESET) == 0
     assert u.sent == every(0.0) and (u.raw(il.ACTIVE), u.raw(il.LEVEL)) == STOCK
+
+
+def test_the_window_packs_the_records_as_the_unit_reads_them(unit):
+    """tools/hxedit_settings._floor_instruments has the places, widths and stock defaults of the two records written by hand, for the
+    Global Settings window of a patched HX Edit. Here each of its eight settings goes through every choice: packed as the window
+    packs it, the unit shows that choice, and what the unit's own knob stores reads back as the same in the window."""
+    u = unit
+    fields = hs._floor_instruments([{'id': il.ACTIVE, 'name': 'Active Instr.'}, {'id': il.LEVEL, 'name': 'Instr. Level'}])
+    assert [f['name'] for f in fields] == ['Active Instrument'] + [f'Inst {n + 1} Level' for n in range(7)]
+    held = dict(zip((il.ACTIVE, il.LEVEL), STOCK))
+
+    def read(f):
+        sid, first, bits = f['field']
+        return f['reads'][u.raw(sid) >> first & (1 << bits) - 1]
+
+    def window(f, value):
+        sid, first, bits = f['field']
+        held[sid] = held[sid] & ~((1 << bits) - 1 << first) | f['stores'][value - f['min']] << first
+        u.setting(sid, held[sid])
+    active, *levels = fields
+    assert [read(f) for f in fields] == [0] * 8                 # the stock's defaults
+    for n, level in enumerate(levels):
+        window(active, n)
+        assert u.text(il.ACTIVE) == dict(active['choices'])[n] and u.text(il.LEVEL) == '0.0dB'
+        for value, text in level['choices']:
+            window(level, value)
+            assert u.text(il.LEVEL) == text.replace(' ', '') and read(level) == value, (level['name'], value)
+        window(level, n - 3)                                    # seven levels at once: none is another's
+    assert [read(f) for f in fields] == [6] + [n - 3 for n in range(7)]
+    for n in reversed(range(7)):                                # and the unit's own knobs, read by the window
+        assert read(active) == n and u.text(il.LEVEL) == dict(levels[n]['choices'])[n - 3].replace(' ', '')
+        u.turn(il.LEVEL, 4)
+        assert read(levels[n]) == n - 2
+        u.turn(il.ACTIVE, -4)
+    assert [read(f) for f in levels] == [n - 2 for n in range(7)]
 
 
 def test_sum_and_sources(unit):
