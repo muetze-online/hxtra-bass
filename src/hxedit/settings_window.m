@@ -777,6 +777,8 @@ static NSString *shown_number(NSDictionary *item, double value) {
             b.tag = tag;
             [b.widthAnchor constraintEqualToConstant:self.width].active = YES;
             control = b;
+            if (item[@"instruments"])                               // once, above the names: beside each it would not fit in the window
+                control = [NSStackView stackViewWithViews:@[b, [NSTextField labelWithString:[NSString stringWithFormat:@"Names: up to %d characters", NAME_LENGTH]]]];
             if (item[@"instrument"]) {
                 int n = [item[@"instrument"] intValue];
                 NSTextField *f = [NSTextField textFieldWithString:all && n < (int)self.names.count ? self.waiting[@(n)] ?: self.names[n] : @""];

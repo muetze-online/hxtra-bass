@@ -405,6 +405,14 @@ def with_names():
 
 
 @mac
+def test_the_page_says_how_long_a_name_may_be(window):
+    """Once, above the names, and on no other page; the page still fits in the window."""
+    names, other = window(a_unit(), 'refresh', 'show 1 /dev/null', catalog=with_names())
+    assert names['labels'].count('Names: up to 8 characters') == 1 and names['fits']
+    assert not any('characters' in t for t in other['labels'])
+
+
+@mac
 def test_the_page_shows_the_instruments_names(window):
     first, got = window(a_unit(c105=0x12), 'refresh', 'name 0 P-Bass', catalog=with_names())
     assert first['rows'] == ['Inst 6', '2', 'Inst 1', '1', 'Inst 2'] and first['names'] == NAMES and not first['writes']
