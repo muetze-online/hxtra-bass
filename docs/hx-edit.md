@@ -8,7 +8,7 @@ HX Edit knows each block's knobs from its own catalog. Knobs LoXtra adds (Distor
 
 ## On the setup page (no command line)
 
-Step 5 of the [setup page](https://muetze-online.github.io/hxtra-bass/web/#hx-edit) does the patch in the browser, right after it built your `.hxf`: click the box and choose HX Edit (or its `Contents` folder); or drag it there: in Chrome HX Edit itself from the Finder, in Safari its `Contents` folder (Show Package Contents); Safari doesn't take the dragged app, and Path Finder doesn't pass it on as a folder. The page reads HX Edit's catalog files and its program, patches them with `tools/hxedit_patch.py` (in Pyodide, as the firmware build) and offers `Install LoXtra Edit Stomp.zip`. Nothing of HX Edit leaves your computer, and the zip holds only the patched files and an installer.
+Step 5 of the [setup page](https://muetze-online.github.io/loxtra/web/#hx-edit) does the patch in the browser, right after it built your `.hxf`: click the box and choose HX Edit (or its `Contents` folder); or drag it there: in Chrome HX Edit itself from the Finder, in Safari its `Contents` folder (Show Package Contents); Safari doesn't take the dragged app, and Path Finder doesn't pass it on as a folder. The page reads HX Edit's catalog files and its program, patches them with `tools/hxedit_patch.py` (in Pyodide, as the firmware build) and offers `Install LoXtra Edit Stomp.zip`. Nothing of HX Edit leaves your computer, and the zip holds only the patched files and an installer.
 
 The names below are the HX Stomp's; for a Helix Floor (step 4 there) read LoXtra Edit Floor. The page has the Helix Floor only where the release has firmware for it.
 
@@ -29,7 +29,7 @@ A copy fits one unit and one firmware file. With an HX Stomp and a Helix Floor, 
 - **NAM A2 Lite moves too, without its capture.** The copies name the block and its knobs alike, though the two units store it under different preset IDs. Tried once in each direction, read back from the unit: Model, Input (Drive), Bass, Mid, Treble, Output (Ch Vol) and Polarity arrived with their values, and the block played.
   - **The capture stays behind.** The file holds only its slot number. Put the capture in the same slot on both units, or set Model again after the import.
   - **Knobs only one unit has are lost.** On the Floor, Mid Freq, Q and High Cut are gone and Presence stands at 5.0; on the HX Stomp, Presence is gone and Mid Freq stands at 650 Hz, Q at 0.7 and High Cut at its top. Going there and back doesn't restore them.
-  - **It can sound different.** The two blocks come from two projects, and Bass and Treble are other filters. With the tone knobs in the middle both sound the same, but the Floor is about 5 dB quieter (one capture measured). The [features page](https://muetze-online.github.io/hxtra-bass/web/features.html#nam-a2-lite) compares every knob.
+  - **It can sound different.** The two blocks come from two projects, and Bass and Treble are other filters. With the tone knobs in the middle both sound the same, but the Floor is about 5 dB quieter (one capture measured). The [features page](https://muetze-online.github.io/loxtra/web/features.html#nam-a2-lite) compares every knob.
   - Files from HXtra bass Edit, stock HX Edit or a copy patched with `--keep-xenomorph` name the block another way; on the HX Stomp they arrive without NAM and without a message ([Limits](#limits)).
 - Blocks and knobs the other unit's build doesn't have don't come along.
 
@@ -38,14 +38,14 @@ A copy fits one unit and one firmware file. With an HX Stomp and a Helix Floor, 
 - A Mac, or Windows (new, tested on few computers so far). On the Mac the patched copy is signed ad hoc with `codesign`; on Windows nothing is signed, and the icon and shortcut need Windows PowerShell (part of Windows).
 - HX Edit for firmware 3.80 (tested with HX Edit 3.82). After an HX Edit update, patch a new copy of it.
 - Python 3.10 or newer with `msgpack`, and for the check on the unit `pyusb`: `pip install msgpack pyusb`.
-- This repository (`git clone -b bass https://github.com/muetze-online/hxtra-bass.git`).
+- This repository (`git clone -b bass https://github.com/muetze-online/loxtra.git`).
 - Line 6's stock firmware `HX_Stomp_v3.80.0_0x103966115.hxf` (see [Building](building.md#requirements)); for a Helix Floor build `Helix_Floor_v3.80.0_0x7d01f5efb.hxf`. Give Line 6's own file, not another project's build: the patcher refuses anything else, because knobs that file already has would be missing in the copy.
 - **The `.hxf` you installed** (from the setup page or `build.py`). The patch must fit that build exactly, so keep that file.
 
 ## Patch a copy
 
 ```sh
-cd hxtra-bass
+cd loxtra
 export HX_STOMP_HXF=path/to/HX_Stomp_v3.80.0_0x103966115.hxf
 
 # what would change (writes nothing)
@@ -63,7 +63,7 @@ python3 tools/hxedit_patch.py check "$HOME/Applications/LoXtra Edit Stomp.app" p
 On Windows (PowerShell) HX Edit is a folder: give the folder where a `.app` is named above, and a copy outside Program Files (you can't write there without admin rights):
 
 ```powershell
-cd hxtra-bass
+cd loxtra
 $env:HX_STOMP_HXF = "path\to\HX_Stomp_v3.80.0_0x103966115.hxf"
 python tools\hxedit_patch.py patch "$env:LOCALAPPDATA\Programs\LoXtra Edit Stomp" path\to\LoXtra_v2.0.0.hxf --from "C:\Program Files (x86)\Line6\HX Edit"
 python tools\hxedit_patch.py check "$env:LOCALAPPDATA\Programs\LoXtra Edit Stomp" path\to\LoXtra_v2.0.0.hxf
@@ -219,7 +219,7 @@ With a still later one installed (NAM A2 Lite, Metronome, MIDI and Phones blocks
 - Bank B (snapshots 4–6) travels only in the unit's own preset files. Stock HX Edit never sees it (a copy for a build with `HX_EDIT_SNAPSHOTS` shows and edits snapshots 4–6, see above): exports lose it, and an import has none. Since LoXtra 2.0 ([wisemandenny/hxtra#325](https://github.com/wisemandenny/hxtra/pull/325)), the unit keeps bank B when HX Edit writes a preset back, so a Save keeps snapshots 4–6.
 - The preset colour (This Preset) stays when HX Edit saves a preset or changes it. On the HX Stomp it also goes through exports and imports, with stock HX Edit too: firmware with Preset LED Color built from this change on writes it a second time into the preset's six Variax string tunings, which HX Edit carries and the HX Stomp doesn't use. A preset saved with older firmware needs one save on the unit (or in HX Edit) first. An imported preset shows its colour once selected, and dimmed beside another preset after its next save. A preset with Variax tunings of its own keeps those, and its export has no colour. The HX Stomp XL keeps the colour on a Save only.
 - A stereo block shows the mono block's new knobs at their defaults, because HX Edit has one list for both. That's harmless: the unit gets the stereo block's own knobs only.
-- On stock firmware, HX Edit's Save Preset can store a preset one byte short (seen with two NAM blocks), and neither HX Edit nor the unit can load it again. The unit's own save runs the same code. LoXtra builds include the [Save Fix](https://muetze-online.github.io/hxtra-bass/web/features.html#save-fix), which prevents it; a preset already saved short stays broken.
+- On stock firmware, HX Edit's Save Preset can store a preset one byte short (seen with two NAM blocks), and neither HX Edit nor the unit can load it again. The unit's own save runs the same code. LoXtra builds include the [Save Fix](https://muetze-online.github.io/loxtra/web/features.html#save-fix), which prevents it; a preset already saved short stays broken.
 - HX Edit rounds percent knobs to whole percent (Blend 30 % can come back as 29 %) and writes that value when it saves.
 
 ## Don't share the patched app

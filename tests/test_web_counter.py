@@ -75,7 +75,7 @@ def test_visit_sends_screen_and_only_the_referring_site():
 
 @needs_node
 def test_visit_from_the_page_itself_has_no_referrer():
-    (url, _), = run("countVisit();", referrer=f"https://{LIVE}/hxtra-bass/web/#build")
+    (url, _), = run("countVisit();", referrer=f"https://{LIVE}/loxtra/web/#build")
     assert query(url) == "p=%2Fweb%2F&s=1440,900,2"
 
 

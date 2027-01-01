@@ -10,7 +10,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 PAGE = ROOT / "web" / "features.html"
-URL = "https://muetze-online.github.io/hxtra-bass/web/features.html"
+URL = "https://muetze-online.github.io/loxtra/web/features.html"
 
 
 def page():

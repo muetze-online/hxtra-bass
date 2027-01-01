@@ -1,6 +1,6 @@
 # Building LoXtra
 
-Most people never need this page: the [setup page](https://muetze-online.github.io/hxtra-bass/web/) does the whole build in your browser. Build from the command line to pick features one by one, to use your own boot picture, or to work on LoXtra.
+Most people never need this page: the [setup page](https://muetze-online.github.io/loxtra/web/) does the whole build in your browser. Build from the command line to pick features one by one, to use your own boot picture, or to work on LoXtra.
 
 ## Requirements
 
@@ -16,8 +16,8 @@ Most people never need this page: the [setup page](https://muetze-online.github.
 ## Build
 
 ```sh
-git clone -b bass https://github.com/muetze-online/hxtra-bass.git
-cd hxtra-bass
+git clone -b bass https://github.com/muetze-online/loxtra.git
+cd loxtra
 python3 build.py path/to/HX_Stomp_v3.80.0_0x103966115.hxf
 ```
 
@@ -33,43 +33,43 @@ For XL, supply its stock file instead. NAM A2 Lite uses the same slot counts and
 
 The build is deterministic. The default HX Stomp build (no switches) has MD5 `1740d0dfb23908d1f336188f25b409a3`, pinned in `tests/test_firmware.py`.
 
-A default build changes only 5 of the 15 parts of the firmware: the main application, the DSP program, the model list, the DSP graph library and the image store (the boot picture; emoji in the boot text also change the font table). **The bootloader is never touched**, which is what keeps [recovery](https://muetze-online.github.io/hxtra-bass/web/#recovery) possible.
+A default build changes only 5 of the 15 parts of the firmware: the main application, the DSP program, the model list, the DSP graph library and the image store (the boot picture; emoji in the boot text also change the font table). **The bootloader is never touched**, which is what keeps [recovery](https://muetze-online.github.io/loxtra/web/#recovery) possible.
 
-To add features, set their switches (the [features page](https://muetze-online.github.io/hxtra-bass/web/features.html) describes each feature):
+To add features, set their switches (the [features page](https://muetze-online.github.io/loxtra/web/features.html) describes each feature):
 
 | Feature | Switch |
 |---|---|
-| [Extra tuner settings](https://muetze-online.github.io/hxtra-bass/web/features.html#tuner-settings) | `HX_TUNER=1` |
-| [BPM Display](https://muetze-online.github.io/hxtra-bass/web/features.html#bpm) | `HX_BPM=1` |
-| [DSP Usage Display](https://muetze-online.github.io/hxtra-bass/web/features.html#dsp-usage-display) | `HX_DSP_METER=1` |
-| [Breathing Line](https://muetze-online.github.io/hxtra-bass/web/features.html#breathing-line) | `HX_BREATHING_LINE=1` |
-| [More Snapshots (4-6)](https://muetze-online.github.io/hxtra-bass/web/features.html#more-snapshots) | `HX_MORE_SNAPSHOTS=1` |
+| [Extra tuner settings](https://muetze-online.github.io/loxtra/web/features.html#tuner-settings) | `HX_TUNER=1` |
+| [BPM Display](https://muetze-online.github.io/loxtra/web/features.html#bpm) | `HX_BPM=1` |
+| [DSP Usage Display](https://muetze-online.github.io/loxtra/web/features.html#dsp-usage-display) | `HX_DSP_METER=1` |
+| [Breathing Line](https://muetze-online.github.io/loxtra/web/features.html#breathing-line) | `HX_BREATHING_LINE=1` |
+| [More Snapshots (4-6)](https://muetze-online.github.io/loxtra/web/features.html#more-snapshots) | `HX_MORE_SNAPSHOTS=1` |
 | [Snapshots 4–6 in LoXtra Edit](#snapshots-46-in-hx-edit) (HX Stomp, with More Snapshots) | `HX_EDIT_SNAPSHOTS=1` |
-| [TAP LED Color](https://muetze-online.github.io/hxtra-bass/web/features.html#tap-led-color) | `HX_TAP_COLOR=1` |
-| [Preset Mode LED Color](https://muetze-online.github.io/hxtra-bass/web/features.html#preset-led-color) | `HX_PRESET_COLOR=1` |
-| [Tap Command](https://muetze-online.github.io/hxtra-bass/web/features.html#tap-command) | `HX_CC_TAP=1` |
-| [Footswitch View](https://muetze-online.github.io/hxtra-bass/web/features.html#footswitch-view) | `HX_FOOTSWITCH_VIEW=1` |
-| [More Blocks](https://muetze-online.github.io/hxtra-bass/web/features.html#more-blocks) | `HX_MORE_BLOCKS=1` |
-| [Real Block Names](https://muetze-online.github.io/hxtra-bass/web/features.html#real-block-names) | `HX_REAL_NAMES=1` |
-| [EXP Display](https://muetze-online.github.io/hxtra-bass/web/features.html#exp-display) | `HX_EXP_DISPLAY=1` |
-| [FX Loop Noise Gate](https://muetze-online.github.io/hxtra-bass/web/features.html#fx-loop-gate) | `HX_FX_GATE=1` |
-| [Noise Gate Input Sidechain](https://muetze-online.github.io/hxtra-bass/web/features.html#gate-sidechain) | `HX_GATE_SC=1` |
-| [Foot Switch Long Press](https://muetze-online.github.io/hxtra-bass/web/features.html#long-press) | `HX_LONG_PRESS=1` |
-| [Virtual Footswitches (FS6-10)](https://muetze-online.github.io/hxtra-bass/web/features.html#virtual-footswitches) | `HX_LONG_PRESS=1`, with Foot Switch Long Press |
-| [Looper](https://muetze-online.github.io/hxtra-bass/web/features.html#looper) | `HX_LOOPER=1` |
-| [Metronome](https://muetze-online.github.io/hxtra-bass/web/features.html#metronome) | `HX_CLICK=1` |
-| [USB & Send Routing](https://muetze-online.github.io/hxtra-bass/web/features.html#usb-monitoring) | `HX_USB_MONITOR=1` |
-| [MIDI Block](https://muetze-online.github.io/hxtra-bass/web/features.html#midi-block) | `HX_MIDI_BLOCK=1` |
-| [Phones Block](https://muetze-online.github.io/hxtra-bass/web/features.html#phones-block) | `HX_PHONES_BLOCK=1` |
-| [Volume Off](https://muetze-online.github.io/hxtra-bass/web/features.html#volume-off) | `HX_VOLUME_OFF=1` |
-| [Instrument Level](https://muetze-online.github.io/hxtra-bass/web/features.html#instrument-level) | `HX_INST_LEVEL=1` |
-| [Lit Snapshot Switches](https://muetze-online.github.io/hxtra-bass/web/features.html#cycling-snapshots) | `HX_CC_SNAP_LIT=1` |
-| [Hold Sustain](https://muetze-online.github.io/hxtra-bass/web/features.html#hold-sustain) | `HX_HOLD_SUSTAIN=1` |
-| [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover) (Frequency, Mode, Mix (Blend on Megaphone and Bitcrusher) on the mono distortions, the legacy ones included, but Kinky Boost, Vital Boost and Regal Bass DI; Xenomorph Fuzz only with `HX_NAM_SLOTS=0`, as NAM A2 Lite takes its place otherwise; [how it works](research/sharc/cores/teemah.md#rollout-d8-root-switches-minotaur-and-xenomorph-2026-11-22)) | `HX_DIST_XOVER=1` |
-| [NAM A2 Lite](https://muetze-online.github.io/hxtra-bass/web/features.html#nam-a2-lite) | `HX_NAM_SLOTS=3`, `2`, `1`, `0` (off); unset, the most that fit; the setup page offers 2 at most |
+| [TAP LED Color](https://muetze-online.github.io/loxtra/web/features.html#tap-led-color) | `HX_TAP_COLOR=1` |
+| [Preset Mode LED Color](https://muetze-online.github.io/loxtra/web/features.html#preset-led-color) | `HX_PRESET_COLOR=1` |
+| [Tap Command](https://muetze-online.github.io/loxtra/web/features.html#tap-command) | `HX_CC_TAP=1` |
+| [Footswitch View](https://muetze-online.github.io/loxtra/web/features.html#footswitch-view) | `HX_FOOTSWITCH_VIEW=1` |
+| [More Blocks](https://muetze-online.github.io/loxtra/web/features.html#more-blocks) | `HX_MORE_BLOCKS=1` |
+| [Real Block Names](https://muetze-online.github.io/loxtra/web/features.html#real-block-names) | `HX_REAL_NAMES=1` |
+| [EXP Display](https://muetze-online.github.io/loxtra/web/features.html#exp-display) | `HX_EXP_DISPLAY=1` |
+| [FX Loop Noise Gate](https://muetze-online.github.io/loxtra/web/features.html#fx-loop-gate) | `HX_FX_GATE=1` |
+| [Noise Gate Input Sidechain](https://muetze-online.github.io/loxtra/web/features.html#gate-sidechain) | `HX_GATE_SC=1` |
+| [Foot Switch Long Press](https://muetze-online.github.io/loxtra/web/features.html#long-press) | `HX_LONG_PRESS=1` |
+| [Virtual Footswitches (FS6-10)](https://muetze-online.github.io/loxtra/web/features.html#virtual-footswitches) | `HX_LONG_PRESS=1`, with Foot Switch Long Press |
+| [Looper](https://muetze-online.github.io/loxtra/web/features.html#looper) | `HX_LOOPER=1` |
+| [Metronome](https://muetze-online.github.io/loxtra/web/features.html#metronome) | `HX_CLICK=1` |
+| [USB & Send Routing](https://muetze-online.github.io/loxtra/web/features.html#usb-monitoring) | `HX_USB_MONITOR=1` |
+| [MIDI Block](https://muetze-online.github.io/loxtra/web/features.html#midi-block) | `HX_MIDI_BLOCK=1` |
+| [Phones Block](https://muetze-online.github.io/loxtra/web/features.html#phones-block) | `HX_PHONES_BLOCK=1` |
+| [Volume Off](https://muetze-online.github.io/loxtra/web/features.html#volume-off) | `HX_VOLUME_OFF=1` |
+| [Instrument Level](https://muetze-online.github.io/loxtra/web/features.html#instrument-level) | `HX_INST_LEVEL=1` |
+| [Lit Snapshot Switches](https://muetze-online.github.io/loxtra/web/features.html#cycling-snapshots) | `HX_CC_SNAP_LIT=1` |
+| [Hold Sustain](https://muetze-online.github.io/loxtra/web/features.html#hold-sustain) | `HX_HOLD_SUSTAIN=1` |
+| [Distortion Mix](https://muetze-online.github.io/loxtra/web/features.html#distortion-crossover) (Frequency, Mode, Mix (Blend on Megaphone and Bitcrusher) on the mono distortions, the legacy ones included, but Kinky Boost, Vital Boost and Regal Bass DI; Xenomorph Fuzz only with `HX_NAM_SLOTS=0`, as NAM A2 Lite takes its place otherwise; [how it works](research/sharc/cores/teemah.md#rollout-d8-root-switches-minotaur-and-xenomorph-2026-11-22)) | `HX_DIST_XOVER=1` |
+| [NAM A2 Lite](https://muetze-online.github.io/loxtra/web/features.html#nam-a2-lite) | `HX_NAM_SLOTS=3`, `2`, `1`, `0` (off); unset, the most that fit; the setup page offers 2 at most |
 | [Boot screen](#boot-screen) | `--splash`, `--splash-text` |
 
-Switches combine. `HX_...=0` is the same as unset, and an `HX_` variable that nothing reads (a typo) stops the build; the build prints the switches that are on. A second build in the same directory stops too, on macOS and Linux: give each its own with `--work`. Every build has the [Compressor Gain Reduction Meter](https://muetze-online.github.io/hxtra-bass/web/features.html#gr-meter) (`tools/patch_comp.py`), which has no switch and puts no code on the DSP. The Metronome, the FX Loop gate, USB & Send Routing, Input Sidechain, the MIDI and Phones blocks and the Hold Sustain block put code on the DSP, in the room NAM A2 Lite's blocks leave in Block 3 and in Entry 2, the DSP's boot stream (`python3 tools/block3.py` prints both; the Hold Sustain block fits only beside 1 NAM slot or none): `HX_NAM_SLOTS=3`, `2`, `1` or `0` sets how many NAM blocks can play at once (`0`: no NAM A2 Lite, which skips steps 1, 2 and 4), and unset, `build.py` takes the most that leave room for the features you turned on. A build whose DSP features don't fit beside `HX_NAM_SLOTS` stops with what they take and what is left. For example, every feature but the boot picture:
+Switches combine. `HX_...=0` is the same as unset, and an `HX_` variable that nothing reads (a typo) stops the build; the build prints the switches that are on. A second build in the same directory stops too, on macOS and Linux: give each its own with `--work`. Every build has the [Compressor Gain Reduction Meter](https://muetze-online.github.io/loxtra/web/features.html#gr-meter) (`tools/patch_comp.py`), which has no switch and puts no code on the DSP. The Metronome, the FX Loop gate, USB & Send Routing, Input Sidechain, the MIDI and Phones blocks and the Hold Sustain block put code on the DSP, in the room NAM A2 Lite's blocks leave in Block 3 and in Entry 2, the DSP's boot stream (`python3 tools/block3.py` prints both; the Hold Sustain block fits only beside 1 NAM slot or none): `HX_NAM_SLOTS=3`, `2`, `1` or `0` sets how many NAM blocks can play at once (`0`: no NAM A2 Lite, which skips steps 1, 2 and 4), and unset, `build.py` takes the most that leave room for the features you turned on. A build whose DSP features don't fit beside `HX_NAM_SLOTS` stops with what they take and what is left. For example, every feature but the boot picture:
 
 ```sh
 HX_TUNER=1 HX_BPM=1 HX_DSP_METER=1 HX_BREATHING_LINE=1 HX_LONG_PRESS=1 HX_MORE_SNAPSHOTS=1 HX_CLICK=1 HX_TAP_COLOR=1 HX_PRESET_COLOR=1 HX_CC_TAP=1 HX_REAL_NAMES=1 HX_LOOPER=1 HX_EXP_DISPLAY=1 HX_FOOTSWITCH_VIEW=1 HX_MORE_BLOCKS=1 HX_VOLUME_OFF=1 HX_CC_SNAP_LIT=1 \
@@ -96,7 +96,7 @@ This also changes the image store (part 8 of the 15), and with emoji, the font t
 
 ## Build in the browser
 
-The setup page, **[muetze-online.github.io/hxtra](https://muetze-online.github.io/hxtra-bass/web/)**, does the same build in the browser, and your file never leaves your computer: you drop your stock `.hxf` and download `LoXtra_v<version>.hxf` (e.g. `LoXtra_v2.0.0.hxf`), with every feature on and the ones you tick: the DSP features (how many NAM A2 Lite blocks, the GR meter, the Metronome block, the FX Loop gate, USB & Send Routing, Input Sidechain), which share the DSP memory and show what is left as you tick, and the others (Real block names). It also runs the build from RAM and converts `.nam` captures, and it reads in 10 languages. It runs `build.py`'s own commands in [Pyodide](https://pyodide.org) (`web/firmware-worker.js`); its builds have the same MD5s as `build.py`'s.
+The setup page, **[muetze-online.github.io/loxtra](https://muetze-online.github.io/loxtra/web/)**, does the same build in the browser, and your file never leaves your computer: you drop your stock `.hxf` and download `LoXtra_v<version>.hxf` (e.g. `LoXtra_v2.0.0.hxf`), with every feature on and the ones you tick: the DSP features (how many NAM A2 Lite blocks, the GR meter, the Metronome block, the FX Loop gate, USB & Send Routing, Input Sidechain), which share the DSP memory and show what is left as you tick, and the others (Real block names). It also runs the build from RAM and converts `.nam` captures, and it reads in 10 languages. It runs `build.py`'s own commands in [Pyodide](https://pyodide.org) (`web/firmware-worker.js`); its builds have the same MD5s as `build.py`'s.
 
 The browser has no clang to assemble the features' M4 code, so each release brings that code made in advance: `tools/m4cache.py` runs the page's features on the stock file and keeps what each module assembled to, in `m4cache.json`, with the MD5 of the build, and `tools/m4asm.py` reads it when `HX_M4_CACHE` names it. The page compares its build with that MD5 and says **Verified**. The page runs `build.py`'s other steps for them too: the Metronome block (`tools/patch_click.py`), the FX Loop gate (`tools/patch_gate.py`), the distortions' crossover knobs (`tools/patch_dist.py`), and the GR meter's knobs and DSP code (`tools/patch_comp.py`). `m4cache.json` also holds the DSP memory each NAM slot count leaves and each DSP feature's cost (`"dsp"`), and the MD5 of every combination that fits. A copy of the page served from a checkout (`python3 -m http.server`, then `/web/`) has no `m4cache.json` and builds without features, unless you make one: `python3 tools/m4cache.py path/to/HX_Stomp_v3.80.0_0x103966115.hxf -o m4cache.json`. Such a cache pins each build's image as well as its `.hxf`: a Python linked with another zlib (zlib-ng, as on some Linux systems) packs the same image to another `.hxf`, and the page then says **Verified** by the image's MD5, which its log shows next to the `.hxf`'s.
 
@@ -154,7 +154,7 @@ python3 tools/hxf_ram.py run build/HX_Stomp_v3.80.0_HXtra.hxf --stock HX_Stomp_v
 
 The setup page's **Run from RAM** step does the same in Chrome or Edge. Presets and IRs you change during the run are lost at power-off. [RAM_RUN.md](../RAM_RUN.md) explains how it works and its limits.
 
-Then install it with Line 6 Updater, as the [setup page](https://muetze-online.github.io/hxtra-bass/web/)'s install step says.
+Then install it with Line 6 Updater, as the [setup page](https://muetze-online.github.io/loxtra/web/)'s install step says.
 
 ## HX Stomp XL
 
