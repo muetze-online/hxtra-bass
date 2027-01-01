@@ -2,7 +2,7 @@
 
 Every feature, where to find it on the HX Stomp and the Helix Floor, every setting and a demo of each is on the **[features page](https://muetze-online.github.io/hxtra-bass/web/features.html)**. Its source is [`web/features.html`](../web/features.html). It has three groups, and so has this list.
 
-The [Helix Floor port](https://muetze-online.github.io/hxtra-bass/web/features.html#helix-floor), of LoXtra's own features and of those from HXtra, is muetze's work. It comes with LoXtra 2.0. NAM A2 Lite and DSP Usage Display on the Floor are from Suddl3's [HX Unbound Floor](https://github.com/Suddl3/hx-unbound-floor).
+The [Helix Floor port](https://muetze-online.github.io/hxtra-bass/web/features.html#helix-floor), of LoXtra's own features and of those from HXtra, is muetze's work, new in LoXtra 2.0. NAM A2 Lite and DSP Usage Display on the Floor are from Suddl3's [HX Unbound Floor](https://github.com/Suddl3/hx-unbound-floor).
 
 ## LoXtra features
 

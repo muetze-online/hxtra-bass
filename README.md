@@ -10,10 +10,7 @@
 
 </div>
 
-> [!IMPORTANT]
-> **LoXtra 2.0 is still in progress and not released yet.** This page already describes it. The current release is [v1.2.1-bass.6](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.6), and the setup page builds that one.
-
-**BYOFX: build your own firmware.** Works with the Line 6 HX Stomp and HX Stomp XL, and from LoXtra 2.0 on with the Helix Floor. Based on [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny.
+**BYOFX: build your own firmware.** Works with the Line 6 HX Stomp, HX Stomp XL and, new in LoXtra 2.0, the Helix Floor. Based on [HXtra](https://github.com/wisemandenny/hxtra) by wisemandenny.
 
 > [!CAUTION]
 > **HX Stomp XL: NOT TESTED.** muetze has not tested LoXtra on an HX Stomp XL. Use it there at your own risk.
@@ -22,13 +19,13 @@
 >
 > - **[LoXtra features](#loxtra-features):** [Instrument Level](#-instrument-level) (a global setting: one level per instrument for all presets), [Preset Input Level](#-preset-input-level) (an input level of its own for each preset), [Distortion Mix + Auto-Gain](#-distortion-mix--auto-gain) and [DI Blend](#-di-blend) with the clean and the processed sound lined up in time (HXtra's `next` has different, simpler versions of these two), the [Transient Shaper](#-transient-shaper), a hidden block of the stock firmware, and [LoXtra Edit](#loxtra-edit-hx-edit-with-loxtra-knobs), a copy of HX Edit that knows the new knobs.
 > - **[Done differently](#done-differently-in-loxtra):** a [gain reduction meter](#-compressor-gain-reduction-meter) for two compressors at once, and [More Blocks](#-more-blocks) and [More Snapshots](#-more-snapshots-4-6) shown in full in LoXtra Edit.
-> - **The Helix Floor:** muetze ported all of it, [the features from HXtra](#from-hxtra-by-wisemandenny) included. NAM A2 Lite and DSP Usage Display there are from [Suddl3](https://github.com/Suddl3/hx-unbound-floor). The Floor's firmware has only about a quarter of the HX Stomp's free DSP memory for added features, so Hold Sustain doesn't fit; all the features offered for the Floor fit together, with NAM A2 Lite too. It comes with LoXtra 2.0.
+> - **The Helix Floor:** muetze ported all of it, [the features from HXtra](#from-hxtra-by-wisemandenny) included. NAM A2 Lite and DSP Usage Display there are from [Suddl3](https://github.com/Suddl3/hx-unbound-floor). The Floor's firmware has only about a quarter of the HX Stomp's free DSP memory for added features, so Hold Sustain doesn't fit; all the features offered for the Floor fit together, with NAM A2 Lite too.
 >
-> Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v1.2.1-bass.6) · [Try it from RAM first](RAM_RUN.md)
+> Not an official HXtra release; report bugs in it [here](https://github.com/muetze-online/hxtra-bass/issues), not upstream. [Release notes](https://github.com/muetze-online/hxtra-bass/releases/tag/v2.0.0) · [Try it from RAM first](RAM_RUN.md)
 
 ## LoXtra and HXtra compared
 
-As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) is wisemandenny's current release (2026-11-19), `next` its development version, not released yet ([`687a396`](https://github.com/wisemandenny/hxtra/commit/687a396), 2026-12-31). The LoXtra column is LoXtra 2.0, not released yet either; the current LoXtra release is v1.2.1-bass.6.
+As of 2027-01-01. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/tag/v1.2.1) is wisemandenny's current release (2026-11-19), `next` its development version, not released yet ([`fe9f0a7`](https://github.com/wisemandenny/hxtra/commit/fe9f0a77), 2026-12-31). The LoXtra column is LoXtra 2.0, which holds `next` up to [`687a396`](https://github.com/wisemandenny/hxtra/commit/687a396) and two later fixes.
 
 | | HXtra v1.2.1 | HXtra `next` | LoXtra |
 |---|---|---|---|
@@ -49,6 +46,7 @@ As of 2026-12-31. [HXtra v1.2.1](https://github.com/wisemandenny/hxtra/releases/
 | An imported or pasted preset doesn't take knob values from the preset before it (Edit Keep) | no Edit Keep | – | ✓, but for a preset with exactly the same blocks |
 
 - Presets with knobs or blocks HXtra doesn't have may not load there.
+- What `next` got after that isn't in LoXtra 2.0 yet. On the HX Stomp XL that includes Edit Keep and Overload Guard, which LoXtra has on the HX Stomp and the Helix Floor only.
 - The two have different aims: LoXtra follows what muetze needs as a bass player, and it runs on the Helix Floor.
 - HXtra is the original: the features LoXtra takes from it were built and tried there by their authors.
 
@@ -248,7 +246,7 @@ The setup page builds LoXtra locally from your own firmware file, right in your 
 
 <p align="center"><a href="https://muetze-online.github.io/hxtra-bass/web/"><img src="docs/assets/install-loxtra.svg" alt="Install LoXtra" width="60%"></a></p>
 
-LoXtra runs on the HX Stomp and the HX Stomp XL; the Helix Floor joins them with LoXtra 2.0. **muetze has not tested the HX Stomp XL build on an HX Stomp XL: use it at your own risk.** It has most of the features: see the [FAQ](#faq) for what it gets.
+LoXtra runs on the HX Stomp, the HX Stomp XL and the Helix Floor. **muetze has not tested the HX Stomp XL build on an HX Stomp XL: use it at your own risk.** It has most of the features: see the [FAQ](#faq) for what it gets.
 
 ## From HXtra, by wisemandenny
 
@@ -714,12 +712,8 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 
 **Next**
 
-- **The Helix Floor**, muetze's port, comes with LoXtra 2.0:
-  - ✅ Runs installed on muetze's Helix Floor, with and without NAM A2 Lite.
-  - ✅ The HX Stomp's features ported, those the Floor lacks and has room for.
-  - ✅ The Floor in the setup page (built, not published yet).
-  - ⬜ The last tests on the unit.
-  - ⬜ Release.
+- ⬜ **Transient Shaper, stereo:** both channels shaped. The stock block shapes the left one only.
+- ⬜ **Metronome in stereo**, with a choice of where it goes.
 
 **Later**
 
@@ -729,6 +723,7 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 
 **Done**
 
+- ✅ **The Helix Floor** (LoXtra 2.0), muetze's port: the HX Stomp's features, those the Floor lacks and has room for, with and without NAM A2 Lite. See [Helix Floor](https://muetze-online.github.io/hxtra-bass/web/features.html#helix-floor).
 - ✅ **Distortion Mix** (v1.2.1-bass.2, one Mix knob with Auto-Gain since v1.2.1-bass.3): drive above an adjustable frequency, the clean lows underneath. See [Distortion Mix](https://muetze-online.github.io/hxtra-bass/web/features.html#distortion-crossover).
 - ✅ **LoXtra Edit** (v1.2.1-bass.3, on Windows since v1.2.1-bass.5, both rows of More Blocks since LoXtra 2.0): a copy of HX Edit that knows the added knobs. See [docs/hx-edit.md](docs/hx-edit.md).
 - ✅ **DI blend at the output** (v1.2.1-bass.4, DI Delay since LoXtra 2.0): the HX Stomp's input signal, unprocessed, mixed into the output at an adjustable level. See [DI Blend](https://muetze-online.github.io/hxtra-bass/web/features.html#di-blend).
