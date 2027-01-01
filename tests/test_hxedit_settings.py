@@ -383,6 +383,38 @@ def test_catalog_of_stock():
     assert not [i for i in check_catalog(cat) if 'field' in i] and cat['device'] == 'HX Stomp' and cat['containers'] == {}
 
 
+LEVELS = [f'Inst {n} Level' for n in range(1, 8)]
+
+
+def test_floor_instruments_stand_where_their_records_do():
+    rest = [item(sid, f'S{sid}', 'int', 0, 3, 0) for sid in (1, 233)]
+    records = [item(63, 'Active Instr.', 'int', 0, 3, 0), item(120, 'Instr. Level', 'int', 0, 3, 0)]
+    assert [i['name'] for i in hs._floor_instruments([rest[0], *records, rest[1]])] == ['S1', 'Active Instrument', *LEVELS, 'S233']
+    assert hs._floor_instruments(rest) == rest
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('unit, names', [('stomp', ['Active Instr.', *LEVELS, 'Auto-Gain Dist Mix']),
+                                         ('floor', ['Active Instrument', *LEVELS, 'Dist Mix Auto-Gain'])])
+def test_instrument_page_in_the_units_order(unit, names):
+    """The window's page with the instruments, from a menu built here with every setting: the unit has Auto-Gain last."""
+    pytest.importorskip('unicorn')
+    if unit == 'stomp':
+        import features
+        import firmware
+        env = {flag: '1' for m in features.load() if getattr(m, 'SETTINGS', ()) for flag in features.flags(m)}
+        e0, params = firmware.built_e0(env), firmware.stock_entry(3)
+    else:
+        import floor_images
+        import kit_patch_amp
+        e0 = floor_images.entry0('stock', floor_images.every('stock'))
+        params = kit_patch_amp.get_entry_swapped(floor_images.base('stock'), hs.FLOOR.params)
+    cat = hs.catalog_of(bytes(e0), bytes(params), hs.layouts()[unit])
+    check_catalog(cat)
+    page, = [p for p in cat['pages'] if any(i['name'] == LEVELS[0] for i in p['items'])]
+    assert [i['name'] for i in page['items']] == names
+
+
 @pytest.mark.firmware
 def test_load_command_in_hx_edit():
     app = os.environ.get('HX_EDIT_APP')

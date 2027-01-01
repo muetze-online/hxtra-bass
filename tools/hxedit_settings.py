@@ -329,8 +329,9 @@ def catalog_of(entry0, params, layout):
     for page in pages:
         for like in [i for i in page['items'] if i['id'] == INST_LEVEL and layout.extra]:
             like['name'] = 'Inst 1 Level'
-            page['items'] += [{**like, 'id': 0, 'name': name, 'field': [cid, first, like['field'][2]]}
-                              for cid, first, name, sid in layout.extra if sid == like['id']]
+            at = page['items'].index(like) + 1                      # behind Inst 1, before what the unit shows after the level
+            page['items'][at:at] = [{**like, 'id': 0, 'name': name, 'field': [cid, first, like['field'][2]]}
+                                    for cid, first, name, sid in layout.extra if sid == like['id']]
     return {'device': layout.device, 'device_id': layout.device_id, 'floats': layout.floats,
             'pages': [p for p in pages if p['items']], 'containers': _containers(pages)}
 
@@ -355,7 +356,8 @@ def _item(unit, sid, io):
 
 def _floor_instruments(items):
     """A Floor's ITEMS with the two packed records of its Instrument Level (63, 120) as eight settings: the active instrument and the
-    levels in half dB. A record holds them XORed with the stock default, so a unit that never stored them reads Inst 1 and 0 dB."""
+    levels in half dB, in their place on the page. A record holds them XORed with the stock default, so a unit that never stored them
+    reads Inst 1 and 0 dB."""
     if [i['name'] for i in items if i['id'] in (63, 120)] != ['Active Instr.', 'Instr. Level']:
         return items
     low = 100                                                       # record 63's stock default; 120's is 1
@@ -364,7 +366,8 @@ def _floor_instruments(items):
     for n in range(7):
         cid, first, stock = (120, 6 * n, 1) if n < 4 else (63, 3 + 6 * (n - 4), low)
         out.append(_packed(f'Inst {n + 1} Level', cid, first, 6, stock >> first & 63, levels))
-    return [i for i in items if i['id'] not in (63, 120)] + out
+    at = [i['id'] for i in items].index(63)
+    return items[:at] + out + [i for i in items[at:] if i['id'] not in (63, 120)]
 
 
 def _packed(name, cid, first, bits, xor, choices):
