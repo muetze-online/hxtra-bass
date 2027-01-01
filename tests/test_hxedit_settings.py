@@ -296,6 +296,7 @@ def test_a_number_typed_goes_to_the_unit_once(window, text, value, end):
     assert not got[1]['writes'] and [w[:13] for w in got[2]['writes']] == ['19:8276cd00be'] and not got[3]['writes']
     assert trim(got[3]) == (struct.unpack('>f', struct.pack('>f', value))[0], f'{value:.1f}') and got[3]['status'] == 'Trim is set.'
     assert not any(g['alert'] for g in got) and got[3]['reads'] == 2
+    assert trim(got[2]) == trim(got[3])                          # done with Enter already: nothing half typed is left
 
 
 @mac
