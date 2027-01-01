@@ -8,6 +8,14 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2027-01-01
+
+- **Two more Hang Guard fixes from upstream's `next`** ([hang-guard.md](docs/research/features/hang-guard.md)), in every build and without a setting; both are faults of the stock firmware:
+  - **Storing IRs right after power-on no longer restarts the HX Stomp** ([#531](https://github.com/wisemandenny/hxtra/pull/531) by julianoAffonso): two messages to the DSP could mix. HX Stomp only.
+  - **A computer that keeps the unit's messages open without reading them no longer restarts it** ([#530](https://github.com/wisemandenny/hxtra/pull/530)): the unit keeps the message for later. HX Stomp and HX Stomp XL.
+  - The Helix Floor has neither yet.
+- **README: which presets open empty on stock firmware** follows the check on a unit in [#546](https://github.com/wisemandenny/hxtra/pull/546): a preset saved with a knob LoXtra adds to a stock block, even at Off.
+
 ## 2026-12-31
 
 - **Helix Floor: LoXtra's settings stand where the stock ones like them do** (`tools/patch_floor_menu.py`, development builds only), on pages behind the stock pages of Global Settings:

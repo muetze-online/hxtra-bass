@@ -1169,11 +1169,11 @@ def test_auto_gain_reads_the_blocks_switches(full, monkeypatch, name):
 # ---- whole builds through build.py, pinned as the other features' builds are
 
 DIST_BUILT_MD5 = {
-    'HX_DIST_XOVER': 'dcb023e5884d5d5d6212ff992e72d412',
-    'HX_DIST_XOVER HX_NAM_SLOTS=0': '7d064fc4a71f7ce327a456bd065266e7',               # Xenomorph Fuzz keeps its row and gets the knobs
+    'HX_DIST_XOVER': 'a26b67412889a5c06f57f455648f1e2c',
+    'HX_DIST_XOVER HX_NAM_SLOTS=0': 'de71bd0e7b72cca234f407a8d3281cfd',               # Xenomorph Fuzz keeps its row and gets the knobs
     # the page's worst selection, every DSP box and Real block names with no NAM: the most Entry 3 and RAM-run overlay
     'HX_NAM_SLOTS=0 HX_DIST_XOVER HX_DI_BLEND HX_HOLD_SUSTAIN HX_GR HX_CLICK HX_FX_GATE HX_GATE_SC HX_USB_MONITOR HX_MIDI_BLOCK '
-    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '0c5cdf7498da1117314f775d7db0840e',
+    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': 'c3c98e55713814e285265a1760ce9c78',
 }
 
 
