@@ -317,6 +317,25 @@ def test_the_copy_and_the_image(app):
     assert hp.patch_snaps(str(app), 'six') == 'the program is not here' and hp.check_snaps(str(app), 'six') == ([], None)
 
 
+def test_patch_says_what_ran_on_no_intel_mac(app):
+    """The line names the x86_64 code only where that code has the six snapshots, and says what did run (Rosetta)."""
+    path = app / hp.PROGRAM
+    assert hp.snaps_untried(str(app), 'six') is None, 'nothing patched yet'
+    hp.patch_snaps(str(app), 'six')
+    assert hp.snaps_untried(str(app), 'six') is None, 'six on arm64 only'
+    path.write_bytes(fat(thin({'__Zf': [NOP]}, cpu=hr.X86_64), thin({'__Zf': [NOP]})))
+    assert hp.patch_snaps(str(app), 'six').startswith('three on x86_64')      # the text alone would name x86_64
+    assert hp.snaps_untried(str(app), 'six') is None, 'six nowhere'
+    path.write_bytes(fat(thin86(functions86()), thin(functions())))
+    assert hp.snaps_untried(str(app), 'six') is None
+    assert hp.patch_snaps(str(app), 'six') == 'six'
+    said = hp.snaps_untried(str(app), 'six')
+    assert 'x86_64' in said and 'under Rosetta' in said and 'not tried on an Intel Mac' in said and 'emulator' not in said
+    assert hp.snaps_untried(str(app), 'plain') is None, 'an image without them'
+    path.unlink()
+    assert hp.snaps_untried(str(app), 'six') is None
+
+
 def test_a_thin_program_is_six_everywhere(tmp_path):
     p = tmp_path / 'program'
     p.write_bytes(thin(functions()))

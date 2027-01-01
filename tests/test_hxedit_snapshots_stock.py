@@ -83,7 +83,7 @@ class Store(Stock):
         m.stub(LOCK_TAKE, lambda m: m.reg('r0', 0))
         for fn in (STORE_OF, STORE_OF2):
             m.stub(fn, lambda m: m.reg('r0', FS))
-        m.stub(FILE_ID, lambda m: m.reg('r0', FILE))
+        m.stub(FILE_ID, lambda m: m.reg('r0', m.read(m.reg('r0') + 4, 1)[0]))
         m.stub(DELETE_RAW, lambda m: m.reg('r0', 0))
         m.stub(SAME_SETLIST, lambda m: m.reg('r0', 1))
         m.stub(NAME_SET, self._name)
@@ -118,12 +118,13 @@ class Store(Stock):
         self.pos[h] += n
         m.reg('r0', n)
 
-    def put(self, file, command='sf_put', chunk=0x190, name=b'Named\0'):
-        """Write preset, a request per chunk -> the last request's result. The name is the first request's alone."""
+    def put(self, file, command='sf_put', chunk=0x190, name=b'Named\0', place=FILE, requests=None):
+        """Write preset, a request per chunk -> the last request's result. The name is the first request's alone. REQUESTS: no more
+        than these, as a transfer that breaks off."""
         del self.writes[:], self.names[:], self.replies[:]
-        self.m.write(REQUEST, struct.pack('<I2x2xI4xBB2xHH', NAME_AT, 7, 0, FILE, len(file), 0))
+        self.m.write(REQUEST, struct.pack('<I2x2xI4xBB2xHH', NAME_AT, 7, 0, place, len(file), 0))
         self.m.write(NAME_AT, name)
-        for i in range(0, len(file), chunk):
+        for i in range(0, len(file), chunk)[:requests]:
             part = file[i:i + chunk]
             self.m.write(DATA, part)
             self.m.u32(STREAM + 0x20, DATA)
@@ -134,14 +135,17 @@ class Store(Stock):
                 break
         return result
 
-    def get(self):
+    def name_waits(self):
+        return self.m.read((self.at('sf_data') & ~1) + 2, 1)[0]
+
+    def get(self, place=FILE):
         """The preset in the place, read with the store's own open and read; '' for none."""
         handle = FREE + 0x90000
         self.m.write(handle, bytes(0x60))
         self.m.u32(STREAM + 0x100, 0)
         self.m.reg('sp', 0)
         fn = self._open_call()
-        assert self.m.call(fn, FS, FILE, 0, handle) < 0x80000000
+        assert self.m.call(fn, FS, place, 0, handle) < 0x80000000
         n = self.m.u32(handle + 0x30)
         out = b''
         while len(out) < n:
@@ -219,6 +223,21 @@ def test_a_write_with_a_name_names_the_preset_once_its_file_is_taken(store, name
     file = of_three(1)
     assert len(file) > 0x40 and store.put(file, 'sf_put_named', chunk=0x40, name=name) == 0
     assert store.names == [(0, FILE, listed, 0)] and store.writes and store.get() == file
+
+
+@pytest.mark.parametrize('taken', [False, True])
+def test_a_write_with_a_name_that_broke_off_names_nothing_later(store, taken):
+    """HX Edit gone after the first request. Stock's state has no end for that: the next write's first request goes on with the old
+    one, in its place. What comes of the two is refused, or by chance (TAKEN) a file; the name is not set with it, and the write
+    after that is whole, in its own place."""
+    assert store.put(of_three(1)) == 0
+    old, at = of_three(2), 0x40
+    assert store.put(old, 'sf_put_named', chunk=at, requests=1) == 0 and store.name_waits() == 1
+    result = store.put(old[at:] if taken else of_three(3), place=2, requests=1)
+    assert result == (0 if taken else REFUSED) and store.names == [] and store.name_waits() == 0
+    assert store.get() == (old if taken else of_three(1))
+    assert store.put(of_three(4), place=2) == 0 and store.names == [] and store.get(2) == of_three(4)
+    assert store.put(of_three(5), 'sf_put_named') == 0 and store.names == [(0, FILE, b'Named', 0)] and store.get() == of_three(5)
 
 
 def test_the_librarians_own_write_with_a_name_names_the_preset_as_stock_does(store):

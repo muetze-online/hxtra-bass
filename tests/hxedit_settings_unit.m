@@ -4,8 +4,11 @@
 // spoil ID (the next write also changes that setting); refuse CODE (the next write answers CODE); preset N (the next write brings preset N); lose N (after the next write the unit is gone for N
 // questions); old (an HXtra that refuses the records of its settings); off (no unit); show PAGE FILE.png; touch (somebody changes a
 // setting at the unit or in HX Edit's Preferences); front, back (the window is the key window, or no longer); refresh (the button);
+// unnamed CODE N (the next N times the names are asked for, the unit answers CODE);
 // name N TEXT (typed in the field of instrument N, 0...); nameless (a firmware older than the copy: no command for the names);
 // tab N (the cursor goes to the name of instrument N, or to none), keys TEXT (typed there), settle (until all names are on the unit);
+// field N (the cursor goes to the number of item N of the page), enter, leave (the cursor goes nowhere); pick N CHOICE (the pop-up button
+// of item N);
 // turn PAGE (the user goes to that page while the unit takes over the next change); wait SECONDS (of the unit's time); menu TITLE|TITLE|... (a
 // menu bar whose Window menu has these items, - is a line; the answer's "menu" has them with the window's own).
 // After each a line of JSON: the status line, an alert, the writes, the unit's settings, the page's values, how often the unit was
@@ -22,7 +25,7 @@ static int spoil = -1, preset = -1, refuse, offline, lose, gone;
 static NSMutableArray<NSString *> *instruments;                      // their names, nil: none to ask for
 static BOOL floats, old;                                          // old: an HXtra whose 0x19 refuses the records of virtual settings
 static NSDate *busy;                                                // until then the unit takes over a change
-static int early, reads, loose, turn = -1;
+static int early, reads, loose, turn = -1, unnamed, unnamed_for;
 static const double SCALE = 0.1, TAKES = 0.9 * SCALE, TAKES_LATE = 9 * SCALE;   // a change it confirms, and one it does not in time
 
 static void busy_for(double seconds) { busy = [NSDate dateWithTimeIntervalSinceNow:seconds]; }
@@ -41,6 +44,11 @@ static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply)
     const uint8_t *p = params.bytes;
     BOOL names = instruments && cmd == 0x2c;
     if (cmd == 0x2c && !names) return ERR_REFUSED;
+    if (names && p[1] >= 7 && unnamed_for) {
+        unnamed_for--;
+        if (unnamed == ERR_LATE) busy_for(TAKES_LATE);
+        return unnamed;
+    }
     if (names && p[1] >= 7) { *reply = name_bytes(); return 0; }
     NSMutableString *hex = [NSMutableString stringWithFormat:@"%02x:", cmd];
     for (NSUInteger i = 0; i < MIN(params.length, 12); i++) [hex appendFormat:@"%02x", ((const uint8_t *)params.bytes)[i]];
@@ -83,11 +91,11 @@ static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply)
     }
     return out;
 }
-- (NSTextField *)nameField:(int)n {                                 // nil: none of them, as after a click elsewhere
+- (id)control:(SEL)action tag:(int)n {                              // of the page; nil: none of them, as after a click elsewhere
     NSMutableArray<NSView *> *todo = [@[self.scroll.documentView] mutableCopy];
     for (NSView *v; (v = todo.lastObject);) {
         [todo removeLastObject];
-        if ([v isKindOfClass:NSTextField.class] && ((NSTextField *)v).action == @selector(named:) && v.tag == n) return (NSTextField *)v;
+        if ([v isKindOfClass:NSControl.class] && ((NSControl *)v).action == action && v.tag == n) return v;
         [todo addObjectsFromArray:v.subviews];
     }
     return nil;
@@ -145,7 +153,8 @@ int main(int argc, char **argv) {
                 [v cacheDisplayInRect:v.bounds toBitmapImageRep:rep];
                 [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@(file) atomically:YES];
             } else if (sscanf(line, "spoil %d", &spoil) == 1 || sscanf(line, "refuse %d", &refuse) == 1
-                       || sscanf(line, "preset %d", &preset) == 1 || sscanf(line, "lose %d", &lose) == 1 || sscanf(line, "turn %d", &turn) == 1) continue;
+                       || sscanf(line, "preset %d", &preset) == 1 || sscanf(line, "lose %d", &lose) == 1 || sscanf(line, "turn %d", &turn) == 1
+                       || sscanf(line, "unnamed %d %d", &unnamed, &unnamed_for) == 2) continue;
             else if (sscanf(line, "wait %lf", &seconds) == 1) [w pass:seconds * SCALE];
             else if (!strncmp(line, "touch", 5)) { busy_for(TAKES); continue; }
             else if (!strncmp(line, "front", 5)) [w windowDidBecomeKey:nil];
@@ -158,7 +167,15 @@ int main(int argc, char **argv) {
                 [w named:f];
                 [w writeWaiting];
             }
-            else if (sscanf(line, "tab %d", &item) == 1) [w.window makeFirstResponder:[w nameField:item]];
+            else if (sscanf(line, "tab %d", &item) == 1) [w.window makeFirstResponder:[w control:@selector(named:) tag:item]];
+            else if (sscanf(line, "field %d", &item) == 1) [w.window makeFirstResponder:[w control:@selector(typed:) tag:item]];
+            else if (!strncmp(line, "enter", 5)) [(NSTextView *)w.window.firstResponder insertNewline:nil];
+            else if (!strncmp(line, "leave", 5)) [w.window makeFirstResponder:nil];
+            else if (sscanf(line, "pick %d %d", &page, &item) == 2) {
+                NSPopUpButton *b = [w control:@selector(picked:) tag:page];
+                [b selectItemAtIndex:item];
+                [b sendAction:b.action to:b.target];
+            }
             else if (sscanf(line, "keys %1499[^\n]", file) == 1) [(NSTextView *)w.window.firstResponder insertText:@(file) replacementRange:NSMakeRange(NSNotFound, 0)];
             else if (!strncmp(line, "settle", 6)) { [w pass:0.01]; while (w.waiting.count || w.resting) [w pass:0.01]; }
             else if (!strncmp(line, "old", 3)) { old = YES; continue; }
@@ -181,7 +198,7 @@ int main(int argc, char **argv) {
             for (NSDictionary *i in w.items) [values addObject:(w.all ? value_of(i, records(w.all), w.catalog) : nil) ?: NSNull.null];
             NSMutableArray *titles = [NSMutableArray array];
             for (NSMenuItem *i in shown.itemArray) [titles addObject:i.separatorItem ? @"-" : i.title];
-            NSDictionary *out = @{@"menu": titles, @"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"names": w.names ?: @[], @"typing": [w.window.firstResponder isKindOfClass:NSText.class] ? @[@([(id)[(NSText *)w.window.firstResponder delegate] tag]), [(NSText *)w.window.firstResponder string]] : @[], @"rows": w.rows, @"early": @(early), @"reads": @(reads), @"loose": @(loose), @"usable": @(usable(w.scroll.documentView, w)),
+            NSDictionary *out = @{@"menu": titles, @"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"names": w.names ?: @[], @"typing": [w.window.firstResponder isKindOfClass:NSText.class] ? @[@([(id)[(NSText *)w.window.firstResponder delegate] tag]), [(NSText *)w.window.firstResponder string]] : @[], @"rows": w.rows, @"tip": [[w control:@selector(named:) tag:0] toolTip] ?: @"", @"early": @(early), @"reads": @(reads), @"loose": @(loose), @"usable": @(usable(w.scroll.documentView, w)),
                                   @"unit": [unit base64EncodedStringWithOptions:0]};
             printf("%s\n", [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] encoding:NSUTF8StringEncoding].UTF8String);
         }

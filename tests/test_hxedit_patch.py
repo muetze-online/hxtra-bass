@@ -2,6 +2,7 @@
 import ast
 import json
 import os
+import plistlib
 import re
 import shlex
 import shutil
@@ -14,6 +15,7 @@ import msgpack
 import pytest
 
 import hxedit_patch as hp
+import hxedit_rows as hr
 
 
 def f32(x):
@@ -1323,8 +1325,119 @@ def test_a_copy_that_could_not_be_signed_is_no_finished_one(app, monkeypatch):
         patch(app)
 
 
+def problems(app):
+    return hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf'))
+
+
+@pytest.mark.parametrize('cut', ('', '{"image": "im', '[1]', '\udcff'))
+def test_a_note_that_cannot_be_read_is_a_half_patched_copy(app, cut):
+    patch(app)
+    mk = app / 'Contents' / 'Resources' / hp.MARKER
+    mk.write_bytes(cut.encode('utf-8', 'surrogateescape'))
+    with pytest.raises(hp.PatchError, match='half patched'):
+        patch(app)
+    assert ['half patched' in b for b in problems(app)] == [True]
+    assert hp.check_names(str(app), 'image') == hp.check_settings(str(app)) == []
+
+
+def test_a_run_that_breaks_off_in_the_note_leaves_the_one_before(app, monkeypatch):
+    """The finished note cannot be written (disk full): the copy still says 'unfinished'."""
+    real = hr.replace_file
+
+    def full(path, data):
+        if path.endswith(hp.MARKER) and b'unfinished' not in data:
+            raise OSError('disk full')
+        real(path, data)
+    with monkeypatch.context() as m:
+        m.setattr(hr, 'replace_file', full)
+        with pytest.raises(OSError):
+            patch(app)
+    with pytest.raises(hp.PatchError, match='half patched'):
+        patch(app)
+
+
+def test_every_file_of_the_copy_is_replaced_whole(app, monkeypatch, request):
+    """No part of the patch writes into a file of the copy: each file, opened before the part that changes it, still reads the old
+    bytes at the end. The parts themselves are stand-ins, each puts a mark of its own on the program."""
+    import hxedit_globals
+    import hxedit_irnames
+    import hxedit_settings
+    import hxedit_snaps
+    program, res = app / hp.PROGRAM, app / 'Contents' / 'Resources'
+    program.parent.mkdir()
+    program.write_bytes(b'program')
+    (res / 'Base.lproj').mkdir()
+    (res / 'Base.lproj' / 'MainMenu.nib').write_bytes(plistlib.dumps({'$objects': ['HX Edit', 'Quit HX Edit']}, fmt=plistlib.FMT_BINARY))
+    (app / 'Contents' / 'Info.plist').write_bytes(plistlib.dumps({'CFBundleName': 'HX Edit'}))
+    for f in ('takes_rows', 'keeps_names', 'takes_six'):
+        monkeypatch.setattr(hp, f, lambda image: True)
+    monkeypatch.setattr(hp, 'snaps_untried', lambda *a: None)
+    monkeypatch.setattr(hp.sys, 'platform', 'darwin')
+    monkeypatch.setattr(hr, 'patch', lambda data: (data + b' rows', 1, {'arm64': None}))
+    monkeypatch.setattr(hxedit_globals, 'patch', lambda data: (data + b' names', {'arm64': None}))
+    monkeypatch.setattr(hxedit_irnames, 'plan_names', lambda plan, *a: plan.update(slot_names='program'))
+    monkeypatch.setattr(hxedit_irnames, 'patch', lambda data: data + b' slots')
+    monkeypatch.setattr(hxedit_settings, 'prepared', lambda path: open(path, 'rb').read() + b' window')
+    monkeypatch.setattr(hxedit_settings, 'catalog', lambda image: {})
+    monkeypatch.setattr(hxedit_settings, 'build', lambda out: open(out, 'wb').close())
+    monkeypatch.setattr(hxedit_snaps, 'patch', lambda data: (data + b' six', {'arm64': None}))
+    monkeypatch.setattr(hxedit_snaps, 'menu', lambda data: (data, None))
+    monkeypatch.setattr(hp, 'make_icon', lambda app, out, *a: open(out, 'wb').close())
+    held = []
+
+    def hold():
+        for path in sorted(p for p in app.rglob('*') if p.is_file()):
+            f = open(path, 'rb')
+            request.addfinalizer(f.close)
+            held.append((path, f, path.read_bytes()))
+    hold()
+    for where, name in ((hp, 'patch_rows'), (hp, 'patch_names'), (hxedit_irnames, 'write'), (hp, 'patch_settings'), (hp, 'patch_snaps'),
+                        (hp, 'brand_app')):
+        monkeypatch.setattr(where, name, lambda *a, part=getattr(where, name), **k: (hold(), part(*a, **k))[1])
+    patch(app)
+    assert program.read_bytes() == b'program rows names slots window six'
+    changed = {path.relative_to(app / 'Contents').as_posix() for path, _, old in held if path.read_bytes() != old}
+    assert changed >= {'MacOS/HX Edit', 'Info.plist'} | {f'Resources/{n}' for n in (
+        hp.MARKER, 'Base.lproj/MainMenu.nib', 'Helix.sym', 'HelixModelDefs.bin', 'HX_ModelCatalog.bin', 'HX_ModelCatalog.json')}
+    assert [path.name for path, f, old in held if f.read() != old] == []
+
+
+@pytest.mark.skipif(sys.platform != 'darwin' or not shutil.which('clang'), reason='needs codesign and a compiler')
+def test_a_run_killed_before_the_signature_leaves_no_finished_copy(app, monkeypatch):
+    """With the Mac's codesign: the finished note lies in the copy before the signature that seals it, so it counts only with
+    one that holds. What a killed run leaves is the copy as it is when codesign starts."""
+    d = app.parent
+    (app / 'Contents' / 'MacOS').mkdir()
+    (d / 'main.c').write_text('int main(void) { return 0; }')
+    subprocess.run(['clang', '-o', str(app / hp.PROGRAM), str(d / 'main.c')], check=True)
+    (app / 'Contents' / 'Info.plist').write_bytes(plistlib.dumps(
+        {'CFBundleName': 'HX Edit', 'CFBundleExecutable': 'HX Edit', 'CFBundleIdentifier': 'test.copy', 'CFBundlePackageType': 'APPL'}))
+    subprocess.run(['codesign', '--force', '--deep', '-s', '-', str(app)], check=True, capture_output=True)
+    monkeypatch.setattr(hp, 'make_icon', lambda app, out, *a: open(out, 'wb').close())
+    killed, real = d / 'killed.app', subprocess.run
+
+    def run(cmd, **k):
+        if cmd[:2] == ['codesign', '--force']:
+            shutil.copytree(app, killed)
+        return real(cmd, **k)
+    sign = lambda a: hp.patch_app(str(a), str(d / 'image.hxf'), str(d / 'stock.hxf'), log=lambda *x: None)
+    with monkeypatch.context() as m:
+        m.setattr(hp.subprocess, 'run', run)
+        assert sign(app)
+    assert sign(app) is None and not any('half patched' in b for b in problems(app))          # finished: nothing to do
+    assert 'unfinished' not in json.loads((killed / 'Contents' / 'Resources' / hp.MARKER).read_text())
+    with pytest.raises(hp.PatchError, match='half patched.*signature'):
+        sign(killed)
+    assert ['signature' in b for b in problems(killed)] == [True]
+    with open(app / 'Contents' / 'Resources' / 'Helix.sym', 'a') as f:                         # changed after the signing
+        f.write('\n')
+    with pytest.raises(hp.PatchError, match='was changed since'):
+        sign(app)
+
+
 def test_check_names_a_half_patched_copy_whose_catalog_is_cut(app, monkeypatch):
-    """The catalog files are written in place: a run that broke off in one leaves it cut, and check still says what the copy is."""
+    """A half patched copy's catalog files may be anything (until 2027-01-01 a run that broke off in one left it cut): check
+    still says what the copy is."""
     def breaks(*a, **k):
         raise OSError('disk full')
     with monkeypatch.context() as m:

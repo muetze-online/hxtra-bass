@@ -40,8 +40,8 @@ its tag. HX Edit fills in their names as it does for the others, by the tag.
 The x86_64 code has the same places in the same functions. Each count is a mov of 3 right after cmp r32, the Stomp's id
 and jne. The commands are loaded by mov edx, or for the store by movzx edx, al from lea eax, [rbx + 2 * rbx + 5], between
 the load of the service's dispatcher (mov rdi, [r + 0x58]) and the dispatcher's call; a call in the place of mov edx
-(the store: of mov esi, 2) goes to our bytes before the code, which take the unit's id from that register r. Tried in
-an emulator only, not on an Intel Mac or under Rosetta.
+(the store: of mov esi, 2) goes to our bytes before the code, which take the unit's id from that register r. It ran
+under Rosetta on a Mac with Apple silicon (2026-12-30, docs/hx-edit.md); not tried on an Intel Mac.
 
 HX Edit for Windows stays as it is: three snapshots, as with a stock HX Edit.
 """

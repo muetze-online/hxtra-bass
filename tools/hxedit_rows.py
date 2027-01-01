@@ -93,13 +93,14 @@ class RowsError(Exception):
 
 
 def replace_file(path, data):
-    """DATA as the file at PATH, whole or not at all: written beside it, then put in its place with its mode. Every change of the
-    copy's program goes through this, so a patch that breaks off leaves no cut program."""
+    """DATA as the file at PATH, whole or not at all: written beside it, then put in its place with its mode. Every change of a
+    file of the copy goes through this, so a patch that breaks off leaves no cut file."""
     new = path + '.new'
     try:
         with open(new, 'wb') as f:
             f.write(data)
-        shutil.copymode(path, new)
+        if os.path.exists(path):
+            shutil.copymode(path, new)
         os.replace(new, path)
     except BaseException:
         if os.path.exists(new):

@@ -75,7 +75,8 @@ display data have (dB, Hz with Off, seconds, on/off), and a list knob the stock 
 --labels stock takes a stock type with as many labels instead (wrong labels, e.g. Off/On for Full/Xover).
 On Windows HX Edit.exe keeps its name and window title (it changes for More Blocks only, above); the copy gets
 LoXtraEdit.ico and a shortcut with the copy's name in the copy and in the Start menu instead (brand_win).
-Then a Mac copy is signed ad hoc (codesign --force --deep -s -) after removing the quarantine flag.
+Then a Mac copy is signed ad hoc (codesign --force --deep -s -) after removing the quarantine flag. Its note counts with a
+signature that holds only, so a run killed before the signing leaves no finished copy.
 
 Never give the patched app to others; patch your own copy. How to use it: docs/hx-edit.md.
 """
@@ -1645,6 +1646,22 @@ def patch_snaps(app, image, write=True):
     return hxedit_snaps.patch_copy(program(app), nib, write)
 
 
+def snaps_untried(app, image):
+    """patch's line on the six snapshots where no Mac of that kind ran them, or None: the program's x86_64 code, if it has
+    them. Told by the program (hxedit_snaps.state), not by patch_snaps' text."""
+    if layout(app) != 'mac' or not takes_six(image) or not os.path.isfile(program(app)):
+        return None
+    import hxedit_snaps
+    from hxedit_rows import RowsError
+    with open(program(app), 'rb') as f:
+        data = f.read()
+    try:
+        six = hxedit_snaps.state(data).get('x86_64') is True
+    except RowsError:
+        return None
+    return 'snapshots on x86_64 (Intel Mac, Rosetta): ran under Rosetta on a Mac with Apple silicon, not tried on an Intel Mac' if six else None
+
+
 def check_snaps(app, image):
     """check's part for the snapshots: (problems, its line or None)."""
     import hxedit_snaps
@@ -1676,14 +1693,40 @@ def names_said(app, image):
     return "instrument names: Restore From Backup loses them; a new copy keeps them"
 
 
-def check_names(app, image):
-    """check's part for the names: a copy whose note says 'kept' has the change in every code."""
+def read_note(app):
+    """The copy's note (MARKER); {} without one. One that cannot be read says 'unfinished': the run that wrote it broke off."""
     mk = os.path.join(resources(app), MARKER)
     if not os.path.exists(mk):
+        return {}
+    try:
+        with open(mk, encoding='utf-8') as f:
+            note = json.load(f)
+    except ValueError:                                    # no JSON, or no UTF-8
+        note = None
+    return note if isinstance(note, dict) else {'unfinished': True}
+
+
+def write_note(app, note):
+    """NOTE as the copy's note, whole or not at all."""
+    from hxedit_rows import replace_file
+    replace_file(os.path.join(resources(app), MARKER), json.dumps(note, indent=1).encode())
+
+
+def half_patched(app, note):
+    """Why the copy with NOTE is no finished one, or None. The signature seals the note, so the note is written first and says
+    that it counts with a signature only ('signed'): a run killed between the two leaves a copy whose signature does not hold."""
+    if note.get('unfinished'):
+        return 'is half patched, an earlier run broke off'
+    if note.get('signed') and layout(app) == 'mac' and sys.platform == 'darwin' and subprocess.run(
+            ['codesign', '--verify', '--deep', app], capture_output=True).returncode:
+        return 'is half patched or was changed since: its signature does not hold'
+    return None
+
+
+def check_names(app, image):
+    """check's part for the names: a copy whose note says 'kept' has the change in every code."""
+    if read_note(app).get('names') != 'kept' or not keeps_names(image):
         return []
-    with open(mk) as f:
-        if json.load(f).get('names') != 'kept' or not keeps_names(image):
-            return []
     return [f'{MARKER} says the instrument names are kept, but {a} is not changed' for a, v in names_state(app).items() if v is not True]
 
 
@@ -1711,12 +1754,8 @@ def patch_settings(app, image, write=True):
 
 def check_settings(app):
     """check's part for the window: a copy whose note says 'shown' has all of it."""
-    mk = os.path.join(resources(app), MARKER)
-    if not os.path.exists(mk):
+    if read_note(app).get('settings') != 'shown':
         return []
-    with open(mk) as f:
-        if json.load(f).get('settings') != 'shown':
-            return []
     import hxedit_settings
     return [] if hxedit_settings.installed(program(app), resources(app)) else [f'{MARKER} says it has the window Global Settings, but parts are missing']
 
@@ -1726,11 +1765,11 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=N
     the same image changes nothing."""
     res = resources(app)
     note = {'image': os.path.basename(image), 'image_md5': md5(image), 'labels': labels_mode, 'shared': shared}
-    mk = os.path.join(res, MARKER)
-    if os.path.exists(mk):
-        old = json.load(open(mk))
-        if old.get('unfinished'):
-            raise PatchError(f'{app} is half patched, an earlier run broke off: start from an unpatched copy')
+    if os.path.exists(os.path.join(res, MARKER)):
+        old = read_note(app)
+        half = half_patched(app, old)
+        if half:
+            raise PatchError(f'{app} {half}: start from an unpatched copy')
         if all(old.get(k, 'donor' if k == 'shared' else None) == v for k, v in note.items()):
             log(f'{app}: already patched for this image; nothing to do')
             if old.get('rows') in (None, 'not on Windows yet') and takes_rows(image):   # Windows: before 2026-12-21
@@ -1748,15 +1787,10 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=N
     import hxedit_irnames                                 # here, as the program's other changes: a page may lack it
     hxedit_irnames.plan_names(plan, im, program(app), INDEX_TYPE)
     files = apply_plan(plan, cat)
-    with open(mk, 'w') as f:                              # until the last write below: a run that breaks off leaves this
-        json.dump({**note, 'unfinished': True}, f, indent=1)
+    from hxedit_rows import replace_file
+    write_note(app, {**note, 'unfinished': True})         # until the last write below: a run that breaks off leaves this
     for n, data in files.items():
-        if isinstance(data, bytes):
-            with open(os.path.join(res, n), 'wb') as f:
-                f.write(data)
-        else:
-            with open(os.path.join(res, n), 'w', encoding='utf-8', newline='') as f:
-                f.write(data.replace('\n', cat.eol.get(n, '\n')))
+        replace_file(os.path.join(res, n), data if isinstance(data, bytes) else data.replace('\n', cat.eol.get(n, '\n')).encode('utf-8'))
     note['models'] = plan['models']
     note['added'] = {n: {'preset_id': a['pid'], 'replaces': a['replaces'], 'browser': ' > '.join(a['place'])}
                      for n, a in plan['add'].items()}
@@ -1778,20 +1812,20 @@ def patch_app(app, image, stock, labels_mode='own', sign=True, log=print, name=N
     note['slot_names'] = plan['slot_names']
     note['settings'] = plan['settings'] = patch_settings(app, image)
     note['snapshots'] = plan['snapshots'] = patch_snaps(app, image)
-    six = (note['snapshots'] or '').split(';')[0]
-    if layout(app) == 'mac' and (six == 'six' or 'x86_64' in six):
-        log('snapshots on x86_64 (Intel Mac, Rosetta): tried in an emulator only, not on a Mac')
+    if snaps_untried(app, image):
+        log(snaps_untried(app, image))
     note['branded'] = brand_app(app, name or copy_name(image), log, icon)
-    with open(mk, 'w') as f:
-        json.dump(note, f, indent=1)
-    if sign and layout(app) == 'mac' and sys.platform == 'darwin':
+    sign = sign and layout(app) == 'mac' and sys.platform == 'darwin'
+    if sign:
+        note['signed'] = True                             # the note counts with the signature only (half_patched)
+    write_note(app, note)
+    if sign:
         try:
             subprocess.run(['xattr', '-dr', 'com.apple.quarantine', app], check=False)
             subprocess.run(['codesign', '--force', '--deep', '-s', '-', app], check=True, capture_output=True)
             subprocess.run(['codesign', '--verify', '--deep', app], check=True, capture_output=True)
-        except BaseException:                             # the note is sealed with the rest, so it is written before: not signed,
-            with open(mk, 'w') as f:                      # the copy is no finished one either
-                json.dump({**note, 'unfinished': True}, f, indent=1)
+        except BaseException:
+            write_note(app, {**note, 'unfinished': True})
             raise
     return plan
 
@@ -1897,8 +1931,8 @@ def brand_app(app, name=APP_NAME, log=print, icon='make'):
     if icon:
         pl['CFBundleIconFile'] = ICON_FILE
         pl.pop('CFBundleIconName', None)
-    with open(info, 'wb') as f:
-        plistlib.dump(pl, f, fmt=fmt)
+    from hxedit_rows import replace_file
+    replace_file(info, plistlib.dumps(pl, fmt=fmt))
     done.append(f'Info.plist {name}')
     nib = os.path.join(res, 'Base.lproj', 'MainMenu.nib')
     if os.path.exists(nib):
@@ -1912,8 +1946,7 @@ def brand_app(app, name=APP_NAME, log=print, icon='make'):
                 objs[i] = menu[o]
                 n += 1
         if n:
-            with open(nib, 'wb') as f:
-                plistlib.dump(arch, f, fmt=plistlib.FMT_BINARY)
+            replace_file(nib, plistlib.dumps(arch, fmt=plistlib.FMT_BINARY))
             done.append(f'MainMenu.nib {n} menu items')
     return done
 
@@ -2000,11 +2033,8 @@ def check_rows(app, image):
     state = rows_state(path)
     if True in state.values() and not takes_rows(image):
         return ['HX Edit writes both block rows, the image does not take them']
-    mk = os.path.join(resources(app), MARKER)
-    if os.path.exists(mk):
-        with open(mk) as f:
-            if json.load(f).get('rows') == 'both':      # a copy made before the x86_64 code had it: make a new one
-                return [f'{MARKER} says both block rows, but {_rows_why(a, v)}' for a, v in state.items() if v is not True]
+    if read_note(app).get('rows') == 'both':            # a copy made before the x86_64 code had it: make a new one
+        return [f'{MARKER} says both block rows, but {_rows_why(a, v)}' for a, v in state.items() if v is not True]
     return []
 
 
@@ -2068,10 +2098,10 @@ def check(app, image, stock):
     changes: HX Edit names as many values as the image has, the new knobs at the image's places; per model it
     leaves alone: as many as stock. The edit view lists the new knobs in the subcategory of their variant only."""
     require_pair(stock, image)
-    mk = os.path.join(resources(app), MARKER)
-    note = json.load(open(mk)) if os.path.exists(mk) else {}
-    if note.get('unfinished'):                            # no more than that: its catalog files may be cut
-        return ['the copy is half patched, an earlier run broke off: start from an unpatched copy']
+    note = read_note(app)
+    half = half_patched(app, note)
+    if half:                                              # no more than that: a part may be missing
+        return [f'the copy {half}: start from an unpatched copy']
     cat = Catalog(resources(app))
     st = {m['name']: m for m in e3_models(stock)}
     add = added_knobs(list(st.values()), e3_models(image))
