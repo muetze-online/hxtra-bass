@@ -1071,10 +1071,14 @@ sf_run:                             @ r3 stock's number of the command: the hand
     str r3, [r5, #STREAM_CMD]
     mov.w lr, #1
     strb.w lr, [r4, #S_MODE]
-    ldr r3, =LIB                    @ a transfer's first request: no name waits from one that broke off
-    ldrb r3, [r3]
-    cbnz r3, sf_run_handler
-    strb r3, [r4, #S_NAMED]
+    ldr.w lr, =LIB                  @ no name waits from a transfer that broke off: not at a transfer's first request, nor in a
+    ldrb.w lr, [lr]                 @ command without one. Stock's state has no end for a write that broke off, so the next write's
+    cmp r3, #LIB_CMD_PUT_NAMED      @ first request goes on with it, in its place
+    it ne
+    movne.w lr, #0
+    cmp.w lr, #0
+    bne sf_run_handler
+    strb.w lr, [r4, #S_NAMED]
 sf_run_handler:
     blx r12
     str r6, [r5, #STREAM_CMD]
