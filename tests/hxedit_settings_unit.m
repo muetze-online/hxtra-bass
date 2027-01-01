@@ -6,6 +6,8 @@
 // setting at the unit or in HX Edit's Preferences); front, back (the window is the key window, or no longer); refresh (the button);
 // name N TEXT (typed in the field of instrument N, 0...); nameless (a firmware older than the copy: no command for the names);
 // tab N (the cursor goes to the name of instrument N, or to none), keys TEXT (typed there), settle (until all names are on the unit);
+// field N (the cursor goes to the number of item N of the page), enter, leave (the cursor goes nowhere); pick N CHOICE (the pop-up button
+// of item N);
 // turn PAGE (the user goes to that page while the unit takes over the next change); wait SECONDS (of the unit's time); menu TITLE|TITLE|... (a
 // menu bar whose Window menu has these items, - is a line; the answer's "menu" has them with the window's own).
 // After each a line of JSON: the status line, an alert, the writes, the unit's settings, the page's values, how often the unit was
@@ -83,11 +85,11 @@ static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply)
     }
     return out;
 }
-- (NSTextField *)nameField:(int)n {                                 // nil: none of them, as after a click elsewhere
+- (id)control:(SEL)action tag:(int)n {                              // of the page; nil: none of them, as after a click elsewhere
     NSMutableArray<NSView *> *todo = [@[self.scroll.documentView] mutableCopy];
     for (NSView *v; (v = todo.lastObject);) {
         [todo removeLastObject];
-        if ([v isKindOfClass:NSTextField.class] && ((NSTextField *)v).action == @selector(named:) && v.tag == n) return (NSTextField *)v;
+        if ([v isKindOfClass:NSControl.class] && ((NSControl *)v).action == action && v.tag == n) return v;
         [todo addObjectsFromArray:v.subviews];
     }
     return nil;
@@ -158,7 +160,15 @@ int main(int argc, char **argv) {
                 [w named:f];
                 [w writeWaiting];
             }
-            else if (sscanf(line, "tab %d", &item) == 1) [w.window makeFirstResponder:[w nameField:item]];
+            else if (sscanf(line, "tab %d", &item) == 1) [w.window makeFirstResponder:[w control:@selector(named:) tag:item]];
+            else if (sscanf(line, "field %d", &item) == 1) [w.window makeFirstResponder:[w control:@selector(typed:) tag:item]];
+            else if (!strncmp(line, "enter", 5)) [(NSTextView *)w.window.firstResponder insertNewline:nil];
+            else if (!strncmp(line, "leave", 5)) [w.window makeFirstResponder:nil];
+            else if (sscanf(line, "pick %d %d", &page, &item) == 2) {
+                NSPopUpButton *b = [w control:@selector(picked:) tag:page];
+                [b selectItemAtIndex:item];
+                [b sendAction:b.action to:b.target];
+            }
             else if (sscanf(line, "keys %1499[^\n]", file) == 1) [(NSTextView *)w.window.firstResponder insertText:@(file) replacementRange:NSMakeRange(NSNotFound, 0)];
             else if (!strncmp(line, "settle", 6)) { [w pass:0.01]; while (w.waiting.count || w.resting) [w pass:0.01]; }
             else if (!strncmp(line, "old", 3)) { old = YES; continue; }

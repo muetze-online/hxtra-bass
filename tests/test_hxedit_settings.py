@@ -281,6 +281,86 @@ def test_no_unit(window):
     assert all(g['status'] == 'No unit connected.' and g['values'] == [None] * 4 and not g['writes'] for g in got)
 
 
+# ---- typed and picked on the page: field N is the number of item N, pick N CHOICE the pop-up button of item N. Page 0 has Pad, Trim
+# (-60 to 18, 1.5 on the unit), Channel (0 to 300) and Tuning (-300 to 300)
+def trim(got):
+    """What the unit has as Trim, and what its field shows."""
+    return dict((s, v) for store, s, _, v in unpack(got['unit']) if store == 1)[190], got['rows'][-1]
+
+
+@mac
+@pytest.mark.parametrize('text, value', [('-3,5', -3.5), ('-3.5', -3.5), (' 12', 12), ('-60', -60), ('18', 18), ('+.25', .25), ('1e1', 10), ('1.56', 1.56)])
+@pytest.mark.parametrize('end', ['enter', 'leave'])
+def test_a_number_typed_goes_to_the_unit_once(window, text, value, end):
+    got = window(a_unit(), 'field 1', f'keys {text}', end, 'leave')
+    assert not got[1]['writes'] and [w[:13] for w in got[2]['writes']] == ['19:8276cd00be'] and not got[3]['writes']
+    assert trim(got[3]) == (struct.unpack('>f', struct.pack('>f', value))[0], f'{value:.1f}') and got[3]['status'] == 'Trim is set.'
+    assert not any(g['alert'] for g in got) and got[3]['reads'] == 2
+
+
+@mac
+@pytest.mark.parametrize('text', ['18.1', '-60.1', '999', 'x', '3x', '1,2,3', '1 2', '-', ' ', '1.5', '1,50', '1.54'])
+@pytest.mark.parametrize('end', ['enter', 'leave'])
+def test_a_number_that_does_not_fit_or_changes_nothing_is_not_sent(window, text, end):
+    """The field shows the unit's value again, as a number beyond the range or none at all is not on the unit."""
+    got = window(a_unit(), 'field 1', f'keys {text}', end, 'leave')
+    assert not any(g['writes'] for g in got) and trim(got[3]) == (1.5, '1.5') and got[3]['reads'] == 0
+
+
+@mac
+@pytest.mark.parametrize('item, choice, sid, value', [(0, 1, 150, True), (2, 0, 20, 0), (2, 300, 20, 300), (3, 0, 33, -300), (3, 293, 33, -7)])
+def test_what_is_picked_goes_to_the_unit(window, item, choice, sid, value):
+    """The choices stand in the catalog's order, which is not their value."""
+    got, = window(a_unit(), f'pick {item} {choice}')
+    assert len(got['writes']) == 1 and not got['alert'] and (sid, value) in [(s, v) for _, s, _, v in unpack(got['unit'])]
+    assert got['values'][item] == value
+
+
+@mac
+@pytest.mark.parametrize('before', [(), ('pick 2 8',)], ids=['first', 'later'])
+def test_a_number_half_typed_stays_while_another_setting_changes(window, before):
+    """The page is drawn anew for the safety copy and after the change. A field that goes while it is typed in sends its action: the
+    number was written in the middle of the other change, which then said that other settings had changed too. Later it was lost."""
+    *_, picked, more, done = window(a_unit(), *before, 'field 1', 'keys -1', 'pick 2 7', 'keys 2.5', 'enter')
+    assert [w[:12] for w in picked['writes']] == ['19:8276cd001'] and picked['status'] == 'Channel is set.' and not picked['alert']
+    assert trim(picked) == (1.5, '-1') and picked['typing'] == [1, '-1']
+    assert more['typing'] == [1, '-12.5'] and trim(done) == (-12.5, '-12.5') and len(done['writes']) == 1
+
+
+@mac
+def test_refresh_leaves_a_number_half_typed(window):
+    """It was sent, and the page showed the value from before."""
+    *_, got, done = window(a_unit(), 'field 1', 'keys 9', 'refresh', 'leave')
+    assert not got['writes'] and got['typing'] == [1, '9'] and trim(done) == (9, '9.0')
+
+
+@mac
+def test_a_restore_leaves_a_number_half_typed(window, tmp_path):
+    f = tmp_path / 'all.hxglobals'
+    *_, got, done = window(a_unit(), f'save {f}', 'pick 2 7', 'field 1', 'keys 9', f'restore {f}', 'leave')
+    assert [w[:12] for w in got['writes']] == ['19:8276cd001'] and not got['alert'] and got['status'].startswith('Restored: every setting')
+    assert got['typing'] == [1, '9'] and trim(done) == (9, '9.0')
+
+
+@mac
+def test_a_field_with_the_cursor_only_takes_the_new_value(window, tmp_path):
+    """The user clicked in it and typed nothing: its old text is no entry, and would undo the restore when the cursor leaves."""
+    f = tmp_path / 'all.hxglobals'
+    *_, got, done = window(a_unit(), f'save {f}', 'set 0 1 9', 'field 1', f'restore {f}', 'leave')
+    assert got['typing'] == [1, '1.5'] and not done['writes'] and trim(done) == (1.5, '1.5')
+    window(a_unit(), f'save {f}', catalog=with_names())
+    *_, got, _, done = window(a_unit(), 'name 1 Jazz', 'tab 1', f'restore {f}', 'tab 9', 'settle', catalog=with_names())
+    assert got['typing'] == [1, 'Inst 2'] and not done['writes'] and done['names'] == NAMES
+
+
+@mac
+def test_a_number_half_typed_goes_with_its_page_or_unit(window):
+    *_, other, back = window(a_unit(), 'field 1', 'keys 9', 'show 1 /dev/null', 'show 0 /dev/null')
+    assert not other['writes'] and not back['writes'] and trim(back) == (1.5, '1.5') and not back['typing']
+    *_, off, left = window(a_unit(), 'field 1', 'keys 9', 'off', 'leave')
+    assert off['rows'][-1] is None and not off['typing'] and not left['writes']
+
+
 # ---- the instruments' names
 NAMES = [f'Inst {n}' for n in range(1, 8)]
 

@@ -469,6 +469,7 @@ static NSString *error_text(int rc, NSString *device) {
 @property NSTextField *status;
 @property NSButton *backUp, *restore;
 @property NSInteger shown;                                          // the page drawn
+@property NSArray *half;                                            // an entry half typed whose field let go of it: action, tag, text (null: as drawn), selection
 @property (nonatomic) BOOL resting;                                 // the unit takes over a change: ask it nothing, and the page is locked
 @property NSArray<NSControl *> *locked;                             // what the page lets the user change again after that
 @property NSDate *quiet;                                            // ask it nothing before this, resting or not
@@ -490,9 +491,11 @@ static NSString *error_text(int rc, NSString *device) {
     if (on) { [self lock]; return; }
     for (NSControl *c in self.locked) c.enabled = YES;
     self.locked = nil;
+    [self goOn];
 }
 
 - (void)lock {
+    if (self.edited.action == @selector(typed:)) [self letGo:self.edited];      // a field that is off loses what is half typed
     NSMutableArray *found = [NSMutableArray arrayWithArray:self.locked ?: @[]];
     NSMutableArray<NSView *> *todo = [NSMutableArray array];
     if (self.scroll.documentView) [todo addObject:self.scroll.documentView];
@@ -681,23 +684,50 @@ static NSString *error_text(int rc, NSString *device) {
 
 - (void)tableViewSelectionDidChange:(NSNotification *)n { [self showPage]; }
 
-// The page is drawn anew after a change, and a name may be half typed by then: TYPED gets it with its selection, and the field lets go of it
-- (NSInteger)typedName:(NSString **)typed selection:(NSRange *)selection {
+// The page is locked during a change and drawn anew after it, and a name or a number may be half typed by then. A field taken away while
+// it is typed in sends its action, and the number would be a change of its own in the middle of the other. So the field lets go of the
+// entry first, and the one that stands there afterwards goes on with it. A field with the cursor and nothing typed gets the cursor only:
+// its old text would undo a change that came meanwhile. What a field was drawn with is its cell's representedObject
+- (NSTextField *)edited {                                           // the page's field with the cursor
     NSText *editor = (NSText *)self.window.firstResponder;
     NSTextField *f = [editor isKindOfClass:NSText.class] ? (NSTextField *)editor.delegate : nil;
-    if (![f isKindOfClass:NSTextField.class] || f.action != @selector(named:) || self.shown != self.pages.selectedRow) return -1;
-    *typed = [editor.string copy];
-    *selection = editor.selectedRange;
+    return [f isKindOfClass:NSTextField.class] && (f.action == @selector(named:) || f.action == @selector(typed:)) ? f : nil;
+}
+
+- (void)letGo:(NSTextField *)f {
+    NSText *editor = (NSText *)self.window.firstResponder;
+    SEL action = f.action;
+    self.half = @[NSStringFromSelector(action), @(f.tag), [editor.string isEqual:[f.cell representedObject]] ? NSNull.null : [editor.string copy],
+                  [NSValue valueWithRange:editor.selectedRange]];
     f.action = nil;                                                 // not done with it
     [f abortEditing];
-    return f.tag;
+    f.action = action;
+}
+
+- (void)goOn {
+    NSArray *half = self.half;
+    self.half = nil;
+    if (!half || self.edited || !self.scroll.documentView) return;  // edited: the user types elsewhere by now
+    NSMutableArray<NSView *> *todo = [NSMutableArray arrayWithObject:self.scroll.documentView];
+    for (NSView *v; (v = todo.lastObject);) {
+        [todo removeLastObject];
+        [todo addObjectsFromArray:v.subviews];
+        NSTextField *f = (NSTextField *)v;
+        if (![v isKindOfClass:NSTextField.class] || f.action != NSSelectorFromString(half[0]) || f.tag != [half[1] integerValue]) continue;
+        if (!f.enabled || ![self.window makeFirstResponder:f]) return;
+        if (half[2] == NSNull.null) return;
+        NSTextView *editor = (NSTextView *)f.currentEditor;
+        if (![editor.string isEqual:half[2]]) [editor insertText:half[2] replacementRange:NSMakeRange(0, editor.string.length)];
+        editor.selectedRange = [half[3] rangeValue];
+        return;
+    }
 }
 
 - (void)showPage {
-    NSString *typed;
-    NSRange selection;
-    NSInteger typing = [self typedName:&typed selection:&selection];
-    NSTextField *again = nil;
+    BOOL stays = self.shown == self.pages.selectedRow;
+    NSTextField *edited = self.edited;
+    if (edited && (stays || edited.action == @selector(typed:))) [self letGo:edited];       // a name goes to the unit from any page
+    if (!stays) self.half = nil;
     NSArray<HXRecord *> *all = self.all ? records(self.all) : nil;
     NSMutableArray *rows = [NSMutableArray array];
     NSUInteger tag = 0;
@@ -728,7 +758,7 @@ static NSString *error_text(int rc, NSString *device) {
             if (item[@"instrument"]) {
                 int n = [item[@"instrument"] intValue];
                 NSTextField *f = [NSTextField textFieldWithString:all && n < (int)self.names.count ? self.waiting[@(n)] ?: self.names[n] : @""];
-                if (n == typing) again = f;
+                [f.cell setRepresentedObject:f.stringValue];
                 HXNameFormat *format = [HXNameFormat new];
                 format.catalog = self.catalog;
                 f.formatter = format;
@@ -743,6 +773,7 @@ static NSString *error_text(int rc, NSString *device) {
             }
         } else {
             NSTextField *f = [NSTextField textFieldWithString:value ? [NSString stringWithFormat:@"%.1f", value.doubleValue] : @""];
+            [f.cell setRepresentedObject:f.stringValue];
             [f.widthAnchor constraintEqualToConstant:80].active = YES;
             f.target = self;
             f.action = @selector(typed:);
@@ -760,7 +791,7 @@ static NSString *error_text(int rc, NSString *device) {
     g.columnSpacing = 12;
     g.rowAlignment = NSGridRowAlignmentFirstBaseline;
     if (rows.count) [g columnAtIndex:0].xPlacement = NSGridCellPlacementTrailing;
-    NSPoint at = self.scroll.documentView && self.shown == self.pages.selectedRow ? self.scroll.contentView.bounds.origin : NSZeroPoint;
+    NSPoint at = self.scroll.documentView && stays ? self.scroll.contentView.bounds.origin : NSZeroPoint;
     self.shown = self.pages.selectedRow;
     HXPage *page = [HXPage stackViewWithViews:@[g]];
     page.edgeInsets = NSEdgeInsetsMake(20, 20, 20, 20);
@@ -770,12 +801,8 @@ static NSString *error_text(int rc, NSString *device) {
     [page.leadingAnchor constraintEqualToAnchor:self.scroll.contentView.leadingAnchor].active = YES;
     [self.scroll layoutSubtreeIfNeeded];
     [page scrollPoint:at];
-    if (again.enabled && [self.window makeFirstResponder:again]) {
-        NSTextView *editor = (NSTextView *)again.currentEditor;
-        if (![editor.string isEqual:typed]) [editor insertText:typed replacementRange:NSMakeRange(0, editor.string.length)];
-        editor.selectedRange = selection;
-    }
     if (self.resting) [self lock];                                  // the user went to another page meanwhile
+    else [self goOn];
 }
 
 - (void)picked:(NSPopUpButton *)b {
@@ -787,10 +814,13 @@ static NSString *error_text(int rc, NSString *device) {
     NSNumber *was = self.all ? value_of(item, records(self.all), self.catalog) : nil;
     NSScanner *s = [NSScanner scannerWithString:[f.stringValue stringByReplacingOccurrencesOfString:@"," withString:@"."]];
     double v;
-    if (![s scanDouble:&v] || !s.atEnd || v < [item[@"min"] doubleValue] || v > [item[@"max"] doubleValue]) {
-        NSBeep();
-        f.stringValue = [NSString stringWithFormat:@"%.1f", was.doubleValue];
-    } else if (was && fabs(v - was.doubleValue) >= 0.05) [self set:item to:v];
+    BOOL fits = [s scanDouble:&v] && s.atEnd && v >= [item[@"min"] doubleValue] && v <= [item[@"max"] doubleValue];
+    if (!was) return;
+    if (!fits) NSBeep();
+    if (!fits || fabs(v - was.doubleValue) < 0.05) { f.stringValue = [NSString stringWithFormat:@"%.1f", was.doubleValue]; return; }
+    f.action = nil;                                                 // typed to the end: nothing to go on with when the page is drawn anew
+    [self set:item to:v];
+    f.action = @selector(typed:);
 }
 
 - (void)named:(NSTextField *)f {
