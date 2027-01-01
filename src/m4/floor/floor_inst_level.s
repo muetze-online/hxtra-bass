@@ -13,6 +13,8 @@
 @   il_key     its buttons: Save and Cancel go back to where the press came from
 @   il_save    the store's save (its own task): the names' file behind it, when a name changed
 @   il_load    the boot, once: the names from the file
+@   il_registered  the boot: a command of HX Edit's editor service reads and sets the names, for the Global Settings window of a
+@              patched HX Edit (../inst_names_usb.inc)
 @ The names are twice in files of their own, FILE and the one behind it, the two the stock has room for and never uses in the
 @ partition of its settings, one written after the other: a save cut off leaves one of them whole. (The partition's own two copies
 @ of a file are no help there: the stock's repair of a file fills it from file 0, whichever file it is.)
@@ -38,6 +40,10 @@
 .equ ACTIVE_STOCK, 100              @ the two IDs' stock defaults
 .equ LEVEL_STOCK, 1
 .equ INSTRUMENTS, 7
+.equ REGISTER, 0x280ee19d           @ (command, &{handler, check, 0}): HX Edit's editor service takes it
+.equ REGISTER_LAST, 0x280f06f1      @ the last of the stock's registrations
+.equ NO_PARAMS, 0x280f77fd
+.equ SEND, 0x280ed961               @ (stream, seq, status, data, [sp] size): a command's reply
 .equ IN_LEVEL, 4                    @ the instruments in LEVEL
 .equ LEVEL_BITS, 6
 .equ LEVEL_TOP, 30                  @ 15 dB
@@ -572,19 +578,25 @@ il_key:                             @ (event, &editor)
     bx r12
 
 take:                               @ r4 the editor: its name to the instrument's; keeps r3
-    push {r3, r5, lr}
+    push {r3, lr}
     ldrb.w r0, [r4, #ED_INDEX]
+    add r1, r4, #ED_NAME
     cmp r0, #INSTRUMENTS
-    bhs 4f
+    it lo
+    bllo nu_put
+    pop {r3, pc}
+
+nu_put:                             @ (instrument, NAME characters): a new name, from the unit's editor or the computer
+    push {r4, r5, lr}
+    mov r4, r1
     adr r5, il_store
     add r5, r5, r0, lsl #3
     movs r2, #NAME - 1
     movs r3, #0                     @ from its end: 0s until the first character
-    add r4, #ED_NAME
 1:  ldrb r1, [r4, r2]
     cmp r1, #' '
-    it eq
-    moveq r1, #0
+    it ls
+    movls r1, #0
     cbnz r1, 2f
     cbz r3, 3f
     movs r1, #' '
@@ -593,7 +605,7 @@ take:                               @ r4 the editor: its name to the instrument'
     subs r2, #1
     bpl 1b
     bl unsaved
-4:  pop {r3, r5, pc}
+    pop {r4, r5, pc}
 
 unsaved:
     adr r1, il_back
@@ -614,6 +626,7 @@ clear_names:
     bl unsaved
     pop {r3, pc}
 
+nu_get:
 name:                               @ (instrument, out 9 bytes)
     adr r2, il_store
     add r2, r2, r0, lsl #3
@@ -943,6 +956,17 @@ db:                                 @ (steps, out): "0.0dB", "+6.5dB", "-12.0dB"
 
 .ltorg
 .balign 4
+il_registered:                      @ behind the boot's registrations of the editor's commands, in place of the last one's call
+    push {r4, lr}
+    ldr r3, =REGISTER_LAST
+    blx r3
+    mov r4, r0
+    bl nu_register
+    mov r0, r4
+    pop {r4, pc}
+
+.include "inst_names_usb.inc"       @ the command that reads and sets the names from the computer
+
 il_names:                           @ the Entry 3 strings of inputGain.0 and .1 (the build writes them)
     .word 0, 0
 il_reset_else:                      @ 0, or the build writes the function that had the place before (Thumb)

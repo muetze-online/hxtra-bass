@@ -9,6 +9,9 @@
 // switched off. HXtra's virtual settings on the HX Stomp are bits of a record the stock 0x19 refuses: HXtra's engine takes it
 // (virt_one in src/m4/virtual_settings.s). Each write is read back and every other record compared with before.
 //
+// The names of HXtra's seven instruments have a command of their own (src/m4/inst_names_usb.inc), as neither unit keeps them where 0x19
+// reaches; its number is in the catalog, which has it only from an image with the command.
+//
 // HX Edit's functions are found by name in its program's symbol table, in either code. Without one of them there is no menu item.
 // The settings' names and values are in hxtra_settings.json, from the image the copy was made for.
 #import <Cocoa/Cocoa.h>
@@ -281,6 +284,11 @@ static NSString *named(NSArray<HXRecord *> *some) {                 // "20, 105 
     return [out componentsJoinedByString:@", "];
 }
 
+// A record the unit keeps its instruments' names in (HX Stomp): it writes them by itself after a rename, and takes them from no one
+static bool holds_names(HXRecord *r, NSDictionary *catalog) {
+    return r.store == MAIN && [catalog[@"names"][@"records"] containsObject:@(r.sid)];
+}
+
 static HXRecord *record_of(NSArray<HXRecord *> *all, int sid) {
     for (HXRecord *r in all) if (writable(r) && r.sid == sid) return r;
     return nil;
@@ -319,7 +327,7 @@ static NSArray<HXRecord *> *differences(NSData *a, NSData *b, int only, NSDictio
     NSMutableArray *out = [NSMutableArray array];
     for (NSUInteger i = 0; i < x.count; i++) {
         if (x[i].store != y[i].store || x[i].sid != y[i].sid) return nil;
-        if (moves(x[i]) || (writable(x[i]) && x[i].sid == only)) continue;
+        if (moves(x[i]) || holds_names(x[i], catalog) || (writable(x[i]) && x[i].sid == only)) continue;
         if (!same(a, x[i], b, y[i], catalog)) [out addObject:x[i]];
     }
     return out;
@@ -388,6 +396,39 @@ static int write_one(uint32_t device, int sid, NSData *value) {
     return command(0x19, params, device, NULL);
 }
 
+// ---- the instruments' names: one command reads them all and sets one
+
+enum { NAME_LENGTH = 8 };
+
+static NSString *name_of(NSDictionary *catalog, id text) {          // TEXT as a name the unit can show, or nil: "" is the default
+    if (![text isKindOfClass:NSString.class] || [text length] > NAME_LENGTH) return nil;
+    NSCharacterSet *other = [NSCharacterSet characterSetWithCharactersInString:catalog[@"names"][@"characters"]].invertedSet;
+    if ([text rangeOfCharacterFromSet:other].length) return nil;
+    NSUInteger n = [text length];
+    while (n && [text characterAtIndex:n - 1] == ' ') n--;
+    return [text substringToIndex:n];
+}
+
+static NSString *shown_name(NSString *name, int n) { return name.length ? name : [NSString stringWithFormat:@"Inst %d", n + 1]; }
+
+// Gives instrument N (0...) the NAME, or only reads with a NAME of nil; the unit's names after it go to NAMES
+static int name_command(uint32_t device, NSDictionary *catalog, int n, NSString *name, NSArray<NSString *> **names) {
+    uint8_t params[] = {0x81, n, 0xcf, ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '}, none[] = {0x81, 0x7f, 0x00};
+    for (NSUInteger i = 0; i < name.length; i++) params[3 + i] = [name characterAtIndex:i];
+    NSData *all = nil;
+    int rc = command([catalog[@"names"][@"command"] intValue], name ? [NSData dataWithBytes:params length:sizeof params]
+                                                                    : [NSData dataWithBytes:none length:sizeof none], device, &all);
+    if (rc < 0) return rc;
+    NSMutableArray *out = [NSMutableArray array];
+    for (NSUInteger at = 0; at + NAME_LENGTH <= all.length; at += NAME_LENGTH) {
+        const char *p = (const char *)all.bytes + at;
+        [out addObject:[[NSString alloc] initWithBytes:p length:strnlen(p, NAME_LENGTH) encoding:NSISOLatin1StringEncoding]];
+    }
+    if (all.length % NAME_LENGTH || out.count != [catalog[@"names"][@"count"] unsignedIntegerValue]) return ERR_ANSWER;
+    *names = out;
+    return 0;
+}
+
 static NSString *error_text(int rc, NSString *device) {
     switch (rc) {
         case ERR_SYMBOLS: return @"This HX Edit is not the version the window was made for.";
@@ -409,9 +450,19 @@ static NSString *error_text(int rc, NSString *device) {
 - (BOOL)isFlipped { return YES; }
 @end
 
+@interface HXNameFormat : NSFormatter                               // lets only a name of an instrument be typed
+@property NSDictionary *catalog;
+@end
+@implementation HXNameFormat
+- (NSString *)stringForObjectValue:(id)v { return [v isKindOfClass:NSString.class] ? v : @""; }
+- (BOOL)getObjectValue:(id *)v forString:(NSString *)s errorDescription:(NSString **)e { *v = s; return YES; }
+- (BOOL)isPartialStringValid:(NSString *)s newEditingString:(NSString **)new errorDescription:(NSString **)e { return name_of(self.catalog, s) != nil; }
+@end
+
 @interface HXSettings : NSObject <NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate>
 @property NSDictionary *catalog;
 @property NSData *all;                                              // the unit's last answer
+@property NSArray<NSString *> *names;                               // the instruments', read with it; nil: the unit gives none
 @property NSWindow *window;
 @property NSTableView *pages;
 @property NSScrollView *scroll;
@@ -533,6 +584,9 @@ static NSString *error_text(int rc, NSString *device) {
         self.resting = NO;
     }
     int rc = read_all(self.deviceID, all);
+    NSArray *names = nil;
+    if (rc >= 0 && self.catalog[@"names"]) name_command(self.deviceID, self.catalog, 0, nil, &names);
+    self.names = names;
     self.late = rc == ERR_LATE;
     if (self.late) [self keepQuiet:rest_late];
     return rc;
@@ -615,7 +669,9 @@ static NSString *error_text(int rc, NSString *device) {
             NSPopUpButton *b = [NSPopUpButton new];
             NSInteger at = -1;
             for (NSArray *choice in item[@"choices"]) {
-                [b.menu addItem:[[NSMenuItem alloc] initWithTitle:choice[1] action:nil keyEquivalent:@""]];
+                int n = [choice[0] intValue];
+                NSString *title = item[@"instruments"] && n >= 0 && n < (int)self.names.count ? self.names[n] : choice[1];
+                [b.menu addItem:[[NSMenuItem alloc] initWithTitle:title action:nil keyEquivalent:@""]];
                 b.lastItem.representedObject = choice[0];
                 if (value && [choice[0] doubleValue] == value.doubleValue) at = b.numberOfItems - 1;
             }
@@ -629,6 +685,21 @@ static NSString *error_text(int rc, NSString *device) {
             b.enabled = value != nil;
             b.tag = tag;
             control = b;
+            if (item[@"instrument"]) {
+                int n = [item[@"instrument"] intValue];
+                NSTextField *f = [NSTextField textFieldWithString:all && n < (int)self.names.count ? self.names[n] : @""];
+                HXNameFormat *format = [HXNameFormat new];
+                format.catalog = self.catalog;
+                f.formatter = format;
+                [f.widthAnchor constraintEqualToConstant:110].active = YES;
+                f.target = self;
+                f.action = @selector(named:);
+                f.enabled = all && self.names;
+                f.tag = n;
+                if (all && !self.names) f.toolTip = @"The unit's firmware does not give its names: it is older than this copy.";
+                [f.cell setSendsActionOnEndEditing:YES];
+                control = [NSStackView stackViewWithViews:@[b, [NSTextField labelWithString:@"Name"], f]];
+            }
         } else {
             NSTextField *f = [NSTextField textFieldWithString:value ? [NSString stringWithFormat:@"%.1f", value.doubleValue] : @""];
             [f.widthAnchor constraintEqualToConstant:80].active = YES;
@@ -675,6 +746,33 @@ static NSString *error_text(int rc, NSString *device) {
     } else if (was && fabs(v - was.doubleValue) >= 0.05) [self set:item to:v];
 }
 
+- (void)named:(NSTextField *)f {
+    NSString *name = name_of(self.catalog, f.stringValue), *was = f.tag < (NSInteger)self.names.count ? self.names[f.tag] : nil;
+    if (!was || [name isEqual:was]) return;
+    if (name) [self setName:(int)f.tag to:name];
+    else { NSBeep(); f.stringValue = was; }
+}
+
+- (void)setName:(int)n to:(NSString *)name {
+    if (self.resting) return;
+    NSData *before = nil;
+    int rc = [self read:&before];
+    if (rc >= 0 && !self.names) rc = ERR_OLD;
+    if (rc >= 0 && ![self safetyCopy:before]) return;
+    if (rc >= 0) rc = [self rest:rest_one after:^{ NSArray *now; return name_command(self.deviceID, self.catalog, n, name, &now); }];
+    int back = rc;
+    if (rc == ERR_OFFLINE) [self refresh:nil];
+    else if (rc == ERR_LATE) [self take:nil];
+    else back = [self readBack];
+    if (rc < 0 || back < 0) { [self say:error_text(rc < 0 ? rc : back, self.device) error:YES]; return; }
+    NSArray<HXRecord *> *others = differences(before, self.all, -1, self.catalog);
+    if (!others || others.count)
+        [self alert:@"Other settings changed too" text:[NSString stringWithFormat:@"Settings %@ are not as before. The settings from before "
+            "the first change are in %@: Restore… brings them back.", others ? named(others) : @"?", self.safetyFolder.path]];
+    if ([self.names[n] isEqual:shown_name(name, n)]) [self say:[NSString stringWithFormat:@"Instrument %d is %@.", n + 1, self.names[n]] error:NO];
+    else [self say:[NSString stringWithFormat:@"Instrument %d: the unit kept another name.", n + 1] error:YES];
+}
+
 - (void)set:(NSDictionary *)item to:(double)value {
     if (self.resting) return;                                       // the page is drawn anew after it
     NSData *before = nil;
@@ -715,10 +813,11 @@ static NSString *error_text(int rc, NSString *device) {
     return [NSString stringWithFormat:@"%@ %@.hxglobals", self.device, [f stringFromDate:NSDate.date]];
 }
 
-- (NSError *)save:(NSData *)all to:(NSURL *)url {
+- (NSError *)save:(NSData *)all names:(NSArray *)names to:(NSURL *)url {
     NSError *e = nil;
-    NSDictionary *d = @{@"format": @"hxtra global settings 1", @"device": self.device, @"image": self.catalog[@"image"] ?: @"",
-                        @"settings": [all base64EncodedStringWithOptions:0]};
+    NSMutableDictionary *d = [@{@"format": @"hxtra global settings 1", @"device": self.device, @"image": self.catalog[@"image"] ?: @"",
+                                @"settings": [all base64EncodedStringWithOptions:0]} mutableCopy];
+    d[@"names"] = names;                                            // the instruments'; none from a unit that gives none
     NSData *json = [NSJSONSerialization dataWithJSONObject:d options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:&e];
     [json writeToURL:url options:NSDataWritingAtomic error:&e];
     return e;
@@ -728,7 +827,7 @@ static NSString *error_text(int rc, NSString *device) {
     if (self.saved) return YES;
     NSError *e = nil;
     [NSFileManager.defaultManager createDirectoryAtURL:self.safetyFolder withIntermediateDirectories:YES attributes:nil error:&e];
-    if (!e) e = [self save:all to:[self.safetyFolder URLByAppendingPathComponent:self.fileName]];
+    if (!e) e = [self save:all names:self.names to:[self.safetyFolder URLByAppendingPathComponent:self.fileName]];
     if (e) [self alert:@"Nothing changed" text:[@"The copy of the settings before the change could not be saved: " stringByAppendingString:e.localizedDescription]];
     self.saved = e == nil;
     [self showPage];
@@ -741,9 +840,10 @@ static NSString *error_text(int rc, NSString *device) {
     NSSavePanel *p = [NSSavePanel savePanel];
     p.nameFieldStringValue = self.fileName;
     NSData *all = self.all;
+    NSArray *names = self.names;
     [p beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse r) {
         if (r != NSModalResponseOK) return;
-        NSError *e = [self save:all to:p.URL];
+        NSError *e = [self save:all names:names to:p.URL];
         [self say:e ? e.localizedDescription : [@"Saved: " stringByAppendingString:p.URL.lastPathComponent] error:e != nil];
     }];
 }
@@ -758,12 +858,13 @@ static NSString *error_text(int rc, NSString *device) {
 }
 
 // Why a file's settings can't go to the unit that gave NOW, or nil: every setting has to be there in the unit's type
-static NSString *unfit(NSData *file, NSData *now) {
+static NSString *unfit(NSData *file, NSData *now, NSDictionary *catalog) {
     NSArray<HXRecord *> *x = file ? records(file) : nil, *y = records(now);
     if (!x) return @"It holds no Global Settings.";
     if (x.count != y.count) return @"It has another number of settings than the unit.";
     for (NSUInteger i = 0; i < x.count; i++) {
         BOOL container = x[i].store == MAIN && x[i].sid >= 105 && x[i].sid <= 116 && strchr("if", x[i].type) && strchr("if", y[i].type);
+        container = container || holds_names(y[i], catalog);        // a number once a name was given
         if (x[i].store != y[i].store || x[i].sid != y[i].sid || (x[i].type != y[i].type && !container))
             return [NSString stringWithFormat:@"Setting %d does not fit the unit's.", y[i].sid];
     }
@@ -775,7 +876,7 @@ static NSString *unfit(NSData *file, NSData *now) {
     NSArray<HXRecord *> *x = records(file), *y = records(before);
     NSMutableArray *todo = [NSMutableArray array];
     for (NSUInteger i = 0; i < x.count; i++) {
-        if (!writable(x[i]) || (moves(x[i]) && x[i].sid != TEMPO) || same(file, x[i], before, y[i], self.catalog)) continue;
+        if (!writable(x[i]) || holds_names(x[i], self.catalog) || (moves(x[i]) && x[i].sid != TEMPO) || same(file, x[i], before, y[i], self.catalog)) continue;
         [todo addObject:@[@(x[i].sid), holds_fields(x[i], self.catalog) && x[i].type != 'i' ? pack_bits(field_bits(x[i], self.catalog), self.catalog)
                                                                         : [file subdataWithRange:x[i].range]]];
     }
@@ -784,6 +885,23 @@ static NSString *unfit(NSData *file, NSData *now) {
         if (rc < 0 && rc != ERR_REFUSED) return rc;
     }
     return 0;
+}
+
+// The names of FILE that the unit has not. A file without names, or from a unit with others, leaves the unit's
+- (int)writeNames:(NSArray *)file {
+    NSArray *now = self.names;
+    for (int i = 0; file && i < (int)now.count; i++) {
+        NSString *name = name_of(self.catalog, file[i]);
+        if (!name || [shown_name(name, i) isEqual:now[i]]) continue;
+        int rc = [self patiently:^{ return [self rest:rest_one after:^{ NSArray *got; return name_command(self.deviceID, self.catalog, i, name, &got); }]; }];
+        if (rc < 0 && rc != ERR_REFUSED) return rc;
+    }
+    return 0;
+}
+
+- (NSArray *)namesIn:(NSDictionary *)file {
+    NSArray *names = file[@"names"];
+    return [names isKindOfClass:NSArray.class] && names.count == [self.catalog[@"names"][@"count"] unsignedIntegerValue] ? names : nil;
 }
 
 - (void)restoreFrom:(NSURL *)url {
@@ -798,11 +916,13 @@ static NSString *unfit(NSData *file, NSData *now) {
     }
     NSData *file = [[NSData alloc] initWithBase64EncodedString:d[@"settings"] options:0];
     int rc = [self read:&before];
-    NSString *why = rc < 0 ? error_text(rc, self.device) : unfit(file, before);
+    NSString *why = rc < 0 ? error_text(rc, self.device) : unfit(file, before, self.catalog);
     if (why) { [self alert:@"Nothing restored" text:why]; return; }
     self.saved = NO;                                                // always a copy of what a restore replaces
     if (![self safetyCopy:before]) return;
+    NSArray *names = [self namesIn:d];
     rc = [self write:file over:before];
+    if (rc >= 0) rc = [self writeNames:names];
     if (rc == ERR_OFFLINE) [self refresh:nil];
     else if (rc == ERR_LATE) { [self take:nil]; [self say:error_text(rc, self.device) error:YES]; }
     else [self readBack];
@@ -815,9 +935,15 @@ static NSString *unfit(NSData *file, NSData *now) {
     NSPredicate *sent = [NSPredicate predicateWithBlock:^(HXRecord *r, NSDictionary *b) { return (BOOL)writable(r); }];
     NSArray *kept = [others filteredArrayUsingPredicate:sent], *left = [others filteredArrayUsingPredicate:[NSCompoundPredicate notPredicateWithSubpredicate:sent]];
     NSString *rest = left.count ? [NSString stringWithFormat:@" Not restored: %@.", named(left)] : @"";
+    BOOL lost = d[@"names"] && (!names || !self.names);
+    for (int i = 0; names && i < (int)self.names.count; i++) {
+        NSString *name = name_of(self.catalog, names[i]);
+        lost = lost || !name || ![shown_name(name, i) isEqual:self.names[i]];
+    }
+    if (lost) rest = [rest stringByAppendingString:@" The instruments' names are not as in the file."];
     if (!others) [self say:@"Restored, but the unit's settings could not be read back." error:YES];
     else if (kept.count) [self alert:@"Restored, but not all" text:[NSString stringWithFormat:@"These settings are not as in the file: %@%@",
-        named(kept), left.count ? [@"." stringByAppendingString:rest] : @""]];
+        named(kept), rest.length ? [@"." stringByAppendingString:rest] : @""]];
     else [self say:[NSString stringWithFormat:@"Restored: every setting%@ is as in the file. Settings of HXtra may show on the unit after a "
         "restart.%@%@", left.count ? @" the window can write" : @"", preset_note(before, after), rest] error:NO];
 }

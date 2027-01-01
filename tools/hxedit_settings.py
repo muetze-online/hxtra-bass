@@ -25,6 +25,7 @@ import subprocess
 import sys
 
 import setting_ids
+import usb_commands
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(_HERE, '..', 'src', 'hxedit', 'settings_window.m')
@@ -40,6 +41,13 @@ BOOL, INT, FLOAT = 1, 2, 3                      # a record's types
 TYPES = {BOOL: 'bool', INT: 'int', FLOAT: 'float'}
 MOST = 1100                                     # choices one int setting may have at most
 INST_LEVEL, THIS_PRESET = 0xf8, 0xe2            # HXtra's Instr. Level of instrument 1, and the row that shows the preset's own
+
+
+# The names of the seven instruments: src/m4/inst_names_usb.inc's command in an image's Entry 0, from nu_number's loop on to the head of its
+# reply, with the addresses it uses between. An image before it has names only the unit's own editor changes
+NAMES_CODE = re.compile(re.escape(bytes.fromhex('14f8012b090241ea106142ea0020013bf6d17047')) + rb'.{12,20}\0\xda\0\x38\0{60}', re.S)
+INSTRUMENTS = 7
+NAME_CHARACTERS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_+=!@#$&()?:\'",./'   # the units' name editor's
 
 
 class SettingsError(Exception):
@@ -301,7 +309,8 @@ def _titles(unit, category, page):
 def catalog_of(entry0, params, layout):
     """The settings of an image as {'device', 'device_id', 'floats', 'pages': [{'title', 'items': [...]}], 'containers'}. An item has
     'id', 'name', 'type', 'min', 'max', 'default' and, but for a float, 'choices' [[value, text], ...], else 'unit'. One in bits of a
-    record also has 'field' [record, first bit, bits], 'reads' (the value of each stored number) and 'stores' (of each choice)."""
+    record also has 'field' [record, first bit, bits], 'reads' (the value of each stored number) and 'stores' (of each choice).
+    An image whose instruments' names the computer can set has 'names' (_names)."""
     unit = Unit(entry0, layout)
     io = _io_limits(unit, params)
     last = layout.last if layout.last < 0x100 else unit.read(layout.last, 1)[0]
@@ -335,8 +344,24 @@ def catalog_of(entry0, params, layout):
             at = page['items'].index(like) + 1                      # behind Inst 1, before what the unit shows after the level
             page['items'][at:at] = [{**like, 'id': 0, 'name': name, 'field': [cid, first, like['field'][2]]}
                                     for cid, first, name, sid in layout.extra if sid == like['id']]
-    return {'device': layout.device, 'device_id': layout.device_id, 'floats': layout.floats,
-            'pages': [p for p in pages if p['items']], 'containers': _containers(pages)}
+    out = {'device': layout.device, 'device_id': layout.device_id, 'floats': layout.floats,
+           'pages': [p for p in pages if p['items']], 'containers': _containers(pages)}
+    if NAMES_CODE.search(entry0):
+        out['names'] = _names(out['pages'], layout)
+    return out
+
+
+def _names(pages, layout):
+    """The instruments' names, for the window: the command, how many, their characters and the records the unit keeps them in (the HX
+    Stomp; the Helix Floor has files of its own). Marks in PAGES the setting that picks an instrument and each one's level."""
+    for item in (i for p in pages for i in p['items']):
+        if [t for _, t in item.get('choices', ())] == [f'Inst {n + 1}' for n in range(INSTRUMENTS)]:
+            item['instruments'] = True
+        level = re.fullmatch(r'Inst (\d) Level', item['name'])
+        if level:
+            item['instrument'] = int(level[1]) - 1
+    return {'command': usb_commands.by_feature()['inst_level'], 'count': INSTRUMENTS, 'characters': NAME_CHARACTERS,
+            'records': list(setting_ids.INST_NAMES) if layout.floats else []}
 
 
 def _item(unit, sid, io):

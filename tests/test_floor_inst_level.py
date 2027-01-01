@@ -24,6 +24,7 @@ import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_inst_level as il  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
+import usb_commands  # noqa: E402
 from floor_images import machine  # noqa: E402
 from test_floor_menu import hx_pages, hx_places, limits, value_text  # noqa: E402
 
@@ -549,3 +550,67 @@ def test_reset_and_restore(m4emu, entry):
     assert u.names() == DEFAULTS
     u.save()
     assert Named(m4emu, entry, flash).names() == DEFAULTS
+
+
+# --- the names from the computer (src/m4/inst_names_usb.inc; its forms of a parameter: tests/test_inst_names.py) ---
+
+REGISTER_ALL, REGISTER, NO_PARAMS, REPLY = 0x280ee594, 0x280ee19c, 0x280f77fc, 0x280ed960
+STREAM, REQUEST, BYTES = 0x29f06000, 0x29f06800, 0x29f06901
+
+
+def commands(m):
+    """{command: its handler and check} as the boot registers them."""
+    table = {}
+
+    def register(m):
+        assert m.reg('r0') not in table
+        table[m.reg('r0')] = struct.unpack('<2I', m.read(m.reg('r1'), 8))
+        m.reg('r0', 0)
+    m.stub(REGISTER, register)
+    assert m.call(REGISTER_ALL) == 0
+    return table
+
+
+def usb(u, params):
+    """The command as the editor service runs it -> the seven names it replies."""
+    handler, check = commands(u.m)[usb_commands.by_feature()['inst_level']]
+    sent = []
+
+    def reply(m):
+        n, = m.stack_args(1)
+        sent.append((m.reg('r0'), m.reg('r1'), m.reg('r2'), m.read(m.reg('r3'), n)))
+        m.reg('r0', 0)
+    u.m.stub(REPLY, reply)
+    u.m.write(BYTES, params)
+    u.m.write(REQUEST, struct.pack('<IIIH', BYTES, len(params), 0, 9))
+    assert check == NO_PARAMS | 1 and u.m.call(check, 0, REQUEST) == 0 and u.m.call(handler, STREAM, REQUEST) == 0
+    (stream, seq, status, data), = sent
+    assert (stream, seq, status, data[:3]) == (STREAM, 9, 0, b'\xda\x00\x38') and len(data) == 59
+    return [data[i:i + 8].rstrip(b'\0').decode() for i in range(3, 59, 8)]
+
+
+def test_command_beside_the_stocks_and_the_mirrors(m4emu, images):
+    stock, mirror = images[''], None
+    got = commands(machine(m4emu, stock))
+    assert len(got) == 112 and usb_commands.by_feature()['inst_level'] not in got
+    for names in CASES:
+        mine = commands(machine(m4emu, images[names]))
+        assert mine.pop(usb_commands.by_feature()['inst_level']) and mine == got
+    data = kp.load_l6ia_from_any(os.environ['HELIX_FLOOR_HXF'])[0]
+    mirror = commands(machine(m4emu, kp.get_entry_swapped(fm.patch(il.patch(data, log=lambda *_: None), log=lambda *_: None), 0)))
+    assert set(mirror) == set(got) | {0x4f, 0x50, 0x51, 0x52}
+
+
+def test_names_from_the_computer(m4emu, entry):
+    """Read, set, shown on the page, saved as the unit's own; an empty one is the default again."""
+    flash = Flash()
+    u = Named(m4emu, entry, flash)
+    u.m.write(UNSAVED, b'\0')
+    assert usb(u, b'\x81\x7f\x00') == DEFAULTS and u.m.read(UNSAVED, 1) == b'\0'
+    for i, name in enumerate(SEVEN):
+        assert usb(u, b'\x81' + bytes((i, 0xcf)) + name.encode().ljust(8))[:i + 1] == SEVEN[:i + 1]
+    assert u.names() == SEVEN and u.m.read(UNSAVED, 1) == b'\1'
+    u.save()
+    again = Named(m4emu, entry, flash)
+    assert again.names() == SEVEN == usb(again, b'\x81\x7f\x00')
+    assert usb(again, b'\x81\x01\x00') == ['P-Bass', 'Inst 2'] + SEVEN[2:] and again.text(il.ACTIVE) == 'P-Bass'

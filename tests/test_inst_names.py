@@ -7,6 +7,7 @@ import pytest
 import features
 import patch_menu as pm
 import setting_ids
+import usb_commands
 from features import inst_level as il
 
 MODS = features.load()
@@ -16,6 +17,7 @@ MOD, NAMES, CHAR_SET = 0x28e60000, 0x28710000, 0x28711000
 KEY_STOCK, CURSOR_STOCK, CLICK_STOCK = 0x28701000, 0x28701100, 0x28701200
 VIEW, EDITOR, PANEL, EVENT = 0x28714000, 0x28715000, 0x28716000, 0x28717000
 FIRST = pm.VIRTUAL_ADDRESSES['RECORDS'] + 40 * setting_ids.INST_NAMES.start + 8
+STREAM, REQUEST, BYTES = 0x28718000, 0x28719000, 0x2871a001
 FIRST_ID = setting_ids.INST_NAMES.start
 SAVE, CANCEL, PRESS = 2, 0, 1
 STOCK_FLOAT = struct.pack('<If', 3, 1.0)
@@ -24,7 +26,7 @@ STOCK_FLOAT = struct.pack('<If', 3, 1.0)
 class Unit:
     def __init__(self, m4emu):
         code, self.sym = m4emu.assemble(il.NAMES_MODULE, MODS, IDS, inc={
-            'inst_names.inc': il.names_inc(NAMES, CHAR_SET, CLICK_STOCK, KEY_STOCK, CURSOR_STOCK)})
+            'usb.inc': usb_commands.inc('inst_level'), 'inst_names.inc': il.names_inc(NAMES, CHAR_SET, CLICK_STOCK, KEY_STOCK, CURSOR_STOCK)})
         self.m = m4emu.M4(code, MOD)
         self.slots, self.picked, self.shown, self.texts, self.stock = [INST, LEVEL, NONE], 0, [], {}, []
         self.m.write(CHAR_SET, il.CHAR_SET)
@@ -38,6 +40,8 @@ class Unit:
         self.m.stub(KEY_STOCK, lambda m: self.stock.append(('key', m.reg('r0'), m.reg('r1'))))
         self.m.stub(CURSOR_STOCK, lambda m: self.stock.append(('cursor', m.reg('r1'))))
         self.m.stub(CLICK_STOCK, lambda m: self.stock.append(('click', m.reg('r0'), m.reg('r1'))))
+        self.sent = []
+        self.m.stub(il.SEND, self.send)
         self.m.write(PANEL, struct.pack('<I', EDITOR))
         self.stock_records()
 
@@ -75,6 +79,25 @@ class Unit:
         self.call('in_click', VIEW, 0)
         self.m.write(EDITOR + 0x624, name.encode().ljust(16, b'\0'))
         self.key(SAVE)
+
+    def send(self, m):
+        n, = m.stack_args(1)
+        self.sent.append((m.reg('r0'), m.reg('r1'), m.reg('r2'), m.read(m.reg('r3'), n)))
+        m.reg('r0', 0)
+
+    def usb(self, params, seq=7):
+        """The command with PARAMS, MessagePack at an odd address behind the request's head: its result and the names it replies."""
+        self.sent.clear()
+        blob = b'\x83\x66\x07\x64\x4f\x65' + params
+        self.m.write(BYTES, blob + b'\x55' * 16)
+        self.m.write(REQUEST, struct.pack('<IIIH', BYTES, len(blob), 6, seq))
+        r = self.m.call(MOD + self.sym['nu_cmd'], STREAM, REQUEST)
+        if r:
+            assert not self.sent
+            return r - (1 << 32)
+        (stream, got, status, data), = self.sent
+        assert (stream, got, status, data[:3]) == (STREAM, seq, 0, b'\xda\x00\x38') and len(data) == 59
+        return [data[i:i + 8].rstrip(b'\0').decode() for i in range(3, 59, 8)]
 
     def unsaved(self, value=None):
         at = pm.VIRTUAL_ADDRESSES['DIRTY']
@@ -255,3 +278,58 @@ def test_the_records_are_no_containers_and_no_preset_settings():
     ids = set(setting_ids.INST_NAMES)
     assert len(ids) == 12 and not ids & set(setting_ids.CONTAINERS) and not ids & {i for i, *_ in setting_ids.IDS}
     assert max(ids) < 45, '45..56 are saved in every preset'
+
+
+# --- the names from the computer (src/m4/inst_names_usb.inc) ---
+
+READ = b'\x81\x7f\x00'
+
+
+def named(n, name):
+    return b'\x81' + bytes((n, 0xcf)) + name.encode().ljust(8)
+
+
+def test_the_command_is_registered_at_boot(unit):
+    table = []
+    unit.m.stub(usb_commands.REGISTER, lambda m: table.append((m.reg('r0'), struct.unpack('<3I', m.read(m.reg('r1'), 12)))))
+    unit.call('nu_register')
+    assert table == [(0x4f, (MOD + unit.sym['nu_cmd'] | 1, il.NO_PARAMS | 1, 0))]
+
+
+def test_the_computer_reads_and_sets_the_names(unit):
+    unit.rename(6, 'Fretless')
+    unit.unsaved(0)
+    assert unit.usb(READ) == DEFAULTS[:6] + ['Fretless'] and not unit.unsaved()
+    for n, name in enumerate(('Jazz', 'P-Bass', 'A B  C', 'x', 'WMWMWMWM', '/', ' a')):
+        unit.unsaved(0)
+        names = unit.usb(named(n, name))
+        assert names == unit.names() and names[n] == name and unit.unsaved()
+    assert unit.usb(named(1, '')) == ['Jazz', 'Inst 2', 'A B  C', 'x', 'WMWMWMWM', '/', ' a']
+    assert unit.usb(b'\x81\x00\x00')[0] == 'Inst 1'
+
+
+def test_a_name_from_the_computer_survives_a_power_cycle(unit, m4emu):
+    unit.usb(named(4, 'Jazz 5'))
+    unit.call('in_save')
+    after = Unit(m4emu)
+    for i, r in enumerate(unit.records()):
+        after.m.write(FIRST + 40 * i, r)
+    after.call('in_loaded')
+    assert after.usb(READ) == DEFAULTS[:4] + ['Jazz 5'] + DEFAULTS[5:]
+
+
+@pytest.mark.parametrize('key', (b'\x02', b'\xcc\x02', b'\xcd\x00\x02', b'\xce\0\0\0\x02', b'\xcf' + bytes(7) + b'\x02', b'\xd3' + bytes(7) + b'\x02'))
+@pytest.mark.parametrize('kind', (b'\xcf', b'\xd3'))
+def test_the_numbers_may_have_any_width(unit, key, kind):
+    assert unit.usb(b'\x81' + key + kind + b'Jazz    ')[2] == 'Jazz'
+
+
+@pytest.mark.parametrize('key', (b'\x07', b'\xff', b'\xcd\xff\xff', b'\xcf\0\0\0\x01\0\0\0\x02'))
+def test_any_other_instrument_only_reads(unit, key):
+    assert unit.usb(b'\x81' + key + b'\xcfJazz    ') == DEFAULTS and not unit.unsaved()
+
+
+@pytest.mark.parametrize('params', (b'', b'\xc0', b'\x80', b'\x82\x01\x01\x02\x02', b'\x81', b'\x81\x01', b'\x81\x01\xcfJazz   ',
+                                    b'\x81\x01\xa4Jazz', b'\x81\xcd\x00', b'\x81\x01\xca\0\0\0\0', b'\x81\x01\xc0'))
+def test_a_parameter_of_another_form_is_refused(unit, params):
+    assert unit.usb(params) == -3 and unit.names() == DEFAULTS and not unit.unsaved()

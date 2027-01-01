@@ -146,7 +146,8 @@ HX Edit has no page for the unit's Global Settings. A copy made with this script
 The window goes into HX Edit 3.82 only: it reaches into HX Edit's own objects, whose layout another version may change. The patcher knows 3.82's program by the UUIDs in it, for Apple silicon and Intel; a copy of any other version is made without the window, and `patch` and `plan` say so.
 
 - **Change a setting** and it is on the unit at once: the settings HXtra adds are applied as they arrive too (one that only changes what the screen shows, when the unit next draws it). The window writes that one setting only, in the type the unit holds it in, reads all of them back and says so if any other has changed. It reads the unit by itself a second after it comes to the front, and **Refresh** reads them again after a change at the unit. A change made at the unit while the window is in front is not announced to it: give the unit a second before you click there.
-- **Back Up…** saves every setting to a `.hxglobals` file, **Restore…** brings them back. The file holds what the unit itself sent, so nothing is lost that HX Edit's own backup leaves out (see the next section). A restore takes a file of the same kind of unit with the same settings in the same types only, reads everything back and names what differs.
+- **Name your instruments**: with Instrument Level in the build, each Inst Level has a field Name beside it, up to eight of the characters the unit's own name editor has, and Active Instr. lists the names. An emptied field gives the default name back. On the unit's own page of Global Settings a new name shows once the page is drawn anew.
+- **Back Up…** saves every setting to a `.hxglobals` file, the instruments' names with them, **Restore…** brings them back. The file holds what the unit itself sent, so nothing is lost that HX Edit's own backup leaves out (see the next section). A restore takes a file of the same kind of unit with the same settings in the same types only, reads everything back and names what differs.
 - **Before the first change** of a session the window saves a copy to `~/Library/Application Support/LoXtra Edit/Global Settings`.
 - **A restore takes about a second for each setting that differs**; the window is locked meanwhile. It writes them one by one, not with the command that sends all at once (`0x56`): that makes the unit apply some 140 settings in one go, and an HX Stomp with stock firmware hung in it until it was switched off and on (with HXtra on it, 20 such uploads went through). Leave the unit a second after each change with tools of your own too, before you ask it anything.
 - **If the unit does not say in time that it has taken a change** (HX Edit waits 5 seconds), the window asks it nothing by itself any more and shows no values until you click Refresh, which first waits out ten seconds. How long a unit may need then has not been measured.
@@ -155,11 +156,11 @@ The window goes into HX Edit 3.82 only: it reaches into HX Edit's own objects, w
 - **Ring Polarity** makes an HX Stomp go to another preset, probably because the unit takes the turned polarity for a press of the switch. Save your edits first. The status line says so, after a restore too. Seen with stock 3.80 when the setting goes back to Normal.
 - **If HX Edit loses the unit** during a change or a restore, the window waits up to 40 seconds for it to connect again and goes on.
 - With two units connected the window takes the one the copy was made for.
-- Left out: settings that belong to the preset (This Preset) and pages that aren't settings (Global EQ, MIDI, Wi-Fi). Instrument names show at the unit only, but Back Up… and Restore… carry them.
+- Left out: settings that belong to the preset (This Preset) and pages that aren't settings (Global EQ, MIDI, Wi-Fi). The instruments' names need firmware built from 2027-01-01 on, on the HX Stomp and the Helix Floor, and a copy made with its `.hxf`. A copy made for an older build has no Name fields, and its Restore… leaves the names on the unit as they are; so does a file without names.
 
 It needs `pip install unicorn` and Apple's command line tools (`xcode-select --install`), because the window is compiled from `src/hxedit/settings_window.m` on your Mac and the list of settings is read out of your `.hxf` by running its menu code in an emulator. Without them the copy is made as before, without the window, and `patch` says why. A copy from the setup page and one for Windows don't have the window.
 
-`tools/hxedit_settings.py` adds the window as a library beside the program and one load command to the program (arm64 and x86_64). The window finds HX Edit's functions by name and sends the editor's own commands: `0x55` reads all settings, `0x19` writes one.
+`tools/hxedit_settings.py` adds the window as a library beside the program and one load command to the program (arm64 and x86_64). The window finds HX Edit's functions by name and sends the editor's own commands: `0x55` reads all settings, `0x19` writes one. For the instruments' names it uses a command HXtra adds, `0x4f` (`src/m4/inst_names_usb.inc`), which the unit keeps apart from its settings.
 
 ## Global settings in a backup
 
@@ -168,7 +169,7 @@ Stock HX Edit's **File > Create Backup** saves the names of Instrument Level's i
 - The levels, the active instrument and the other settings HXtra adds come back too, with stock HX Edit as well as with the copy, on firmware built from 2026-12-27 on. Older firmware keeps the ones on the unit. Turn the unit off and on after the restore, so every feature takes its settings over.
 - A backup of stock firmware, or one made before you changed any of a feature's settings, has none of them: the restore leaves the ones on the unit.
 - `patch` and the setup page both make the change; a Mac copy the setup page made before 2026-12-27 doesn't have it. Intel Macs and Windows' `HX Edit.exe` get the same change (tested offline only).
-- On a Mac the window above has a backup of its own that carries all settings of the unit, names included, whatever HX Edit's table knows.
+- On a Mac the window above has a backup of its own that carries all settings of the unit, whatever HX Edit's table knows, and the names with firmware built from 2027-01-01 on. On the Helix Floor it is the only backup that holds the names.
 - `tools/hxedit_globals.py` finds the table by its rows, in each code exactly one, or that code stays as it is.
 
 ## Snapshots 4–6

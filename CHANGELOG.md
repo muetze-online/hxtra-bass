@@ -8,6 +8,10 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2027-01-01
+
+- **LoXtra Edit's Global Settings window names the instruments** (`src/hxedit/settings_window.m`, `src/m4/inst_names_usb.inc`), on the HX Stomp and the Helix Floor: a field Name beside each Inst Level, and Active Instr. lists the names. **Back Up…** and **Restore…** carry them; before, a restore left the names on the unit as they were, against what [docs/hx-edit.md](docs/hx-edit.md#global-settings-on-the-mac) said, and a backup from before the first name was refused on the HX Stomp once one was given. It needs firmware with this change and a copy made with it. Checked offline only.
+
 ## 2026-12-31
 
 - **Helix Floor: LoXtra's settings stand where the stock ones like them do** (`tools/patch_floor_menu.py`, development builds only), on pages behind the stock pages of Global Settings:

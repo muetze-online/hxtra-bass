@@ -5,7 +5,7 @@ The commands HX Edit sends on its editor stream (service 6) and how the firmware
 ## The command table [verified offline, disassembly]
 
 - At boot, `0x28d96adc` calls `0x28e1661c`, which calls one small stub per command. Each stub calls **`0x28e165f0(command, &{handler, check, 0})`**: it refuses a command above `0x7b` and copies the 12 bytes into a table of 20-byte rows at `0x2844ea2c` (`{u8 command, pad, handler, check, 0}`), row = command.
-- 110 of the 124 numbers are registered. **Free in stock 3.80: `0x13`, `0x1d`, `0x1f`, `0x20`, `0x26`, `0x2c`, `0x36`, `0x37`, `0x4f`..`0x52`, `0x64`, `0x65`**. Claim one on its line in `tools/usb_commands.py`, the ledger (`tests/test_hxtra.py` fails on a duplicate or a number stock uses, and checks its free list against the stock file); the [screen mirror](../features/screen-mirror.md) has `0x52`, [USB input](../features/usb-input.md) `0x51`.
+- 110 of the 124 numbers are registered. **Free in stock 3.80: `0x13`, `0x1d`, `0x1f`, `0x20`, `0x26`, `0x2c`, `0x36`, `0x37`, `0x4f`..`0x52`, `0x64`, `0x65`**. Claim one on its line in `tools/usb_commands.py`, the ledger (`tests/test_hxtra.py` fails on a duplicate or a number stock uses, and checks its free list against the stock file); the [screen mirror](../features/screen-mirror.md) has `0x52`, [USB input](../features/usb-input.md) `0x51`, [the instruments' names](../features/inst-level.md#the-names) `0x4f` (on the Helix Floor too, where `0x4f`..`0x52` are free as well).
 - `check` validates the parameters; `0x28e19205` (`movs r0, #0; bx lr`) is the one for commands without parameters. Get edit buffer (`0x16`) is registered by the stub at `0x28e1e430` with handler `0x28e1c55d` and that check.
 
 ## The dispatch [verified offline, disassembly]
