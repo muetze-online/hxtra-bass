@@ -11,7 +11,8 @@ named by their titles. No message names a base or a resource.
   floor_choice.py nam,gr,bpm                whether the choice can be built; exit 1 with the conflicts if not
   floor_choice.py nam,gr,bpm -o out.hxf     and build it (tools/floor_overlay.py) from Line 6's file, --stock or
                                             HELIX_FLOOR_HXF. With NAM its base is made from that file first
-                                            (tools/floor_unbound.py), unless --nam or HXTRA_FLOOR_BASE names it
+                                            (tools/floor_unbound.py), unless --nam or HXTRA_FLOOR_BASE names it; the
+                                            base's own screen mirror works only when screen_mirror is chosen too
 
 Adding a feature is data only:
   1. floor_overlay.FEATURES: its patch; floor_budget.NEEDS: what it takes, measured on both bases, the larger value
@@ -201,7 +202,7 @@ def resolve(ids):
     plan = Plan(chosen, added=[c for c in chosen if c not in ids], base=base_for(ids))
     if plan.ok:
         plan.features = features(chosen, plan.base)
-        plan.extra = [c for c in CHOICES if plan.base in CHOICES[c].has and c not in chosen]
+        plan.extra = [c for c in CHOICES if plan.base in CHOICES[c].has and c not in chosen and c != 'screen_mirror']     # main() takes it out
     else:
         plan.conflicts = conflicts(ids)
     return plan
@@ -294,7 +295,8 @@ def main():
                 run('floor_unbound.py', a.stock, '-o', path)
         if not path:
             sys.exit('floor_choice.py: no firmware file: --stock or HELIX_FLOOR_HXF')
-        run('floor_overlay.py', path, '-o', a.out, '--features', ','.join(plan.features))
+        run('floor_overlay.py', path, '-o', a.out, '--features', ','.join(plan.features),
+            *(() if 'screen_mirror' in plan.chosen else ('--no-mirror',)))
     print(f'Done: {a.out}, MD5 {floor_overlay.md5(a.out)}')
 
 

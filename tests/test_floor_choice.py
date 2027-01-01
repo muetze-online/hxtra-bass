@@ -205,7 +205,7 @@ def test_falls_back_to_the_other_base(new):
     assert room > fc.room("stock")["meta"] - fb.NEEDS["gr"]["meta"]
     new("a", dict(meta=room))
     plan = fc.resolve(["gr", "a"])
-    assert plan.base == "unbound" and plan.extra == ["nam", "screen_mirror"]
+    assert plan.base == "unbound" and plan.extra == ["nam"]
 
 
 def test_clash(new, monkeypatch):
