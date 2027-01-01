@@ -317,7 +317,7 @@ def test_restore_stops_when_the_unit_goes(window, tmp_path):
 def test_older_hxtra_refuses_its_own_settings(window):
     stores = a_unit(c105=0x3f5)
     got, = window(stores, 'old', 'set 1 0 9')
-    assert 'A newer HXtra' in got['status'] and got['unit'] == pack(stores) and got['values'][0] == 5
+    assert 'A newer LoXtra' in got['status'] and got['unit'] == pack(stores) and got['values'][0] == 5
 
 
 @mac

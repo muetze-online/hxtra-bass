@@ -394,7 +394,7 @@ static NSString *error_text(int rc, NSString *device) {
         case ERR_OFFLINE: return @"No unit connected.";
         case ERR_DEVICE: return [NSString stringWithFormat:@"The connected unit is not the %@ this copy was made for.", device];
         case ERR_ANSWER: return @"The unit's answer does not read as its Global Settings.";
-        case ERR_OLD: return @"The HXtra on the unit takes its own settings only from the unit's menu. A newer HXtra takes them from here.";
+        case ERR_OLD: return @"The LoXtra on the unit takes its own settings only from the unit's menu. A newer LoXtra takes them from here.";
         case ERR_START: return @"The unit is still starting up and refuses this for the first minutes. Try again in a while.";
         case ERR_LATE: return @"The unit has not said that it is done. Refresh shows what it has.";
         default: return [NSString stringWithFormat:@"The unit refused it (error %d).", rc];
@@ -818,7 +818,7 @@ static NSString *unfit(NSData *file, NSData *now) {
     if (!others) [self say:@"Restored, but the unit's settings could not be read back." error:YES];
     else if (kept.count) [self alert:@"Restored, but not all" text:[NSString stringWithFormat:@"These settings are not as in the file: %@%@",
         named(kept), left.count ? [@"." stringByAppendingString:rest] : @""]];
-    else [self say:[NSString stringWithFormat:@"Restored: every setting%@ is as in the file. Settings of HXtra may show on the unit after a "
+    else [self say:[NSString stringWithFormat:@"Restored: every setting%@ is as in the file. Settings of LoXtra may show on the unit after a "
         "restart.%@%@", left.count ? @" the window can write" : @"", preset_note(before, after), rest] error:NO];
 }
 
