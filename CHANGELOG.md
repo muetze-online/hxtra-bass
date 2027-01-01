@@ -10,7 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2027-01-01
 
-- **LoXtra Edit's Global Settings window names the instruments** (`src/hxedit/settings_window.m`, `src/m4/inst_names_usb.inc`), on the HX Stomp and the Helix Floor: a field Name beside each Inst Level, and Active Instr. lists the names. **Back Up…** and **Restore…** carry them; before, a restore left the names on the unit as they were, against what [docs/hx-edit.md](docs/hx-edit.md#global-settings-on-the-mac) said, and a backup from before the first name was refused on the HX Stomp once one was given. It needs firmware with this change and a copy made with it. Checked offline only.
+- **LoXtra Edit's Global Settings window names the instruments** (`src/hxedit/settings_window.m`, `src/m4/inst_names_usb.inc`), on the HX Stomp and the Helix Floor: a field Name beside each Inst Level, and Active Instr. lists the names. **Back Up…** and **Restore…** carry them; before, a restore left the names on the unit as they were, against what [docs/hx-edit.md](docs/hx-edit.md#global-settings-on-the-mac) said, and a backup from before the first name was refused on the HX Stomp once one was given. Type them one after the other: the window sends each in turn, about a second apart. It needs firmware with this change and a copy made with it. Ran on an HX Stomp and a Helix Floor (base with NAM) with the firmware started from RAM; that the names outlast a restart with the firmware installed is not checked yet, and the Floor build without NAM is checked offline only.
 
 ## 2026-12-31
 

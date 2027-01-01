@@ -292,6 +292,23 @@ def test_a_name_the_unit_cannot_show_is_not_sent(window, name):
 
 
 @mac
+def test_names_typed_one_after_the_other_all_arrive(window):
+    """The unit takes a second for each and the page is drawn anew after it: what is typed meanwhile stays, and nothing half typed is sent."""
+    got = window(a_unit(c105=0x12), 'refresh', 'tab 0', 'keys P-Bass', 'tab 1', 'keys Ja', 'wait 2.5', 'keys zz', 'tab 0', 'keys Fretless', 'tab 1',
+                 'tab 9', 'settle', catalog=with_names())
+    assert got[5]['typing'] == [1, 'Ja'] and got[5]['names'] == ['P-Bass'] + NAMES[1:]
+    assert got[6]['typing'] == [1, 'Jazz'] and got[7]['typing'] == [0, 'P-Bass'] and got[-1]['typing'] == []
+    assert got[-1]['names'] == ['Fretless', 'Jazz'] + NAMES[2:] and got[-1]['rows'][2:] == ['Fretless', '1', 'Jazz']
+    assert [w[:4] for g in got for w in g['writes']] == ['2c:8'] * 3 and not any(g['alert'] for g in got)
+
+
+@mac
+def test_a_name_refused_drops_those_that_wait(window):
+    got = window(a_unit(c105=0x12), 'refresh', 'refuse -21', 'tab 0', 'keys A', 'tab 1', 'keys B', 'tab 9', 'settle', catalog=with_names())
+    assert got[-1]['names'] == NAMES and got[-1]['rows'][2] == 'Inst 1' and 'Instrument' not in got[-1]['status']
+
+
+@mac
 def test_a_backup_holds_the_names(window, tmp_path):
     f, stores = tmp_path / 'all.hxglobals', a_unit(c105=3)
     got = window(stores, 'name 1 Jazz', 'name 2 x', f'save {f}', 'name 1 Other', 'name 2 ', 'name 3 New', f'restore {f}', catalog=with_names())

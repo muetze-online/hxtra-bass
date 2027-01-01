@@ -209,6 +209,7 @@ var SOURCES = [
   "src/m4/virtual_settings.s",
   "src/m4/inst_level.s",
   "src/m4/inst_names.s",
+  "src/m4/inst_names_usb.inc",
   "src/m4/volume_off.s",
   "src/sharc/di_blend.asm",
   "src/sharc/metronome.asm",

@@ -463,6 +463,7 @@ static NSString *error_text(int rc, NSString *device) {
 @property NSDictionary *catalog;
 @property NSData *all;                                              // the unit's last answer
 @property NSArray<NSString *> *names;                               // the instruments', read with it; nil: the unit gives none
+@property NSMutableDictionary<NSNumber *, NSString *> *waiting;      // names typed that are not on the unit yet
 @property NSWindow *window;
 @property NSTableView *pages;
 @property NSScrollView *scroll;
@@ -657,7 +658,23 @@ static NSString *error_text(int rc, NSString *device) {
 
 - (void)tableViewSelectionDidChange:(NSNotification *)n { [self showPage]; }
 
+// The page is drawn anew after a change, and a name may be half typed by then: TYPED gets it with its selection, and the field lets go of it
+- (NSInteger)typedName:(NSString **)typed selection:(NSRange *)selection {
+    NSText *editor = (NSText *)self.window.firstResponder;
+    NSTextField *f = [editor isKindOfClass:NSText.class] ? (NSTextField *)editor.delegate : nil;
+    if (![f isKindOfClass:NSTextField.class] || f.action != @selector(named:) || self.shown != self.pages.selectedRow) return -1;
+    *typed = [editor.string copy];
+    *selection = editor.selectedRange;
+    f.action = nil;                                                 // not done with it
+    [f abortEditing];
+    return f.tag;
+}
+
 - (void)showPage {
+    NSString *typed;
+    NSRange selection;
+    NSInteger typing = [self typedName:&typed selection:&selection];
+    NSTextField *again = nil;
     NSArray<HXRecord *> *all = self.all ? records(self.all) : nil;
     NSMutableArray *rows = [NSMutableArray array];
     NSUInteger tag = 0;
@@ -687,7 +704,8 @@ static NSString *error_text(int rc, NSString *device) {
             control = b;
             if (item[@"instrument"]) {
                 int n = [item[@"instrument"] intValue];
-                NSTextField *f = [NSTextField textFieldWithString:all && n < (int)self.names.count ? self.names[n] : @""];
+                NSTextField *f = [NSTextField textFieldWithString:all && n < (int)self.names.count ? self.waiting[@(n)] ?: self.names[n] : @""];
+                if (n == typing) again = f;
                 HXNameFormat *format = [HXNameFormat new];
                 format.catalog = self.catalog;
                 f.formatter = format;
@@ -729,6 +747,11 @@ static NSString *error_text(int rc, NSString *device) {
     [page.leadingAnchor constraintEqualToAnchor:self.scroll.contentView.leadingAnchor].active = YES;
     [self.scroll layoutSubtreeIfNeeded];
     [page scrollPoint:at];
+    if (again.enabled && [self.window makeFirstResponder:again]) {
+        NSTextView *editor = (NSTextView *)again.currentEditor;
+        if (![editor.string isEqual:typed]) [editor insertText:typed replacementRange:NSMakeRange(0, editor.string.length)];
+        editor.selectedRange = selection;
+    }
 }
 
 - (void)picked:(NSPopUpButton *)b {
@@ -748,29 +771,49 @@ static NSString *error_text(int rc, NSString *device) {
 
 - (void)named:(NSTextField *)f {
     NSString *name = name_of(self.catalog, f.stringValue), *was = f.tag < (NSInteger)self.names.count ? self.names[f.tag] : nil;
+    was = self.waiting[@(f.tag)] ?: was;
     if (!was || [name isEqual:was]) return;
-    if (name) [self setName:(int)f.tag to:name];
-    else { NSBeep(); f.stringValue = was; }
+    if (!name) { NSBeep(); f.stringValue = was; return; }
+    if (!self.waiting) self.waiting = [NSMutableDictionary dictionary];
+    self.waiting[@(f.tag)] = name;
+    [self performSelector:@selector(writeWaiting) withObject:nil afterDelay:0];     // the next field gets the cursor first
 }
 
-- (void)setName:(int)n to:(NSString *)name {
-    if (self.resting) return;
+// The names typed go to the unit one after the other. A change takes it a second, and who names seven instruments is faster
+- (void)writeWaiting {
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(writeWaiting) object:nil];
+    while (self.waiting.count && !self.resting) {
+        NSNumber *n = [self.waiting.allKeys sortedArrayUsingSelector:@selector(compare:)].firstObject;
+        NSString *name = self.waiting[n];
+        [self.waiting removeObjectForKey:n];
+        if (![self setName:n.intValue to:name]) {                   // why is in the status line
+            [self.waiting removeAllObjects];
+            [self showPage];
+        }
+    }
+    if (self.waiting.count) [self performSelector:@selector(writeWaiting) withObject:nil afterDelay:rest_one / 10];
+}
+
+- (BOOL)setName:(int)n to:(NSString *)name {
+    if (self.resting) return NO;
     NSData *before = nil;
     int rc = [self read:&before];
     if (rc >= 0 && !self.names) rc = ERR_OLD;
-    if (rc >= 0 && ![self safetyCopy:before]) return;
+    if (rc >= 0 && ![self safetyCopy:before]) return NO;
     if (rc >= 0) rc = [self rest:rest_one after:^{ NSArray *now; return name_command(self.deviceID, self.catalog, n, name, &now); }];
     int back = rc;
     if (rc == ERR_OFFLINE) [self refresh:nil];
     else if (rc == ERR_LATE) [self take:nil];
     else back = [self readBack];
-    if (rc < 0 || back < 0) { [self say:error_text(rc < 0 ? rc : back, self.device) error:YES]; return; }
+    if (rc < 0 || back < 0) { [self say:error_text(rc < 0 ? rc : back, self.device) error:YES]; return NO; }
     NSArray<HXRecord *> *others = differences(before, self.all, -1, self.catalog);
     if (!others || others.count)
         [self alert:@"Other settings changed too" text:[NSString stringWithFormat:@"Settings %@ are not as before. The settings from before "
             "the first change are in %@: Restore… brings them back.", others ? named(others) : @"?", self.safetyFolder.path]];
-    if ([self.names[n] isEqual:shown_name(name, n)]) [self say:[NSString stringWithFormat:@"Instrument %d is %@.", n + 1, self.names[n]] error:NO];
+    BOOL is = [self.names[n] isEqual:shown_name(name, n)];
+    if (is) [self say:[NSString stringWithFormat:@"Instrument %d is %@.", n + 1, self.names[n]] error:NO];
     else [self say:[NSString stringWithFormat:@"Instrument %d: the unit kept another name.", n + 1] error:YES];
+    return is;
 }
 
 - (void)set:(NSDictionary *)item to:(double)value {

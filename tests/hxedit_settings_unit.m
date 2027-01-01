@@ -81,6 +81,15 @@ static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply)
     }
     return out;
 }
+- (NSTextField *)nameField:(int)n {                                 // nil: none of them, as after a click elsewhere
+    NSMutableArray<NSView *> *todo = [@[self.scroll.documentView] mutableCopy];
+    for (NSView *v; (v = todo.lastObject);) {
+        [todo removeLastObject];
+        if ([v isKindOfClass:NSTextField.class] && ((NSTextField *)v).action == @selector(named:) && v.tag == n) return (NSTextField *)v;
+        [todo addObjectsFromArray:v.subviews];
+    }
+    return nil;
+}
 - (NSURL *)safetyFolder { return self.folder; }
 - (void)alert:(NSString *)title text:(NSString *)text { self.alerted = [NSString stringWithFormat:@"%@: %@", title, text]; }
 @end
@@ -132,7 +141,11 @@ int main(int argc, char **argv) {
                 NSTextField *f = [NSTextField textFieldWithString:@(file + 1)];
                 f.tag = item;
                 [w named:f];
+                [w writeWaiting];
             }
+            else if (sscanf(line, "tab %d", &item) == 1) [w.window makeFirstResponder:[w nameField:item]];
+            else if (sscanf(line, "keys %1499[^\n]", file) == 1) [(NSTextView *)w.window.firstResponder insertText:@(file) replacementRange:NSMakeRange(NSNotFound, 0)];
+            else if (!strncmp(line, "settle", 6)) { [w pass:0.01]; while (w.waiting.count || w.resting) [w pass:0.01]; }
             else if (!strncmp(line, "old", 3)) { old = YES; continue; }
             else if (sscanf(line, "menu %1499[^\n]", file) == 1) {
                 NSMenu *bar = [NSMenu new];
@@ -153,7 +166,7 @@ int main(int argc, char **argv) {
             for (NSDictionary *i in w.items) [values addObject:(w.all ? value_of(i, records(w.all), w.catalog) : nil) ?: NSNull.null];
             NSMutableArray *titles = [NSMutableArray array];
             for (NSMenuItem *i in shown.itemArray) [titles addObject:i.separatorItem ? @"-" : i.title];
-            NSDictionary *out = @{@"menu": titles, @"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"names": w.names ?: @[], @"rows": w.rows, @"early": @(early), @"reads": @(reads),
+            NSDictionary *out = @{@"menu": titles, @"status": w.status.stringValue, @"alert": w.alerted ?: @"", @"writes": writes, @"values": values, @"names": w.names ?: @[], @"typing": [w.window.firstResponder isKindOfClass:NSText.class] ? @[@([(id)[(NSText *)w.window.firstResponder delegate] tag]), [(NSText *)w.window.firstResponder string]] : @[], @"rows": w.rows, @"early": @(early), @"reads": @(reads),
                                   @"unit": [unit base64EncodedStringWithOptions:0]};
             printf("%s\n", [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:out options:0 error:nil] encoding:NSUTF8StringEncoding].UTF8String);
         }
