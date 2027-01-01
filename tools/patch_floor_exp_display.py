@@ -4,7 +4,7 @@ tools/features/exp_display.py): the positions of one or two of EXP 1, EXP 2 and 
 one above the other, each with the pedal's name and 0..100 beside its lower end.
 The stock shows only the built-in pedal's, over the pedal. Global Settings > EXP Pedals: Home EXP Upper and Home EXP Lower (Off, EXP 1, EXP 2,
 EXP 3, Auto), both Off by default. Both on Auto: EXP 1 over EXP 2; with a pedal in the EXP 3 jack EXP 3 below, and above it the one of EXP 1
-and EXP 2 the built-in pedal is not on.
+and EXP 2 the built-in pedal is not on. One on Auto beside a pedal set by hand never shows that pedal too, but the pair's other one.
 
 What it shows is the controller's value, not a jack's: with the toe switch on EXP 2 the built-in pedal moves EXP 2, and MIDI CC 1-3
 move EXP 1-3. After a preset, and with EXP Position Snapsht after a snapshot too, the assigned parameters stand at stored values until

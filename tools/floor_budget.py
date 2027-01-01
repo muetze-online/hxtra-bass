@@ -82,8 +82,8 @@ NEEDS = {
     # I/O Meters (patch_floor_iometer): DSP code in Block 3 and its LDR blocks, the display's M4 code, both DSP apps' blobs in Entry 5; measured
     # 2026-12-26
     'io_meter': dict(entry2=900, block3=234, m4=2_612, db=21_800),
-    # EXP Display (patch_floor_exp_display): its code behind segment 0 of Entry 0; measured 2026-12-29
-    'exp_display': dict(m4=1_284),
+    # EXP Display (patch_floor_exp_display): its code behind segment 0 of Entry 0; measured 2027-01-01
+    'exp_display': dict(m4=1_300),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
     'screen_mirror': dict(m4=1_572, mirror=1),
     # DSP Usage (patch_floor_dsp_meter, Unbound's meter): its code behind segment 0 of Entry 0; measured 2026-12-21 on the

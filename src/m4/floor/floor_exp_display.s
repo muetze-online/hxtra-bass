@@ -10,6 +10,7 @@
 @   exp_home      the Home view's paint: what the last paint had of ours goes black, the paint before ours, then the two bars
 @ On Auto (sides) the two bars are EXP 1 over EXP 2, but with a pedal in the EXP 3 jack EXP 3 is the lower one and the upper one is the
 @ controller the built-in pedal is not on: the stock's own display over the pedal shows the other. The tick follows the toe switch and the jack.
+@ With one of them set to a pedal by hand, the one on Auto shows its own of that pair, and the pair's other one when its own is that pedal.
 @ A stale controller's bar is an outline: what it moves is at the stored value, not where the pedal stands.
 @ Each text, EXP2 over the number in the firmware's font, takes the first of its bar's places that no output's image and nothing of the
 @ gain reduction meter touches (geometry), from the bar's lower end up; the upper one has a last place for the number alone. The meter's
@@ -179,23 +180,31 @@ exp_tick:                           @ the listener's arguments go on to the tick
     ldr.w pc, exp_next_tick
 
 sides:                              @ r0 upper, r1 lower: a setting each -> its controller, 0 Off; uses r2, r3
+    movs r3, #2                     @ Auto's pair: r2 over r3
     ldr r2, =PEDAL3
     ldrb r2, [r2]
-    cmp r0, #AUTO
-    bne 1f
-    movs r0, #1
     cbz r2, 1f
-    ldr r3, =ACTIVE
-    ldrb r3, [r3]
-    cmp r3, #2
+    movs r3, #3
+    ldr r2, =ACTIVE
+    ldrb r2, [r2]
+    cmp r2, #2
     it ne
-    movne r0, #2
-1:  cmp r1, #AUTO
+    movne r2, #2
     bne 2f
-    movs r1, #2
-    cbz r2, 2f
-    movs r1, #3
-2:  bx lr
+1:  movs r2, #1
+2:  cmp r0, #AUTO
+    bne 3f
+    mov r0, r2
+    cmp r1, r2
+    it eq
+    moveq r0, r3                    @ the lower one is set to it: the pair's other one
+3:  cmp r1, #AUTO
+    bne 4f
+    mov r1, r3
+    cmp r0, r3
+    it eq
+    moveq r1, r2
+4:  bx lr
 
 state:                              @ r0 a bar's controller, 0 Off, r4 exp_data -> r0 what it draws, 0 for Off; keeps r4-r7
     cbz r0, 9f

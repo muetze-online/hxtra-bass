@@ -177,7 +177,7 @@ class Unit:
         pedal3, exp2 = self.m.read(PEDAL3, 1) != b'\0', self.m.read(ACTIVE, 1) == b'\2'
         auto = (EXP1 if exp2 else EXP2, EXP3) if pedal3 else (EXP1, EXP2)
         raw = [self.m.u32(ids.STORE + ids.RECORD * 57 + ids.VALUE) >> ids.field(f'exp_display.{k}')[2] & 7 for k in ('upper', 'lower')]
-        return [a if v == AUTO else v for v, a in zip(raw, auto)]
+        return [next(a for a in (auto[k], auto[1 - k]) if a != raw[1 - k]) if raw[k] == AUTO else raw[k] for k in (0, 1)]
 
     def cells(self, x0, y0, n, colour):
         """n glyphs of 3 x 5 cells of 2 x 2 pixels, read off the frame: every pixel of a cell the same, in the colour or black"""
@@ -405,11 +405,24 @@ def test_auto_follows_the_jack_and_the_toe_switch(make):
 
 
 def test_auto_on_one_side(make):
-    """Each setting has its own Auto; Off and a pedal set by hand stay as they are."""
+    """Beside Off or a pedal set by hand, Auto shows its own one of the pair, and the pair's other one when its own is set by hand."""
     for pedal3, active, up, low in AUTOS:
-        for upper, lower, shown in ((AUTO, OFF, [up, OFF]), (OFF, AUTO, [OFF, low]), (AUTO, EXP3, [up, EXP3]), (EXP1, AUTO, [EXP1, low])):
-            u = on_auto(make, pedal3, active, upper, lower)
-            assert u.shown == shown and u.px() == on_fixed(make, *shown)
+        for hand in (OFF, EXP1, EXP2, EXP3):
+            for upper, lower, shown in ((AUTO, hand, [low if hand == up else up, hand]), (hand, AUTO, [hand, up if hand == low else low])):
+                u = on_auto(make, pedal3, active, upper, lower)
+                assert u.shown == shown and shown[0] != shown[1], (pedal3, active, upper, lower)
+                assert u.px() == on_fixed(make, *shown)
+
+
+def test_auto_makes_way_as_the_toe_switch_turns(make):
+    """EXP 2 set by hand below, a pedal in the EXP 3 jack: the upper one is EXP 1 or, with the built-in pedal on EXP 1, EXP 3."""
+    u = on_auto(make, 1, 2, AUTO, EXP2)
+    assert u.shown == [EXP1, EXP2] and u.tick(20) == 0
+    u.m.u8(ACTIVE, 1)
+    assert u.tick(5) == 1
+    u.paint()
+    assert u.shown == [EXP3, EXP2] and u.px() == on_fixed(make, EXP3, EXP2)
+    assert u.tick(20) == 0
 
 
 def test_hand_set_pedals_ignore_the_jack(make):
