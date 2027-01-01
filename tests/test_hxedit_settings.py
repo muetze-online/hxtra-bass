@@ -271,17 +271,17 @@ def with_names():
 @mac
 def test_the_page_shows_the_instruments_names(window):
     first, got = window(a_unit(c105=0x12), 'refresh', 'name 0 P-Bass', catalog=with_names())
-    assert first['rows'] == ['Inst 6', '2', '1', 'Inst 1', 'Inst 2'] and first['names'] == NAMES and not first['writes']
-    assert got['rows'][3:] == ['P-Bass', 'Inst 2'] and got['names'] == ['P-Bass'] + NAMES[1:]
+    assert first['rows'] == ['Inst 6', '2', 'Inst 1', '1', 'Inst 2'] and first['names'] == NAMES and not first['writes']
+    assert got['rows'] == ['Inst 6', '2', 'P-Bass', '1', 'Inst 2'] and got['names'] == ['P-Bass'] + NAMES[1:]
 
 
 @mac
 def test_a_name_goes_to_the_unit_and_is_read_back(window):
     """The HX Stomp keeps the names in records of the same store: that these change is no other setting's change."""
     got = window(a_unit(), 'name 5 WMWMWMWM', 'name 5 WMWMWMWM', 'name 5  A /b', 'name 5 ', catalog=with_names())
-    assert got[0]['writes'] == ['4f:8105cf574d574d574d574d'] and got[0]['status'] == 'Instrument 6 is WMWMWMWM.'
+    assert got[0]['writes'] == ['2c:8105cf574d574d574d574d'] and got[0]['status'] == 'Instrument 6 is WMWMWMWM.'
     assert not got[1]['writes'] and got[2]['names'][5] in (' A /b', 'A /b') and not any(g['alert'] for g in got)
-    assert got[3]['writes'] == ['4f:8105cf2020202020202020'] and got[3]['status'] == 'Instrument 6 is Inst 6.' and got[3]['names'] == NAMES
+    assert got[3]['writes'] == ['2c:8105cf2020202020202020'] and got[3]['status'] == 'Instrument 6 is Inst 6.' and got[3]['names'] == NAMES
 
 
 @mac
@@ -317,7 +317,7 @@ def test_a_backup_without_names_leaves_them_and_one_with_names_says_what_it_coul
     assert 'names' not in json.loads(plain.read_text())
     got = window(a_unit(), 'name 0 Jazz', f'save {full}', f'restore {plain}', 'nameless', f'restore {full}', catalog=with_names())
     assert got[2]['names'][0] == 'Jazz' and not got[2]['writes'] and "names" not in got[2]['status']
-    assert got[3]['rows'][3:] == [None, None]
+    assert got[3]['rows'][2::2] == [None, None]
     assert got[4]['status'].endswith("The instruments' names are not as in the file.")
 
 
@@ -708,7 +708,7 @@ def test_instrument_page_in_the_units_order(unit, names):
     check_catalog(cat)
     page, = [p for p in cat['pages'] if any(i['name'] == LEVELS[0] for i in p['items'])]
     assert [i['name'] for i in page['items']] == names
-    assert cat['names'] == {'command': 0x4f, 'count': 7, 'characters': hs.NAME_CHARACTERS, 'records': list(range(33, 45)) if unit == 'stomp' else []}
+    assert cat['names'] == {'command': 0x2c, 'count': 7, 'characters': hs.NAME_CHARACTERS, 'records': list(range(33, 45)) if unit == 'stomp' else []}
     assert [i.get('instrument') for i in page['items']] == [None, *range(7), None] and page['items'][0]['instruments']
 
 

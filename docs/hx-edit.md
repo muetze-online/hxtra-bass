@@ -160,7 +160,7 @@ The window goes into HX Edit 3.82 only: it reaches into HX Edit's own objects, w
 
 It needs `pip install unicorn` and Apple's command line tools (`xcode-select --install`), because the window is compiled from `src/hxedit/settings_window.m` on your Mac and the list of settings is read out of your `.hxf` by running its menu code in an emulator. Without them the copy is made as before, without the window, and `patch` says why. A copy from the setup page and one for Windows don't have the window.
 
-`tools/hxedit_settings.py` adds the window as a library beside the program and one load command to the program (arm64 and x86_64). The window finds HX Edit's functions by name and sends the editor's own commands: `0x55` reads all settings, `0x19` writes one. For the instruments' names it uses a command HXtra adds, `0x4f` (`src/m4/inst_names_usb.inc`), which the unit keeps apart from its settings.
+`tools/hxedit_settings.py` adds the window as a library beside the program and one load command to the program (arm64 and x86_64). The window finds HX Edit's functions by name and sends the editor's own commands: `0x55` reads all settings, `0x19` writes one. For the instruments' names it uses a command HXtra adds, `0x2c` (`src/m4/inst_names_usb.inc`), which the unit keeps apart from its settings.
 
 ## Global settings in a backup
 

@@ -95,8 +95,8 @@ NEEDS = {
     # 2026-12-24 on both bases
     'long_press': dict(m4=1_664),
     'looper': dict(m4=208),
-    # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2026-12-23 on both bases
-    'inst_level': dict(m4=2_132),
+    # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2027-01-01 on both bases
+    'inst_level': dict(m4=2_468),
     # the settings' pages (patch_floor_menu): their texts, tables and titles behind segment 0 of Entry 0, 16 B a choice: every setting
     # of 2026-12-31 with virtual_test makes 2 704 B, the rest is for more
     'menu': dict(m4=3_000),

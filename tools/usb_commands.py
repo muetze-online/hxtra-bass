@@ -20,7 +20,7 @@ COMMANDS = (   # (command, the feature using it or None, what it does)
     (0x1f, 'hxedit_snapshots', "read preset with six snapshots, for that HX Edit's librarian: 4 under a number of ours"),
     (0x20, 'hxedit_snapshots', 'write preset from it, stored with a list of three and entries 4-6 under a key of ours: 5'),
     (0x26, 'hxedit_snapshots', 'the same with a name: 8'),
-    (0x4f, 'inst_level', 'the instruments\' names: read, set one (src/m4/inst_names_usb.inc; the Helix Floor has it under this number too)'),
+    (0x2c, 'inst_level', 'the instruments\' names: read, set one (src/m4/inst_names_usb.inc; the Helix Floor has it under this number too, where HX Unbound Floor has 0x4f)'),
     (0x65, 'more_snapshots', 'the snapshot banks: read, select 0..5, rename (src/m4/more_snapshots.s; HX Stomp only)'),
 )
 SEVERAL = ('hxedit_snapshots',)     # the features with more than one command: of() gives theirs, by_feature() and inc() are not for them

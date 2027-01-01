@@ -956,14 +956,12 @@ db:                                 @ (steps, out): "0.0dB", "+6.5dB", "-12.0dB"
 
 .ltorg
 .balign 4
-il_registered:                      @ behind the boot's registrations of the editor's commands, in place of the last one's call
-    push {r4, lr}
-    ldr r3, =REGISTER_LAST
+il_registered:                      @ the end of the boot's registrations of the editor's commands, in place of the last one's call, movs
+    ldr r3, =REGISTER_LAST          @ r0, #0 and the pop of r3 and lr
     blx r3
-    mov r4, r0
     bl nu_register
-    mov r0, r4
-    pop {r4, pc}
+    movs r0, #0
+    pop {r3, pc}
 
 .include "inst_names_usb.inc"       @ the command that reads and sets the names from the computer
 

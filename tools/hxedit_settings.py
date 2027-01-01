@@ -44,8 +44,8 @@ INST_LEVEL, THIS_PRESET = 0xf8, 0xe2            # HXtra's Instr. Level of instru
 
 
 # The names of the seven instruments: src/m4/inst_names_usb.inc's command in an image's Entry 0, from nu_number's loop on to the head of its
-# reply, with the addresses it uses between. An image before it has names only the unit's own editor changes
-NAMES_CODE = re.compile(re.escape(bytes.fromhex('14f8012b090241ea106142ea0020013bf6d17047')) + rb'.{12,20}\0\xda\0\x38\0{60}', re.S)
+# reply, with the addresses its file uses between (the HX Stomp's has more of them). An image before it has names only the unit's own editor changes
+NAMES_CODE = re.compile(re.escape(bytes.fromhex('14f8012b090241ea106142ea0020013bf6d17047')) + rb'.{4,200}\0\xda\0\x38\0{60}', re.S)
 INSTRUMENTS = 7
 NAME_CHARACTERS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_+=!@#$&()?:\'",./'   # the units' name editor's
 

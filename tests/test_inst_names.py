@@ -293,7 +293,7 @@ def test_the_command_is_registered_at_boot(unit):
     table = []
     unit.m.stub(usb_commands.REGISTER, lambda m: table.append((m.reg('r0'), struct.unpack('<3I', m.read(m.reg('r1'), 12)))))
     unit.call('nu_register')
-    assert table == [(0x4f, (MOD + unit.sym['nu_cmd'] | 1, il.NO_PARAMS | 1, 0))]
+    assert table == [(0x2c, (MOD + unit.sym['nu_cmd'] | 1, il.NO_PARAMS | 1, 0))]
 
 
 def test_the_computer_reads_and_sets_the_names(unit):
@@ -324,12 +324,12 @@ def test_the_numbers_may_have_any_width(unit, key, kind):
     assert unit.usb(b'\x81' + key + kind + b'Jazz    ')[2] == 'Jazz'
 
 
-@pytest.mark.parametrize('key', (b'\x07', b'\xff', b'\xcd\xff\xff', b'\xcf\0\0\0\x01\0\0\0\x02'))
+@pytest.mark.parametrize('key', (b'\x07', b'\x7f', b'\xcc\xff', b'\xcd\xff\xff', b'\xcf\0\0\0\x01\0\0\0\x02'))
 def test_any_other_instrument_only_reads(unit, key):
     assert unit.usb(b'\x81' + key + b'\xcfJazz    ') == DEFAULTS and not unit.unsaved()
 
 
-@pytest.mark.parametrize('params', (b'', b'\xc0', b'\x80', b'\x82\x01\x01\x02\x02', b'\x81', b'\x81\x01', b'\x81\x01\xcfJazz   ',
+@pytest.mark.parametrize('params', (b'', b'\xc0', b'\x80', b'\x82\x01\x01\x02\x02', b'\x81', b'\x81\x01', b'\x81\xff\xcfJazz    ', b'\x81\x01\xcfJazz   ',
                                     b'\x81\x01\xa4Jazz', b'\x81\xcd\x00', b'\x81\x01\xca\0\0\0\0', b'\x81\x01\xc0'))
 def test_a_parameter_of_another_form_is_refused(unit, params):
     assert unit.usb(params) == -3 and unit.names() == DEFAULTS and not unit.unsaved()

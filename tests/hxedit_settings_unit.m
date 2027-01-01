@@ -37,8 +37,8 @@ static int command(uint8_t cmd, NSData *params, uint32_t device, NSData **reply)
     if (busy.timeIntervalSinceNow > 0) early++;
     if (cmd == 0x55) { reads++; *reply = [unit copy]; return 0; }
     const uint8_t *p = params.bytes;
-    BOOL names = instruments && cmd == 0x4f;
-    if (cmd == 0x4f && !names) return ERR_REFUSED;
+    BOOL names = instruments && cmd == 0x2c;
+    if (cmd == 0x2c && !names) return ERR_REFUSED;
     if (names && p[1] >= 7) { *reply = name_bytes(); return 0; }
     NSMutableString *hex = [NSMutableString stringWithFormat:@"%02x:", cmd];
     for (NSUInteger i = 0; i < MIN(params.length, 12); i++) [hex appendFormat:@"%02x", ((const uint8_t *)params.bytes)[i]];

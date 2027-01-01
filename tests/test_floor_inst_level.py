@@ -19,6 +19,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
+import floor_images  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
@@ -559,7 +560,7 @@ STREAM, REQUEST, BYTES = 0x29f06000, 0x29f06800, 0x29f06901
 
 
 def commands(m):
-    """{command: its handler and check} as the boot registers them."""
+    """{command: its handler and check} as the boot registers them, in the function that has the last ones."""
     table = {}
 
     def register(m):
@@ -573,32 +574,39 @@ def commands(m):
 
 def usb(u, params):
     """The command as the editor service runs it -> the seven names it replies."""
-    handler, check = commands(u.m)[usb_commands.by_feature()['inst_level']]
-    sent = []
+    if not hasattr(u, 'commands'):                                  # the boot registers them once
+        u.commands, u.replies = commands(u.m), []
 
-    def reply(m):
-        n, = m.stack_args(1)
-        sent.append((m.reg('r0'), m.reg('r1'), m.reg('r2'), m.read(m.reg('r3'), n)))
-        m.reg('r0', 0)
-    u.m.stub(REPLY, reply)
+        def reply(m):
+            n, = m.stack_args(1)
+            u.replies.append((m.reg('r0'), m.reg('r1'), m.reg('r2'), m.read(m.reg('r3'), n)))
+            m.reg('r0', 0)
+        u.m.stub(REPLY, reply)
+    handler, check = u.commands[usb_commands.by_feature()['inst_level']]
     u.m.write(BYTES, params)
     u.m.write(REQUEST, struct.pack('<IIIH', BYTES, len(params), 0, 9))
     assert check == NO_PARAMS | 1 and u.m.call(check, 0, REQUEST) == 0 and u.m.call(handler, STREAM, REQUEST) == 0
-    (stream, seq, status, data), = sent
+    stream, seq, status, data = u.replies.pop()
+    assert not u.replies
     assert (stream, seq, status, data[:3]) == (STREAM, 9, 0, b'\xda\x00\x38') and len(data) == 59
     return [data[i:i + 8].rstrip(b'\0').decode() for i in range(3, 59, 8)]
 
 
 def test_command_beside_the_stocks_and_the_mirrors(m4emu, images):
-    stock, mirror = images[''], None
-    got = commands(machine(m4emu, stock))
-    assert len(got) == 112 and usb_commands.by_feature()['inst_level'] not in got
+    got = commands(machine(m4emu, images['']))
+    assert len(got) == 35 and usb_commands.by_feature()['inst_level'] not in got
     for names in CASES:
         mine = commands(machine(m4emu, images[names]))
         assert mine.pop(usb_commands.by_feature()['inst_level']) and mine == got
     data = kp.load_l6ia_from_any(os.environ['HELIX_FLOOR_HXF'])[0]
-    mirror = commands(machine(m4emu, kp.get_entry_swapped(fm.patch(il.patch(data, log=lambda *_: None), log=lambda *_: None), 0)))
-    assert set(mirror) == set(got) | {0x4f, 0x50, 0x51, 0x52}
+    both = fm.patch(il.patch(data, log=lambda *_: None), log=lambda *_: None)[0]
+    assert set(commands(machine(m4emu, kp.get_entry_swapped(both, 0)))) == set(got) | {0x2c, 0x50, 0x51, 0x52}
+
+
+def test_command_beside_hx_unbound_floors(m4emu, images):
+    """The base with NAM registers commands of its own after ours: a number both had would be its."""
+    theirs, ours = (set(commands(machine(m4emu, floor_images.entry0('unbound', f)))) for f in ('', 'inst_level'))
+    assert ours == theirs | {usb_commands.by_feature()['inst_level']} and theirs - set(commands(machine(m4emu, images['']))) == {0x4f, 0x50, 0x51, 0x52}
 
 
 def test_names_from_the_computer(m4emu, entry):
