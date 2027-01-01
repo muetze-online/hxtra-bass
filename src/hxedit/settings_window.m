@@ -462,6 +462,7 @@ static NSString *error_text(int rc, NSString *device) {
 @property NSDictionary *catalog;
 @property NSData *all;                                              // the unit's last answer
 @property NSArray<NSString *> *names;                               // the instruments', read with it; nil: the unit gives none
+@property int nameless;                                             // the error it gave instead, 0: none
 @property NSMutableDictionary<NSNumber *, NSString *> *waiting;      // names typed that are not on the unit yet
 @property NSWindow *window;
 @property NSTableView *pages;
@@ -612,8 +613,9 @@ static NSString *error_text(int rc, NSString *device) {
     }
     int rc = read_all(self.deviceID, all);
     NSArray *names = nil;
-    if (rc >= 0 && self.catalog[@"names"]) name_command(self.deviceID, self.catalog, 0, nil, &names);
+    self.nameless = rc >= 0 && self.catalog[@"names"] ? name_command(self.deviceID, self.catalog, 0, nil, &names) : 0;
     self.names = names;
+    if (self.nameless == ERR_LATE || self.nameless == ERR_OFFLINE || self.nameless == ERR_DEVICE) rc = self.nameless;      // the unit is at it or gone
     self.late = rc == ERR_LATE;
     if (self.late) [self keepQuiet:rest_late];
     return rc;
@@ -767,7 +769,8 @@ static NSString *error_text(int rc, NSString *device) {
                 f.action = @selector(named:);
                 f.enabled = all && self.names;
                 f.tag = n;
-                if (all && !self.names) f.toolTip = @"The unit's firmware does not give its names: it is older than this copy.";
+                if (all && !self.names) f.toolTip = self.nameless == ERR_REFUSED ? @"The unit's firmware does not give its names: it is older than this copy."
+                                                                                 : error_text(self.nameless, self.device);
                 [f.cell setSendsActionOnEndEditing:YES];
                 control = [NSStackView stackViewWithViews:@[b, [NSTextField labelWithString:@"Name"], f]];
             }
@@ -852,7 +855,7 @@ static NSString *error_text(int rc, NSString *device) {
     if (self.resting) return NO;
     NSData *before = nil;
     int rc = [self read:&before];
-    if (rc >= 0 && !self.names) rc = ERR_OLD;
+    if (rc >= 0 && !self.names) rc = self.nameless == ERR_REFUSED ? ERR_OLD : self.nameless;
     if (rc >= 0 && ![self safetyCopy:before]) return NO;
     if (rc >= 0) rc = [self rest:rest_one after:^{ NSArray *now; return name_command(self.deviceID, self.catalog, n, name, &now); }];
     int back = rc;

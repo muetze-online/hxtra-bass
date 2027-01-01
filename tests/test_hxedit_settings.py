@@ -414,6 +414,42 @@ def test_a_name_refused_drops_those_that_wait(window):
     assert got[-1]['names'] == NAMES and got[-1]['rows'][2] == 'Inst 1' and 'Instrument' not in got[-1]['status']
 
 
+OFFLINE, DEVICE, LATE, START, REFUSED = -20000, -19999, -28, -116, -21      # the window's and the unit's errors
+
+
+@mac
+def test_names_the_unit_gives_too_late_leave_it_alone(window):
+    """It may still be at the question, as after a change it never confirmed: the fixture counts one asked too early."""
+    late, front, asked = window(a_unit(), f'unnamed {LATE} 1', 'refresh', 'front', 'refresh', catalog=with_names())
+    assert 'has not said that it is done' in late['status'] and late['values'] == [None] * 3 and late['reads'] == front['reads'] == 1
+    assert asked['names'] == NAMES and asked['status'] == 'A change is on the unit at once.'
+
+
+@mac
+def test_names_lost_with_the_unit_are_asked_for_again(window):
+    """It went between the settings and the names. After a change the window waits for it, as it does for the settings."""
+    gone, back = window(a_unit(), f'unnamed {OFFLINE} 1', 'refresh', 'refresh', catalog=with_names())
+    assert gone['status'] == 'No unit connected.' and not gone['tip'] and back['names'] == NAMES
+    got, = window(a_unit(), f'unnamed {OFFLINE} 1', 'set 1 0 1', catalog=with_names())
+    assert got['status'] == 'No unit connected.' and not got['writes']
+    got, = window(a_unit(), 'lose 3', 'set 1 0 1', catalog=with_names())
+    assert got['status'] == 'Pad is set.' and got['names'] == NAMES
+    got, = window(a_unit(), f'unnamed {DEVICE} 1', 'refresh', catalog=with_names())
+    assert got['status'].startswith('The connected unit is not the Test')
+
+
+@mac
+def test_why_the_names_are_missing_is_said(window):
+    """Only a unit that refuses the command has an older firmware. The settings are there either way."""
+    shown, old, starting, broken, again = window(a_unit(), 'refresh', f'unnamed {REFUSED} 1', 'refresh', f'unnamed {START} 1', 'refresh',
+                                                 'unnamed -5 1', 'refresh', 'refresh', catalog=with_names())
+    assert not shown['tip'] and not again['tip'] and again['names'] == NAMES
+    assert old['tip'] == "The unit's firmware does not give its names: it is older than this copy."
+    assert 'still starting up' in starting['tip'] and 'older' not in starting['tip'] and broken['tip'].endswith('(error -5).')
+    for got in (old, starting, broken):
+        assert got['names'] == [] and got['rows'][2::2] == [None, None] and None not in got['values'] and got['status'].startswith('A change is')
+
+
 @mac
 def test_a_backup_holds_the_names(window, tmp_path):
     f, stores = tmp_path / 'all.hxglobals', a_unit(c105=3)
