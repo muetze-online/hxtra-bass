@@ -299,9 +299,10 @@ def _titles(unit, category, page):
 
 
 def catalog_of(entry0, params, layout):
-    """The settings of an image as {'device', 'device_id', 'floats', 'pages': [{'title', 'items': [...]}], 'containers'}. An item has
-    'id', 'name', 'type', 'min', 'max', 'default' and, but for a float, 'choices' [[value, text], ...], else 'unit'. One in bits of a
-    record also has 'field' [record, first bit, bits], 'reads' (the value of each stored number) and 'stores' (of each choice)."""
+    """The settings of an image as {'device', 'device_id', 'floats', 'pages': [{'title', 'items': [...]}], 'containers',
+    'float_or_int' (the records that are a float until HXtra stores in them)}. An item has 'id', 'name', 'type', 'min', 'max', 'default'
+    and, but for a float, 'choices' [[value, text], ...], else 'unit'. One in bits of a record also has 'field' [record, first bit,
+    bits], 'reads' (the value of each stored number) and 'stores' (of each choice)."""
     unit = Unit(entry0, layout)
     io = _io_limits(unit, params)
     last = layout.last if layout.last < 0x100 else unit.read(layout.last, 1)[0]
@@ -336,7 +337,8 @@ def catalog_of(entry0, params, layout):
             page['items'][at:at] = [{**like, 'id': 0, 'name': name, 'field': [cid, first, like['field'][2]]}
                                     for cid, first, name, sid in layout.extra if sid == like['id']]
     return {'device': layout.device, 'device_id': layout.device_id, 'floats': layout.floats,
-            'pages': [p for p in pages if p['items']], 'containers': _containers(pages)}
+            'pages': [p for p in pages if p['items']], 'containers': _containers(pages),
+            'float_or_int': list(layout.containers) if layout.floats else []}
 
 
 def _item(unit, sid, io):
@@ -501,13 +503,13 @@ def prepared(program):
 
 def install(program, resources, image):
     """Give the copy with PROGRAM and RESOURCES the window for IMAGE. All of it or nothing: raises SettingsError before it writes."""
+    from hxedit_rows import replace_file
     new = prepared(program)
     names = json.dumps(catalog(image), ensure_ascii=False)
     build(os.path.join(os.path.dirname(program), LIBRARY))
     with open(os.path.join(resources, CATALOG), 'w', encoding='utf-8') as f:
         f.write(names)
-    with open(program, 'wb') as f:
-        f.write(new)
+    replace_file(program, new)
 
 
 def installed(program, resources):

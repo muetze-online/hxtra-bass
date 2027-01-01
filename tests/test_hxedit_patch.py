@@ -1285,6 +1285,57 @@ def test_unhide_leaves_models_stock_lists(app, monkeypatch):
     assert patch(app)['unhide'] == {}
 
 
+def test_a_run_that_breaks_off_leaves_a_copy_that_says_so(app, monkeypatch):
+    """Half patched, the copy takes no second run for a finished one, whichever image it is for, and check names it."""
+    def breaks(*a, **k):
+        raise OSError('disk full')
+    with monkeypatch.context() as m:
+        m.setattr(hp, 'patch_rows', breaks)
+        with pytest.raises(OSError):
+            patch(app)
+    marker = json.loads((app / 'Contents' / 'Resources' / hp.MARKER).read_text())
+    assert marker['unfinished'] is True
+    with pytest.raises(hp.PatchError, match='half patched'):
+        patch(app)
+    assert any('half patched' in b for b in hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf')))
+
+
+def test_a_finished_copy_is_not_unfinished(app):
+    patch(app)
+    assert 'unfinished' not in json.loads((app / 'Contents' / 'Resources' / hp.MARKER).read_text())
+
+
+def test_a_copy_that_could_not_be_signed_is_no_finished_one(app, monkeypatch):
+    """The note is written before the signing, which seals it. When the signing fails, a second run does not take the copy for
+    patched with nothing left to do."""
+    def run(cmd, **k):
+        if cmd[0] == 'codesign':
+            raise subprocess.CalledProcessError(1, cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+    d = app.parent
+    with monkeypatch.context() as m:
+        m.setattr(hp.sys, 'platform', 'darwin')
+        m.setattr(hp.subprocess, 'run', run)
+        with pytest.raises(subprocess.CalledProcessError):
+            hp.patch_app(str(app), str(d / 'image.hxf'), str(d / 'stock.hxf'), sign=True, log=lambda *a: None)
+    assert json.loads((app / 'Contents' / 'Resources' / hp.MARKER).read_text())['unfinished'] is True
+    with pytest.raises(hp.PatchError, match='half patched'):
+        patch(app)
+
+
+def test_check_names_a_half_patched_copy_whose_catalog_is_cut(app, monkeypatch):
+    """The catalog files are written in place: a run that broke off in one leaves it cut, and check still says what the copy is."""
+    def breaks(*a, **k):
+        raise OSError('disk full')
+    with monkeypatch.context() as m:
+        m.setattr(hp, 'patch_rows', breaks)
+        with pytest.raises(OSError):
+            patch(app)
+    defs = app / 'Contents' / 'Resources' / 'HelixModelDefs.bin'
+    defs.write_bytes(defs.read_bytes()[:len(defs.read_bytes()) // 2])
+    assert any('half patched' in b for b in hp.check(str(app), str(app.parent / 'image.hxf'), str(app.parent / 'stock.hxf')))
+
+
 def test_rows_noted(app, monkeypatch):
     """An image that takes both block rows: the state is noted, and a copy from before that is told to be made anew."""
     monkeypatch.setattr(hp, 'takes_rows', lambda hxf: True)
@@ -1503,6 +1554,8 @@ def test_probe_counts_the_writes_before_it(forty, monkeypatch, capsys):
     assert forty(False)[0] == 2 and 'Restart the unit' in capsys.readouterr().err
     monkeypatch.setenv('FAKE_WRITES', 'no limit')
     assert forty(False)[::2] == (0, 40)
+    monkeypatch.setenv('FAKE_WRITES', 'remaining: 5')            # not as this reads it: not taken for no limit
+    assert forty(False)[::2] == (2, 0) and "cannot read" in capsys.readouterr().err
 
 
 def test_probe_stops_at_the_write_limit_and_reports_the_rest_as_not_tested(forty, capsys):

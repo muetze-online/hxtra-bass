@@ -50,7 +50,7 @@ import plistlib
 import re
 import struct
 
-from hxedit_rows import ARCH, ARM64, PRESET, WHERE, X86_64, Code, RowsError, _m, _pe, arches
+from hxedit_rows import ARCH, ARM64, PRESET, WHERE, X86_64, Code, RowsError, _m, _pe, arches, replace_file
 
 STOMP, THREE, SIX = 0x210006, 3, 6
 GET, SET = (0x16, 0x13), (0x15, 0x1d)                       # (stock, for the Stomp), as in tools/usb_commands.py
@@ -489,8 +489,7 @@ def patch_file(path, write=True):
         return f'not a program this knows ({e})'
     left = [f'{a} ({WHERE[a]}): {w}' for a, w in why.items() if w]
     if write and len(left) < len(why):
-        with open(path, 'wb') as f:
-            f.write(new)
+        replace_file(path, new)
     if not left:
         return 'six'
     done = ', '.join(f'{a} ({WHERE[a]})' for a, w in why.items() if not w)
@@ -507,8 +506,7 @@ def patch_copy(path, nib, write=True):
     data = _read(nib)
     new, why = (data, 'no MainMenu.nib') if data is None else menu(data)
     if write and new != data:
-        with open(nib, 'wb') as f:
-            f.write(new)
+        replace_file(nib, new)
     return said + (f'; the menu bar lists 1: to 3: ({why})' if why else '')
 
 

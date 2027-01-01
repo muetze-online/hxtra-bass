@@ -20,11 +20,13 @@ import floor_images as im  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
+import patch_floor_breathing_line as bl  # noqa: E402
 import patch_floor_update_screen as us  # noqa: E402
 import test_floor_bpm as tfb  # noqa: E402
 from floor_images import machine  # noqa: E402
 
 pytestmark = pytest.mark.firmware
+PANEL = 0x28090090                              # the stock's paint of the block panel
 VIEW = 0x29f03000                               # as test_floor_bpm's stock paint expects it
 HOME = 'dsp_meter,bpm,gr,preset_color,breathing_line,long_press,inst_level,overload_guard,io_meter,exp_display,label_color'
 CASES = {'bpm': 'bpm', 'home': HOME}
@@ -105,6 +107,21 @@ def test_tempo_on_the_update_screen(m4emu, base):
     assert pixels('bpm', 1) == drawn                            # Gegenprobe: the fault
     assert pixels('bpm,update_screen', 0) == drawn
     assert pixels('bpm,update_screen', 1) == 0
+
+
+@pytest.mark.parametrize('names', ['gr', 'breathing_line', 'gr,breathing_line', None])
+def test_the_panel_paint_asks_for_the_flag_itself(m4emu, base, names):
+    """GR Meter and Breathing Line have no check of their own: they draw behind the panel's paint, from the one call in the stock's
+    0x28090090, which that skips with the flag set. Run from its start, so a feature put before the stock's check shows here."""
+    e0 = im.entry0(base, (names or im.every(base)) + ('' if names is None else ',update_screen'))
+    assert im.target(e0, bl.PAINT_SITE) & ~1 != bl.PANEL_PAINT
+    m = machine(m4emu, e0)
+    m.stub(im.target(e0, bl.PAINT_SITE))
+    for flag, runs in ((0, 1), (1, 0)):
+        m.log.clear()
+        m.u8(us.FLAG, flag)
+        m.call(PANEL, tfb.FB)
+        assert len(m.calls(im.target(e0, bl.PAINT_SITE))) == runs, flag
 
 
 @pytest.mark.parametrize('name', ['stock', 'unbound'])

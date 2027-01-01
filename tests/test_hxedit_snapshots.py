@@ -398,7 +398,7 @@ def test_entries_4_to_6_the_parser_refuses_leave_bank_b_and_are_cut(six):
 
 
 @pytest.mark.parametrize('count, cut', [(b'\x96', b'\x93'), (b'\xdc\x00\x09', b'\xdc\x00\x03'), (b'\xdc\x01\x04', b'\xdc\x00\x03'),
-                                        (b'\x9f', b'\x93')])
+                                        (b'\x9f', b'\x93'), (b'\xdc\x00\x10', b'\xdc\x00\x03'), (b'\xdc\x00\xff', b'\xdc\x00\x03')])
 def test_a_broken_list_longer_than_three_never_reaches_the_parser_as_it_is(six, count, cut):
     """A list that claims more entries than the data holds, or a count above 255 whose low byte the parser would take: the count
     becomes three, so the parser reads three entries at most and stops at what follows (the stand-in refuses a longer list)."""
