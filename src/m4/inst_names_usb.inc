@@ -2,7 +2,8 @@
 @ HX Edit's editor service gets one more command, CMD. Its parameter is MessagePack {instrument 0..6: name}, the name's eight
 @ characters as one number, the first its highest byte (HX Edit hands a command numbers only); 0 or blanks are the default name.
 @ With any other instrument it only reads. The reply is all seven names either way, {0x66: seq, 0x67: 0, 0x68: str 56}, eight
-@ characters each and 0s behind a shorter one, so a write shows what the unit took.
+@ characters each and 0s behind a shorter one, so a write shows what the unit took: a blank for each character the unit's own editor
+@ lacks, as the HX Stomp's records can hold no other.
 @ The file that includes it has nu_put (instrument, eight characters), which takes a name as the unit's own editor does, and
 @ nu_get (instrument, out nine bytes), and defines INSTRUMENTS, REGISTER, NO_PARAMS and SEND.
 .include "usb.inc"                  @ CMD: the feature's line in tools/usb_commands.py
@@ -51,6 +52,23 @@ nu_cmd:                             @ r0 the stream, r1 the request {its bytes, 
     rev r1, r1
     rev r0, r0
     strd r1, r0, [sp, #8]
+    add r4, sp, #8
+    adr.w r5, nu_set
+    movs r2, #7
+3:  ldrb r0, [r4, r2]
+    subs r0, #' '
+    cmp r0, #0x60
+    bhs 4f
+    lsrs r1, r0, #5
+    ldr.w r1, [r5, r1, lsl #2]
+    and r0, r0, #31
+    lsrs r1, r0
+    lsls r1, r1, #31
+    bne 5f
+4:  movs r0, #' '
+    strb r0, [r4, r2]
+5:  subs r2, #1
+    bpl 3b
     mov r0, r6
     add r1, sp, #8
     bl nu_put
@@ -104,6 +122,8 @@ nu_number:                          @ the next number, of any width: r0 its low 
 
 .ltorg
 .balign 4
+nu_set:                             @ a bit for each character of the unit's editor, from ' ' on (CHAR_SET in tools/features/inst_level.py)
+    .word 0xa7fffbdf, 0x87ffffff, 0x07fffffe
     .byte 0, NU_STR16, 0, NU_CHARS
 nu_names:                           @ the reply's, and nu_get's ninth byte of the last
     .space NU_CHARS + 4

@@ -318,6 +318,22 @@ def test_a_name_from_the_computer_survives_a_power_cycle(unit, m4emu):
     assert after.usb(READ) == DEFAULTS[:4] + ['Jazz 5'] + DEFAULTS[5:]
 
 
+def test_a_character_the_units_editor_lacks_is_a_blank(unit, m4emu):
+    """The records keep the editor's 81 characters only: any other would be on the page until the next start, and a blank from then on."""
+    for c in range(0x100):
+        name = bytes((0x41, c, 0x42, 0x20, 0x20, 0x20, 0x20, c))
+        got = unit.usb(b'\x81\x03\xcf' + name)[3]
+        assert got == ''.join(chr(b) if b in il.CHAR_SET else ' ' for b in name).rstrip(' ') == unit.name(3), hex(c)
+    assert unit.usb(b'\x81\x03\xcf' + b'*' * 8) == DEFAULTS and unit.unsaved()
+    got = unit.usb(b'\x81\x03\xcfK\xf6l*;[~_')
+    unit.call('in_save')
+    after = Unit(m4emu)
+    for i, r in enumerate(unit.records()):
+        after.m.write(FIRST + 40 * i, r)
+    after.call('in_loaded')
+    assert after.usb(READ) == got == DEFAULTS[:3] + ['K l    _'] + DEFAULTS[4:]
+
+
 @pytest.mark.parametrize('key', (b'\x02', b'\xcc\x02', b'\xcd\x00\x02', b'\xce\0\0\0\x02', b'\xcf' + bytes(7) + b'\x02', b'\xd3' + bytes(7) + b'\x02'))
 @pytest.mark.parametrize('kind', (b'\xcf', b'\xd3'))
 def test_the_numbers_may_have_any_width(unit, key, kind):

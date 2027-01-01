@@ -622,3 +622,10 @@ def test_names_from_the_computer(m4emu, entry):
     again = Named(m4emu, entry, flash)
     assert again.names() == SEVEN == usb(again, b'\x81\x7f\x00')
     assert usb(again, b'\x81\x01\x00') == ['P-Bass', 'Inst 2'] + SEVEN[2:] and again.text(il.ACTIVE) == 'P-Bass'
+
+
+def test_a_character_the_units_editor_lacks_is_a_blank(m4emu, entry):
+    """From the computer; the unit's own editor has none of them, and could not put its cursor on one."""
+    u = Named(m4emu, entry, Flash())
+    assert usb(u, b'\x81\x01\xcfK\xf6l*;[~_')[1] == 'K l    _' and u.names()[1] == 'K l    _'
+    assert usb(u, b'\x81\x01\xcf\x7f\x80\xff\x1f*;[~') == DEFAULTS
