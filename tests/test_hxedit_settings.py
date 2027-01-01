@@ -319,7 +319,7 @@ def test_a_name_the_unit_cannot_show_is_not_sent(window, name):
 @mac
 def test_names_typed_one_after_the_other_all_arrive(window):
     """The unit takes a second for each and the page is drawn anew after it: what is typed meanwhile stays, and nothing half typed is sent."""
-    got = window(a_unit(c105=0x12), 'refresh', 'tab 0', 'keys P-Bass', 'tab 1', 'keys Ja', 'wait 2.5', 'keys zz', 'tab 0', 'keys Fretless', 'tab 1',
+    got = window(a_unit(c105=0x12), 'refresh', 'tab 0', 'keys P-Bass', 'tab 1', 'keys Ja', 'settle', 'keys zz', 'tab 0', 'keys Fretless', 'tab 1',
                  'tab 9', 'settle', catalog=with_names())
     assert got[5]['typing'] == [1, 'Ja'] and got[5]['names'] == ['P-Bass'] + NAMES[1:]
     assert got[6]['typing'] == [1, 'Jazz'] and got[7]['typing'] == [0, 'P-Bass'] and got[-1]['typing'] == []
