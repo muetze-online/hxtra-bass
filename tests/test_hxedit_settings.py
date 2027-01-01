@@ -35,7 +35,8 @@ def packed(name, cid, first, bits, xor=0, choices=None):
 
 
 def a_catalog(floats):
-    return dict(device='Test', device_id=1, floats=floats, containers={'105': 0, '114': 5}, pages=[
+    return dict(device='Test', device_id=1, floats=floats, image='this.hxf', containers={'105': 0, '114': 5},
+                float_or_int=[105, 110, 114] if floats else [], pages=[
         dict(title='Stock', items=[item(150, 'Pad', 'bool', 0, 1, 0), item(190, 'Trim', 'float', -60.0, 18.0, 0.0),
                                    item(20, 'Channel', 'int', 0, 300, 0), item(33, 'Tuning', 'int', -300, 300, 0)]),
         dict(title='HXtra', items=[packed('A', 105, 0, 4), packed('B', 105, 4, 6, 0, range(-30, 31)), packed('C', 114, 0, 3, 5)])])
@@ -271,6 +272,47 @@ def test_restore_of_a_record_without_hxtra_values_writes_the_defaults(window, tm
 
 
 @mac
+def test_a_record_that_is_float_0_holds_its_bits(window):
+    """The unit's start makes an int of every whole float but 1 in such a record (src/m4/virtual_settings.s), of 0 too."""
+    got, = window(a_unit(c114=0.0, c105=5.0), 'show 1 /dev/null')
+    assert got['values'] == [5, 0, 5]
+
+
+def backup(stores, **more):
+    return json.dumps({'format': 'hxtra global settings 1', 'device': 'Test', 'settings': base64.b64encode(pack(stores)).decode(), **more})
+
+
+@mac
+def test_restore_takes_an_int_for_a_float_in_the_units_records_only(window, tmp_path):
+    """Which records may be either comes from the catalog, also for one no setting of this build lies in."""
+    f = tmp_path / 'all.hxglobals'
+    f.write_text(backup(a_unit(c110=7)))
+    got, = window(a_unit(c110=1.0), f'restore {f}')
+    assert (2, 110, int, 7) in unpack(got['unit']) and not got['alert']
+    f.write_text(backup(a_unit(c106=7)))
+    got, = window(a_unit(c106=1.0), f'restore {f}')
+    assert 'Setting 106' in got['alert'] and not got['writes']
+    f.write_text(backup(a_unit(c105=5, c114=5, c110=7)))
+    got, = window(a_unit(c105=5, c114=5, c110=1.0), f'restore {f}', floats=False)
+    assert 'Setting 110' in got['alert'] and not got['writes']
+
+
+@mac
+def test_restore_says_the_file_is_from_another_build(window, tmp_path):
+    stores, f = a_unit(c105=0x3f5), tmp_path / 'all.hxglobals'
+    f.write_text(backup(stores, image='older.hxf'))
+    got, = window(stores, f'restore {f}')
+    assert got['status'].startswith('Restored') and got['status'].endswith('The file is from another build (older.hxf).')
+    f.write_text(backup({**stores, 0: {**stores[0], 150: True}}, image='older.hxf'))
+    got, = window(stores, 'refuse -21', f'restore {f}')
+    assert got['alert'].endswith(': 150. The file is from another build (older.hxf).')
+    for same in ({'image': 'this.hxf'}, {'image': ''}, {'image': 3}, {}):
+        f.write_text(backup(stores, **same))
+        got, = window(stores, f'restore {f}')
+        assert got['status'].startswith('Restored') and 'another build' not in got['status']
+
+
+@mac
 def test_restore_takes_a_rounded_float_for_the_same(window, tmp_path):
     stores, f = a_unit(), tmp_path / 'all.hxglobals'
     stores[1][190] = 0.029996931552886963                                                   # as an HX Stomp gave them, before and after
@@ -498,6 +540,7 @@ def check_catalog(cat):
     items = [i for p in cat['pages'] for i in p['items']]
     ids = [i['id'] for i in items if i['id']]
     assert len(items) > 30 and len(set(ids)) == len(ids) and all(p['title'] and p['items'] for p in cat['pages'])
+    assert not cat['floats'] or {int(c) for c in cat['containers']} <= set(cat['float_or_int'])
     used = {}
     for i in items:
         assert i['name'] and i['type'] in ('bool', 'int', 'float') and i['min'] <= i['default'] <= i['max']
