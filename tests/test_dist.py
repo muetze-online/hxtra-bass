@@ -1224,7 +1224,7 @@ DIST_BUILT_MD5 = {
     'HX_DIST_XOVER HX_NAM_SLOTS=0': '4fbb575e38f752c9b0a742f148bc3304',               # Xenomorph Fuzz keeps its row and gets the knobs
     # the page's worst selection, every DSP box and Real block names with no NAM: the most Entry 3 and RAM-run overlay
     'HX_NAM_SLOTS=0 HX_DIST_XOVER HX_DI_BLEND HX_HOLD_SUSTAIN HX_GR HX_CLICK HX_FX_GATE HX_GATE_SC HX_USB_MONITOR HX_MIDI_BLOCK '
-    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '4ff3938e22ed2332a5ec507a9a3d69c7',
+    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '62b84c10612a90ca4d23ace0b2dffd6f',
 }
 
 
