@@ -18,8 +18,11 @@ import patch_amp as pa
 import patch_phones
 import setting_ids
 from features import phones_block as pb
+from features import usb_monitor as um
 from firmware import assert_virtual, built_e0, built_modules, chain_at
 from test_metronome import assert_hooks_name_the_metronome
+from test_usb_monitor import FLOAT, SCTX, T34_HANDLE, Built
+from test_usb_monitor import PCTX as BUILT_PCTX
 
 ROOT = Path(__file__).resolve().parent.parent
 MODS = features.load()
@@ -40,7 +43,7 @@ class Phones:
     def __init__(self, m4emu, usb=False):
         key = 'pb+um' if usb else 'pb'
         if key not in _code:
-            inc = f'.equ UM_RESEND, {UM_RESEND | 1:#x}\n' if usb else '@ no USB monitoring\n'
+            inc = f'.equ UM_RESEND, {UM_RESEND | 1:#x}\n' if usb else um.guard_inc(um.STOMP)
             _code[key] = m4emu.assemble('src/m4/phones_block.s', MODS, IDS, virt_set=VIRT_SET, inc={'phones_block.inc': inc})
         code, self.sym = _code[key]
         self.m = m4emu.M4(code, MOD)
@@ -221,8 +224,30 @@ def test_firmware(usb):
     assert_virtual(built_e0(env, MODS), pb, pb.SETTINGS[0])
 
 
+@pytest.mark.firmware
+@pytest.mark.parametrize('before, after', [(-15.0, -15.0), (9985.0, 0.0)])
+def test_built_io_init_keeps_usb_in_1_2_trim(m4emu, before, after):
+    """A build with the Phones block alone: its mode word is the last value the app's usbInGain0_1 got, which the I/O store's init
+    copies into USB In 1/2 Trim's record. The record keeps its value from before; a code word already there (9985.0, read on the unit
+    with the build before trim_guard.inc) becomes 0 dB."""
+    b = Built(m4emu, 'HX_PHONES_BLOCK')
+    assert b.init() == 0
+    m = b.modules['src/m4/phones_block.s']
+    b.m.map(DATA, 0x4000)
+    b.m.u32(CTX + 0xc, BUILT_PCTX - 4)
+    b.m.u32(APP + 0xac8, INST)
+    b.put(TRIM_ID, FLOAT, -15.0)
+    b.sent.clear()
+    b.m.call(m['phones_block_dest_before'], CTX, APP, 0, 1)
+    b.m.call(m['phones_block_dest_after'], 0)
+    assert b.sent == [(T34_HANDLE, FLOAT, 4985.0)], 'Main L/R: K = 5, and the word stays the last value'
+    b.put(TRIM_ID, FLOAT, before)
+    assert b.m.call(um.IO_INIT, SCTX) == 0
+    assert b.value(TRIM_ID) == (FLOAT, after)
+
+
 PHONES_BUILT_MD5 = {
-    'HX_PHONES_BLOCK': '0d105fe954394b03fd1c20eed73f384f',
+    'HX_PHONES_BLOCK': 'fbd3f69fe467e3923daf52b2c948b741',
     'HX_PHONES_BLOCK HX_USB_MONITOR': 'a628491f1fa274744517a4d72472a0b0',
     'HX_PHONES_BLOCK HX_MIDI_BLOCK HX_CLICK HX_FX_GATE HX_GATE_SC HX_GR HX_USB_MONITOR HX_NAM_SLOTS=2': '2afc981311aa3b6baaab07e9f5acbc5c',  # every DSP option
 }
