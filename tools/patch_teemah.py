@@ -226,8 +226,8 @@ class Blob:
                     yield n[0]
 
     def listener_keys(self):
-        """pm offsets of the path word in every listening node's key (op 0x2: {1, path, output}), nested maps'
-        included: a member's output, such as a gate's follower, named by its path as a writer names its target. Told
+        """pm offsets of the path word in every listening node's key (op 0x2: {1, path, n}), nested maps'
+        included: a member that reports, such as a gate's follower, named by its path as a writer names its target. Told
         by the relocation stock has on that word (all 136 stock nodes); a key of plain numbers (Auto-Gain's, patch_dist)
         has none."""
         reloc = {o for _, r, o in self.reloc if r == 'pm'}
