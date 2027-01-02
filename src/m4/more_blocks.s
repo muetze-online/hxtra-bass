@@ -2634,12 +2634,13 @@ mb_added:                           @ after a block is set on a cell (0x28e0fba0
     mla r0, r4, r0, r6
     ldr r0, [r0]
     cbz r0, 9f                      @ nothing landed there
-    ldr r3, =SLOT_MODEL + SLOT_CAT_A
-    ldrb r0, [r3, r4]
+    mov r0, r4                      @ row A from the DSP model's records, as mb_hx_move: HX Edit may have set a block on A(k) just
+    bl record_taken                 @ before this one on B(k), which the slot model does not show until the UI task reads it again
     mov r7, r4
     cbz r0, 4f
     movs r7, #0                     @ the first empty row-A cell
-1:  ldrb r0, [r3, r7]
+1:  mov r0, r7
+    bl record_taken
     cbz r0, 4f
     adds r7, #1
     cmp r7, #8

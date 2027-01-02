@@ -1304,12 +1304,14 @@ def test_path_knob_shows_the_selected_blocks_row(patched, selected, row):
 
 
 
-def added(patched, ident, row_b, split=0, check=0, row_a=tuple(range(8)), on=1):
-    e0, m = patched
-    emu = fresh(e0, m, on=on)
+def added(patched, ident, row_b, split=0, check=0, row_a=tuple(range(8)), on=1, shown=None):
+    """row_a: the columns whose row-A record in the DSP model holds a block; shown: those the slot model shows, the same unless
+    the UI task has not followed yet."""
+    emu, m, _ = hx_guard(patched, set(row_a) | {8 + k for k in row_b})
+    emu.setting = on
     emu.uc.mem_write(SERIAL_PATH, b'\0' * 0x6484)
     emu.uc.mem_write(MODEL, b'\0' * 0xa0)
-    for k in row_a:
+    for k in row_a if shown is None else shown:
         emu.w8(MODEL + 0x37 + k, 5)
     emu.w8(SERIAL_PATH + 1, split)
     for k in row_b:
@@ -1333,6 +1335,15 @@ def test_a_block_added_on_row_b_with_no_split_goes_away_and_back(patched, ident,
     assert added(patched, ident, row_b, row_a=row_a) == LOCKED + [
         ('check', ENGINE_ID, ident), ('move', ENGINE_ID, ident, there),
         ('check', ENGINE_ID, there), ('move', ENGINE_ID, there, ident), ('pick', ident, 0)] + UNLOCKED
+
+
+@pytest.mark.parametrize('ident, row_b, row_a, shown, there', [
+    (12, (1,), (1,), (), 1), (12, (1,), (0, 1), (), 3), (12, (1,), (0, 1), (1,), 3), (12, (1,), tuple(range(8)), (), 11),
+    (12, (1,), (), (1,), 2)])
+def test_a_block_added_on_row_b_goes_by_the_blocks_themselves_not_the_slot_model(patched, ident, row_b, row_a, shown, there):
+    """HX Edit sets A(k), then B(k), before the UI task has read the slot model again: the move would overwrite the block on A(k),
+    so the empty cell comes from the DSP model's records."""
+    assert ('move', ENGINE_ID, ident, there) in added(patched, ident, row_b, row_a=row_a, shown=shown)
 
 
 @pytest.mark.parametrize('ident, row_b, split', [(12, (1,), 1), (12, (1,), 2), (3, (1,), 0), (12, (), 0), (12, (0,), 0),
