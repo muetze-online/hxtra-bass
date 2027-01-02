@@ -1004,9 +1004,9 @@ gr_gap:                             @ -> r0 the first of the 2 * NUM_H rows for 
     addlo r0, #SPLIT
     ldr.w r1, [r4, #IN_STEP + IN_Y] @ path 2's upper one
     sub.w r2, r1, r0
-    cmp r2, #40 + 24 + 2 * NUM_H    @ a block is 24 rows up and down, what it costs ends 40 below its row's middle
+    cmp r2, #44 + 24 + 2 * NUM_H    @ a block is 24 rows up and down, what it costs ends 44 below its row's middle
     it ge
-    addge r0, #40 - 24
+    addge r0, #44 - 24
     add r0, r1
     asrs r0, r0, #1
     subs r0, #NUM_H
