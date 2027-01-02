@@ -506,8 +506,8 @@ mb_load:                            @ before the blocks section's apply (the bl 
     cmp r3, #TAIL_M_MAX - TAIL_M_MIN
     bhi 7f
     adds r3, #TAIL_M_MIN
-    adr r1, tail_m
-    strb r3, [r1]
+    adr r1, tail_next               @ tail_m with the bind: until then row B is bound for the old preset, whose blocks the clear
+    strb r3, [r1]                   @ still turns off
     movs r0, #TAIL_MODE
     b 8f
 1:  movs r0, #SERIAL_MODE
@@ -539,6 +539,10 @@ mb_bind:                            @ after the clear 0x28df4a98 (r0 the context
     mov r5, r1                      @ it in place: the preset's blocks go where its routing asks, and its title, mb_param and a
     movs r3, #0                     @ save keep that routing; the looper stays where the send was refused, as stock's move leaves
     adr r2, want_ok                 @ a block it stops on. No stock splitToLower and joinToLower seen for this preset yet
+    strb r3, [r2]
+    adr r2, tail_next
+    ldrb r3, [r2]
+    adr r2, tail_m
     strb r3, [r2]
     adr r2, serial
     ldrb r6, [r2]
@@ -1204,6 +1208,8 @@ tail_ready:                         @ -> r0 1 for a preset whose Merge is up and
     bhi 8f
     adr r0, tail_m
     strb r1, [r0]
+    adr r0, tail_next               @ a clear with no load before it binds row B for the same M
+    strb r1, [r0]
     movs r0, #1
     bx lr
 8:  movs r0, #0
@@ -1467,7 +1473,9 @@ serial:                             @ the mode the preset being loaded asks for,
     .word 0
 bound:                              @ the mode row B is bound for (the low byte)
     .word 0
-tail_m:                             @ a tail preset's Merge column M, 4..7 (the low byte)
+tail_m:                             @ a tail preset's Merge column M, 4..7 (the low byte), as row B is bound
+    .word 0
+tail_next:                          @ the same of the preset being loaded, which mb_bind takes
     .word 0
 loading:                            @ 1 while the blocks section is applied: its own moves and Merge request pass
     .word 0

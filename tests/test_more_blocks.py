@@ -487,6 +487,7 @@ def test_a_refused_step_while_a_preset_loads_still_binds_row_b_for_it(patched, w
     emu.w8(m['serial'], now_serial)
     emu.w8(m['bound'], was_serial)
     emu.w8(m['tail_m'], 4)
+    emu.w8(m['tail_next'], 4)
     emu.w8(m['want_ok'], 1)
     emu.w8(PATH + 0x69c, 1)
     emu.w8(PATH + 0x7f4, 0)
@@ -1859,9 +1860,11 @@ def test_load_reads_a_tail_preset(patched, routing, split, merge, n, want, m_col
     emu.w8(image + 0x16a8, merge)
     emu.w32(image + 0x161a, n)
     emu.w8(m['tail_m'], 0x55)
+    emu.w8(m['tail_next'], 0x66)
     emu.call(m['mb_load'], 0, 0, image)
     assert emu.r8(m['serial']) == want
-    assert emu.r8(m['tail_m']) == (m_col if m_col is not None else 0x55)
+    assert emu.r8(m['tail_next']) == (m_col if m_col is not None else 0x66)
+    assert emu.r8(m['tail_m']) == 0x55, 'the M of the preset row B is still bound for'
     assert emu.r8(m['loading']) == 1
     emu.call(m['mb_loaded'], 0, 0, image)
     assert emu.r8(m['loading']) == 0
@@ -1886,7 +1889,7 @@ def test_clear_binds_a_tail_presets_row_b(patched, m_col):
     emu = fresh(e0, m)
     lower, post = row_b_tables(emu, m, None)
     emu.w8(m['serial'], 2)
-    emu.w8(m['tail_m'], m_col)
+    emu.w8(m['tail_next'], m_col)
     emu.w8(m['want_ok'], 1)
     emu.stub(0x28dfcee4, lambda e: e.setreg('r0', 0))
     emu.stub(0x28df48ac, lambda e: e.setreg('r0', 0))
@@ -1918,6 +1921,7 @@ def test_a_kept_looper_moves_with_a_tail_presets_binding(patched, was, now, k, m
     emu.w32(looper + 0x30, 0xd5)
     emu.w8(m['serial'], now)
     emu.w8(m['tail_m'], 5)
+    emu.w8(m['tail_next'], 5)
     calls = []
     emu.stub(0x28df35e8, lambda e: calls.append(('send', e.reg('r2'), e.r32(e.reg('r3') + 4))))
     emu.stub(0x28df35e0, lambda e: calls.append(('attach', e.reg('r1'), e.reg('r2'))))
@@ -2173,6 +2177,26 @@ def test_a_span_slots_disable_sends_split_and_join_again(patched, taken, span_on
     else:
         assert sent[1:] == [(0x777, 0x51, 3, resent, True), (0x777, 0x52, 3, resent, True)]
         assert emu.r8(m['span_on']) == resent
+
+
+def test_a_tail_presets_merge_column_counts_until_row_b_is_bound_again(patched):
+    """From a tail preset with M 5 to one with M 7: the old blocks' disables that the clear sends are still counted by M 5, by
+    which row B is bound, so slot 6 is its tail's and sends no split and join; the bind takes M 7."""
+    emu, m, sent = tail_params(patched)
+    image = 0x28f20100
+    emu.uc.mem_write(image, b'\0' * 0x1800)
+    emu.w8(image, 0x21)
+    emu.w8(image + 0xc76, 1)
+    emu.w8(image + 0x16a8, 1)
+    emu.w32(image + 0x161a, 8)
+    emu.call(m['mb_load'], 0, 0, image)
+    param_send(emu, 0x206, 0)
+    assert sent == [(0x777, 0x206, 1, 0, True)] and emu.r8(m['tail_m']) == 5
+    lower, post = row_b_tables(emu, m, None)
+    emu.stub(0x28dfcee4, lambda e: e.setreg('r0', 0))
+    emu.stub(0x28df48ac, lambda e: e.setreg('r0', 0))
+    assert emu.call(CLEAR, CTX, PATH, 1) == 0
+    assert emu.r8(m['tail_m']) == 7 and tables(emu) == lower[:7] + post[7:]
 
 
 @pytest.mark.parametrize('frm, to, refused', [(16, 2, True), (3, 17, True), (18, 12, True), (13, 2, False), (3, 14, False),
@@ -2509,7 +2533,7 @@ def test_load_takes_rows_before_the_flags(patched, routing, kw, want):
     emu.call(m['mb_load'], 0, 0, image)
     assert emu.r8(m['serial']) == want
     if want == 2:
-        assert emu.r8(m['tail_m']) == 5
+        assert emu.r8(m['tail_next']) == 5
 
 
 @pytest.mark.parametrize('kw, written', [({}, True), (dict(kind=5), True), (dict(kind=2), False), (dict(count=5), False),
