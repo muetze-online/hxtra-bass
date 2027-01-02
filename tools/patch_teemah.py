@@ -225,6 +225,19 @@ class Blob:
                 if n[3] == 1:
                     yield n[0]
 
+    def listener_keys(self):
+        """pm offsets of the path word in every listening node's key (op 0x2: {1, path, n}), nested maps'
+        included: a member that reports, such as a gate's follower, named by its path as a writer names its target. Told
+        by the relocation stock has on that word (all 136 stock nodes); a key of plain numbers (Auto-Gain's, patch_dist)
+        has none."""
+        reloc = {o for _, r, o in self.reloc if r == 'pm'}
+        for base in self.maps():
+            a, na = self.pm[base], self.pm[base + 18]
+            for k in range(na):
+                n = self.pm[a + 10 * k: a + 10 * k + 10]
+                if n[3] == 2 and n[0] + 1 in reloc:
+                    yield n[0] + 1
+
     def positions(self):
         """{member path: node-tree position path} as the node tree gives them."""
         out = {}
@@ -270,14 +283,15 @@ class Blob:
         return out
 
     def renumber(self, slot_map, comp_id, old_comp=STOCK_COMP):
-        """Root on comp_id, the root's children and every member path (init records, writers of all maps,
-        sub-bindings' first paths) through slot_map. Position paths stay: a word that is both (in 836 of 863 stock
-        blobs some are; Teemah!'s [2] ... [5]) gets its own copy for the position first."""
+        """Root on comp_id, the root's children and every member path (init records, writers and listeners of
+        all maps, sub-bindings' first paths) through slot_map. Position paths stay: a word that is both (in 836 of 863
+        stock blobs some are; Teemah!'s [2] ... [5]) gets its own copy for the position first."""
         assert self.root[1] == old_comp
         self.root[1] = comp_id
         for c in self.root[2]:
             c[0] = slot_map[c[0]]
-        member = {self.pm[d] for d in self.writer_data()} | {r[0] for r in self.pins} | {p for p, _ in self.sub}
+        member = {self.pm[d] for d in (*self.writer_data(), *self.listener_keys())} | {r[0] for r in self.pins} | \
+            {p for p, _ in self.sub}
         for r in self.sub:
             if r[1] in member and self.path(r[1])[:1] and self.path(r[1])[0] in slot_map:
                 r[1] = self.add(*self.area[r[1]: r[1] + 1 + self.area[r[1]]])
