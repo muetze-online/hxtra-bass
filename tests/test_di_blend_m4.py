@@ -664,6 +664,34 @@ class Image:
         idx, flag = found[0][1], found[0][2] & 0xff
         return self.m.read(self.VIEW + 0x42, 1)[0], (found[0][0], idx, flag)
 
+    JUMP, JUMP_EVENT, JUMP_OBJ, ASSIGNMENT, FUNCTIONS, EDIT_VIEW = 0x28dd1978, 0x28e80480, 0x28e80500, 0x28e805c0, 0x28e805e0, 0x28e80600
+
+    def jump(self, index, flag=0):
+        """The whole built 0x28dd1978 for a touch of FS2, whose first assignment is parameter index of block 5 (the info info()
+        built) -> [view + 0x42], the UI index of the knob the Edit view then selects."""
+        m = self.m
+        if not getattr(self, '_jump', False):
+            self._jump = True
+            for fn in (0x28df0284, 0x28dd622c, 0x28dd0b3c, 0x28d961dc, 0x28e0f0ec, self.CTX):     # select a block, the LEDs, repaint
+                m.stub(fn)
+            for fn in (0x28d96134, 0x28d96148):                 # a screen, a view is up: yes, so the jump opens none
+                m.stub(fn, lambda m: m.reg('r0', 1 if m.reg('r0') in (1, 12) else 0))
+            m.stub(GET_VALUE, lambda m: m.write(m.reg('r1'), struct.pack('<II', 2, 1)))  # Stomp Select: touch
+            m.stub(0x28d9607c, lambda m: m.reg('r0', self.FUNCTIONS))
+            m.stub(0x28d96084, lambda m: m.reg('r0', 0x3333))
+            m.stub(0x28dd71e4, lambda m: m.reg('r0', self.ASSIGNMENT))
+            m.stub(0x28d960ec, lambda m: m.reg('r0', self.EDIT_VIEW))
+            m.stub(self.NODE_INFO, lambda m: (m.write(m.reg('r2'), m.read(self.INF, 0x34)), m.reg('r0', 0)))
+        m.write(self.JUMP_EVENT, struct.pack('<BBHI', 1, 10, 0, 2))
+        m.write(self.JUMP_OBJ, bytes(0xb0))
+        m.u8(self.JUMP_OBJ + 0x7d + 1, 1)                       # FS2's cap is touched
+        m.write(self.FUNCTIONS, bytes([0, 0, 0, 0, 2, 0, 2, 0, 2, 0]))
+        m.write(self.ASSIGNMENT, struct.pack('<8xBBxxIIiIB3x', 0, 2, 5, 0, -2, index, flag))
+        m.write(self.EDIT_VIEW, bytes(0x50))
+        m.u8(self.EDIT_VIEW + 0x42, 0x77)
+        m.call(self.JUMP | 1, self.JUMP_EVENT, self.JUMP_OBJ)
+        return m.read(self.EDIT_VIEW + 0x42, 1)[0]
+
     def map(self, ui):
         """0x28dbe830 for UI index ui on the info info() built -> (index, flag)."""
         self.m.write(self.OUT, bytes(12))
@@ -680,7 +708,7 @@ def test_the_built_output_view(m4emu, built_e0):
     assert [im.midi(i) for i in range(4)] == [(0, 0), (1, 0), (3, 0), (4, 0)], 'CC 75-77 as the knobs'
     assert [im.sel(ui) for ui in range(5)] == [(0, 0), (1, 0), (3, 0), (4, 0), (0, 1)], 'controller assignment as the knobs'
     assert [im.pick(ui) for ui in range(4)] == [(0, 0, 4), (1, 0, 4), (3, 0, 4), (4, 0, 5)], "the refresh keeps DI Delay's 4"
-    assert [im.find_ui(ui) for ui in range(4)] == [0, 1, 3, 4], "a footswitch finds parameters 3 and 4 at the UI's 2 and 3"
+    assert [im.find_ui(ui) for ui in range(4)] == [0, 1, 3, 4], "the search's own check (db_find): parameters 3 and 4 at the UI's 2 and 3"
     assert [im.refresh(ui) for ui in range(4)] == [(0, (-2, 0, 0)), (1, (-2, 1, 0)), (2, (-2, 3, 0)), (3, (-2, 4, 0))], \
         "the whole refresh: each knob stays selected with its own assignment"
 
@@ -718,6 +746,22 @@ def test_the_refresh_needs_db_pick(m4emu, built_e0):
     im = Image(m4emu, bytes(e0))
     im.info(db.OUT_PRESET)
     assert im.refresh(3) == (0, (-2, 0, 0))
+
+
+@pytest.mark.firmware
+def test_a_footswitch_jumps_to_its_parameters_knob(m4emu, built_e0):
+    """The handler takes an index below the shown count as the UI index unsearched: DI Blend (3, below the lowered 4) selected
+    DI Delay's knob, and a turn then assigned or changed the wrong one."""
+    im = Image(m4emu, built_e0)
+    im.info(db.OUT_PRESET)
+    assert [im.jump(i) for i in (0, 1, 3, 4)] == [0, 1, 2, 3], 'Pan, Level, DI Blend, DI Delay each at their own knob'
+    im = Image(m4emu, built_e0, counts=(6, 6))                  # with Rows (More Blocks)
+    im.info(db.OUT_PRESET)
+    assert [im.jump(i) for i in (0, 1, 3, 4)] == [0, 1, 2, 3]
+    for preset, counts in ((518, (4, 4)), (518, (6, 6)), (db.OUT_PRESET, (2, 2))):
+        im = Image(m4emu, built_e0, counts=counts)
+        im.info(preset)
+        assert [im.jump(i) for i in range(counts[0])] == list(range(counts[0])), 'every other model as stock'
 
 
 @pytest.mark.firmware
