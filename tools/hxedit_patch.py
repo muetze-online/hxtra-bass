@@ -1733,8 +1733,8 @@ def check_names(app, image):
 def patch_settings(app, image, write=True):
     """The window "Global Settings" in the copy (hxedit_settings): 'shown', or why the copy has none. WRITE False: only say
     whether this computer can make it for this program."""
-    if layout(app) == 'win' or sys.platform != 'darwin':
-        return 'only a copy of the Mac\'s HX Edit made with this script on a Mac gets it'
+    if layout(app) == 'win' or sys.platform not in ('darwin', 'emscripten'):      # emscripten: the setup page
+        return 'only a copy of the Mac\'s HX Edit gets it, made on a Mac or by the setup page'
     path = program(app)
     if not os.path.isfile(path):
         return 'the program is not here'

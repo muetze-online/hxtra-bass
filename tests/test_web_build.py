@@ -197,8 +197,7 @@ def test_sources_cover_the_build():
                 if (ROOT / d / name).is_file() and d == str(Path(f).parent):
                     need.add(f"{d}/{name}")
     # hx_ctl: only hxedit_patch.py's probe on the unit imports it (inside the function); the page's HX Edit patch never probes
-    # hxedit_settings: the window Global Settings, which only a Mac can compile (patch_settings stops before the import)
-    assert need - {"tools/sharc/nam_a2.asm", "tools/hx_ctl.py", "tools/hxedit_settings.py"} <= listed
+    assert need - {"tools/sharc/nam_a2.asm", "tools/hx_ctl.py"} <= listed
 
 
 def listed_sources():
@@ -617,6 +616,58 @@ def test_pages_publishes_every_source():
     site = ROOT / ".github/workflows/pages.yml"
     copied = [p for line in re.findall(r"^\s*cp -r (.*) _site/", site.read_text(), re.M) for p in line.split()]
     assert [p for p in listed_sources() if not any(p == c or p.startswith(c + "/") for c in copied)] == []
+
+
+def test_pages_takes_the_whole_patcher_from_a_ref():
+    """The page from a newer ref runs the release's build tools, but its own HX Edit patcher: each of its files, and the source of the
+    window Global Settings, which the job library compiles from the same place."""
+    site = (ROOT / ".github/workflows/pages.yml").read_text()
+    library, page = [loop.split() for loop in re.findall(r"^\s*for f in (.*); do$", site, re.M)]
+    used = {p for p in listed_sources() if p.startswith("tools/hxedit_") or p == "tools/m4run.py"}
+    assert set(page) == used | {"tools/hxedit_icon.ps1"}
+    assert set(library) == {"tools/hxedit_settings.py", "tools/m4run.py", "src/hxedit/settings_window.m"}
+    told = re.search(r"description: Where to take the page \((.*?)\)", site).group(1).split(", ")
+    assert set(told) == {"web/", "docs/assets/", "src/hxedit/", *page}
+    used_by_the_build = [f for f in listed_sources() if f.endswith(".py") and f not in used and re.search(
+        r"^\s*(import|from) (hxedit_\w+|m4run)\b", (ROOT / f).read_text(), re.M)]
+    assert used_by_the_build == [], "a file the build reads must come from the release"
+
+
+@pytest.mark.skipif(sys.platform != "darwin" or not shutil.which("clang") or not shutil.which("bash"), reason="needs the Mac's compiler")
+@pytest.mark.parametrize("source", [True, False])
+def test_pages_compiles_the_window(tmp_path, source):
+    """The step's own lines in GitHub's shell, at a release with the window's source and at one from before it."""
+    site = (ROOT / ".github/workflows/pages.yml").read_text()
+    step = re.search(r"- name: compile\n.*?run: \|\n(.*?)\n      - uses", site, re.S).group(1)
+    (tmp_path / "tools").symlink_to(ROOT / "tools")
+    if source:
+        (tmp_path / "src").symlink_to(ROOT / "src")
+    env = {**os.environ, "GITHUB_OUTPUT": str(tmp_path / "out"), "TAG": "v1", "PYTHONDONTWRITEBYTECODE": "1"}
+    r = subprocess.run(["bash", "-e", "-c", step], cwd=tmp_path, env=env, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    made = (tmp_path / "libhxtrasettings.dylib").exists()
+    assert made == source == (tmp_path / "out").exists() and ("comes without it" in r.stdout) != source
+    assert "needs: library" in site and site.count("needs.library.outputs.made == 'true'") == 1
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+@pytest.mark.parametrize("status, app, want", [
+    (200, "Contents/Info.plist", ["/repo/libhxtrasettings.dylib"]), (404, "Contents/Info.plist", []),
+    (503, "Contents/Info.plist", "Could not load libhxtrasettings.dylib (503)."), (503, "HX Edit.exe", [])])
+def test_worker_loads_the_window_for_a_mac_copy(status, app, want):
+    """A page without the library makes the copy without the window; one that could not load it says so."""
+    script = r"""
+const vm = require('vm'), fs = require('fs'), [status, app] = process.argv.slice(2), written = [];
+global.self = {postMessage() {}, location: {href: 'https://x.y/web/firmware-worker.js'}};
+vm.runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));
+global.fetch = async (url) => ({ok: status === '200', status: Number(status), arrayBuffer: async () => new ArrayBuffer(3), url});
+boot = async () => ({loadPackage: async () => {}, runPython() {}, globals: {get: () => () => { throw new Error('patched'); }},
+                     FS: {mkdir() {}, writeFile(path) { if (path.endsWith('.dylib')) written.push(path); }}});
+hxedit({hxedit: {files: {[app]: new ArrayBuffer(1)}}, stock: new ArrayBuffer(1), image: new ArrayBuffer(1), name: 'a.hxf'}).catch((e) =>
+  console.log(JSON.stringify(e.message === 'patched' ? written : e.message)));
+"""
+    r = subprocess.run(["node", "-e", script, str(ROOT / "web/firmware-worker.js"), str(status), app], capture_output=True, text=True, check=True)
+    assert json.loads(r.stdout) == want
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")

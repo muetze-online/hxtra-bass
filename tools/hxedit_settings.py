@@ -4,13 +4,14 @@ and values the unit's own menu shows, HXtra's included, and a backup of all of t
 
 HX Edit has the commands for it (editor service 0x19, one setting; 0x55 and 0x56, all of them) but no window. So the copy gets one:
 src/hxedit/settings_window.m, a small library built with the Mac's own compiler while patching (build), loaded by a load command in
-HX Edit's program (add_load), and hxtra_settings.json in HX Edit's resources, which names the settings (catalog).
+HX Edit's program (add_load); the setup page, which has no compiler, brings the library built for it (.github/workflows/pages.yml), and hxtra_settings.json in HX Edit's resources, which names the settings (catalog).
 
-The catalog comes from the image alone. Its menu functions run in an emulator (unicorn) and say which setting sits on which page,
+The catalog comes from the image alone. Its menu functions run in an emulator (m4run.py) and say which setting sits on which page,
 its label, its range, its default and the text of each value; for HXtra's virtual settings also which bits of which record hold a
 value (_fields finds them by trying). So this file holds no names of settings, and a copy shows what its image has.
 
-Mac only: a Windows copy gets no window. Without unicorn or the compiler the copy is made without it, and hxedit_patch says so.
+Mac only: a Windows copy gets no window. Without the compiler, on the page without the library, the copy is made without it, and
+hxedit_patch says so.
 
     python3 tools/hxedit_settings.py IMAGE.hxf             the catalog as text
     python3 tools/hxedit_settings.py IMAGE.hxf --json      as the copy gets it
@@ -20,16 +21,19 @@ import dataclasses
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
 
+import m4run
 import setting_ids
 import usb_commands
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(_HERE, '..', 'src', 'hxedit', 'settings_window.m')
 CATALOG, LIBRARY = 'hxtra_settings.json', 'libhxtrasettings.dylib'
+READY = os.path.join(_HERE, '..', LIBRARY)     # the library built before, for the setup page (web/firmware-worker.js puts it there)
 LOAD = '@executable_path/' + LIBRARY            # beside the program, as HX Edit's own libusb is
 MIN_MACOS = '10.15'                             # HX Edit 3.82's own LSMinimumSystemVersion
 
@@ -52,6 +56,10 @@ NAME_CHARACTERS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234567
 
 class SettingsError(Exception):
     pass
+
+
+class UnknownCode(SettingsError):
+    """The emulator cannot run the image's code. Never taken for "the unit has no text": a catalog would then lack texts unnoticed."""
 
 
 # ---------------------------------------------------------------- what the image's menu says
@@ -113,32 +121,21 @@ FLOOR = Layout('Helix Floor', 0x210001, 0x10088a30, lookup=0x280c2cd8, slots=6, 
 
 
 class Unit:
-    """The settings functions of an image's Entry 0, run in unicorn."""
+    """The settings functions of an image's Entry 0, run in m4run."""
     RAM, STACK = 0x30000000, 0x30080000
 
     def __init__(self, entry0, layout):
-        import unicorn
-        from unicorn import arm_const as arm
-        self.arm, self.layout = arm, layout
-        self.uc = uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_THUMB | unicorn.UC_MODE_MCLASS)
-        for base, size in ((0x10000000, 0x100000), (0x20000000, 0x100000), (0x28000000, 0x2000000), (self.RAM, 0x100000)):
-            uc.mem_map(base, size)
+        self.layout = layout
+        self.core = core = m4run.Core([(0x10000000, 0x100000), (0x20000000, 0x100000), (0x28000000, 0x2000000), (self.RAM, 0x100000)])
         count, = struct.unpack_from('<I', entry0, 16)
         at = 0x34
         for _ in range(count):
             size, base, following = struct.unpack_from('<3I', entry0, at)
-            uc.mem_write(base, bytes(entry0[at + 12:at + 12 + size]))
+            core.load(base, bytes(entry0[at + 12:at + 12 + size]))
             at = following
         for fn in layout.stubs:
-            uc.mem_write(fn & ~1, bytes.fromhex('00207047'))            # movs r0, #0; bx lr
-        self.args = (arm.UC_ARM_REG_R0, arm.UC_ARM_REG_R1, arm.UC_ARM_REG_R2, arm.UC_ARM_REG_R3)
-        uc.reg_write(arm.UC_ARM_REG_FPEXC, 0x40000000)
-
-    def read(self, at, size):
-        return bytes(self.uc.mem_read(at, size))
-
-    def write(self, at, data):
-        self.uc.mem_write(at, data)
+            core.load(fn & ~1, bytes.fromhex('00207047'))               # movs r0, #0; bx lr
+        self.read, self.write = core.read, core.write
 
     def word(self, at):
         return struct.unpack('<I', self.read(at, 4))[0]
@@ -147,18 +144,19 @@ class Unit:
         return self.read(at, size).split(b'\0')[0].decode('latin-1')
 
     def run(self, at, stop, *args):
-        import unicorn
-        for reg, value in zip(self.args, args):
-            self.uc.reg_write(reg, value & 0xffffffff)
-        self.uc.reg_write(self.arm.UC_ARM_REG_SP, self.STACK)
-        self.uc.reg_write(self.arm.UC_ARM_REG_LR, self.RAM | 1)
+        r = self.core.r
+        for n, value in enumerate(args):
+            r[n] = value & 0xffffffff
+        r[m4run.SP], r[m4run.LR] = self.STACK, self.RAM | 1
         try:
-            self.uc.emu_start(at | 1, stop, count=100000)
-        except unicorn.UcError as e:
-            raise SettingsError(f'the image\'s code at {at:#x} does not run here ({e})')
-        if self.uc.reg_read(self.arm.UC_ARM_REG_PC) != stop:
+            back = self.core.run(at, stop)
+        except m4run.Unknown as e:
+            raise UnknownCode(f'the image\'s code at {at:#x} has an instruction that tools/m4run.py does not know: {e}') from e
+        except m4run.Fault as e:
+            raise SettingsError(f'the image\'s code at {at:#x} does not run here ({e})') from e
+        if not back:
             raise SettingsError(f'the image\'s code at {at:#x} does not come back')
-        return self.uc.reg_read(self.args[0])
+        return r[0]
 
     def call(self, fn, *args):
         r0 = self.run(fn, self.RAM, *args)
@@ -209,6 +207,8 @@ class Unit:
         try:
             if self.call(self.layout.text, sid, val, at, self.layout.text_len) < 0:
                 return None
+        except UnknownCode:
+            raise
         except SettingsError:
             return None
         return self.string(at).strip() or None
@@ -320,7 +320,7 @@ def _titles(unit, category, page):
         return unit.string(unit.word(unit.word(lay.titles) + 4 * category)), False
     view = unit.RAM + 0x100
     unit.write(view, bytes(10) + bytes((category, page)) + bytes(20))
-    unit.uc.reg_write(unit.arm.UC_ARM_REG_R6, view)
+    unit.core.r[6] = view
     return unit.string(unit.run(lay.titles, lay.title_at, 0, 0, category)), True
 
 
@@ -491,7 +491,12 @@ def catalog(image):
 
 # ---------------------------------------------------------------- the window in the copy
 def build(out):
-    """Compile settings_window.m to the library OUT for both of the Mac's codes."""
+    """Compile settings_window.m to the library OUT for both of the Mac's codes. In the browser: copy the one the page brings."""
+    if sys.platform == 'emscripten':
+        if not os.path.isfile(READY):
+            raise SettingsError('this page comes without the library for it')
+        shutil.copyfile(READY, out)
+        return
     if sys.platform != 'darwin' or subprocess.run(['xcode-select', '-p'], capture_output=True).returncode:
         raise SettingsError('no compiler here: "xcode-select --install" gets Apple\'s command line tools')
     r = subprocess.run(['clang', '-dynamiclib', '-arch', 'arm64', '-arch', 'x86_64', f'-mmacosx-version-min={MIN_MACOS}', '-O1', '-fobjc-arc',

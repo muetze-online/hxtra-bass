@@ -18,6 +18,8 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
   - **Prize Drive:** Voltage missed a part of the right side: 0.1 dB on noise, up to 1.1 dB on a loud tone (einkahumor's measurement).
 
   Measured on an HX Stomp, left and right of the last four are now alike to 0.01 dB. Not yet measured on a Helix Floor or an HX Stomp XL. Found by einkahumor ([#8](https://github.com/muetze-online/loxtra/issues/8)) and muetze. The fixes of the Horizon Drive and the 3-Band Comp are the same as HX Unbound Floor's.
+- **LoXtra Edit from the setup page has the window Global Settings, on a Mac** ([docs/hx-edit.md](docs/hx-edit.md#global-settings-on-the-mac)), for the HX Stomp, the HX Stomp XL and the Helix Floor: until now only a copy made with `tools/hxedit_patch.py patch` had it. The page brings the window's library, which `.github/workflows/pages.yml` compiles on a Mac from `src/hxedit/settings_window.m`, and reads the list of settings out of your `.hxf` in the browser. Checked offline: for all three units the files in the page's zip are byte for byte those of the command line's copy before it is signed. A copy for Windows still has no window. The firmware is the same.
+- **`tools/hxedit_patch.py patch` no longer needs `pip install unicorn`** for that window: `tools/m4run.py` runs the unit's menu code in plain Python, on the page and on the command line. An instruction it doesn't know stops the window with a message instead of leaving out a setting's texts. `tests/test_m4run.py` compares it with unicorn, instruction by instruction and with the menus of every feature that has settings.
 
 ## 2027-01-01
 

@@ -174,7 +174,9 @@ def test_steps_tell_a_missing_a_moved_and_a_misfed_step_apart():
 
 HXEDIT_RUN = r"""
 (async () => {
-  const fs_ = {}, dirs = new Set(), asked = [];
+  const fs_ = {}, dirs = new Set(['/repo', '/repo/build']), asked = [];
+  self.location = {href: 'https://page.test/web/firmware-worker.js'};
+  globalThis.fetch = async (url) => { asked.push(url); return {ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode('library').buffer}; };
   boot = async () => ({
     loadPackage: async (name) => { asked.push(name); }, runPython() {},
     globals: {get: (name) => (...a) => {
@@ -184,7 +186,7 @@ HXEDIT_RUN = r"""
     }},
     FS: {mkdir: (d) => { if (dirs.has(d)) throw new Error('exists'); dirs.add(d); },
          writeFile: (f, b) => { const d = f.slice(0, f.lastIndexOf('/'));
-                                if (d !== '/repo/build' && !dirs.has(d)) throw new Error('no folder ' + d); fs_[f] = b; },
+                                if (!dirs.has(d)) throw new Error('no folder ' + d); fs_[f] = b; },
          readFile: (f) => fs_[f]}});
   const buf = (t) => new TextEncoder().encode(t).buffer, files = {};
   for (const [f, text] of Object.entries(input.files)) files[f] = buf(text);
@@ -207,9 +209,11 @@ def test_worker_patches_hx_edits_files_and_sends_the_changed_ones_back(win, keep
               'md5': {res + 'Helix.sym': 'the old file\'s'}}
     got = node(HXEDIT_RUN, {'files': {res + 'Helix.sym': 'old', res + 'other.bin': 'same', **exe}, 'name': name, 'keep': keep,
                             'patched': {res + 'Helix.sym': 'new'}, 'result': result})
-    assert got['asked'] == ['msgpack', ['hxedit', app, f'/repo/build/{image}', '/repo/build/stock.hxf', 'keep' if keep else 'model']]
+    library = {} if win else {'/repo/libhxtrasettings.dylib': 'library'}  # only a Mac copy gets the window
+    assert got['asked'] == ['msgpack', *(['https://page.test/libhxtrasettings.dylib'] if library else []),
+                            ['hxedit', app, f'/repo/build/{image}', '/repo/build/stock.hxf', 'keep' if keep else 'model']]
     assert got['fs'] == {'/repo/build/stock.hxf': 'stock', f'/repo/build/{image}': 'image', f'{app}/{res}Helix.sym': 'new',
-                         f'{app}/{res}other.bin': 'same', **{f'{app}/{f}': t for f, t in exe.items()}}
+                         f'{app}/{res}other.bin': 'same', **{f'{app}/{f}': t for f, t in exe.items()}, **library}
     assert got['last'] == {'type': 'hxedit-done', 'files': [{'path': res + 'Helix.sym', 'bytes': 'new'}],
                            **{k: v for k, v in result.items() if k != 'changed'}}
 
