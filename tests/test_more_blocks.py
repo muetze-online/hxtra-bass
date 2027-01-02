@@ -2249,6 +2249,21 @@ def test_a_tail_preset_steps_in_its_signals_order(patched, s, m_col, steps):
         assert emu.r8(SLOTS + 0x20) == 0xf
 
 
+@pytest.mark.parametrize('s, m_col', [(5, 4), (7, 4), (8, 4), (4, 0), (4, 4), (0, 7)])
+def test_a_tail_presets_order_stays_within_its_cells(patched, s, m_col):
+    """A Merge column before the Split's in the slot model is taken as the Split's: every cell once, 20 at most, and nothing
+    written past tail_steps, where the Merge's request to the end stands."""
+    e0, m = patched
+    emu = fresh(e0, m)
+    emu.w8(SLOTS + 0x21, s)
+    emu.w8(SLOTS + 0x22, m_col - 1)
+    behind = bytes(emu.uc.mem_read(m['zero_value'], 16))
+    emu.call(m['tail_order'], SLOTS)
+    assert emu.reg('r5') == m['tail_steps']
+    assert list(emu.uc.mem_read(m['tail_steps'], emu.reg('r6'))) == tail_order(s, max(s, m_col))
+    assert bytes(emu.uc.mem_read(m['zero_value'], 16)) == behind
+
+
 @pytest.mark.parametrize('selected, steps, cells, op', [
     (15, 1, {4: (0, 5), 5: (0, 0)}, None),                                  # B5 (span, M 5) to B6 (tail): stopped
     (16, -1, {4: (0, 0), 5: (0, 5)}, None),                                 # B6 (tail) to B5 (span): stopped

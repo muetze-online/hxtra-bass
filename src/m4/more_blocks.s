@@ -1293,10 +1293,14 @@ table_any:                          @ (the first slot's marks, n) -> r0 1 when o
 
 tail_order:                         @ (slot model) -> r5 the cells of a tail preset in its signal's order, r6 their count: Input,
     push {r4, lr}                   @ A1..A(S), the Split, each span column's A and B, the Merge, row A's tail, row B's tail, the
-    adr r5, tail_steps              @ Output. S and M from the slot model's Split and Merge columns
-    ldrb r1, [r0, #SLOT_SPLIT_COL]
+    adr r5, tail_steps              @ Output. S and M from the slot model's Split and Merge columns,
+    ldrb r1, [r0, #SLOT_SPLIT_COL]  @ M at least S: tail_steps holds no cell twice
     ldrb r2, [r0, #SLOT_MERGE_COL]
     adds r2, #1
+    uxtb r2, r2                     @ 0xff: column 0
+    cmp r2, r1
+    it lo
+    movlo r2, r1
     movs r6, #0
     movs r3, #0                     @ the Input
     strb r3, [r5, r6]
