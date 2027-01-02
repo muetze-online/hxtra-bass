@@ -10,6 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2027-01-02
 
+- **DI Blend, Phones block and Instrument Level: three faults fixed** on the HX Stomp; the Helix Floor and the HX Stomp XL never had them. A footswitch assigned to DI Blend, touched, now opens the page at DI Blend, not at DI Delay. USB In 1/2 Trim keeps its value when the unit sets its I/O settings up again after a send of DI Blend or Phones Monitor: in builds without USB monitoring it could read 129400 instead of -15 dB then, mainly on a unit without a Globals file. An instrument renamed while the unit saves its settings keeps the new name. Presets and settings need no change.
 - **Seven of Line 6's stereo blocks work on both sides** (`tools/patch_stereo_links.py`), in every build for the HX Stomp, the HX Stomp XL and the Helix Floor, without a setting. In the stock firmware some of their knobs miss one side; the mono versions are right, and the stereo ones now match them. Knobs, saved values and DSP cost stay as they were. **A preset with one of these blocks in stereo sounds different on the side that was wrong:**
   - **Transient Shaper:** Attack and Sustain reached the left channel only. Measured on an HX Stomp: left, right and mono are now alike to 0.03 dB.
   - **Horizon Drive:** Gate Range reached the right gate only; with Extended the left side kept the other range, up to 32 dB apart on quiet notes.
