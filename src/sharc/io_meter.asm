@@ -2,6 +2,7 @@
 // sent to the M4 (docs/research/features/io-meters.md). tools/patch_iometer.py puts the K filter's KW_ constants in front.
 
 .equ PEYEN,   0x200000
+.equ IRPTEN,  0x1000
 .equ BDCST9,  0x400000
 .equ NEXT_2AAC, 0x8ce11                 // what USB out's writer entered before (stock process code by default)
 .equ NEXT_2390, 0x8da6a                 // the meter's
@@ -14,6 +15,7 @@
 .equ TX_BASE, 0xc4cc5                   // the send buffers: DM(TX_BASE) + k * DM(TX_STRIDE), k = 0 or 1
 .equ TX_STRIDE, 0xc4cc7
 .equ MAGIC,   0xFACEF00D                // a send buffer's first word (the M4 sees its halfwords swapped, as GR's marker)
+.equ PAYLOAD, 217                       // the longest payload, from word 2, that ends before word 219
 .equ TAG,     0x4E000000                // bit 24 clear: BCLR keeps it the tag when the count wraps
 
 .section dm IO_DM_BASE
@@ -147,11 +149,17 @@ b_peak: R1 = MAX(R1, R2);
     R1 = DM(IO_IN);
     R2 = DM(IO_OUT);
     I4 = DM(TX_BASE);
+    BIT CLR MODE1 IRPTEN;               // no refill between a frame's length check and its writes; MODE1 is put back below
     LCNTR = 2, DO b_frame UNTIL LCE;    // words 220..222 first, 219 last: a frame sent half written fails the M4's check
       R4 = DM(0, I4);
       R3 = MAGIC;
       COMP(R4, R3);
       IF NE JUMP b_next;                // not a frame: the pointer is not what dsp-link.md found
+      R4 = DM(1, I4);
+      R4 = FEXT R4 BY 0:16;             // the payload's length: one that reaches word 219 goes out whole
+      R3 = PAYLOAD;
+      COMP(R4, R3);
+      IF GT JUMP b_next;
       DM(220, I4) = R1;
       DM(221, I4) = R2;
       DM(223, I4) = R5;

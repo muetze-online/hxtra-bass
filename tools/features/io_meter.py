@@ -3,7 +3,7 @@ import numbox
 from features import Setting, gr
 
 FLAG = 'HX_IO_METER'
-WEB = 'dsp'                         # bass: a box on the page, so a build can leave its 363 Block 3 words to other features
+WEB = 'dsp'                         # bass: a box on the page, so a build can leave its 375 Block 3 words to other features
 STOMP_ONLY = True                   # left out of HX Stomp XL builds: its paint sites are the HX Stomp's alone
 MENU = 'Displays'
 ORDER = 116                         # after gr, whose LAYOUT it reads, and after exp_display in Displays

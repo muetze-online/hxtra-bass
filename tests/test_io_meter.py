@@ -266,6 +266,32 @@ def test_a_buffer_without_the_marker_is_left_alone(dsp):
     assert sent(s, BUF + STRIDE) == [0] * 3
 
 
+@pytest.mark.parametrize('lengths, written', [((217, 217), (True, True)), ((218, 10), (False, True)), ((10, 300), (True, False))])
+def test_a_long_payload_keeps_its_words(dsp, lengths, written):
+    """A message that reaches word 219 (its length, word 1's low half, counts from word 2) goes out whole, without the window."""
+    s, syms = dsp
+    for k, n in enumerate(lengths):
+        s.wr(BUF + k * STRIDE + 1, 0x70000 | n)
+    for _ in range(WIN):
+        block(s, syms)
+    assert [s.rd(BUF + k * STRIDE + 219) != 0 for k in (0, 1)] == list(written)
+    assert all(ok or not any(s.rd(BUF + k * STRIDE + w) for w in pi.WORDS) for k, ok in enumerate(written))
+
+
+def test_nothing_refills_a_frame_between_its_check_and_the_writes(dsp, monkeypatch):
+    """Interrupts are off from the read of a frame's length to its last word, and back as they came after (call() checks)."""
+    s, syms = dsp
+    frames = {BUF + k * STRIDE + w for k in (0, 1) for w in (1, *pi.WORDS)}
+    on, rd, wr = [], s.rd, s.wr
+    for _ in range(WIN - 1):
+        block(s, syms)
+    see = lambda a: on.append((a, bool(s.u[ssim.U_MODE1] & 0x1000))) if a in frames else None
+    monkeypatch.setattr(s, 'rd', lambda a: (see(a), rd(a))[1])
+    monkeypatch.setattr(s, 'wr', lambda a, v: (see(a), wr(a, v))[1])
+    block(s, syms)
+    assert {a for a, _ in on} == frames and not any(i for _, i in on)
+
+
 def test_every_call_is_handed_on(dsp):
     s, syms = dsp
     for _ in range(WIN):
@@ -310,9 +336,9 @@ def test_frame_words_are_not_the_gr_meters():
 
 
 def test_size_and_cost():
-    assert pi.dsp_size() == (46, 212)
-    assert block3.cost(io.FLAG) == 3 * 106 + 3 * 16 == 366
-    assert block3.ENTRY2[io.FLAG] == 1612
+    assert pi.dsp_size() == (46, 218)
+    assert block3.cost(io.FLAG) == 3 * 109 + 3 * 16 == 375
+    assert block3.ENTRY2[io.FLAG] == 1648
 
 
 # The K-weighted sums
