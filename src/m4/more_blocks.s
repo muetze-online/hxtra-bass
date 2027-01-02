@@ -2775,6 +2775,9 @@ mb_hx_select:                       @ the bl at 0x28e1b308, 0x14's select (setli
     mov r6, r1                      @ hangs the unit for good; selected on the UI task it does not
     cmp r6, #LAST_PRESET            @ as MIDI's handler checks before it asks (0x28d9b0aa): the UI task hangs on preset 126
     bhi 8f
+    cmp r5, #0                      @ 0x14's handler leaves the setlist unchecked, and MIDI asks for 0, the only one. Stock's load takes
+    blt 8f                          @ 0 for any above it (0x28df232e) but notes the number it was given: asked for 0
+    movs r5, #0
     ldr r3, =UI_BUSY
     ldrb r3, [r3]
     cbnz r3, 8f
@@ -2789,7 +2792,8 @@ mb_hx_select:                       @ the bl at 0x28e1b308, 0x14's select (setli
     ldr r3, =REQ_FLAG               @ set before the post: the UI task may run at once (MIDI's handler, on the UI task itself,
     movs r2, #1                     @ sets it after)
     strb r2, [r3]
-    ldr r0, =REQ_EVENT
+    movs r6, #1                     @ one more post
+0:  ldr r0, =REQ_EVENT
     ldr r3, =POST
     blx r3
     movw r4, #REQ_TRIES
@@ -2801,12 +2805,13 @@ mb_hx_select:                       @ the bl at 0x28e1b308, 0x14's select (setli
     cbz r3, 2f
     subs r4, #1
     bne 1b
-    ldr r3, =CRIT_ENTER             @ not done in time: taken back while busy, read and cleared with the UI task held off
-    blx r3
+    ldr r3, =CRIT_ENTER             @ not done in time: taken back while busy or after the second post, read and cleared with the UI
+    blx r3                          @ task held off
+    cbz r6, 4f
     ldr r3, =UI_BUSY
     ldrb r3, [r3]
     cbz r3, 3f
-    ldr r3, =REQ_FLAG
+4:  ldr r3, =REQ_FLAG
     movs r2, #0
     strb r2, [r3]
     ldr r3, =CRIT_EXIT
@@ -2814,9 +2819,8 @@ mb_hx_select:                       @ the bl at 0x28e1b308, 0x14's select (setli
     b 8f
 3:  ldr r3, =CRIT_EXIT
     blx r3
-    ldr r0, =REQ_EVENT              @ else posted again: the callback may have run while busy was up, and the UI task may still be
-    ldr r3, =POST                   @ selecting it; an event still queued is not posted twice (0x28d9680c)
-    blx r3
+    movs r6, #0                     @ else posted again and waited for: the callback may have run while busy was up, and the UI task
+    b 0b                            @ may still be selecting it; an event still queued is not posted twice (0x28d9680c)
 2:  movs r0, #0
     pop {r4-r6, pc}
 8:  ldr r0, =REFUSED

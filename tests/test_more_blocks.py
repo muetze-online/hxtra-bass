@@ -1797,12 +1797,38 @@ def test_the_last_preset_is_asked_for(patched):
     assert ('exit', 0x5a, 0, 125, 0) in calls and r0 == 0
 
 
+ASKED_AGAIN = ['enter', ('exit', 0x5a, 0, 117, 1), ('post', REQ_EVENT, 1)]
+
+
 @pytest.mark.parametrize('busy_at', [(), ((1, 1), (100, 0))], ids=['never busy', 'busy came and went'])
-def test_hx_edits_select_not_done_in_3_s_while_not_busy_is_posted_again_and_answered_0(patched, busy_at):
+@pytest.mark.parametrize('done_after', [301, 600])
+def test_hx_edits_select_not_done_in_3_s_while_not_busy_is_posted_again_and_waited_for(patched, busy_at, done_after):
     """The callback may have skipped it while busy was up (and is not posted again), or the UI task may still be selecting it."""
+    calls, emu, r0 = hx_select(patched, busy_at=busy_at, done_after=done_after)
+    assert calls[3:] == [('sleep', 10000)] * 300 + ASKED_AGAIN + [('sleep', 10000)] * (done_after - 300)
+    assert r0 == 0 and emu.r8(REQ_FLAG) == 0
+
+
+@pytest.mark.parametrize('busy_at', [(), ((301, 1),)], ids=['never busy', 'busy after the second post'])
+def test_hx_edits_select_not_done_in_3_s_after_the_second_post_is_taken_back_and_refused(patched, busy_at):
+    """Not left asked for: the preset would change at some later event."""
     calls, emu, r0 = hx_select(patched, busy_at=busy_at)
-    assert calls[3:] == [('sleep', 10000)] * 300 + ['enter', ('exit', 0x5a, 0, 117, 1), ('post', REQ_EVENT, 1)]
-    assert r0 == 0 and emu.r8(REQ_FLAG) == 1, 'left asked'
+    assert calls[3:] == [('sleep', 10000)] * 300 + ASKED_AGAIN + [('sleep', 10000)] * 300 + ['enter', ('exit', 0x5a, 0, 117, 0)]
+    assert r0 == 0xfffffed0 and emu.r8(REQ_FLAG) == 0
+
+
+@pytest.mark.parametrize('setlist', [1, 2, 0x7fffffff])
+def test_a_select_past_the_last_setlist_asks_for_setlist_0_as_stocks_load_takes_it(patched, setlist):
+    """The HX Stomp has setlist 0 alone; stock's load 0x28df22f8 takes any above for it but notes the number it was given."""
+    calls, emu, r0 = hx_select(patched, done_after=1, setlist=setlist)
+    assert calls[:3] == ['enter', ('exit', 0x5a, 0, 117, 0), ('post', REQ_EVENT, 1)] and r0 == 0
+
+
+@pytest.mark.parametrize('setlist', [0xffffffff, 0x80000000])
+def test_a_select_of_a_negative_setlist_is_refused(patched, setlist):
+    calls, emu, r0 = hx_select(patched, done_after=1, setlist=setlist)
+    assert calls == [] and r0 == 0xfffffed0
+    assert (emu.r32(REQ_SETLIST), emu.r32(REQ_PRESET), emu.r8(REQ_FLAG)) == (0x77, 0x66, 0), 'nothing asked'
 
 
 def test_hx_edits_select_not_done_in_3_s_while_busy_is_taken_back_and_refused(patched):
