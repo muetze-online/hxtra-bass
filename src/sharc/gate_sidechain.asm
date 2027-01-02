@@ -188,11 +188,14 @@ sc_next:
 sc_new:
     R1 = DM(SC_CTMP);
     DM(0, I4) = R1;
-    DM(2, I4) = R0;
     R1 = DM(SC_SEQ);
     DM(3, I4) = R1;
 sc_set:
     DM(1, I4) = R8;
+    R0 = DM(SC_TICK);                   // the knob counts as a call: a new preset's cores each keep their entry, and no two
+    R0 = R0 + 1;                        // entries share a stamp
+    DM(SC_TICK) = R0;
+    DM(2, I4) = R0;
     R0 = 0;
     I12 = DM(M7, I6);
     JUMP (M14, I12) (DB);

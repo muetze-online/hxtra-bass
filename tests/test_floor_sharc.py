@@ -124,7 +124,7 @@ def test_pack(name):
 def test_slots_apart():
     slots = fsh.SLOTS.values()
     data = sorted((s.dm, s.dm + s.n_dm) for s in slots if s.n_dm)
-    code = sorted((s.code, s.code + s.n_code) for s in slots if s.n_code)
+    code = sorted((a, a + n) for s in slots for a, n in ((s.code, s.n_code), (s.table, s.n_table)) if n)
     guards = sorted((s.guard, s.guard + s.n_guard) for s in slots if s.n_guard)
     for spans, rooms in ((data, fsh.SPARE_DM), (code, (fsh.CODE,)), (guards, (fsh.GUARDS,))):
         assert all(a[1] <= b[0] for a, b in zip(spans, spans[1:]))
@@ -191,8 +191,8 @@ def test_dsp_memory(base, alone, full, names):
     rows, room, guards = set(), set(), set()
     for n in names:
         s = fsh.SLOTS[n]
-        rows |= set(range(s.dm, s.dm + s.n_dm))
-        room |= set(range(fsh.sw(s.code), fsh.sw(s.code + s.n_code)))
+        rows |= set(range(s.dm, s.dm + s.n_dm)) | set(range(s.table, s.table + s.n_table))
+        room |= set(range(fsh.sw(s.code), fsh.sw(s.code + s.n_code))) | set(range(fsh.sw(s.table), fsh.sw(s.table + s.n_table)))
         guards |= set(range(s.guard, s.guard + s.n_guard))
         at = [r[:2] for r in STEPS[n].ROWS] if n in ('di_blend', 'gate_sidechain') else [(fg.READER, 4), (fg.READER, 5)] \
             if n == 'fx_gate' else [(fc.NAM_PRIM[0], k) for k in range(8)]
@@ -222,9 +222,11 @@ def test_metronome(monkeypatch, alone, base):
 
 @pytest.mark.parametrize('build', ['alone', 'full'])
 @pytest.mark.parametrize('test', ['test_hiss_under_the_threshold_is_gated', 'test_a_signal_over_the_threshold_passes',
-                                  'test_each_reader_its_own_knobs', 'test_other_pids_go_to_the_stock_control_function'])
+                                  'test_each_reader_its_own_knobs', 'test_other_pids_go_to_the_stock_control_function',
+                                  'test_a_full_table_gates_both_sides_of_a_new_stereo_block'])
 def test_fx_gate(alone, full, build, test):
-    getattr(tg, test)(tg.Dsp(image(tg, full if build == 'full' else alone['fx_gate'])))
+    for args in ((False,), (True,)) if 'stereo' in test else ((),):
+        getattr(tg, test)(tg.Dsp(image(tg, full if build == 'full' else alone['fx_gate'])), *args)
 
 
 @pytest.mark.parametrize('build', ['alone', 'full'])
@@ -237,6 +239,7 @@ def test_fx_gate_off(base, alone, full, build):
     ('test_an_untracked_core_is_as_stock', ()), ('test_a_sidechained_gate_takes_input_as_key', (0, 2)),
     ('test_a_sidechained_gate_takes_input_as_key', (1, 4)), ('test_other_buses_do_not_arm', ()),
     ('test_knob_off_keeps_its_own_key', ()), ('test_each_core_its_own_knob', ()),
+    ('test_a_full_table_keys_both_cores_of_a_new_stereo_gate', (False,)), ('test_a_full_table_keys_both_cores_of_a_new_stereo_gate', (True,)),
     ('test_a_noise_gate_disarms_meters_that_didnt_run', ()), ('test_other_pids_go_to_the_stock_control_function', ())])
 def test_gate_sidechain(alone, full, build, test, args):
     getattr(ts, test)(ts.Dsp(image(ts, full if build == 'full' else alone['gate_sidechain'])), *args)

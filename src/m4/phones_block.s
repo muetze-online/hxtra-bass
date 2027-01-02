@@ -7,11 +7,12 @@
 @ mode + 1, or 0 in a build without it. With USB monitoring, src/m4/usb_monitor.s sends the whole K after each send of path A's
 @ destination, and a turn here asks it to send again (UM_RESEND). Alone, this module sends K = 5 * H with the context and app the
 @ stock send of a path's destination (0x28df5760) has: after each such send (the boot, a preset load) and at each turn of the
-@ setting [verified on unit: the trim's handle is found only with these].
+@ setting [verified on unit: the trim's handle is found only with these]. The word stays the last value the app's usbInGain0_1 got, so
+@ alone this module also keeps it out of USB In 1/2 Trim's record (trim_guard.inc), as usb_monitor.s does in a build with it.
 .syntax unified
 .thumb
 .include "hxtra.inc"
-.include "phones_block.inc"            @ UM_RESEND in a build with USB monitoring
+.include "phones_block.inc"            @ UM_RESEND in a build with USB monitoring, else trim_guard.inc's addresses
 .equ PHONES_ID, 0x9e                @ the stock Phones Monitor: 1 Main L/R, 2 Send
 .equ STOCK_MAIN, 1
 .equ STOCK_SEND, 2
@@ -185,6 +186,10 @@ ph_code:                            @ -> r0 5 * H: 5 for Main L/R and Send, else
     muls r0, r1, r0
     pop {r3, pc}
 
+.ifndef UM_RESEND
+.include "trim_guard.inc"            @ trim_guard_save, trim_guard: USB In 1/2 Trim over the I/O store's init
+
+.endif
 HXTRA_SETTING_GET
 HXTRA_SETTING_SET
 .ltorg
@@ -194,3 +199,7 @@ ph_ctx:                             @ the last destination send's ctx and app
 ph_seen:                            @ this setting as last kept in step
     .byte UNSEEN
 .balign 4
+.ifndef UM_RESEND
+trim_saved:                         @ USB In 1/2 Trim's {type, value} before the last I/O init
+    .space 8
+.endif

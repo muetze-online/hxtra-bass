@@ -13,8 +13,10 @@ import features
 import patch_menu as pm
 import setting_ids
 from features import di_blend as db
+from features import usb_monitor as um
 from firmware import branch_target, built, reader, stock_e0
-from test_usb_monitor import DST, IO_FIRST, IO_KEYS, IO_LABELS, LABEL, stock_code
+from test_usb_monitor import DST, IO_FIRST, IO_KEYS, IO_LABELS, LABEL, SCTX, T34_HANDLE, Built, stock_code
+from test_usb_monitor import PCTX as BUILT_PCTX
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -26,6 +28,7 @@ DATA = 0x30000000
 CTX, APPS, PCTX, VAL, INST, HANDLE = DATA, DATA + 0x100, DATA + 0x8000, DATA + 0x9000, 0x7777, 0x5150
 OUT_A, OUT_B, BLOCK = 7, 9, 3               # node handles: path A's Output, path B's, a block
 NODE_FIND = 0x28dfa794
+PARAM_LOCKS = 0x28e007dc, 0x28e007e4        # (ctx): SET_PARAM's first call and its last
 MODEL = CTX - 0x43fc                        # the model: ctx = model + 0x43fc
 NODE, DESC, REC = DATA + 0xa000, DATA + 0xb000, DATA + 0xc001     # the entry unaligned, as in the load buffer
 FLOAT = 3                                   # the value type of the knob's slot here
@@ -61,7 +64,7 @@ class DI:
     @property
     def sent(self):
         """The DI level codes sent (below the delay band)."""
-        return [s for s in self.all if s[1] < 139999.5]
+        return [s for s in self.all if 99999.5 < s[1] < 139999.5]
 
     @property
     def delays(self):
@@ -213,6 +216,46 @@ def test_no_trim_stored_sends_type_0(di):
     di.trim = None
     di.set(OUT_A, 3, -12.0)
     assert di.sent == [(0, code(-12.0))]
+    assert di.all[1::2] == [(0, 0.0)] * 2, 'then 0 dB'
+
+
+def test_the_trim_alone_follows_each_code(di):
+    """The app keeps the last value sent, and the I/O store's init copies it into USB In 1/2 Trim's record."""
+    di.set(OUT_A, 3, -12.0)
+    di.set(OUT_A, 4, 5.0)
+    di.set(OUT_A, 4, 5.0)
+    assert di.all == [(TRIM_TYPE, v) for v in (code(-12.0), -6.0, 140000.0, -6.0, 142400.0, -6.0)]
+
+
+def test_a_failed_code_sends_no_trim(di):
+    di.send_result = -5
+    di.set(OUT_A, 3, -12.0)
+    assert di.all == [(TRIM_TYPE, code(-12.0)), (TRIM_TYPE, 140000.0)]
+
+
+@pytest.mark.firmware
+def test_built_io_init_keeps_usb_in_1_2_trim(m4emu):
+    """A build with DI Blend and no USB monitoring, so without its guard: a turn of the knob through the built SET_PARAM, then the
+    I/O store's init, which copies the app's usbInGain0_1 into USB In 1/2 Trim's record."""
+    b = Built(m4emu, 'HX_DI_BLEND')
+    assert b.init() == 0
+    b.put(TRIM_ID, FLOAT, -15.0)
+    b.m.map(DATA, 0x10000)
+    b.m.u32(CTX, APPS)
+    b.m.u32(CTX + 0xc, BUILT_PCTX - 4)
+    b.m.u32(APPS + 0x2a4, OUT_A)
+    b.m.u32(APPS + 0xac8, INST)
+    for fn in PARAM_LOCKS:
+        b.m.stub(fn)
+    b.m.stub(NODE_FIND, lambda m: m.reg('r0', 0xfffffffd))      # the knob's stock send fails on the unit too (-3)
+    b.m.write(VAL, struct.pack('<Bxxxf', 3, -6.0))
+    b.m.u32(STACK_TOP, 1)
+    b.m.u32(STACK_TOP + 4, VAL)
+    b.sent.clear()
+    b.m.call(db.SET_PARAM, CTX, OUT_A, 0x22, 3)
+    assert (T34_HANDLE, FLOAT, code(-6.0)) in b.sent, 'the code went to the DSP'
+    assert b.m.call(um.IO_INIT, SCTX) == 0
+    assert b.value(TRIM_ID) == (FLOAT, -15.0)
 
 
 @pytest.mark.firmware
@@ -664,6 +707,34 @@ class Image:
         idx, flag = found[0][1], found[0][2] & 0xff
         return self.m.read(self.VIEW + 0x42, 1)[0], (found[0][0], idx, flag)
 
+    JUMP, JUMP_EVENT, JUMP_OBJ, ASSIGNMENT, FUNCTIONS, EDIT_VIEW = 0x28dd1978, 0x28e80480, 0x28e80500, 0x28e805c0, 0x28e805e0, 0x28e80600
+
+    def jump(self, index, flag=0):
+        """The whole built 0x28dd1978 for a touch of FS2, whose first assignment is parameter index of block 5 (the info info()
+        built) -> [view + 0x42], the UI index of the knob the Edit view then selects."""
+        m = self.m
+        if not getattr(self, '_jump', False):
+            self._jump = True
+            for fn in (0x28df0284, 0x28dd622c, 0x28dd0b3c, 0x28d961dc, 0x28e0f0ec, self.CTX):     # select a block, the LEDs, repaint
+                m.stub(fn)
+            for fn in (0x28d96134, 0x28d96148):                 # a screen, a view is up: yes, so the jump opens none
+                m.stub(fn, lambda m: m.reg('r0', 1 if m.reg('r0') in (1, 12) else 0))
+            m.stub(GET_VALUE, lambda m: m.write(m.reg('r1'), struct.pack('<II', 2, 1)))  # Stomp Select: touch
+            m.stub(0x28d9607c, lambda m: m.reg('r0', self.FUNCTIONS))
+            m.stub(0x28d96084, lambda m: m.reg('r0', 0x3333))
+            m.stub(0x28dd71e4, lambda m: m.reg('r0', self.ASSIGNMENT))
+            m.stub(0x28d960ec, lambda m: m.reg('r0', self.EDIT_VIEW))
+            m.stub(self.NODE_INFO, lambda m: (m.write(m.reg('r2'), m.read(self.INF, 0x34)), m.reg('r0', 0)))
+        m.write(self.JUMP_EVENT, struct.pack('<BBHI', 1, 10, 0, 2))
+        m.write(self.JUMP_OBJ, bytes(0xb0))
+        m.u8(self.JUMP_OBJ + 0x7d + 1, 1)                       # FS2's cap is touched
+        m.write(self.FUNCTIONS, bytes([0, 0, 0, 0, 2, 0, 2, 0, 2, 0]))
+        m.write(self.ASSIGNMENT, struct.pack('<8xBBxxIIiIB3x', 0, 2, 5, 0, -2, index, flag))
+        m.write(self.EDIT_VIEW, bytes(0x50))
+        m.u8(self.EDIT_VIEW + 0x42, 0x77)
+        m.call(self.JUMP | 1, self.JUMP_EVENT, self.JUMP_OBJ)
+        return m.read(self.EDIT_VIEW + 0x42, 1)[0]
+
     def map(self, ui):
         """0x28dbe830 for UI index ui on the info info() built -> (index, flag)."""
         self.m.write(self.OUT, bytes(12))
@@ -680,9 +751,25 @@ def test_the_built_output_view(m4emu, built_e0):
     assert [im.midi(i) for i in range(4)] == [(0, 0), (1, 0), (3, 0), (4, 0)], 'CC 75-77 as the knobs'
     assert [im.sel(ui) for ui in range(5)] == [(0, 0), (1, 0), (3, 0), (4, 0), (0, 1)], 'controller assignment as the knobs'
     assert [im.pick(ui) for ui in range(4)] == [(0, 0, 4), (1, 0, 4), (3, 0, 4), (4, 0, 5)], "the refresh keeps DI Delay's 4"
-    assert [im.find_ui(ui) for ui in range(4)] == [0, 1, 3, 4], "a footswitch finds parameters 3 and 4 at the UI's 2 and 3"
+    assert [im.find_ui(ui) for ui in range(4)] == [0, 1, 3, 4], "the search's own check (db_find): parameters 3 and 4 at the UI's 2 and 3"
     assert [im.refresh(ui) for ui in range(4)] == [(0, (-2, 0, 0)), (1, (-2, 1, 0)), (2, (-2, 3, 0)), (3, (-2, 4, 0))], \
         "the whole refresh: each knob stays selected with its own assignment"
+
+
+@pytest.mark.firmware
+def test_a_footswitch_jumps_to_its_parameters_knob(m4emu, built_e0):
+    """The handler takes an index below the shown count as the UI index unsearched: DI Blend (3, below the lowered 4) selected
+    DI Delay's knob, and a turn then assigned or changed the wrong one."""
+    im = Image(m4emu, built_e0)
+    im.info(db.OUT_PRESET)
+    assert [im.jump(i) for i in (0, 1, 3, 4)] == [0, 1, 2, 3], 'Pan, Level, DI Blend, DI Delay each at their own knob'
+    im = Image(m4emu, built_e0, counts=(6, 6))                  # with Rows (More Blocks)
+    im.info(db.OUT_PRESET)
+    assert [im.jump(i) for i in (0, 1, 3, 4)] == [0, 1, 2, 3]
+    for preset, counts in ((518, (4, 4)), (518, (6, 6)), (db.OUT_PRESET, (2, 2))):
+        im = Image(m4emu, built_e0, counts=counts)
+        im.info(preset)
+        assert [im.jump(i) for i in range(counts[0])] == list(range(counts[0])), 'every other model as stock'
 
 
 @pytest.mark.firmware

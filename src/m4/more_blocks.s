@@ -506,8 +506,8 @@ mb_load:                            @ before the blocks section's apply (the bl 
     cmp r3, #TAIL_M_MAX - TAIL_M_MIN
     bhi 7f
     adds r3, #TAIL_M_MIN
-    adr r1, tail_m
-    strb r3, [r1]
+    adr r1, tail_next               @ tail_m with the bind: until then row B is bound for the old preset, whose blocks the clear
+    strb r3, [r1]                   @ still turns off
     movs r0, #TAIL_MODE
     b 8f
 1:  movs r0, #SERIAL_MODE
@@ -539,6 +539,10 @@ mb_bind:                            @ after the clear 0x28df4a98 (r0 the context
     mov r5, r1                      @ it in place: the preset's blocks go where its routing asks, and its title, mb_param and a
     movs r3, #0                     @ save keep that routing; the looper stays where the send was refused, as stock's move leaves
     adr r2, want_ok                 @ a block it stops on. No stock splitToLower and joinToLower seen for this preset yet
+    strb r3, [r2]
+    adr r2, tail_next
+    ldrb r3, [r2]
+    adr r2, tail_m
     strb r3, [r2]
     adr r2, serial
     ldrb r6, [r2]
@@ -1204,6 +1208,8 @@ tail_ready:                         @ -> r0 1 for a preset whose Merge is up and
     bhi 8f
     adr r0, tail_m
     strb r1, [r0]
+    adr r0, tail_next               @ a clear with no load before it binds row B for the same M
+    strb r1, [r0]
     movs r0, #1
     bx lr
 8:  movs r0, #0
@@ -1287,10 +1293,14 @@ table_any:                          @ (the first slot's marks, n) -> r0 1 when o
 
 tail_order:                         @ (slot model) -> r5 the cells of a tail preset in its signal's order, r6 their count: Input,
     push {r4, lr}                   @ A1..A(S), the Split, each span column's A and B, the Merge, row A's tail, row B's tail, the
-    adr r5, tail_steps              @ Output. S and M from the slot model's Split and Merge columns
-    ldrb r1, [r0, #SLOT_SPLIT_COL]
+    adr r5, tail_steps              @ Output. S and M from the slot model's Split and Merge columns,
+    ldrb r1, [r0, #SLOT_SPLIT_COL]  @ M at least S: tail_steps holds no cell twice
     ldrb r2, [r0, #SLOT_MERGE_COL]
     adds r2, #1
+    uxtb r2, r2                     @ 0xff: column 0
+    cmp r2, r1
+    it lo
+    movlo r2, r1
     movs r6, #0
     movs r3, #0                     @ the Input
     strb r3, [r5, r6]
@@ -1467,7 +1477,9 @@ serial:                             @ the mode the preset being loaded asks for,
     .word 0
 bound:                              @ the mode row B is bound for (the low byte)
     .word 0
-tail_m:                             @ a tail preset's Merge column M, 4..7 (the low byte)
+tail_m:                             @ a tail preset's Merge column M, 4..7 (the low byte), as row B is bound
+    .word 0
+tail_next:                          @ the same of the preset being loaded, which mb_bind takes
     .word 0
 loading:                            @ 1 while the blocks section is applied: its own moves and Merge request pass
     .word 0
@@ -2634,12 +2646,13 @@ mb_added:                           @ after a block is set on a cell (0x28e0fba0
     mla r0, r4, r0, r6
     ldr r0, [r0]
     cbz r0, 9f                      @ nothing landed there
-    ldr r3, =SLOT_MODEL + SLOT_CAT_A
-    ldrb r0, [r3, r4]
+    mov r0, r4                      @ row A from the DSP model's records, as mb_hx_move: HX Edit may have set a block on A(k) just
+    bl record_taken                 @ before this one on B(k), which the slot model does not show until the UI task reads it again
     mov r7, r4
     cbz r0, 4f
     movs r7, #0                     @ the first empty row-A cell
-1:  ldrb r0, [r3, r7]
+1:  mov r0, r7
+    bl record_taken
     cbz r0, 4f
     adds r7, #1
     cmp r7, #8
@@ -2762,6 +2775,9 @@ mb_hx_select:                       @ the bl at 0x28e1b308, 0x14's select (setli
     mov r6, r1                      @ hangs the unit for good; selected on the UI task it does not
     cmp r6, #LAST_PRESET            @ as MIDI's handler checks before it asks (0x28d9b0aa): the UI task hangs on preset 126
     bhi 8f
+    cmp r5, #0                      @ 0x14's handler leaves the setlist unchecked, and MIDI asks for 0, the only one. Stock's load takes
+    blt 8f                          @ 0 for any above it (0x28df232e) but notes the number it was given: asked for 0
+    movs r5, #0
     ldr r3, =UI_BUSY
     ldrb r3, [r3]
     cbnz r3, 8f
@@ -2776,7 +2792,8 @@ mb_hx_select:                       @ the bl at 0x28e1b308, 0x14's select (setli
     ldr r3, =REQ_FLAG               @ set before the post: the UI task may run at once (MIDI's handler, on the UI task itself,
     movs r2, #1                     @ sets it after)
     strb r2, [r3]
-    ldr r0, =REQ_EVENT
+    movs r6, #1                     @ one more post
+0:  ldr r0, =REQ_EVENT
     ldr r3, =POST
     blx r3
     movw r4, #REQ_TRIES
@@ -2788,12 +2805,13 @@ mb_hx_select:                       @ the bl at 0x28e1b308, 0x14's select (setli
     cbz r3, 2f
     subs r4, #1
     bne 1b
-    ldr r3, =CRIT_ENTER             @ not done in time: taken back while busy, read and cleared with the UI task held off
-    blx r3
+    ldr r3, =CRIT_ENTER             @ not done in time: taken back while busy or after the second post, read and cleared with the UI
+    blx r3                          @ task held off
+    cbz r6, 4f
     ldr r3, =UI_BUSY
     ldrb r3, [r3]
     cbz r3, 3f
-    ldr r3, =REQ_FLAG
+4:  ldr r3, =REQ_FLAG
     movs r2, #0
     strb r2, [r3]
     ldr r3, =CRIT_EXIT
@@ -2801,9 +2819,8 @@ mb_hx_select:                       @ the bl at 0x28e1b308, 0x14's select (setli
     b 8f
 3:  ldr r3, =CRIT_EXIT
     blx r3
-    ldr r0, =REQ_EVENT              @ else posted again: the callback may have run while busy was up, and the UI task may still be
-    ldr r3, =POST                   @ selecting it; an event still queued is not posted twice (0x28d9680c)
-    blx r3
+    movs r6, #0                     @ else posted again and waited for: the callback may have run while busy was up, and the UI task
+    b 0b                            @ may still be selecting it; an event still queued is not posted twice (0x28d9680c)
 2:  movs r0, #0
     pop {r4-r6, pc}
 8:  ldr r0, =REFUSED
@@ -3032,15 +3049,13 @@ blob_two_in_column:                 @ (blob, length) -> r0 1 when the preset in 
     cmp r4, #0
     beq 8f
     movs r0, #22
-    bl map_find                     @ the flow, an array of 20
+    bl map_find                     @ the flow, an array of 20: 0xdc and a 16-bit count
     cmp r4, #0
     beq 8f
     subs r0, r5, r4
     cmp r0, #3
     blo 8f
     ldrb r0, [r4], #1
-    cmp r0, #0x94
-    beq 1f
     cmp r0, #0xdc
     bne 8f
     ldrb r0, [r4], #1
@@ -3048,7 +3063,7 @@ blob_two_in_column:                 @ (blob, length) -> r0 1 when the preset in 
     orr r0, r1, r0, lsl #8
     cmp r0, #20
     bne 8f
-1:  movs r6, #0                     @ the entry
+    movs r6, #0                     @ the entry
     movs r7, #0                     @ bit i: entry i holds a block
 2:  str r4, [sp]
     movs r0, #19

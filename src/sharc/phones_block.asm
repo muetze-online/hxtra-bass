@@ -238,7 +238,7 @@ w_kept:
     MODE1 = DM(W_SAVE + 0);
     NOP;
     I1 = DM(W_I1);
-    RTS;
+    RTS (LR);                           // as the stock process code returns
 
 ENTRY_2AAC:                             // USB out's writer: I0 its instance (DM(0, I0) its channel), I1 its 16-sample input
     DM(X_SAVE + 0) = MODE1;

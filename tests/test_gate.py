@@ -172,6 +172,48 @@ def test_decay_becomes_a_coefficient_a_sample(decay):
     assert u2f(s.rd(syms['G_TAB'] + 3)) == pytest.approx(1 - math.log(1000) / 48000 / decay, rel=1e-6)
 
 
+@pytest.mark.parametrize('bits', [0x00000000, 0x80000000, 0x00000001, 0x3727C5AC, 0x38D1B717, 0xBF800000, 0x7F7FFFFF,
+                                  0x7F800000, 0xFF800000, 0x7FC00000, 0xFFC00000, 0x7FFFFFFF, 0xFFFFFFFF])
+def test_every_decay_bit_pattern_gives_a_safe_coefficient(bits):
+    """0, a denormal, 10 us, 100 us, -1, the largest float, both infinities and NaNs: the gain can only fall, or hold."""
+    s, syms = dsp()
+    rng = random.Random(6)
+    knobs(s, syms, 7, True, -30.0, 0.1)
+    ctrl(s, syms, 7, pg.GATE_PID + 2, bits)
+    assert 0.0 <= u2f(s.rd(syms['G_TAB'] + 3)) < 1.0
+    for _ in range(10):
+        out = block(s, syms, 7, hiss(rng))
+        assert all(math.isfinite(v) and abs(v) <= 0.01 for v in out)
+
+
+def test_turning_the_gate_on_starts_from_an_open_gate_and_no_envelope():
+    """Whatever the entry held, a NaN included: Gate Off, then On."""
+    s, syms = dsp()
+    knobs(s, syms, 7, True, -30.0, 0.1)
+    tab = syms['G_TAB']
+    s.wr(tab + 4, 0x7FC00000), s.wr(tab + 5, 0x7FC00000)
+    ctrl(s, syms, 7, pg.GATE_PID, 0)
+    ctrl(s, syms, 7, pg.GATE_PID, 1)
+    assert (s.rd(tab + 4), s.rd(tab + 5)) == (0, f2u(1.0))
+    x = tone(3)
+    assert block(s, syms, 7, x) == pytest.approx(x, rel=0.02, abs=1e-3)
+
+
+def test_on_again_while_on_keeps_the_gate_as_it_is():
+    """A knob write that repeats On (a preset's load, an edit) does not reopen a closed gate."""
+    s, syms = dsp()
+    rng = random.Random(7)
+    knobs(s, syms, 7, True, -30.0, 0.1)
+    for k in range(2):
+        block(s, syms, 7, tone(k))
+    for _ in range(300):
+        block(s, syms, 7, hiss(rng))
+    tab = syms['G_TAB']
+    held = s.rd(tab + 4), s.rd(tab + 5)
+    ctrl(s, syms, 7, pg.GATE_PID, 1)
+    assert (s.rd(tab + 4), s.rd(tab + 5)) == held and u2f(held[1]) < 0.01
+
+
 def test_each_reader_has_its_own_knobs():
     s, syms = dsp()
     rng = random.Random(5)
@@ -182,12 +224,95 @@ def test_each_reader_has_its_own_knobs():
     assert db(a) < -100 and db(b) > -46
 
 
-def test_a_full_table_takes_new_readers_in_the_first_entry():
+ENT, N_INST = 7, 8                      # fx_gate.asm's entry and table
+
+
+def table(s, syms):
+    return [s.rd(syms['G_TAB'] + ENT * e) for e in range(N_INST)]
+
+
+def test_a_full_table_gates_both_sides_of_a_new_stereo_block():
+    """Eight readers of presets no longer loaded hold every entry. When each new reader took entry 0, a stereo FX Loop's right
+    side took its left side's entry and the left ran ungated."""
     s, syms = dsp()
-    for k in range(9):
+    rng = random.Random(6)
+    for k in range(N_INST):
         knobs(s, syms, 100 + k, True, -30.0, 0.1)
-    tab = syms['G_TAB']
-    assert [s.rd(tab + 6 * e) for e in range(8)] == [108] + list(range(101, 108))
+        block(s, syms, 100 + k, hiss(rng))
+    for side in (200, 201):                                 # the blob's writers: each reader's three knobs in turn
+        knobs(s, syms, side, True, -30.0, 0.1)
+    assert sorted(table(s, syms)) == list(range(102, 108)) + [200, 201]
+    for _ in range(300):
+        left, right = block(s, syms, 200, hiss(rng)), block(s, syms, 201, hiss(rng))
+    assert db(left) < -100 and db(right) < -100
+
+
+def test_a_full_table_reuses_the_reader_idle_longest():
+    s, syms = dsp()
+    rng = random.Random(7)
+    for k in range(N_INST):
+        knobs(s, syms, 100 + k, True, -30.0, 0.1)
+    for _ in range(300):
+        for k in range(N_INST):
+            if k != 5:
+                block(s, syms, 100 + k, hiss(rng))          # 105 is a block of a preset no longer loaded
+    knobs(s, syms, 200, False, -30.0, 0.1)
+    assert table(s, syms) == [100 + k if k != 5 else 200 for k in range(N_INST)]
+    for k in range(N_INST):                                 # the readers still running keep their knobs and their state
+        if k != 5:
+            assert db(block(s, syms, 100 + k, hiss(rng))) < -100
+    x = hiss(rng)
+    assert block(s, syms, 200, x) == pytest.approx(x, abs=1e-9), 'the new reader has its own knobs: Gate Off'
+
+
+def test_new_readers_with_no_call_between_take_different_entries():
+    """Knobs of two full tables of readers with no reader called: each takes the entry idle longest, never the one just taken."""
+    s, syms = dsp()
+    for k in range(2 * N_INST):
+        knobs(s, syms, 100 + k, True, -30.0, 0.1)
+    assert table(s, syms) == list(range(108, 116))
+
+
+@pytest.mark.parametrize('by_knob', [False, True], ids=['a_reader_at_a_time', 'a_knob_at_a_time'])
+def test_a_reader_the_table_knows_keeps_its_entry_as_its_knobs_arrive(by_knob):
+    """A new preset's left reader is at the address of the entry idle longest, its right reader is new. Without a stamp from the knobs
+    the right one took the left one's entry, and the left side ran ungated or with the defaults."""
+    s, syms = dsp()
+    rng = random.Random(12)
+    for k in range(N_INST):
+        knobs(s, syms, 100 + k, True, -30.0, 0.1)
+    sides, writes = (100, 200), ((0, 1), (1, f2u(-30.0)), (2, f2u(0.1)))
+    for side, (pid, value) in ([(r, w) for w in writes for r in sides] if by_knob else [(r, w) for r in sides for w in writes]):
+        ctrl(s, syms, side, pg.GATE_PID + pid, value)
+    assert sorted(table(s, syms)) == [100] + list(range(102, 108)) + [200]
+    for _ in range(300):
+        left, right = block(s, syms, 100, hiss(rng)), block(s, syms, 200, hiss(rng))
+    assert db(left) < -100 and db(right) < -100
+
+
+def test_a_reader_with_gate_off_counts_as_in_use():
+    s, syms = dsp()
+    rng = random.Random(11)
+    for k in range(N_INST):
+        knobs(s, syms, 100 + k, k != 0, -30.0, 0.1)
+    for _ in range(20):
+        for k in (0, 1, 2, 3, 4, 6, 7):
+            block(s, syms, 100 + k, hiss(rng))              # 100 runs with Gate Off; 105 does not run
+    knobs(s, syms, 200, True, -30.0, 0.1)
+    assert table(s, syms) == [100 + k if k != 5 else 200 for k in range(N_INST)]
+
+
+def test_a_reused_entry_starts_from_the_defaults():
+    s, syms = dsp()
+    rng = random.Random(8)
+    for k in range(N_INST):
+        knobs(s, syms, 100 + k, True, -30.0, 2.0)
+        for _ in range(50):
+            block(s, syms, 100 + k, hiss(rng))
+    ctrl(s, syms, 200, pg.GATE_PID + 1, f2u(-20.0))         # a new reader's first knob: Threshold
+    at = syms['G_TAB'] + ENT * table(s, syms).index(200)
+    assert s.rd(at + 1) == 0 and s.rd(at + 4) == 0 and s.rd(at + 5) == f2u(1.0), 'Gate Off, no envelope, gain 1'
+    assert u2f(s.rd(at + 2)) == pytest.approx(0.1, rel=2e-3) and s.rd(at + 3) == 0x3F7C0000
 
 
 def test_other_pids_go_to_the_stock_control_function():
@@ -415,8 +540,8 @@ def test_after_the_metronome_and_before_the_gr_knobs():
 
 
 GATE_BUILT_MD5 = {
-    'HX_FX_GATE': '1f8b5a4836cc0bcd6452794a49283857',
-    'HX_FX_GATE HX_GR HX_CLICK HX_REAL_NAMES': '74e98c8bb7e2bdc6217033b01afe2fa3',      # every DSP and model step, and an Entry 0 renamer
+    'HX_FX_GATE': 'a191eb427d422d44a98053d55f377210',
+    'HX_FX_GATE HX_GR HX_CLICK HX_REAL_NAMES': 'a886246aac99c804825866f39e304c4d',      # every DSP and model step, and an Entry 0 renamer
 }
 
 

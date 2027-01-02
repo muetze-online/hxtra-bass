@@ -106,13 +106,13 @@ def test_dsp_memory(images):
 
 
 def test_block3_order(images):
-    """The code right under the FX Loop gate's data, its own data right under it; none overlaps; 366 words."""
+    """The code right under the FX Loop gate's data, its own data right under it; none overlaps; 370 words."""
     g_dm, _ = fg.place()
     s_dm, s_pm = fs.place()
     n_dm, n_pm = fs.dsp_size()
     assert s_pm % 2 == 0 and s_pm + n_pm <= block3.pm_at(g_dm) and block3.nw(s_pm + n_pm) <= g_dm
     assert s_dm + n_dm == block3.nw(s_pm) and s_dm >= fs.BLOCK3[0]
-    assert fs.cost() == g_dm - s_dm == 366
+    assert fs.cost() == g_dm - s_dm == 370
 
 
 def test_needs(images):
@@ -125,7 +125,7 @@ def test_needs(images):
     assert both == bud.NEEDS['di_blend']['meta'] + 616     # built: +620 (alignment); partition_guard checks the image
     room = bud.free(images[0].data, fo.BASES['stock'])
     assert not bud.check(room, list(fo.FEATURES)) and 'gate_sc' not in bud.PLANNED
-    assert room['block3'] - sum(bud.NEEDS.get(n, {}).get('block3', 0) for n in fo.FEATURES) == 1_612   # 2 065 before Overload Guard and I/O Meters
+    assert room['block3'] - sum(bud.NEEDS.get(n, {}).get('block3', 0) for n in fo.FEATURES) == 1_549   # 2 065 before Overload Guard and I/O Meters
 
 
 @pytest.mark.parametrize('model', fs.MODELS)
@@ -463,6 +463,21 @@ def test_each_core_its_own_knob(dsp):
     dsp.input_a(1, [ramp(0.2)] * 4)
     assert dsp.core(S2, ramp(0.9)) == [round(x, 6) for x in ramp(0.9)]
     assert dsp.core(S1, ramp(0.9)) == pytest.approx(half_sum(*[ramp(0.2)] * 4), abs=1e-6)
+
+
+@pytest.mark.parametrize('known', [False, True], ids=['two_new_cores', 'one_the_table_knows'])
+def test_a_full_table_keys_both_cores_of_a_new_stereo_gate(dsp, known):
+    """Sixteen cores of presets before hold the table; then a stereo gate's knobs arrive, its first core at the address of the
+    first of them or new: both take the input as their key."""
+    old = [S1 + 0x100 + 8 * k for k in range(16)]
+    for inst in old:
+        dsp.knob(False, inst)
+    first = old[0] if known else S1
+    dsp.knob(True, first)
+    dsp.knob(True, S2)
+    dsp.input_a(0, [ramp(0.2), ramp(0.4)])
+    for inst in (first, S2):
+        assert dsp.core(inst, ramp(0.9)) == pytest.approx(half_sum(ramp(0.2), ramp(0.4)), abs=1e-6)
 
 
 def test_a_noise_gate_disarms_meters_that_didnt_run(dsp):

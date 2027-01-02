@@ -16,7 +16,6 @@
 .equ TRIM_ID, 0x99                  @ its Global Setting, USB In 1/2 Trim (an I/O setting): GET_VALUE gives what the stock last sent
 .equ CODE_STEP, 1000                @ trim + CODE_STEP * (mode + 1): above any trim, as usb_monitor.asm splits it; with the Phones
                                     @ block, trim + CODE_STEP * K, K = mode + 1 + 5 * H, as phones_block.asm splits it
-.equ CODE_MIN, 500                  @ above it USB Input Trim carries a code word, as both CTRL_80s read it
 .equ T34_CODE, 30                   @ trim + CODE_STEP * T34_CODE: USB In 3/4 Trim's word, 29940..30018, 0 dB 30000.0 exactly
 .equ PHONES_SEND, 1                 @ the Phones block's Phones Monitor: 0 Main L/R, 1 Send, 2 HP Block, 3 Dry, 4 Input
 .equ OUTPUT_A, 9                    @ path A's Output block's grid position
@@ -28,7 +27,6 @@
 .ifdef SETTING_USB_MONITOR_USB34_TRIM
 .set UM_CTX, 1
 .equ FLOAT, 3                       @ a setting's type: a float
-.equ TRIM_RECORD, IO_STORE + 0x2c * (TRIM_ID - 0x96)
 .equ T34_MIN, 0xc2700000            @ -60.0f: USB In 3/4 Trim's value 0, each value 0.5 dB above the one before
 .endif
 
@@ -162,55 +160,7 @@ um_t34_send:                        @ (ctx, instance, handle, s0 the trim in dB)
     add sp, #8
     pop {r3, pc}
 
-.thumb_func
-um_io_init_save:                    @ before the I/O store's init 0x28e20368: USB In 1/2 Trim's {type, value}, for um_io_init
-    push {r4, lr}
-    ldr r0, =STORE_LOCK
-    ldr r3, =MUTEX_LOCK
-    blx r3
-    ldr r0, =TRIM_RECORD
-    ldr r2, [r0, #4]
-    ldr r3, [r0, #8]
-    adr r1, um_trim_saved
-    stm r1, {r2, r3}
-    ldr r0, =STORE_LOCK
-    ldr r3, =MUTEX_UNLOCK
-    blx r3
-    pop {r4, pc}
-
-.thumb_func
-um_io_init:                         @ after the I/O store's init 0x28e20368: USB In 1/2 Trim never keeps a code word from it
-    push {r4, lr}
-    ldr r0, =STORE_LOCK
-    ldr r3, =MUTEX_LOCK
-    blx r3
-    ldr r0, =TRIM_RECORD
-    ldrb r1, [r0, #4]
-    cmp r1, #FLOAT
-    bne 2f
-    vldr s0, [r0, #8]
-    movw r1, #CODE_MIN
-    vmov s1, r1
-    vcvt.f32.s32 s1, s1
-    vcmp.f32 s0, s1
-    vmrs APSR_nzcv, fpscr
-    ble 2f                          @ a trim (or a NaN)
-    adr r1, um_trim_saved           @ a code word the init copied from the app's usbInGain0_1
-    ldm r1, {r2, r3}
-    uxtb r1, r2
-    cmp r1, #FLOAT
-    bne 3f
-    vmov s0, r3
-    vcmp.f32 s0, s1
-    vmrs APSR_nzcv, fpscr
-    it gt
-    movgt r3, #0                    @ a code word before the init too: 0 dB
-3:  str r2, [r0, #4]
-    str r3, [r0, #8]
-2:  ldr r0, =STORE_LOCK
-    ldr r3, =MUTEX_UNLOCK
-    blx r3
-    pop {r4, pc}
+.include "trim_guard.inc"            @ trim_guard_save, trim_guard: USB In 1/2 Trim over the I/O store's init
 
 .thumb_func
 um_io_reset:                        @ after the Global Settings reset's I/O step 0x28e1fe98(ctx), which comes after its reset of the
@@ -319,7 +269,7 @@ HXTRA_SETTING_GET
 um_sent:                            @ what um_send last sent for path A: its destination in byte 0, the mode in byte 1
     .word 0xffff
 .ifdef SETTING_USB_MONITOR_USB34_TRIM
-um_trim_saved:                      @ USB In 1/2 Trim's {type, value} before the last I/O init
+trim_saved:                         @ USB In 1/2 Trim's {type, value} before the last I/O init
     .space 8
 um_t34_sent:                        @ USB In 3/4 Trim as um_mode last sent it; 0xff before the first
     .byte 0xff
