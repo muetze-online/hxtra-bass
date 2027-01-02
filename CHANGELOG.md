@@ -8,6 +8,11 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2027-01-02
+
+- **LoXtra Edit from the setup page has the window Global Settings, on a Mac** ([docs/hx-edit.md](docs/hx-edit.md#global-settings-on-the-mac)), for the HX Stomp, the HX Stomp XL and the Helix Floor: until now only a copy made with `tools/hxedit_patch.py patch` had it. The page brings the window's library, which `.github/workflows/pages.yml` compiles on a Mac from `src/hxedit/settings_window.m`, and reads the list of settings out of your `.hxf` in the browser. Checked offline: for all three units the files in the page's zip are byte for byte those of the command line's copy before it is signed. A copy for Windows still has no window. The firmware is the same.
+- **`tools/hxedit_patch.py patch` no longer needs `pip install unicorn`** for that window: `tools/m4run.py` runs the unit's menu code in plain Python, on the page and on the command line. An instruction it doesn't know stops the window with a message instead of leaving out a setting's texts. `tests/test_m4run.py` compares it with unicorn, instruction by instruction and with the menus of every feature that has settings.
+
 ## 2027-01-01
 
 - **The features page has a new layout** ([web/features.html](web/features.html)), with a table of contents, in all ten languages. Its texts are complete in all of them.
