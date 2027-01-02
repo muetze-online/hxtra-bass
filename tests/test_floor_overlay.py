@@ -71,7 +71,8 @@ def test_no_feature_is_the_base(monkeypatch, tmp_path, base):
     out = tmp_path / "out.hxf"
     run(monkeypatch, path, out)
     assert fo.BASES[name]["md5"] == md5(path)
-    assert kp.load_l6ia_from_any(str(out))[0] == start(path) != kp.load_l6ia_from_any(path)[0]                                # tests/test_stereo_links.py: only Entry 5, five blobs
+    # the stereo links alone; tests/test_stereo_links.py: only Entry 5, five blobs
+    assert kp.load_l6ia_from_any(str(out))[0] == start(path) != kp.load_l6ia_from_any(path)[0]
 
 
 def test_refuses_another_base(monkeypatch, tmp_path, base):

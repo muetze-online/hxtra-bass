@@ -129,7 +129,7 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 - A hidden block: the stock firmware 3.80 holds a complete Transient Shaper, Line 6's own code and knobs, but lists it in no browser. Line 6 has not enabled it, presumably for a reason; which one isn't known. On stock firmware it can't be added, and a preset that holds it doesn't load. LoXtra lists it (`tools/patch_transient_shaper.py`, Entry 0 data only).
 - Knobs as stock: Attack and Sustain −30 to +30 dB, Gain ±12 dB, Sensitivity, Mix, Level −60 to +6 dB. DSP as stock reserves it: 21.5 % mono, 39.5 % stereo.
 - LoXtra Edit shows it too (stock HX Edit's catalog hides it). Presets with it load on this build only. In every build; on the HX Stomp XL not yet tested on the unit.
-- **Stereo:** in muetze's measurements only the left channel is shaped; the right one passes 6 dB louder. That is how the stock block behaves, LoXtra only lists it. Use the mono version.
+- **Stereo:** both channels are shaped. In Line 6's block Attack and Sustain reach the left channel only; LoXtra connects them to the right one too (`tools/patch_stereo_links.py`), and mends the same kind of fault in four more of Line 6's stereo blocks: see [CHANGELOG.md](CHANGELOG.md).
 
 <a href="https://muetze-online.github.io/loxtra/web/features.html#transient-shaper"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 
@@ -714,7 +714,6 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 
 **Next**
 
-- ⬜ **Transient Shaper, stereo:** both channels shaped. The stock block shapes the left one only.
 - ⬜ **Metronome in stereo**, with a choice of where it goes.
 
 **Later**
@@ -731,7 +730,7 @@ Partly. On the setup page you pick the **DSP features**: how many NAM A2 Lite bl
 - ✅ **DI blend at the output** (v1.2.1-bass.4, DI Delay since LoXtra 2.0): the HX Stomp's input signal, unprocessed, mixed into the output at an adjustable level. See [DI Blend](https://muetze-online.github.io/loxtra/web/features.html#di-blend).
 - ✅ **Instrument Level** (LoXtra 2.0): one input level for each bass, which every preset follows. See [Instrument Level](https://muetze-online.github.io/loxtra/web/features.html#instrument-level).
 - ✅ **Preset Input Level** (LoXtra 2.0): an input level of its own for each preset. See [Preset Input Level](https://muetze-online.github.io/loxtra/web/features.html#preset-input-level).
-- ✅ **Transient Shaper** (LoXtra 2.0): the stock firmware's hidden block, in the browser. See [Transient Shaper](https://muetze-online.github.io/loxtra/web/features.html#transient-shaper).
+- ✅ **Transient Shaper** (LoXtra 2.0): the stock firmware's hidden block, in the browser; in stereo it shapes both channels since 2027-01-02. See [Transient Shaper](https://muetze-online.github.io/loxtra/web/features.html#transient-shaper).
 - ✅ **Save Fix** (v1.2.1-bass.6): the stock firmware can save a preset so that it no longer loads; found and fixed here, now in HXtra's `next` too. See [Save Fix](https://muetze-online.github.io/loxtra/web/features.html#save-fix).
 - ✅ **Gain reduction meters for two compressors at once** (LoXtra 2.0): one bar each, one per band for the 3-Band Comp, with no DSP code of its own. See [Compressor Gain Reduction Meter](https://muetze-online.github.io/loxtra/web/features.html#gr-meter).
 - ✅ **Snapshots 4–6 in LoXtra Edit** (LoXtra 2.0, on a Mac): shown, edited, exported and imported. See [docs/hx-edit.md](docs/hx-edit.md#snapshots-46).

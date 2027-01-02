@@ -546,7 +546,7 @@ th { background: var(--surface); border-bottom: 6px solid var(--c); } .demos > .
 <ul class="rows">
       <li data-i18n="transient-shaper.pt1" class="row"><strong>Attack</strong> raises or lowers the start of each note, <strong>Sustain</strong> does the same for its decay, both by up to 30 dB.</li>
       <li data-i18n="transient-shaper.pt2" class="row"><strong>Line 6’s own block,</strong> code and knobs included. You find it under Dynamics, at the end of the mono and stereo lists.</li>
-      <li data-i18n="transient-shaper.li5" class="row"><strong>Stereo:</strong> in muetze's measurements only the left channel is shaped and the right one passes 6 dB louder. The stock block behaves that way; LoXtra only lists it. Use the mono version.</li>
+      <li data-i18n="transient-shaper.li5" class="row"><strong>Stereo:</strong> both channels are shaped. In Line 6's block Attack and Sustain reach the left channel only; LoXtra connects them to the right one too. Presets you saved with the stereo version sound different on the right channel.</li>
       </ul>
 <div class="demos"><p class="device"><b>Helix Floor</b></p><figure><video src="https://github.com/user-attachments/assets/b74a5b4c-ff7a-432a-9317-64c91da077a4" width="1600" height="644" controls preload="metadata" playsinline></video></figure></div>
 <p class="row warn" data-i18n="transient-shaper.li4"><strong>Presets</strong> with the block load on this build only: the stock firmware drops them whole. Always on, in every build; on the HX Stomp XL not yet tested on the unit.</p>
@@ -2688,7 +2688,7 @@ var LANGS = {
     "transient-shaper.li2": "<strong>DSP:</strong> lo que el firmware original reserva para él, 21,5 % de un DSP en mono y 39,5 % en estéreo.",
     "transient-shaper.li3": "<strong>HX Edit:</strong> el HX Edit original también oculta el bloque; LoXtra Edit, parcheado para un build con él, lo muestra.",
     "transient-shaper.li4": "<strong>Los presets</strong> con el bloque solo cargan en este build: el firmware original los descarta enteros. Siempre activo, en todos los builds; en el HX Stomp XL aún no probado en la unidad.",
-    "transient-shaper.li5": "<strong>Estéreo:</strong> en las mediciones de muetze solo se procesa el canal izquierdo y el derecho pasa 6 dB más fuerte. El bloque original se comporta así; LoXtra solo lo muestra. Usa la versión mono.",
+    "transient-shaper.li5": "<strong>Estéreo:</strong> se procesan los dos canales. En el bloque de Line 6, Attack y Sustain solo llegan al canal izquierdo; LoXtra los conecta también al derecho. Los presets que guardaste con la versión estéreo suenan distintos en el canal derecho.",
     "th.command": "Comando",
     "cycling-snapshots.name": "Lit Snapshot Switches",
     "cycling-snapshots.short": "Un footswitch que recorre snapshots muestra el que está sonando.",
@@ -3380,7 +3380,7 @@ var LANGS = {
     "transient-shaper.li2": "<strong>DSP:</strong> o que o firmware original reserva para ele, 21,5 % de um DSP em mono e 39,5 % em estéreo.",
     "transient-shaper.li3": "<strong>HX Edit:</strong> o HX Edit original também esconde o bloco; o LoXtra Edit, com patch para um build com ele, o mostra.",
     "transient-shaper.li4": "<strong>Presets</strong> com o bloco só carregam neste build: o firmware original os descarta inteiros. Sempre ativo, em todo build; no HX Stomp XL ainda não testado na unidade.",
-    "transient-shaper.li5": "<strong>Estéreo:</strong> nas medições de muetze só o canal esquerdo é processado e o direito passa 6 dB mais alto. O bloco original se comporta assim; o LoXtra apenas o lista. Use a versão mono.",
+    "transient-shaper.li5": "<strong>Estéreo:</strong> os dois canais são processados. No bloco da Line 6, Attack e Sustain só chegam ao canal esquerdo; o LoXtra os liga também ao direito. Presets que você salvou com a versão estéreo soam diferentes no canal direito.",
     "th.command": "Comando",
     "cycling-snapshots.name": "Lit Snapshot Switches",
     "cycling-snapshots.short": "Um footswitch que percorre snapshots mostra o que está tocando.",
@@ -4072,7 +4072,7 @@ var LANGS = {
     "transient-shaper.li2": "<strong>DSP :</strong> ce que le firmware d'origine lui réserve, 21,5 % d'un DSP en mono et 39,5 % en stéréo.",
     "transient-shaper.li3": "<strong>HX Edit :</strong> le HX Edit d'origine cache aussi le bloc ; LoXtra Edit, patché pour un build qui l'a, l'affiche.",
     "transient-shaper.li4": "<strong>Les presets</strong> avec le bloc ne se chargent que sur ce build : le firmware d'origine les rejette en entier. Toujours actif, dans chaque build ; sur le HX Stomp XL pas encore testé sur l'appareil.",
-    "transient-shaper.li5": "<strong>Stéréo :</strong> dans les mesures de muetze, seul le canal gauche est traité et le droit passe 6 dB plus fort. Le bloc d'origine se comporte ainsi ; LoXtra ne fait que le lister. Utilisez la version mono.",
+    "transient-shaper.li5": "<strong>Stéréo :</strong> les deux canaux sont traités. Dans le bloc de Line 6, Attack et Sustain n'atteignent que le canal gauche ; LoXtra les relie aussi au droit. Les presets enregistrés avec la version stéréo sonnent différemment sur le canal droit.",
     "th.command": "Commande",
     "cycling-snapshots.name": "Lit Snapshot Switches",
     "cycling-snapshots.short": "Un footswitch qui fait défiler des snapshots affiche celui qui joue.",
@@ -4556,7 +4556,7 @@ var LANGS = {
     "transient-shaper.li2": "<strong>DSP:</strong> was die Stock-Firmware für ihn reserviert, 21,5 % eines DSP mono und 39,5 % stereo.",
     "transient-shaper.li3": "<strong>HX Edit:</strong> Das originale HX Edit versteckt den Block ebenfalls; LoXtra Edit, gepatcht für einen Build mit ihm, zeigt ihn.",
     "transient-shaper.li4": "<strong>Presets</strong> mit dem Block laden nur auf diesem Build: Die Stock-Firmware verwirft sie ganz. Immer an, in jedem Build; am HX Stomp XL noch nicht am Gerät getestet.",
-    "transient-shaper.li5": "<strong>Stereo:</strong> In muetzes Messungen wird nur der linke Kanal bearbeitet, der rechte läuft 6 dB lauter durch. So verhält sich der Original-Block; LoXtra listet ihn nur. Nimm die Mono-Version.",
+    "transient-shaper.li5": "<strong>Stereo:</strong> Beide Kanäle werden bearbeitet. In Line 6' Block wirken Attack und Sustain nur auf den linken Kanal; LoXtra verbindet sie auch mit dem rechten. Presets, die du mit der Stereo-Version gespeichert hast, klingen auf dem rechten Kanal anders.",
     "th.command": "Befehl",
     "cycling-snapshots.name": "Lit Snapshot Switches",
     "cycling-snapshots.floc": "Die Fußschalter im Stomp-Modus: ihre LEDs und Beschriftungen",
@@ -5456,7 +5456,7 @@ var LANGS = {
     "transient-shaper.li2": "<strong>DSP:</strong> quanto il firmware originale gli riserva, 21,5 % di un DSP in mono e 39,5 % in stereo.",
     "transient-shaper.li3": "<strong>HX Edit:</strong> anche l'HX Edit originale nasconde il blocco; LoXtra Edit, patchato per un build che lo ha, lo mostra.",
     "transient-shaper.li4": "<strong>I preset</strong> con il blocco si caricano solo su questo build: il firmware originale li scarta interi. Sempre attivo, in ogni build; sull'HX Stomp XL non ancora provato sull'unità.",
-    "transient-shaper.li5": "<strong>Stereo:</strong> nelle misure di muetze viene elaborato solo il canale sinistro e il destro passa 6 dB più forte. Il blocco originale si comporta così; LoXtra si limita a elencarlo. Usa la versione mono.",
+    "transient-shaper.li5": "<strong>Stereo:</strong> vengono elaborati entrambi i canali. Nel blocco di Line 6 Attack e Sustain raggiungono solo il canale sinistro; LoXtra li collega anche al destro. I preset salvati con la versione stereo suonano in modo diverso sul canale destro.",
     "th.command": "Comando",
     "cycling-snapshots.name": "Lit Snapshot Switches",
     "cycling-snapshots.short": "Un footswitch che scorre gli snapshot mostra quello in riproduzione.",
@@ -6148,7 +6148,7 @@ var LANGS = {
     "transient-shaper.li2": "<strong>DSP:</strong> 純正ファームウェアが確保する量で、モノで DSP の 21.5 %、ステレオで 39.5 %。",
     "transient-shaper.li3": "<strong>HX Edit:</strong> 純正の HX Edit もこのブロックを隠します。このブロックを含むビルド用にパッチを当てた LoXtra Edit では表示されます。",
     "transient-shaper.li4": "<strong>プリセット</strong>でこのブロックを含むものは、このビルドでのみ読み込まれます。純正ファームウェアはプリセットごと破棄します。常にオン、すべてのビルドに入ります。HX Stomp XL では実機未テストです。",
-    "transient-shaper.li5": "<strong>ステレオ：</strong>muetze の測定では、加工されるのは左チャンネルだけで、右チャンネルは 6 dB 大きいまま通過します。純正ブロックの動作で、LoXtra はそれを一覧に出すだけです。モノ版を使ってください。",
+    "transient-shaper.li5": "<strong>ステレオ：</strong>両チャンネルが加工されます。Line 6 のブロックでは Attack と Sustain が左チャンネルにしか効きません。LoXtra は右チャンネルにもつなぎます。ステレオ版で保存したプリセットは、右チャンネルの音が変わります。",
     "th.command": "コマンド",
     "cycling-snapshots.name": "Lit Snapshot Switches",
     "cycling-snapshots.short": "スナップショットを順に切り替えるスイッチが、再生中のものを表示します。",
@@ -6840,7 +6840,7 @@ var LANGS = {
     "transient-shaper.li2": "<strong>DSP：</strong>按原厂固件为它预留的量，单声道占一个 DSP 的 21.5 %，立体声 39.5 %。",
     "transient-shaper.li3": "<strong>HX Edit：</strong>原厂 HX Edit 也隐藏该模块；为含有它的构建打过补丁的 LoXtra Edit 会显示它。",
     "transient-shaper.li4": "<strong>预设</strong>含有该模块时只能在本构建上加载：原厂固件会整个丢弃它们。始终开启，所有构建都包含；在 HX Stomp XL 上尚未实机测试。",
-    "transient-shaper.li5": "<strong>立体声：</strong>在 muetze 的测量中，只有左声道被处理，右声道以高出 6 dB 的电平通过。原厂模块就是这样，LoXtra 只是把它列出来。请使用单声道版本。",
+    "transient-shaper.li5": "<strong>立体声：</strong>两个声道都会被处理。在 Line 6 的模块中，Attack 和 Sustain 只作用于左声道；LoXtra 把它们也接到右声道。用立体声版本保存的预设，右声道的声音会有所不同。",
     "th.command": "命令",
     "cycling-snapshots.name": "Lit Snapshot Switches",
     "cycling-snapshots.short": "循环切换快照的开关会显示当前正在播放的那一个。",
@@ -7532,7 +7532,7 @@ var LANGS = {
     "transient-shaper.li2": "<strong>DSP:</strong> 순정 펌웨어가 확보하는 양으로, 모노에서 DSP의 21.5 %, 스테레오에서 39.5 %.",
     "transient-shaper.li3": "<strong>HX Edit:</strong> 순정 HX Edit도 이 블록을 숨깁니다. 이 블록이 있는 빌드에 맞게 패치한 LoXtra Edit에는 표시됩니다.",
     "transient-shaper.li4": "<strong>프리셋</strong> 중 이 블록이 든 것은 이 빌드에서만 로드됩니다. 순정 펌웨어는 프리셋 전체를 버립니다. 항상 켜져 있으며 모든 빌드에 들어갑니다. HX Stomp XL에서는 아직 실기 테스트 전입니다.",
-    "transient-shaper.li5": "<strong>스테레오:</strong> muetze의 측정에서는 왼쪽 채널만 처리되고 오른쪽 채널은 6 dB 더 크게 통과합니다. 순정 블록이 그렇게 동작하며 LoXtra는 목록에 올릴 뿐입니다. 모노 버전을 사용하세요.",
+    "transient-shaper.li5": "<strong>스테레오:</strong> 두 채널이 모두 처리됩니다. Line 6의 블록에서는 Attack과 Sustain이 왼쪽 채널에만 작용하며, LoXtra는 오른쪽 채널에도 연결합니다. 스테레오 버전으로 저장한 프리셋은 오른쪽 채널의 소리가 달라집니다.",
     "th.command": "명령",
     "cycling-snapshots.name": "Lit Snapshot Switches",
     "cycling-snapshots.short": "스냅샷을 차례로 바꾸는 스위치가 재생 중인 스냅샷을 표시합니다.",
@@ -8224,7 +8224,7 @@ var LANGS = {
     "transient-shaper.li2": "<strong>DSP:</strong> скільки для нього резервує стокова прошивка: 21,5 % одного DSP для моно і 39,5 % для стерео.",
     "transient-shaper.li3": "<strong>HX Edit:</strong> стоковий HX Edit теж приховує цей блок; LoXtra Edit, пропатчений під збірку з ним, показує його.",
     "transient-shaper.li4": "<strong>Пресети</strong> з цим блоком завантажуються лише на цій збірці: стокова прошивка відкидає їх повністю. Увімкнено завжди, у кожній збірці; на HX Stomp XL ще не протестовано на пристрої.",
-    "transient-shaper.li5": "<strong>Стерео:</strong> у вимірах muetze обробляється лише лівий канал, а правий проходить на 6 dB гучніше. Так поводиться стоковий блок; LoXtra лише додає його до переліку. Використовуйте моноверсію.",
+    "transient-shaper.li5": "<strong>Стерео:</strong> обробляються обидва канали. У блоці Line 6 регулятори Attack і Sustain діють лише на лівий канал; LoXtra підключає їх і до правого. Пресети, збережені зі стереоверсією, звучать інакше на правому каналі.",
     "th.command": "Команда",
     "cycling-snapshots.name": "Lit Snapshot Switches",
     "cycling-snapshots.short": "Перемикач, що перебирає снепшоти, показує той, що звучить.",

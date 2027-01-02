@@ -8,6 +8,17 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2027-01-02
+
+- **Five of Line 6's stereo blocks work on both sides** (`tools/patch_stereo_links.py`), in every build for the HX Stomp, the HX Stomp XL and the Helix Floor, without a setting. In the stock firmware some of their knobs miss one side; the mono versions are right, and the stereo ones now match them. Knobs, saved values and DSP cost stay as they were. **A preset with one of these blocks in stereo sounds different on the side that was wrong:**
+  - **Transient Shaper:** Attack and Sustain reached the left channel only. Measured on an HX Stomp: left, right and mono are now alike to 0.03 dB.
+  - **Horizon Drive:** Gate Range reached the right gate only; with Extended the left side kept the other range, up to 32 dB apart on quiet notes.
+  - **3-Band Comp:** Lo X Freq missed a filter of the left low band, which stayed at 1000 Hz: 2.7 dB too little around 160 Hz with Lo X Freq at 100 Hz, more with a low threshold.
+  - **ZeroAmp Bass DI:** Drive missed the shape of one filter on the right side: up to 0.9 dB at 4 kHz.
+  - **Prize Drive:** Voltage missed a part of the right side: 0.1 dB.
+
+  Found by einkahumor ([#8](https://github.com/muetze-online/loxtra/issues/8)) and muetze. The fixes of the Horizon Drive and the 3-Band Comp are the same as HX Unbound Floor's.
+
 ## 2027-01-01
 
 - **The features page has a new layout** ([web/features.html](web/features.html)), with a table of contents, in all ten languages. Its texts are complete in all of them.

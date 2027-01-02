@@ -177,7 +177,7 @@ def test_sources_cover_the_build():
     listed = set(listed_sources())
     assert all((ROOT / p).is_file() for p in listed)
     # every module the build's scripts import, and every file they open next to themselves
-    need = {"tools/hxf.py", "tools/l6ia.py", "tools/l6ia_verify.py", "tools/patch_amp.py", "tools/kit_patch_amp.py",
+    need = {"tools/hxf.py", "tools/l6ia.py", "tools/l6ia_verify.py", "tools/patch_amp.py", "tools/patch_stereo_links.py", "tools/kit_patch_amp.py",
             "tools/sharc/nam_lite.py",
             "tools/sharc/nam_multi.py", "tools/sharc/nam_multi_kernel.asm",
             *(f"tools/features/{f.name}" for f in (ROOT / "tools/features").glob("*.py")),
