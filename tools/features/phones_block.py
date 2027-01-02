@@ -10,10 +10,11 @@ Block, Dry and Input; src/m4/phones_block.s keeps the stock setting in step (eac
 mode to the DSP inside USB Input Trim (USB In 1/2 Trim, I/O setting 0x99), in the code word USB monitoring's mode rides in too:
 K = U + 5 * H. In a build with USB monitoring (ORDER after it), src/m4/usb_monitor.s sends the whole word after each send of path
 A's destination, which it owns, and this module asks it to send again at a turn (its um_resend); alone, this module chains that
-send and sends K = 5 * H.
+send and sends K = 5 * H, and keeps that word out of USB In 1/2 Trim's record when the I/O store's init copies the app's value
+there (src/m4/trim_guard.inc, as USB monitoring does in its builds).
 On the web page it comes with the MIDI block, in the DSP features' "MIDI and Phones blocks" box (WEB 'dsp': its DSP code takes
 Block 3 room, tools/block3.py; WEB_WITH: no box of its own, off by default); for build.py, HX_PHONES_BLOCK."""
-from features import Setting
+from features import Setting, usb_monitor
 
 FLAG = 'HX_PHONES_BLOCK'
 WEB = 'dsp'
@@ -36,10 +37,11 @@ USB_MONITOR = 'src/m4/usb_monitor.s'
 
 def apply(p):
     usb = p.modules.get(USB_MONITOR)
-    inc = {'phones_block.inc': f'.equ UM_RESEND, {usb["um_resend"] | 1:#x}\n' if usb else '@ no USB monitoring\n'}
+    inc = {'phones_block.inc': f'.equ UM_RESEND, {usb["um_resend"] | 1:#x}\n' if usb else usb_monitor.guard_inc(usb_monitor.STOMP)}
     m = p.module('src/m4/phones_block.s', inc)
     if not usb:
         p.chain_entry(DEST_SEND, DEST_SEND_STOCK, before=m['phones_block_dest_before'], after=m['phones_block_dest_after'])
+        usb_monitor.guard_trim(p, usb_monitor.STOMP, m)
     p.chain_entry(CHANGED, CHANGED_STOCK, after=m['phones_block_changed'])
     p.chain_entry(PAGE, PAGE_STOCK, after=m['phones_block_page'])
     p.setting_received(m['phones_block_page'])

@@ -991,6 +991,26 @@ def test_ui(images):
         assert (a[offset(a, va, 2):][:2].hex(), b[offset(b, va, 2):][:2].hex()) == (old, new)
 
 
+JUMP, JUMP_END, EDIT_VIEW = 0x280b8f92, 0x280b8bf2, 0x2809287c     # in the footswitches' event handler
+
+
+@pytest.mark.parametrize('index', range(4))
+def test_a_footswitch_jumps_to_its_parameters_knob(m4emu, images, index):
+    """A touched footswitch selects its first assignment's knob: the parameter's index as it is when it is below the block's shown
+    count (4, set_counts). The knobs are the model's third and fourth record here, before the hidden select, so that is the knob's
+    place too; the HX Stomp's lie past its select and need db_jump (src/m4/di_blend.s)."""
+    m, view, assignment = machine(m4emu, images[1].e0), 0x28e80000, 0x28e80100
+    assert (fd.KNOB_AT, fd.DELAY_AT) == (2, 3)
+    m.stub(EDIT_VIEW, lambda m: m.reg('r0', view))
+    m.stub(JUMP_END, lambda m: [m.reg(f'r{i}', 0x1000 + i) for i in (7, 9, 10, 11)], struct.pack('<H', 0x4730))     # bx r6
+    m.u32(assignment + 0x18, index)
+    m.u8(assignment + 0x1c, 0)
+    m.u8(STACK_TOP + 0x11, 0)                                   # the block's first model ...
+    m.u32(STACK_TOP + 0x88 - 0x20, 4)                           # ... and its shown count
+    m.call(JUMP, regs={'r8': assignment, 'r6': m4emu.RETURN | 1})
+    assert m.read(view + 0x42, 1)[0] == index
+
+
 def test_end_to_end(unit, dsp):
     """Knobs, levels and targets as the M4 sends them are what the buses get."""
     want = {0: (1, -6.0, -3.0), 1: (2, 0.0, -10.0), 2: (7, 12.0, 0.0), 3: (12, -20.0, 5.0)}
