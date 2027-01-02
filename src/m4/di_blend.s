@@ -237,7 +237,7 @@ db_send_code:
     bl db_put
     pop {r4, pc}
 
-db_put:                             @ (ctx, code, &last): the code to the DSP inside USB Input Trim, unless *last is it already
+db_put:                             @ (ctx, code, &last): the code to the DSP inside USB Input Trim, then the trim alone, unless *last is it already
     push {r4-r8, lr}
     sub sp, #24                     @ the value {type, value} at sp, the handle at sp + 8, the trim {type, value} at sp + 12
     ldr r3, [r2]
@@ -262,11 +262,12 @@ db_put:                             @ (ctx, code, &last): the code to the DSP in
     ldr r6, =GET_VALUE
     blx r6
     cmp r0, #0
-    it lt
-    movlt r0, #0
-    it ge
-    ldrge r0, [sp, #12]
-    strb r0, [sp]                   @ the trim's own type (0 with no trim stored, as usb_monitor.s sends it)
+    bge 1f
+    movs r0, #0                     @ no trim stored: 0 dB, a float 0, as dist_xover.s and usb_monitor.s send it
+    str r0, [sp, #12]
+    str r0, [sp, #16]
+1:  ldr r0, [sp, #12]
+    strb r0, [sp]                   @ the trim's own type
     str r7, [sp, #4]
     mov r0, r4
     mov r1, r5
@@ -277,6 +278,13 @@ db_put:                             @ (ctx, code, &last): the code to the DSP in
     cmp r0, #0
     blt db_send_done
     str r7, [r8]                    @ sent
+    ldr r0, [sp, #16]               @ then the trim alone: the I/O store's init (0x28e20368) copies the last value sent here into USB
+    str r0, [sp, #4]                @ In 1/2 Trim's record, which then held the code word [verified on unit, 2027-01-02]
+    mov r0, r4
+    mov r1, r5
+    ldr r2, [sp, #8]
+    mov r3, sp
+    blx r6
 db_send_done:
     add sp, #24
     pop {r4-r8, pc}

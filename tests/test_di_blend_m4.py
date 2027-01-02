@@ -13,8 +13,10 @@ import features
 import patch_menu as pm
 import setting_ids
 from features import di_blend as db
+from features import usb_monitor as um
 from firmware import branch_target, built, reader, stock_e0
-from test_usb_monitor import DST, IO_FIRST, IO_KEYS, IO_LABELS, LABEL, stock_code
+from test_usb_monitor import DST, IO_FIRST, IO_KEYS, IO_LABELS, LABEL, SCTX, T34_HANDLE, Built, stock_code
+from test_usb_monitor import PCTX as BUILT_PCTX
 
 MODS = features.load()
 IDS = setting_ids.by_name()
@@ -26,6 +28,7 @@ DATA = 0x30000000
 CTX, APPS, PCTX, VAL, INST, HANDLE = DATA, DATA + 0x100, DATA + 0x8000, DATA + 0x9000, 0x7777, 0x5150
 OUT_A, OUT_B, BLOCK = 7, 9, 3               # node handles: path A's Output, path B's, a block
 NODE_FIND = 0x28dfa794
+PARAM_LOCKS = 0x28e007dc, 0x28e007e4        # (ctx): SET_PARAM's first call and its last
 MODEL = CTX - 0x43fc                        # the model: ctx = model + 0x43fc
 NODE, DESC, REC = DATA + 0xa000, DATA + 0xb000, DATA + 0xc001     # the entry unaligned, as in the load buffer
 FLOAT = 3                                   # the value type of the knob's slot here
@@ -61,7 +64,7 @@ class DI:
     @property
     def sent(self):
         """The DI level codes sent (below the delay band)."""
-        return [s for s in self.all if s[1] < 139999.5]
+        return [s for s in self.all if 99999.5 < s[1] < 139999.5]
 
     @property
     def delays(self):
@@ -213,6 +216,46 @@ def test_no_trim_stored_sends_type_0(di):
     di.trim = None
     di.set(OUT_A, 3, -12.0)
     assert di.sent == [(0, code(-12.0))]
+    assert di.all[1::2] == [(0, 0.0)] * 2, 'then 0 dB'
+
+
+def test_the_trim_alone_follows_each_code(di):
+    """The app keeps the last value sent, and the I/O store's init copies it into USB In 1/2 Trim's record."""
+    di.set(OUT_A, 3, -12.0)
+    di.set(OUT_A, 4, 5.0)
+    di.set(OUT_A, 4, 5.0)
+    assert di.all == [(TRIM_TYPE, v) for v in (code(-12.0), -6.0, 140000.0, -6.0, 142400.0, -6.0)]
+
+
+def test_a_failed_code_sends_no_trim(di):
+    di.send_result = -5
+    di.set(OUT_A, 3, -12.0)
+    assert di.all == [(TRIM_TYPE, code(-12.0)), (TRIM_TYPE, 140000.0)]
+
+
+@pytest.mark.firmware
+def test_built_io_init_keeps_usb_in_1_2_trim(m4emu):
+    """A build with DI Blend and no USB monitoring, so without its guard: a turn of the knob through the built SET_PARAM, then the
+    I/O store's init, which copies the app's usbInGain0_1 into USB In 1/2 Trim's record."""
+    b = Built(m4emu, 'HX_DI_BLEND')
+    assert b.init() == 0
+    b.put(TRIM_ID, FLOAT, -15.0)
+    b.m.map(DATA, 0x10000)
+    b.m.u32(CTX, APPS)
+    b.m.u32(CTX + 0xc, BUILT_PCTX - 4)
+    b.m.u32(APPS + 0x2a4, OUT_A)
+    b.m.u32(APPS + 0xac8, INST)
+    for fn in PARAM_LOCKS:
+        b.m.stub(fn)
+    b.m.stub(NODE_FIND, lambda m: m.reg('r0', 0xfffffffd))      # the knob's stock send fails on the unit too (-3)
+    b.m.write(VAL, struct.pack('<Bxxxf', 3, -6.0))
+    b.m.u32(STACK_TOP, 1)
+    b.m.u32(STACK_TOP + 4, VAL)
+    b.sent.clear()
+    b.m.call(db.SET_PARAM, CTX, OUT_A, 0x22, 3)
+    assert (T34_HANDLE, FLOAT, code(-6.0)) in b.sent, 'the code went to the DSP'
+    assert b.m.call(um.IO_INIT, SCTX) == 0
+    assert b.value(TRIM_ID) == (FLOAT, -15.0)
 
 
 @pytest.mark.firmware
@@ -714,6 +757,22 @@ def test_the_built_output_view(m4emu, built_e0):
 
 
 @pytest.mark.firmware
+def test_a_footswitch_jumps_to_its_parameters_knob(m4emu, built_e0):
+    """The handler takes an index below the shown count as the UI index unsearched: DI Blend (3, below the lowered 4) selected
+    DI Delay's knob, and a turn then assigned or changed the wrong one."""
+    im = Image(m4emu, built_e0)
+    im.info(db.OUT_PRESET)
+    assert [im.jump(i) for i in (0, 1, 3, 4)] == [0, 1, 2, 3], 'Pan, Level, DI Blend, DI Delay each at their own knob'
+    im = Image(m4emu, built_e0, counts=(6, 6))                  # with Rows (More Blocks)
+    im.info(db.OUT_PRESET)
+    assert [im.jump(i) for i in (0, 1, 3, 4)] == [0, 1, 2, 3]
+    for preset, counts in ((518, (4, 4)), (518, (6, 6)), (db.OUT_PRESET, (2, 2))):
+        im = Image(m4emu, built_e0, counts=counts)
+        im.info(preset)
+        assert [im.jump(i) for i in range(counts[0])] == list(range(counts[0])), 'every other model as stock'
+
+
+@pytest.mark.firmware
 def test_the_units_edit_view_has_four_knobs(m4emu, built_e0):
     # every builder of a block's info lowers the count: a build with db_info alone (0x28e0fce4) still showed select on the unit,
     # and so did one with 0x28e0ed14 too (2026-12-06)
@@ -746,22 +805,6 @@ def test_the_refresh_needs_db_pick(m4emu, built_e0):
     im = Image(m4emu, bytes(e0))
     im.info(db.OUT_PRESET)
     assert im.refresh(3) == (0, (-2, 0, 0))
-
-
-@pytest.mark.firmware
-def test_a_footswitch_jumps_to_its_parameters_knob(m4emu, built_e0):
-    """The handler takes an index below the shown count as the UI index unsearched: DI Blend (3, below the lowered 4) selected
-    DI Delay's knob, and a turn then assigned or changed the wrong one."""
-    im = Image(m4emu, built_e0)
-    im.info(db.OUT_PRESET)
-    assert [im.jump(i) for i in (0, 1, 3, 4)] == [0, 1, 2, 3], 'Pan, Level, DI Blend, DI Delay each at their own knob'
-    im = Image(m4emu, built_e0, counts=(6, 6))                  # with Rows (More Blocks)
-    im.info(db.OUT_PRESET)
-    assert [im.jump(i) for i in (0, 1, 3, 4)] == [0, 1, 2, 3]
-    for preset, counts in ((518, (4, 4)), (518, (6, 6)), (db.OUT_PRESET, (2, 2))):
-        im = Image(m4emu, built_e0, counts=counts)
-        im.info(preset)
-        assert [im.jump(i) for i in range(counts[0])] == list(range(counts[0])), 'every other model as stock'
 
 
 @pytest.mark.firmware
