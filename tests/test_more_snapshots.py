@@ -927,6 +927,8 @@ def test_the_rings_follow_the_stock_block_notice():
 
 
 def test_a_preset_load_during_a_save_does_not_flip_after_it(mgr):
+    """A load can only run between a serializer's flips before the boot makes the DSP model: after it, each holds D. The flip back
+    belongs to the preset that was being saved; the new one opens in bank A."""
     mgr.press(0)
     mgr.call('snaps_saving', STREAM, HEADER)
     mgr.call('snaps_loaded', MGR, 0, 0, 0)

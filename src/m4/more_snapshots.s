@@ -447,8 +447,8 @@ snaps_loaded:                       @ before the preset parser fills the records
     strb r2, [r0, #PREV6]
     ldrb r2, [r0]
     strh r1, [r0]
-    strb r1, [r0, #SAVING]
-    cbz r2, snaps_loaded_bank
+    strb r1, [r0, #SAVING]          @ a load after the boot has D, so no serializer runs (snaps_saving keeps D to snaps_saved); in one
+    cbz r2, snaps_loaded_bank       @ without D, before the model is made, the flip back is not for the new preset
     bl snaps_cameras_due            @ bank B was live
 snaps_loaded_bank:
     adr.w r0, snaps_data
