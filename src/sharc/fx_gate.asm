@@ -27,7 +27,7 @@
 G_I0:     .space 1
 G_I2:     .space 1
 G_SAVE:   .space 13
-G_TICK:   .space 1                      // calls of the readers and new ones, counted: the entries' ages
+G_TICK:   .space 1                      // calls of the readers and knobs, counted: the entries' ages
 G_CTMP:   .space 2                      // the control function's: a new reader's state and pid
 G_TAB:    .space 56                     // N_INST entries of ENT words
 
@@ -138,8 +138,6 @@ gc_1:
     DM(G_CTMP) = R0;                    // a new reader: the first free entry, else the one idle longest
     DM(G_CTMP + 1) = R4;
     R0 = DM(G_TICK);
-    R0 = R0 + 1;                        // a new one counts too: no two entries share a stamp
-    DM(G_TICK) = R0;
     R4 = 0;                             // the oldest age so far, R12 its entry
     I4 = G_TAB;
     R12 = I4;
@@ -162,7 +160,6 @@ gc_next:
 gc_new:
     R1 = DM(G_CTMP);
     DM(0, I4) = R1;
-    DM(6, I4) = R0;
     R4 = DM(G_CTMP + 1);
     R1 = 0;
     DM(1, I4) = R1;
@@ -173,6 +170,10 @@ gc_new:
     R1 = 0x3F7C0000;                    // a decay until one arrives
     DM(3, I4) = R1;
 gc_have:
+    R0 = DM(G_TICK);                    // a knob counts as a call: a new preset's readers each keep their entry, and no two
+    R0 = R0 + 1;                        // entries share a stamp
+    DM(G_TICK) = R0;
+    DM(6, I4) = R0;
     R1 = R8;
     R2 = GATE_PID;
     COMP(R4, R2);

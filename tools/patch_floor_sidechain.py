@@ -82,7 +82,7 @@ sc_any:
     IF NE JUMP sc_any;
 """
     return floor_sharc.guarded('gate_sidechain', dsp_asm(dm, pm, nexts), [(r[4], r[3]) for r in ROWS if r[1] == 5],
-                               'sc_set:\n    DM(1, I4) = R8;\n', any_on)
+                               '    DM(SC_TICK) = R0;\n    DM(2, I4) = R0;\n', any_on)     # the last use of I4
 
 
 def dsp_size():
@@ -128,7 +128,7 @@ def patch_dsp(l6ia_bytes, log=print):
         for r, k, _, _, entry in ROWS:
             if r == rid:
                 row[k] = syms.get('G_' + entry, syms[entry])
-        ldr += pa.pack_init_l32(addr, row)
+        e2 = floor_sharc.set_row(e2, addr, row)
     where = 'in DDR2' if nam else f'{hi - lo} words of Block 3'
     log(f'[+] Helix Floor: Input Sidechain, DSP code at PM {pm:#x}, data at DM {dm:#x}: {where}; '
         + ', '.join(f'{n[5:].lower()} -> {v:#x}' for n, v in nexts.items()))

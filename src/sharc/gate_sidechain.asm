@@ -166,8 +166,6 @@ sc_find:                                // counted, as the process code may move
     IF NE JUMP sc_find;
     DM(SC_CTMP) = R0;                   // a new core: the entry idle longest
     R0 = DM(SC_TICK);
-    R0 = R0 + 1;                        // a new one counts too: no two entries share a stamp
-    DM(SC_TICK) = R0;
     R4 = 0;
     I4 = SC_TAB;
     R12 = I4;
@@ -190,11 +188,14 @@ sc_next:
 sc_new:
     R1 = DM(SC_CTMP);
     DM(0, I4) = R1;
-    DM(2, I4) = R0;
     R1 = DM(SC_SEQ);
     DM(3, I4) = R1;
 sc_set:
     DM(1, I4) = R8;
+    R0 = DM(SC_TICK);                   // the knob counts as a call: a new preset's cores each keep their entry, and no two
+    R0 = R0 + 1;                        // entries share a stamp
+    DM(SC_TICK) = R0;
+    DM(2, I4) = R0;
     R0 = 0;
     I12 = DM(M7, I6);
     JUMP (M14, I12) (DB);

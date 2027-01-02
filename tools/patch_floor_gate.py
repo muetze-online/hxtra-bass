@@ -57,7 +57,10 @@ def dsp_asm(dm, pm, orig=STOCK_PROC, ctrl=STOCK_CTRL):
 
 
 def nam_asm(dm, pm, orig=STOCK_PROC, ctrl=STOCK_CTRL):
-    """dsp_asm() with its guard beside NAM (floor_sharc.py): on while a tracked reader's Gate is."""
+    """dsp_asm() with its guard beside NAM (floor_sharc.py), on while a tracked reader's Gate is, and G_TAB in DDR2: the on-chip words
+    there are too few for it."""
+    src, table = dsp_asm(dm, pm, orig, ctrl), re.compile(r'^G_TAB:\s*\.space \d+.*\n', re.M)
+    (line,), src = table.findall(src), table.sub('', src)
     any_on = """    R0 = 0;
     I4 = G_TAB + 1;
     R2 = N_INST;
@@ -68,7 +71,8 @@ gc_any:
     R2 = R2 - 1;
     IF NE JUMP gc_any;
 """
-    return floor_sharc.guarded('fx_gate', dsp_asm(dm, pm, orig, ctrl), [('ENTRY_2618', 'ORIG')], 'gc_ret:\n', any_on)
+    src = floor_sharc.guarded('fx_gate', src, [('ENTRY_2618', 'ORIG')], 'gc_ret:\n', any_on)
+    return src + f"\n.section dm {floor_sharc.SLOTS['fx_gate'].table:#x}\n{line}"
 
 
 def dsp_size():
@@ -109,7 +113,7 @@ def patch_dsp(l6ia_bytes, log=print):
     e2, ldr = floor_sharc.install(e2, 'fx_gate', secs) if nam else (e2, [x for sec in secs for x in floor_sharc.pack(sec)])
     new = list(row)
     new[ROW_PROC], new[ROW_CTRL] = syms.get('G_ENTRY_2618', syms['ENTRY_2618']), syms['CTRL_2618']
-    ldr += pa.pack_init_l32(at, new)
+    e2 = floor_sharc.set_row(e2, at, new)
     where = 'in DDR2' if nam else f'{hi - lo} words of Block 3'
     log(f'[+] Helix Floor: FX Loop gate, DSP code at PM {pm:#x}, data at DM {dm:#x}: {where}; '
         f'{READER:#x} enters it, then {orig:#x}')
