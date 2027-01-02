@@ -733,6 +733,25 @@ def test_copy_without_a_window_says_why(tmp_path):
     assert 'on a Mac' in hxedit_patch.patch_settings(str(win), 'image.hxf')
 
 
+@pytest.mark.parametrize('ready', [True, False])
+def test_the_setup_page_brings_the_library(copy, monkeypatch, tmp_path, ready):
+    """In the browser there is no compiler: the copy gets the library the page has, or is left as it was."""
+    app, program, res = copy
+    monkeypatch.undo()
+    monkeypatch.setattr(hs, 'catalog', lambda image: a_catalog(True))
+    monkeypatch.setattr(sys, 'platform', 'emscripten')
+    monkeypatch.setattr(hs, 'READY', str(tmp_path / 'ready'))
+    if ready:
+        (tmp_path / 'ready').write_bytes(b'from the page')
+    before = files(app)
+    told = hxedit_patch.patch_settings(app, 'image.hxf')
+    after = files(app)
+    if ready:
+        assert told == 'shown' and after['Contents/MacOS/' + hs.LIBRARY] == b'from the page' and hs.installed(program, res)
+    else:
+        assert told == 'this page comes without the library for it' and after == before
+
+
 # ---------------------------------------------------------------- the window put into a copy
 @pytest.fixture
 def copy(tmp_path, monkeypatch):
@@ -932,7 +951,6 @@ def built_catalog(unit):
 def test_catalog_of_a_menu_with_every_setting(unit):
     """Built here, so it runs wherever the stock file is: the bits found by trying are those of setting_ids, and each setting the
     features add to the menu is there with its choices and its default."""
-    pytest.importorskip('unicorn')
     cat, settings = built_catalog(unit)
     items = [i for i in check_catalog(cat) if 'field' in i]
     ids = {vid: name for vid, _, _, _, name, _ in setting_ids.VIRTUAL if name}
@@ -953,7 +971,6 @@ def test_catalog_of_a_menu_with_every_setting(unit):
 @pytest.mark.firmware
 def test_catalog_of_images():
     """The same for the images of HXTRA_TEST_IMAGES, the Floor's among them, which this tree does not build here."""
-    pytest.importorskip('unicorn')
     if not IMAGES:
         pytest.skip('HXTRA_TEST_IMAGES is not set')
     want, seen, stomps = setting_ids.packing(), 0, 0
@@ -973,7 +990,6 @@ def test_catalog_of_images():
 
 @pytest.mark.firmware
 def test_catalog_of_stock():
-    pytest.importorskip('unicorn')
     path = os.environ.get('HX_STOMP_HXF')
     if not path:
         pytest.skip('HX_STOMP_HXF is not set')
@@ -1019,7 +1035,6 @@ def test_floor_instruments_stand_where_their_records_do():
                                          ('floor', ['Active Instrument', *LEVELS, 'Dist Mix Auto-Gain'])])
 def test_instrument_page_in_the_units_order(unit, names):
     """The window's page with the instruments, from a menu built here with every setting: the unit has Auto-Gain last."""
-    pytest.importorskip('unicorn')
     if unit == 'stomp':
         import features
         import firmware

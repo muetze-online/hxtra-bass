@@ -3,8 +3,10 @@ name: pages
 # Publishes the setup page (web/) and the features page (web/features.html, whose icons are docs/assets/icons/) for a release, with the files the in-browser build reads (build.py, tools/, src/m4/,
 # src/sharc/, unbound/ for the Helix Floor: tests/test_web_build.py checks they cover web/firmware-worker.js's SOURCES) in the repository's own layout, and the release's m4cache.json (tools/release.py attaches it) at the root: the page is at /web/.
 # A release publishes it; a manual run can take the page (web/, docs/assets/, and the HX Edit patcher
-# tools/hxedit_patch.py with tools/hxedit_rows.py, tools/hxedit_globals.py, tools/hxedit_irnames.py and tools/hxedit_icon.ps1, which no firmware build reads) from another ref, keeping the release's
+# tools/hxedit_patch.py with the tools only it uses, listed in the step "page from ref", which no firmware build reads) from another ref, keeping the release's
 # build files and m4cache.json, so the page never builds firmware the release doesn't have.
+# The job library compiles LoXtra Edit's window Global Settings (src/hxedit/settings_window.m, from the same place as tools/hxedit_settings.py) on a Mac;
+# if it fails nothing is published, so the window never goes missing from the page's copies unnoticed.
 on:
   release:
     types: [published]
@@ -14,7 +16,7 @@ on:
         description: The release to publish again
         required: true
       ref:
-        description: Where to take the page (web/, docs/assets/, tools/hxedit_patch.py, tools/hxedit_rows.py, tools/hxedit_globals.py, tools/hxedit_irnames.py, tools/hxedit_icon.ps1) from, when only those changed since the release (default, the release); the build files always come from the release
+        description: Where to take the page (web/, docs/assets/, tools/hxedit_patch.py, tools/hxedit_rows.py, tools/hxedit_globals.py, tools/hxedit_irnames.py, tools/hxedit_snaps.py, tools/hxedit_settings.py, tools/m4run.py, tools/hxedit_icon.ps1, src/hxedit/) from, when only those changed since the release (default, the release); the build files always come from the release
         required: false
 
 permissions:
@@ -27,8 +29,45 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  library:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    outputs:
+      made: ${{ steps.make.outputs.made }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+      - name: window from ref
+        if: inputs.ref
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          src=$(git rev-parse --verify -q "origin/$REF" || echo "$REF")
+          for f in tools/hxedit_settings.py tools/m4run.py src/hxedit/settings_window.m; do
+            if git cat-file -e "$src:$f" 2>/dev/null; then git restore --staged --worktree --source "$src" -- "$f"; fi
+          done
+      - name: compile
+        id: make
+        run: |
+          if [ ! -f src/hxedit/settings_window.m ]; then
+            echo "::notice::$TAG has no window Global Settings: LoXtra Edit from the page comes without it"
+            exit 0
+          fi
+          python3 -c 'import sys; sys.path.insert(0, "tools"); import hxedit_settings as s; s.build(s.LIBRARY)'
+          test "$(lipo -archs libhxtrasettings.dylib | xargs -n1 | sort | xargs)" = "arm64 x86_64"
+          echo "made=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.make.outputs.made == 'true'
+        with:
+          name: library
+          path: libhxtrasettings.dylib
+          if-no-files-found: error
   # Two jobs: deploy-pages in the job that uploaded the artifact sometimes finds no artifact yet ("No artifacts named github-pages").
   build:
+    needs: library
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -45,7 +84,7 @@ jobs:
         run: |
           src=$(git rev-parse --verify -q "origin/$REF" || echo "$REF")
           git restore --staged --worktree --source "$src" -- web docs/assets
-          for f in tools/hxedit_patch.py tools/hxedit_rows.py tools/hxedit_globals.py tools/hxedit_irnames.py tools/hxedit_icon.ps1; do
+          for f in tools/hxedit_patch.py tools/hxedit_rows.py tools/hxedit_globals.py tools/hxedit_irnames.py tools/hxedit_snaps.py tools/hxedit_settings.py tools/m4run.py tools/hxedit_icon.ps1; do
             if git cat-file -e "$src:$f" 2>/dev/null; then git restore --staged --worktree --source "$src" -- "$f"; fi
           done
       - name: site
@@ -70,6 +109,11 @@ jobs:
             echo "::notice::$TAG has no m4cache-floor.json: the page does not offer the Helix Floor"
           fi
           printf '<!doctype html><meta charset="utf-8"><script>location.replace("web/" + location.hash)</script><meta http-equiv="refresh" content="0; url=web/"><title>LoXtra Setup</title><a href="web/">LoXtra Setup</a>\n' > _site/index.html
+      - uses: actions/download-artifact@v8
+        if: needs.library.outputs.made == 'true'
+        with:
+          name: library
+          path: _site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
