@@ -1558,6 +1558,9 @@ snaps_shadow_record:                @ (-, k) -> r0 record k of snaps_shadow; kee
 .equ USB_REPLY, 0x28e15b31          @ (stream, seq, status, result, [sp] its bytes): a whole reply
 .equ SNAP_RENAME, 0x28de3889        @ (manager, index, name): the stock rename (HX Edit's 0x28e1c040): named, 10 characters, an event
 .equ SNAP_UNNAME, 0x28de38c9        @ (manager, index): the stock default name again
+.equ EVENT_POST, 0x28d99821         @ (event, data): an editor event with 0x40 bytes of data, nothing while stock's count is up; may wait
+.equ RENAMED_EV, 0x44114            @ what the two above post, the index the data's first byte
+.equ UNNAMED_EV, 0x4411b
 .equ UI_1, 0x28d9615d               @ the three calls HX Edit's rename makes after it
 .equ UI_2, 0x28d961dd
 .equ UI_3, 0x28d9625d
@@ -1708,18 +1711,41 @@ snaps_usb_rename:                   @ (n 0..5, name, its bytes) -> 0, or 1 for a
     ldrb r0, [r7]
     cmp r0, r8
     bne 3f
-    mov r0, r9                      @ the live bank: as HX Edit renames, without D (the rename posts to the editor)
-    bl snaps_dsp_unlock
+    movs r0, #1                     @ the live bank: as HX Edit renames, still under D, or a cross could bring the other bank first.
+    ldr r3, =QUIET                  @ Its post may wait for a free event, which it must not under D: held back, and sent after
+    blx r3
     ldr r0, =MANAGER
     mov r1, r5
     cbz r6, 1f
     mov r2, r4
+    ldr r7, =RENAMED_EV
     ldr r3, =SNAP_RENAME
     blx r3
     b 2f
-1:  ldr r3, =SNAP_UNNAME
+1:  ldr r7, =UNNAMED_EV
+    ldr r3, =SNAP_UNNAME
     blx r3
-2:  ldr r3, =UI_1
+2:  movs r0, #0
+    ldr r3, =QUIET
+    blx r3
+    mov r0, r9
+    bl snaps_dsp_unlock
+    movs r0, #0
+    movs r1, #0
+    movs r2, #0
+    movs r3, #0
+    push {r0-r3}
+    push {r0-r3}
+    push {r0-r3}
+    push {r0-r3}
+    strb.w r5, [sp]
+    strb.w r8, [sp, #1]             @ the index's bank, for src/m4/hxedit_snapshots.s (six_told); stock reads the index only
+    mov r0, r7
+    mov r1, sp
+    ldr r3, =EVENT_POST
+    blx r3
+    add sp, #0x40
+    ldr r3, =UI_1
     blx r3
     ldr r3, =UI_2
     blx r3

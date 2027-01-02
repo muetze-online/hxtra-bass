@@ -3135,11 +3135,11 @@ def literal_users(code, sym, word):
 
 def test_the_module_selects_changes_the_count_and_posts_from_their_own_routines_only(m4emu):
     """The module's code itself: select is called only from snaps_stock (the selects that hold no D of the module) and
-    snaps_quiet; stock's count only from snaps_quiet; the post of 0x2102 only from snaps_dsp_unlock_post. A new call of select
-    under D would have to go through snaps_quiet to be quiet."""
+    snaps_quiet; stock's count only from snaps_quiet and the editor command's rename in the live bank; the post of 0x2102 only from
+    snaps_dsp_unlock_post. A new call of select under D would have to go through snaps_quiet to be quiet."""
     code, sym = m4emu.assemble('src/m4/more_snapshots.s', MODS, IDS, inc=USB_INC)
     assert literal_users(code, sym, ms.SELECT | 1) == {'snaps_stock', 'snaps_quiet'}
-    assert literal_users(code, sym, QUIET | 1) == {'snaps_quiet'}
+    assert literal_users(code, sym, QUIET | 1) == {'snaps_quiet', 'snaps_usb_rename'}       # both under D
     assert literal_users(code, sym, SELECTED_POST | 1) == {'snaps_dsp_unlock_post'}
     assert literal_users(code, sym, LED_REFRESH | 1) == {'snaps_tick'}
 
@@ -4488,6 +4488,7 @@ def test_the_editors_notify_listener_is_the_only_one_for_select_posts():
 USB_REGISTER, USB_REPLY = 0x28e165f0, 0x28e15b30
 SNAP_RENAME, SNAP_UNNAME, STRNCPY = 0x28de3888, 0x28de38c8, 0x28daadb0
 UI_CALLS = (0x28d9615c, 0x28d961dc, 0x28d9625c)
+EVENT_POST, STRCPY, RENAMED_EV, UNNAMED_EV = 0x28d99820, 0x28daad94, 0x44114, 0x4411b
 USB_STREAM, REQ, REQ_BYTES = 0x28840000, 0x28841000, 0x28842000
 NAMED = RENAMED
 
@@ -4517,16 +4518,19 @@ def usb(mgr, params, seq=0x1234):
         def rename(m):
             i, text = m.reg('r1'), bstr(m.read(m.reg('r2'), 16))
             mgr.renames.append(('rename', m.reg('r0'), i, text))
+            assert mgr.d_depth and m.u32(COUNT), 'under D, its post held back'
             m.write(record(i) + NAMED, b'\1')
             m.write(record(i) + NAME, text[:10].ljust(10, b'\0'))
 
         def unname(m):
             mgr.renames.append(('unname', m.reg('r0'), m.reg('r1')))
+            assert mgr.d_depth and m.u32(COUNT), 'under D, its post held back'
             m.write(record(m.reg('r1')) + NAMED, b'\0')
 
         m.stub(USB_REPLY, reply)
         m.stub(SNAP_RENAME, rename)
         m.stub(SNAP_UNNAME, unname)
+        m.stub(EVENT_POST, lambda m: mgr._post(m, m.reg('r0'), True, 'module'))
         for fn in UI_CALLS:
             m.stub(fn, lambda m, fn=fn: mgr.renames.append(('ui', fn)))
         m.stub(STRNCPY, lambda m: m.write(m.reg('r0'), bstr(m.read(m.reg('r1'), 64))[:m.reg('r2')].ljust(m.reg('r2'), b'\0')))
@@ -4592,6 +4596,63 @@ def test_usb_rename_in_the_live_bank_is_the_stock_rename(mgr):
     mgr.renames.clear()
     r0, rep = usb(mgr, msgpack.packb({0x5c: 2, 0x6d: ''}, use_bin_type=False))
     assert mgr.renames[0] == ('unname', MGR, 2) and rep[3][2] == b''
+
+
+@pytest.mark.parametrize('params, event, field, value', [
+    ({0x5c: 1, 0x6d: 'Bridge'}, RENAMED_EV, NAME, b'Bridge'), ({0x5c: 1, 0x6d: ''}, UNNAMED_EV, NAMED, b'\0')])
+def test_usb_rename_in_the_live_bank_stays_there_when_the_bank_changes_as_d_is_let_go(mgr, params, event, field, value):
+    """Another task may cross as soon as the command lets D go: the name is in the bank asked for, the other is untouched, and the
+    editor still hears of it once, from outside D, with the bank the index is in."""
+    import msgpack
+    plain(mgr)
+    for n in (3, 0):                                         # bank B made, bank A live again
+        usb(mgr, msgpack.packb({0x5c: n}))
+    named(mgr, 1, b'Verse')
+    m, data, shadow = mgr.m, mgr.at + mgr.sym['snaps_data'], mgr.at + mgr.sym['snaps_shadow']
+    other = m.read(shadow, 3 * REC)
+    events, crossed = [], []
+
+    def unlock(m):                                           # after the lock's own hook on this address
+        if not mgr.d_depth and not crossed:                  # the cross: the banks change places
+            a, b = m.read(record(0), 3 * REC), m.read(shadow, 3 * REC)
+            m.write(record(0), b), m.write(shadow, a), m.write(data, b'\1')
+            crossed.append(True)
+
+    m.stub(DSP_UNLOCK, unlock)
+    m.stub(EVENT_POST, lambda m: events.append((m.reg('r0'), m.read(m.reg('r1'), 2), mgr.d_depth, m.u32(COUNT), m.reg('sp') % 8)))
+    r0, rep = usb(mgr, msgpack.packb(params, use_bin_type=False))
+    assert r0 == 0 and crossed
+    assert m.read(shadow + REC + field, len(value)) == value, 'snapshot 2 of bank A, which waits now'
+    assert m.read(record(0), 3 * REC) == other, "bank B's records untouched"
+    assert events == [(event, b'\1\0', 0, 0, 0)], 'one event, outside D, with the count back down'
+
+
+@pytest.mark.parametrize('n, bank', [(1, 0), (4, 1)])
+def test_usb_rename_tells_the_editor_which_bank_its_index_is_in(mgr, n, bank):
+    import msgpack
+    plain(mgr)
+    usb(mgr, msgpack.packb({0x5c: 3 * bank}))
+    told = []
+    mgr.m.stub(EVENT_POST, lambda m: told.append((m.reg('r0'), m.read(m.reg('r1'), 2))))
+    usb(mgr, msgpack.packb({0x5c: n, 0x6d: 'Bridge'}, use_bin_type=False))
+    assert told == [(RENAMED_EV, bytes([1, bank]))]
+
+
+@pytest.mark.firmware
+def test_usb_stock_rename_and_unname_post_their_events_with_the_index(m4emu):
+    """What the command posts in their place, run as a black box: one event each, the index its data's first byte."""
+    read = reader(stock_e0())
+    for va, event in ((SNAP_RENAME, RENAMED_EV), (SNAP_UNNAME, UNNAMED_EV)):
+        m = m4emu.M4(read(va, 0x80), va)
+        posted = []
+        m.stub(EVENT_POST, lambda m: posted.append((m.reg('r0'), m.read(m.reg('r1'), 1))))
+        for fn in (STRNCPY, STRCPY, 0x28daaf6c, 0x28daade8):     # the string calls they make
+            m.stub(fn)
+        for i in range(3):
+            m.write(MGR, bytes(RECS + 3 * REC))
+            m.write(REQ_BYTES, b'Bridge\0')
+            m.call(va, MGR, i, REQ_BYTES)
+        assert posted == [(event, bytes([i])) for i in range(3)]
 
 
 def test_usb_rename_in_the_other_bank_writes_the_shadow(mgr):
