@@ -595,18 +595,17 @@ snaps_match_record:
 
 snaps_match_switches:               @ (to, from, count, marked): to's footswitch entries in from's order: from's entry i's key
     push {r4-r11, lr}               @ found in to, where its slot is not marked, keeps to's entry (its values for its snapshot);
-    mov r4, r0                      @ a key not in to, or marked, takes from's; past count, to's own stay
-    mov r5, r1
-    mov r6, r2
-    mov r7, r3
+    mov r4, r0                      @ a key not in to, or marked, takes from's. Past count to's own stay, but after a removal from's
+    mov r5, r1                      @ come there, which stock keeps free (key 0x0d, 0x28de1522 and 0x28de2c8a): an entry of the
+    mov r6, r2                      @ slot removed, left in to, would be found once the slot is assigned again. The search goes past
+    mov r7, r3                      @ count all the same: to still has one entry more then
     adr.w r8, snaps_temp
     movs r9, #0
 snaps_switch:
     add.w r10, r9, r9, lsl #3
-    add.w r1, r4, r10
-    cmp r9, r6
-    bhs snaps_switch_take
     add.w r1, r5, r10
+    cmp r9, r6
+    bhs snaps_switch_past
     ldrb r0, [r1]
     cmp r0, #SLOTS
     bhs snaps_switch_take
@@ -623,6 +622,9 @@ snaps_switch_find:
     cmp.w r11, #SLOTS
     bne snaps_switch_find
     b snaps_switch_take
+snaps_switch_past:
+    cbnz r7, snaps_switch_take
+    mov r2, r10
 snaps_switch_found:
     add.w r1, r4, r2
 snaps_switch_take:

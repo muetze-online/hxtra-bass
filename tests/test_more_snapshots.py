@@ -1281,6 +1281,21 @@ def test_the_marks_change_only_under_the_managers_lock(mgr):
     assert writes == [(1 << 6, 1), (0, 1), (0, 1), (0, 1)]
 
 
+def test_a_slot_assigned_again_takes_no_values_of_its_old_command(mgr):
+    """Slot 7 is removed and both banks are heard since, then it gets a new command in bank A. Bank B's old entry for it is past the
+    count, in no use: the flip gives bank B the new one's values, as it does for any new slot."""
+    bank_b_waits(mgr, lambda i: [(6, 0x20 + i), (7, 0x30 + i)], lambda i: [(6, 0xa0 + i), (7, 0xb0 + i)], 2)
+    removing(mgr, 7)
+    for i in range(3):
+        mgr.m.write(record(i), entries(mgr.rec(i), 0x1e8, 9, [(6, 0x20 + i), (13, 0)]))
+    mgr.m.u8(MGR + SWITCHES, 1)
+    mgr.press(0)
+    mgr.press(0)
+    for i in range(3):
+        mgr.m.write(record(i), entries(mgr.rec(i), 0x1e8, 9, [(6, 0x20 + i), (7, 0x70 + i)]))
+    mgr.m.u8(MGR + SWITCHES, 2)
+    mgr.press(0)
+    assert [switches(mgr, i, 2) for i in range(3)] == [[(6, 0xa0 + i), (7, 0x70 + i)] for i in range(3)]
 
 
 def waiting_switches(mgr, n):

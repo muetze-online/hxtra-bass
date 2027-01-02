@@ -401,3 +401,25 @@ def test_stocks_parser_refuses_a_key_it_does_not_know(m4emu, where):
     else:
         value = head + b'\x89' + entries[0][1:] + b'\x20\x00' + b''.join(entries[1:]) + tail
     assert snaps.parse(value) == -3
+def test_stocks_footswitch_entries_past_the_count_are_free(m4emu, image):
+    """Key 0x0d, no slot's: in a default record all eleven, and after a removal the one the others moved up from. What lets a bank
+    take the live bank's entries past the count."""
+    s = Stock(m4emu, image)
+    m, at = s.m, [MGR + RECS + REC * i for i in range(3)]
+    for fn in MGR_LOCK:
+        m.stub(fn)
+    m.stub(0x28d92a98)
+    m.stub(0x28e04044)
+    m.write(SECTION, b'SNAPSHOT 1\0')
+    m.write(MGR, bytes(0x9b0))
+    for a in at:
+        m.write(a, b'\xee' * REC)
+        m.call(0x28de14b4, MGR, a, SECTION)
+        assert [m.read(a + 0x1e8 + 9 * k, 1)[0] for k in range(11)] == [13] * 11
+        for k, slot in enumerate((6, 7, 8)):
+            m.write(a + 0x1e8 + 9 * k, bytes([slot]) + bytes([0x50 + k]) * 8)
+    m.u8(MGR + SWITCHES, 3)
+    m.call(ms.REMOVE, MGR, 7)
+    assert m.read(MGR + SWITCHES, 1)[0] == 2
+    assert [[m.read(a + 0x1e8 + 9 * k, 1)[0] for k in range(11)] for a in at] == [[6, 8] + [13] * 9] * 3
+    assert int.from_bytes(m.read((s.modules[ms.MODULE]['snaps_data'] & ~1) + 14, 2), 'little') == 1 << 7, 'the mark for the other bank'
