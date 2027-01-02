@@ -69,7 +69,7 @@ HX Edit's editor service (service 6) gets one more command. It claims `0x65` in 
 Rename details:
 - The name lives in its record: `+0x24c` is 1 once renamed, `+0x255` holds up to 10 characters (the stock limit).
 - A snapshot in the live bank goes through the stock rename `0x28de3888(manager, index, name)` and the three UI calls `0x28d9615c`, `0x28d961dc`, `0x28d9625c` after it, as HX Edit's own rename (`0x28e1c040`) does. `""` calls the stock `0x28de38c8(manager, index)`, which gives the record its default name.
-- A snapshot in the other bank is renamed in `snaps_shadow` under the manager's lock. `""` clears only the renamed byte, so the footswitch shows its camera again.
+- A snapshot in the other bank is renamed in `snaps_shadow`, and the next tick lays the labels out again, which on Hold may show that bank. `""` clears only the renamed byte, so the footswitch shows its camera again.
 - Renaming 4..6 of a preset with no bank B is refused.
 - Keys may come in any order. `0x5c` takes a positive fixint or uint8, and `0x6d` takes str (fixstr or str8) or bin8.
 

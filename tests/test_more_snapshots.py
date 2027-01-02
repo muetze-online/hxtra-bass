@@ -4655,6 +4655,20 @@ def test_usb_stock_rename_and_unname_post_their_events_with_the_index(m4emu):
         assert posted == [(event, bytes([i])) for i in range(3)]
 
 
+def test_usb_rename_in_the_other_bank_has_the_labels_laid_out_again(mgr):
+    """On Hold the footswitch labels may show the bank not live, whose new name no stock call draws."""
+    import msgpack
+    plain(mgr)
+    usb(mgr, msgpack.packb({0x5c: 3}))
+    for name in ('Bridge', ''):
+        mgr.tick()
+        mgr.layouts.clear()
+        assert mgr.data(RELAYOUT) == 0
+        usb(mgr, msgpack.packb({0x5c: 1, 0x6d: name}, use_bin_type=False))
+        mgr.tick()
+        assert len(mgr.layouts) == 1
+
+
 def test_usb_rename_in_the_other_bank_writes_the_shadow(mgr):
     plain(mgr)
     import msgpack

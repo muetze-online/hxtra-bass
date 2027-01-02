@@ -1772,7 +1772,9 @@ snaps_usb_rename:                   @ (n 0..5, name, its bytes) -> 0, or 1 for a
     movs r2, #NAME_LEN
     ldr r3, =STRNCPY
     blx r3
-7:  movs r10, #0
+7:  movs r0, #1                     @ on Hold the labels may show this bank: laid out and drawn again at the next tick
+    strb r0, [r7, #RELAYOUT]
+    movs r10, #0
     b 8f
 6:  movs r10, #1
 8:  mov r0, r9
