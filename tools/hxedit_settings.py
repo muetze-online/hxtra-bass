@@ -109,7 +109,7 @@ FLOOR = Layout('Helix Floor', 0x210001, 0x10088a30, lookup=0x280c2cd8, slots=6, 
                text=0x280941c0, text_len=33, io_keys=0x28151790, params=4, store=0x284e80ac, containers=(57, 61, 62, 130), counts=0x280c301c,
                titles=0x280c2f54, last=5, stubs=(0x2808ee38, 0x2808ee44, 0x10089148, 0x10089168, 0x2809305c), title_at=0x280cd274,
                label_up=False, floats=False, skip=(124,), tags=0x28123074,
-               spare=(*range(58, 61), 63, 74, *range(118, 126), *range(129, 133)))
+               spare=(*range(58, 61), 63, 74, *range(118, 126), 129, 131, 132))
 
 
 class Unit:
