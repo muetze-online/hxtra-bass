@@ -173,10 +173,25 @@ def test_short_list_and_large_cost(browser):
     assert [t for t, _ in browser.rows()] == ['0', '999', '2'] + [None] * 5
 
 
+STOCK_SHOW, LIST_VISIBLE = 0x280c9acc, 0x2808e314      # which of the browser's widgets its mode shows (browser); (list, on)
+STOCK_SHOW_CALLS = (0x2808e8c8, 0x2808e744, 0x2808ebe8, 0x280c9490, 0x280c9658, 0x280c9798, 0x280c992c, 0x280c8dec, 0x280c8edc,
+                    0x280c8fd0, 0x280c9374, 0x280c9420)
+SPLIT = 3
+
+
 def test_only_where_the_model_list_is_drawn(browser):
-    """The stock paint draws the model list in modes 2, 6, 7 (and above); in the others (cursor in the category or
-    subcategory column, found on the device 2026-12-21) its labels may still be flagged visible."""
-    for mode, shown in ((0, False), (1, False), (2, True), (3, False), (4, False), (5, False), (6, True), (7, True)):
-        browser.mode = mode
+    """Costs where the stock's own switch shows the model list, except in a split's (four types, which the level's category does
+    not name). With the cursor in the category or subcategory column (modes 0 and 1, on the device 2026-12-21 and 2027-01-02)
+    the list is empty, though its labels may still be flagged visible."""
+    m = browser.m
+    for fn in STOCK_SHOW_CALLS:
+        m.stub(fn)
+    m.stub(LIST_VISIBLE, lambda m: shown.update({m.reg('r0') - BROWSER: m.reg('r1')}))
+    seen = {}
+    for mode in range(10):
+        browser.mode, shown = mode, {}
         browser.run()
-        assert all((t is not None) == shown for t, _ in browser.rows()), mode
+        m.call(STOCK_SHOW | 1, BROWSER)
+        seen[mode] = shown[MODELS]
+        assert all((t is not None) == (bool(shown[MODELS]) and mode != SPLIT) for t, _ in browser.rows()), mode
+    assert [mode for mode, on in seen.items() if on] == [2, 3, 6, 7, 8, 9]

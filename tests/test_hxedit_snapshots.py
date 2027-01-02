@@ -13,7 +13,7 @@ import patch_menu as pm
 import usb_commands
 from features import hxedit_snapshots as hs, more_snapshots as ms
 from firmware import branch_target, built, chain_at
-from test_more_snapshots import (BUFFER, COLOUR, CONTROLLERS, CROSSING, CUR, DSP_LOCK, DSP_UNLOCK, ENGINE, HEADER, IDS, MGR, MODS,
+from test_more_snapshots import (BUFFER, COLOUR, CONTROLLERS, CROSSING, CUR, DSP_LOCK, DSP_UNLOCK, ENGINE, HEADER, IDS, LOCK, MGR, MODS,
                                  NAME, OPEN, PRESET, REC, RECS, RENAMED, SAVING, SELECTED_EV, SERIALIZE, STREAM, SWITCHES, VALID,
                                  BEGIN_EV, Manager, bank_b_file, d_let_go, load_file_with_bank_b, module_of,
                                  record)                                                    # noqa: F401 (d_let_go)
@@ -288,6 +288,15 @@ def test_a_read_of_six_with_values_above_0x7f_in_the_head(six):
     staged = six.mgr.at + six.mgr.sym['snaps_shadow'] + 3 * REC         # where the shadow as a manager has its counts and CUR
     six.m.write(staged + CONTROLLERS - RECS - 3 * REC, bytes([0x90, 0x7f, 0xa0]))
     assert six.read() == section(0, [entry(r) for r in A + B], 0x80, 0xff, six.m.read(MGR + FLAGS, 20), count=b'\x96')
+
+
+def test_a_removal_while_the_waiting_bank_is_matched_keeps_its_mark(six):
+    """The blank bank B's match clears the marks, which are kept over it: one set by the task that had the manager's lock just before
+    is among them."""
+    six.mgr.data(MARKED, 5)
+    six.m.stub(LOCK, lambda m: six.mgr.data(MARKED, six.mgr.data(MARKED) | 8))
+    six.read()
+    assert six.mgr.data(MARKED) == 13
 
 
 def test_a_read_of_six_without_bank_b_lists_three_unused_snapshots(six):
@@ -580,18 +589,56 @@ def test_the_notify_names_the_current_snapshot_0_to_5_in_the_dialect(six, bank, 
         six.mgr.data(i, 0)
 
 
+@pytest.mark.parametrize('live', [0, 1])
 @pytest.mark.parametrize('bank, dialect, index, sent', [(1, 1, 0, 3), (1, 1, 2, 5), (0, 1, 1, 1), (1, 0, 1, 1), (1, 1, 3, 3)])
-def test_a_notify_with_a_snapshot_in_its_data_names_it_0_to_5_for_its_writer(six, bank, dialect, index, sent):
+def test_a_notify_with_a_snapshot_in_its_data_names_it_0_to_5_for_its_writer(six, live, bank, dialect, index, sent):
+    """By the bank in the event, whichever is live when the notify goes out."""
     six.data(DIALECT, dialect)
-    six.mgr.data(0, bank)
-    six.m.write(EVENT_DATA, bytes([index, 0x55]))
+    six.mgr.data(0, live)
+    six.m.write(EVENT_DATA, bytes([index, bank, 0x55]))
     six.call('six_notify_index', STREAM, 0x44114, EVENT_DATA)
-    assert six.m.read(EVENT_DATA, 2) == bytes([sent, 0x55])
+    assert six.m.read(EVENT_DATA, 3) == bytes([sent, bank, 0x55])
     six.call('six_notify_indexed', STREAM, 0x44114, EVENT_DATA)
-    assert six.m.read(EVENT_DATA, 2) == bytes([index, 0x55]) and six.data(BUMPED) == 0
+    assert six.m.read(EVENT_DATA, 3) == bytes([index, bank, 0x55]) and six.data(BUMPED) == 0
     six.call('six_notify_index', STREAM, 0x44114, 0)
     six.call('six_notify_indexed', STREAM, 0x44114, 0)
     six.mgr.data(0, 0)
+
+
+@pytest.mark.parametrize('live, crossing, bank', [(0, 0, 0), (1, 0, 1), (0, 1, 1), (1, 1, 0)])
+def test_an_event_of_a_name_or_colour_carries_the_bank_the_manager_has(six, live, crossing, bank):
+    six.mgr.data(0, live)
+    six.mgr.data(CROSSING, crossing)
+    told = []
+    six.m.stub(POST, lambda m: told.append((m.reg('r0'), m.read(m.reg('r1'), 0x40), m.reg('sp') % 8)))
+    six.m.write(EVENT_DATA, b'\2' + b'\xee' * 0x3f)
+    six.call('six_told', 0x44119, EVENT_DATA)
+    assert told == [(0x44119, bytes([2, bank]) + bytes(0x3e), 0)], "nothing of the caller's stack goes along"
+    six.mgr.data(0, 0)
+    six.mgr.data(CROSSING, 0)
+
+
+@pytest.mark.parametrize('crossing', [0, 1])
+@pytest.mark.parametrize('live', [0, 1])
+@pytest.mark.parametrize('n', range(6))
+def test_a_notify_reads_the_name_and_colour_of_the_bank_it_names(six, live, crossing, n):
+    """The records of the index the writer wrote, 0..5, whichever bank is live by then."""
+    six.data(DIALECT, 1)
+    six.mgr.data(0, live)
+    six.mgr.data(CROSSING, crossing)
+    here = live ^ crossing
+    shadow = six.mgr.at + six.mgr.sym['snaps_shadow']
+    for k in range(3):
+        six.m.u8(record(k) + COLOUR, 1 + k)
+        six.m.u8(shadow + REC * k + COLOUR, 4 + k)
+    at = (record(0) if n // 3 == here else shadow) + REC * (n % 3)
+    assert six.call('six_notify_name', MGR, n) == at + NAME
+    assert six.call('six_notify_colour', MGR, n) == n % 3 + (1 if n // 3 == here else 4)
+    six.data(DIALECT, 0)
+    if n < 3:
+        assert six.call('six_notify_name', MGR, n) == record(n) + NAME, "a stock HX Edit's three are the manager's"
+    six.mgr.data(0, 0)
+    six.mgr.data(CROSSING, 0)
 
 
 def test_the_module_names_more_snapshots_data_as_it_lays_them_out():
@@ -625,6 +672,8 @@ def test_build_hooks_the_editor_for_six(m4emu):
     assert chain_at(read, ms.PARSE, 'entry', ms.PARSE_STOCK) == ([snaps + msym['snaps_loaded'], module + sym['six_parse']], [])
     assert chain_at(read, ms.REGISTER_ALL_CALL, 'bl', ms.REGISTER_ALL)[1][-2:] == [snaps + msym['snaps_usb_register'],
                                                                                  module + sym['six_register']]
+    calls = tuple((s, 'six_told') for s in hs.TOLD_CALLS) + tuple((s, h) for s, _, h in hs.NOTIFY_READS)
+    assert [branch_target(s, read(s, 4)) for s, _ in calls] == [module + sym[h] for _, h in calls]
     for literal, writer in hs.NOTIFY_INDEXED:
         assert chain_at(read, literal, 'ptr', writer) == ([module + sym['six_notify_index']], [module + sym['six_notify_indexed']])
 
@@ -634,5 +683,6 @@ def test_a_build_without_the_feature_keeps_the_stock_calls():
     read, on = built({'HX_MORE_SNAPSHOTS': '1'})
     assert 'hxedit_snapshots' not in on
     for site, target in ((hs.SERIALIZE_CALL, hs.SERIALIZE), (hs.WRITER_CALL, hs.WRITER), (hs.RECALL_CALL, ms.SELECT), (hs.RENAME_CALL, hs.RENAME),
-                         (hs.COLOUR_CALL, hs.COLOUR_SET), (hs.NOTIFY_CUR_CALL, ms.CUR_GET)) + tuple((s, hs.POST) for s in hs.POST_CALLS):
+                         (hs.COLOUR_CALL, hs.COLOUR_SET), (hs.NOTIFY_CUR_CALL, ms.CUR_GET)) + tuple((s, hs.POST) for s in hs.POST_CALLS + hs.TOLD_CALLS) \
+            + tuple((s, fn) for s, fn, _ in hs.NOTIFY_READS):
         assert branch_target(site, read(site, 4)) == target

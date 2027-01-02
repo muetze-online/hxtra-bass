@@ -11,8 +11,8 @@ loops, takes the knob from the entry into the node and sends it (src/m4/di_blend
 the page's DSP features (WEB 'dsp'); its DSP code takes Block 3 room (tools/block3.py). The Edit view hides the Output model's
 stock select (index 2, between Level and the knobs): db_view and db_info lower the Output's shown count 5 -> 4 in its block info
 (the unit's Edit view takes it from 0x28e0fafc; 0x28e0ed14 and, for MIDI and assignment, 0x28e0fce4 build it too), db_map
-moves the UI's index 2 and 3 to the knobs' 3 and 4; db_midi (MIDI CC 75-77), db_sel (controller assignment), db_pick and db_find (two checks
-against the shown count after such a map) do the same where the UI maps with code of its own. The preset keeps all 5 values.
+moves the UI's index 2 and 3 to the knobs' 3 and 4; db_midi (MIDI CC 75-77), db_sel (controller assignment), db_pick, db_find and db_jump
+(the checks against the shown count after such a map) do the same where the UI maps with code of its own. The preset keeps all 5 values.
 DI Delay's turn goes the knob's way and on to the DSP as a second code inside USB Input Trim (140000 + 10 * samples)."""
 import struct
 
@@ -41,6 +41,8 @@ SEL_STOCK = bytes.fromhex('f0b5 85b0')              # push {r4-r7, lr}; sub sp, 
 PICK = 0x28dbc47c                   # in 0x28dbc418 (the Controller Assign page's refresh): its call of SEL
 FIND = 0x28dd2472                   # in 0x28dd1978 (a footswitch jumps to its assigned parameter): the resolve in its UI search
 FIND_CHECK = 0x28e0f610             # its stock target, FIND_CHECK in src/m4/di_blend.s
+JUMP = 0x28dd24d0                   # there too, for an index below the shown count: the view's getter before it takes it as the UI index
+JUMP_VIEW = 0x28d960ec              # its stock target, JUMP_VIEW in src/m4/di_blend.s
 REDRAW = 0x28dc094c                 # in 0x28dc06b0 (a parameter's new value redraws its knob): the call before its index check
 REDRAW_CHECK = 0x28e0268c           # its stock target, REDRAW_CHECK in src/m4/di_blend.s
 OUTPUT = 'HelixStomp_AppDSPFlowOutputMain'
@@ -79,6 +81,7 @@ def apply(p):
     p.own_call(MIDI, MIDI_READ, 'the MIDI knob read of the Edit view', m['db_midi'])
     p.own_call(PICK, SEL, "the Controller Assign page's map of its knob", m['db_pick'])
     p.own_call(FIND, FIND_CHECK, "a footswitch's search for its parameter's knob", m['db_find'])
+    p.own_call(JUMP, JUMP_VIEW, "a footswitch's jump to a parameter below the shown count", m['db_jump'])
     p.own_call(REDRAW, REDRAW_CHECK, "the Edit view's redraw of a changed parameter's knob", m['db_redraw'])
     a = pm.Asm(p.next())
     a.bl(m['db_load'])                  # lr is free there: the function saved its own

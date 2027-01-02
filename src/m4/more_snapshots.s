@@ -100,6 +100,9 @@
                                     @ the bank B live, 2 and its parse went through with no select of 1..3 asked for during the load
                                     @ after it, ASKED + 0..2 CC 69's 3..5 asked for during the load, for snaps_load_end; 0 otherwise
 .equ ASKED, 0x10                    @ in OPEN, with the index in bank B
+.equ DUE_TOP, 3                     @ in snaps_data: bank B is no longer live, so the stock cameras are to be drawn again: the top
+.equ DUE_HOME, 18                   @ view's, the Home view's labels and the preset list's. A byte each, only ever stored whole: the
+.equ DUE_LIST, 19                   @ paint that takes one runs in another task than the flip that sets all three
 .equ SIX, 17                        @ in snaps_data: set by src/m4/hxedit_snapshots.s while a serializer writes all six snapshots
 .equ MARK, 9                        @ in snaps_file_head: key 0x64's first spare byte, the bank live at the save (0 A, 1 B)
 .equ QUIET, 0x28d99729              @ (1 or 0): one more or one less (not below 0) on stock's count 0x281caa8c, which while above 0
@@ -392,9 +395,9 @@ snaps_ready:
     mov r0, r4
     mov r1, r5
     bl snaps_quiet
-    mov r10, r0
-    movs r0, #0
-    strb r0, [r6, #CROSSING]
+    mov r10, r0                     @ a select that failed is a cross all the same: it has stored the new index by then (0x28de2ff6,
+    movs r0, #0                     @ before the error exits 0x28de3272 and 0x28de371a) and switched some or all of its blocks, so
+    strb r0, [r6, #CROSSING]        @ with the old bank back a save would put that sound in the snapshot left. As stock leaves it
     add.w r0, r4, #4
     ldr r3, =LOCK
     blx r3
@@ -409,8 +412,7 @@ snaps_ready:
     eor r0, r0, #1
     strb r0, [r6]
     cbnz r0, snaps_flipped
-    movs r1, #7                     @ back in bank A: the top icon (bit 0), the labels (bit 1) and the preset list's (bit 2) redrawn
-    strb r1, [r6, #3]
+    bl snaps_cameras_due            @ back in bank A
 snaps_flipped:
     add.w r0, r4, #4
     ldr r3, =UNLOCK
@@ -441,12 +443,15 @@ snaps_loaded:                       @ before the preset parser fills the records
     ldrb r4, [r0, #VIEW]
     strb r1, [r0, #VIEW]
     strh r1, [r0, #MARKED]          @ both banks come from the file, matched as saved
-    movs r1, #NONE
-    strb r1, [r0, #PREV6]
-    ldrb r1, [r0]
-    rsb r1, r1, r1, lsl #3
-    lsls r1, r1, #24                @ bank B was live: the cameras must be drawn again (byte 3, bits 0..2)
-    str r1, [r0]
+    movs r2, #NONE
+    strb r2, [r0, #PREV6]
+    ldrb r2, [r0]
+    strh r1, [r0]
+    strb r1, [r0, #SAVING]          @ a load after the boot has D, so no serializer runs (snaps_saving keeps D to snaps_saved); in one
+    cbz r2, snaps_loaded_bank       @ without D, before the model is made, the flip back is not for the new preset
+    bl snaps_cameras_due            @ bank B was live
+snaps_loaded_bank:
+    adr.w r0, snaps_data
     ldrb r1, [r0, #6]
     cbz r1, snaps_loaded_done
     movs r2, #0                     @ the file's bank B, read with its section 10
@@ -469,6 +474,14 @@ snaps_loaded_done:                  @ stock lays the labels out after the load; 
     strb r1, [r0, #RELAYOUT]
 snaps_loaded_out:
     pop {r4, pc}
+
+snaps_cameras_due:                  @ the stock cameras are to be drawn again, for each paint by itself; keeps all but r0 and r1
+    adr.w r0, snaps_data
+    movs r1, #1
+    strb r1, [r0, #DUE_TOP]
+    strb r1, [r0, #DUE_HOME]
+    strb r1, [r0, #DUE_LIST]
+    bx lr
 
 snaps_parsed:                       @ before the call that follows the parser in a preset change's load, which it reaches only when
     adr.w r0, snaps_data            @ the parse went through (0x28deb86c): a file saved in bank B is to open there
@@ -582,18 +595,17 @@ snaps_match_record:
 
 snaps_match_switches:               @ (to, from, count, marked): to's footswitch entries in from's order: from's entry i's key
     push {r4-r11, lr}               @ found in to, where its slot is not marked, keeps to's entry (its values for its snapshot);
-    mov r4, r0                      @ a key not in to, or marked, takes from's; past count, to's own stay
-    mov r5, r1
-    mov r6, r2
-    mov r7, r3
+    mov r4, r0                      @ a key not in to, or marked, takes from's. Past count to's own stay, but after a removal from's
+    mov r5, r1                      @ come there, which stock keeps free (key 0x0d, 0x28de1522 and 0x28de2c8a): an entry of the
+    mov r6, r2                      @ slot removed, left in to, would be found once the slot is assigned again. The search goes past
+    mov r7, r3                      @ count all the same: to still has one entry more then
     adr.w r8, snaps_temp
     movs r9, #0
 snaps_switch:
     add.w r10, r9, r9, lsl #3
-    add.w r1, r4, r10
-    cmp r9, r6
-    bhs snaps_switch_take
     add.w r1, r5, r10
+    cmp r9, r6
+    bhs snaps_switch_past
     ldrb r0, [r1]
     cmp r0, #SLOTS
     bhs snaps_switch_take
@@ -610,6 +622,9 @@ snaps_switch_find:
     cmp.w r11, #SLOTS
     bne snaps_switch_find
     b snaps_switch_take
+snaps_switch_past:
+    cbnz r7, snaps_switch_take
+    mov r2, r10
 snaps_switch_found:
     add.w r1, r4, r2
 snaps_switch_take:
@@ -630,17 +645,21 @@ snaps_switch_byte:
     blx r3
     pop {r4-r11, pc}
 
-snaps_removing:                     @ before stock removes a slot's footswitch entries from the manager's records (manager, slot):
-    cmp r1, #SLOTS                  @ the bank not live still has the old ones
-    it hs
-    bxhs lr
+snaps_removing:                     @ in place of the lock stock takes to remove a slot's footswitch entries from the manager's records
+    push {r4, lr}                   @ (lock, slot): the bank not live still has the old ones. The mark is set under that lock, as a
+    mov r4, r1                      @ match reads and clears the marks: the two run in different tasks
+    ldr r3, =LOCK
+    blx r3
+    cmp r4, #SLOTS
+    bhs snaps_removing_done
     movs r2, #1
-    lsls r2, r1
+    lsls r2, r4
     adr.w r0, snaps_data
     ldrh r3, [r0, #MARKED]
     orrs r3, r2
     strh r3, [r0, #MARKED]
-    bx lr
+snaps_removing_done:
+    pop {r4, pc}
 
 snaps_send_instant:                 @ in place of select's Command Center sends: none while a serializer's flips run (SAVING), so
     ldr r12, =INSTANT_SEND          @ a save or HX Edit's read in bank B sends nothing; stock's otherwise, with select's r0..r3
@@ -810,14 +829,14 @@ snaps_key_none:
     pop {r4, r5, r6, pc}
 
 snaps_paint:                        @ after the top view's paint (framebuffer, view): the live bank B's number over its snapshot icon's
-    movs r1, #1
+    movs r1, #DUE_TOP
     adr.w r2, snaps_top
     adr.w r3, snaps_data
     ldrb r3, [r3]
     b snaps_cameras_paint
 
 snaps_list_paint:                   @ after the preset list's paint (framebuffer, view): the live bank B's number over Knob 2's icon
-    movs r1, #4
+    movs r1, #DUE_LIST
     adr.w r2, snaps_list
     adr.w r3, snaps_data
     ldrb r3, [r3]
@@ -838,29 +857,26 @@ snaps_home_paint:                   @ after the Home view's paint (framebuffer, 
     it ne
     eorne r2, r2, #1                @ the other bank
     mov r3, r2
-    movs r1, #2
+    movs r1, #DUE_HOME
     adr.w r2, snaps_labels
 
-snaps_cameras_paint:                @ r0 the framebuffer, r1 this paint's bit in byte 3, r2 its cameras, ending in 0, r3 1 for bank B
+snaps_cameras_paint:                @ r0 the framebuffer, r1 this paint's DUE byte, r2 its cameras, ending in 0, r3 1 for bank B
     push {r3-r9, lr}
     mov r4, r0
     mov r5, r1
     mov r6, r2
     mov r9, r3
     adr.w r7, snaps_data
-    ldrb r1, [r7, #3]
-    tst r1, r5
-    it eq
-    cmpeq r9, #0
+    ldrb r1, [r7, r5]
+    orrs.w r1, r1, r9
     beq snaps_cameras_done
     ldr r3, =WIDGET_LOCK
     blx r3
     movs r8, #0
-    ldrb r0, [r7, #3]
-    tst r0, r5
+    ldrb r0, [r7, r5]
+    cmp r0, #0
     beq snaps_cameras_draw
-    bic r0, r0, r5
-    strb r0, [r7, #3]
+    strb.w r8, [r7, r5]             @ before the cameras: a flip back from here on asks for the next paint
     movs r8, #1
     mov r0, r6
 snaps_cameras_dirty:
@@ -965,6 +981,9 @@ snaps_camera_done:
     add sp, #28
     pop {r4-r7, pc}
 
+@ SAVING, DSP_HELD and the mark in snaps_file_head are one serializer's: its D keeps a second one waiting here. A serializer called
+@ with D free for another task, or one that calls another, would need its own: check that before SERIALIZERS
+@ (tools/features/more_snapshots.py) gets a third.
 snaps_saving:                       @ before a preset serializer: D until snaps_saved, so no cross runs while it reads the records;
     push {r3, lr}                   @ in bank B, bank A live, as a load takes the blocks' live values for its snapshot, and SAVING
     bl snaps_dsp_lock               @ from before this flip until after the flip back
@@ -1020,9 +1039,9 @@ snaps_saved_done:
     pop {r3, pc}
 
 .balign 4
-snaps_data:                         @ 0 bank B live, 1 snaps_shadow holds bank B, 2 SAVING, 3 cameras to redraw, 4 VIEW,
+snaps_data:                         @ 0 bank B live, 1 snaps_shadow holds bank B, 2 SAVING, 3 DUE_TOP, 4 VIEW,
     .byte 0, 0, 0, 0, 0, 0, 0, 0    @ 5 WRAP, 6 bank B read from a file, 7 RELAYOUT, 8 PREV6, 9 DSP_HELD, 10 HELD, 11 REPOST,
-    .byte NONE, 0, 0, 0, 0, 0, 0, 0 @ 12 LEDS, 13 OPEN, 14..15 MARKED, 16 CROSSING, 17 SIX, 18..19 spare
+    .byte NONE, 0, 0, 0, 0, 0, 0, 0 @ 12 LEDS, 13 OPEN, 14..15 MARKED, 16 CROSSING, 17 SIX, 18 DUE_HOME, 19 DUE_LIST
     .byte 0, 0, 0, 0
 
 snaps_lights:                       @ after a serializer's flip: each block's footswitch ring as its state now. The footswitch lists
@@ -1558,6 +1577,9 @@ snaps_shadow_record:                @ (-, k) -> r0 record k of snaps_shadow; kee
 .equ USB_REPLY, 0x28e15b31          @ (stream, seq, status, result, [sp] its bytes): a whole reply
 .equ SNAP_RENAME, 0x28de3889        @ (manager, index, name): the stock rename (HX Edit's 0x28e1c040): named, 10 characters, an event
 .equ SNAP_UNNAME, 0x28de38c9        @ (manager, index): the stock default name again
+.equ EVENT_POST, 0x28d99821         @ (event, data): an editor event with 0x40 bytes of data, nothing while stock's count is up; may wait
+.equ RENAMED_EV, 0x44114            @ what the two above post, the index the data's first byte
+.equ UNNAMED_EV, 0x4411b
 .equ UI_1, 0x28d9615d               @ the three calls HX Edit's rename makes after it
 .equ UI_2, 0x28d961dd
 .equ UI_3, 0x28d9625d
@@ -1708,18 +1730,41 @@ snaps_usb_rename:                   @ (n 0..5, name, its bytes) -> 0, or 1 for a
     ldrb r0, [r7]
     cmp r0, r8
     bne 3f
-    mov r0, r9                      @ the live bank: as HX Edit renames, without D (the rename posts to the editor)
-    bl snaps_dsp_unlock
+    movs r0, #1                     @ the live bank: as HX Edit renames, still under D, or a cross could bring the other bank first.
+    ldr r3, =QUIET                  @ Its post may wait for a free event, which it must not under D: held back, and sent after
+    blx r3
     ldr r0, =MANAGER
     mov r1, r5
     cbz r6, 1f
     mov r2, r4
+    ldr r7, =RENAMED_EV
     ldr r3, =SNAP_RENAME
     blx r3
     b 2f
-1:  ldr r3, =SNAP_UNNAME
+1:  ldr r7, =UNNAMED_EV
+    ldr r3, =SNAP_UNNAME
     blx r3
-2:  ldr r3, =UI_1
+2:  movs r0, #0
+    ldr r3, =QUIET
+    blx r3
+    mov r0, r9
+    bl snaps_dsp_unlock
+    movs r0, #0
+    movs r1, #0
+    movs r2, #0
+    movs r3, #0
+    push {r0-r3}
+    push {r0-r3}
+    push {r0-r3}
+    push {r0-r3}
+    strb.w r5, [sp]
+    strb.w r8, [sp, #1]             @ the index's bank, for src/m4/hxedit_snapshots.s (six_told); stock reads the index only
+    mov r0, r7
+    mov r1, sp
+    ldr r3, =EVENT_POST
+    blx r3
+    add sp, #0x40
+    ldr r3, =UI_1
     blx r3
     ldr r3, =UI_2
     blx r3
@@ -1746,7 +1791,9 @@ snaps_usb_rename:                   @ (n 0..5, name, its bytes) -> 0, or 1 for a
     movs r2, #NAME_LEN
     ldr r3, =STRNCPY
     blx r3
-7:  movs r10, #0
+7:  movs r0, #1                     @ on Hold the labels may show this bank: laid out and drawn again at the next tick
+    strb r0, [r7, #RELAYOUT]
+    movs r10, #0
     b 8f
 6:  movs r10, #1
 8:  mov r0, r9

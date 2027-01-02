@@ -237,7 +237,7 @@ db_send_code:
     bl db_put
     pop {r4, pc}
 
-db_put:                             @ (ctx, code, &last): the code to the DSP inside USB Input Trim, unless *last is it already
+db_put:                             @ (ctx, code, &last): the code to the DSP inside USB Input Trim, then the trim alone, unless *last is it already
     push {r4-r8, lr}
     sub sp, #24                     @ the value {type, value} at sp, the handle at sp + 8, the trim {type, value} at sp + 12
     ldr r3, [r2]
@@ -262,11 +262,12 @@ db_put:                             @ (ctx, code, &last): the code to the DSP in
     ldr r6, =GET_VALUE
     blx r6
     cmp r0, #0
-    it lt
-    movlt r0, #0
-    it ge
-    ldrge r0, [sp, #12]
-    strb r0, [sp]                   @ the trim's own type (0 with no trim stored, as usb_monitor.s sends it)
+    bge 1f
+    movs r0, #0                     @ no trim stored: 0 dB, a float 0, as dist_xover.s and usb_monitor.s send it
+    str r0, [sp, #12]
+    str r0, [sp, #16]
+1:  ldr r0, [sp, #12]
+    strb r0, [sp]                   @ the trim's own type
     str r7, [sp, #4]
     mov r0, r4
     mov r1, r5
@@ -277,6 +278,13 @@ db_put:                             @ (ctx, code, &last): the code to the DSP in
     cmp r0, #0
     blt db_send_done
     str r7, [r8]                    @ sent
+    ldr r0, [sp, #16]               @ then the trim alone: the I/O store's init (0x28e20368) copies the last value sent here into USB
+    str r0, [sp, #4]                @ In 1/2 Trim's record, which then held the code word [verified on unit, 2027-01-02]
+    mov r0, r4
+    mov r1, r5
+    ldr r2, [sp, #8]
+    mov r3, sp
+    blx r6
 db_send_done:
     add sp, #24
     pop {r4-r8, pc}
@@ -347,13 +355,16 @@ db_map:                             @ owns 0x28dbe830(ui, &info, &out), which re
 @   0x28d96030(ui, shown, special, model, [sp] info word 0 ... [sp + 12] &out), which gets the info's words, not the info: db_sel.
 @ - The page's refresh (0x28dbc418) sets [view + 0x42] back to 0 if the parameter it maps is not below the info's shown count,
 @   which the knob's index 3 is not: db_pick takes that map's call and counts the knob in the frame's info (read no more after).
-@ - A footswitch that jumps to its assigned parameter (0x28dd1978) looks for the UI index of a parameter not below the shown count
-@   with 0x28e0f610 on {kind, ui, flag} for each shown ui: db_find takes that call and remaps the struct first, so the knob's
-@   index 3 is found at the UI's 2.
+@ - A footswitch that jumps to its assigned parameter (0x28dd1978) takes an index below the shown count as the UI index, unsearched:
+@   DI Blend's index 3 is below the lowered 4, and selected DI Delay's knob. db_jump takes the call before that write and counts it
+@   down past select. Only an index at or above the count (DI Delay's 4) is searched, with 0x28e0f610 on {kind, ui, flag} for each
+@   shown ui: db_find takes that call and remaps the struct first, so index 4 is found at the UI's 3.
 .equ MIDI_READ, 0x28e11339          @ (ctx, node, &param, &out, [sp] 0, [sp + 4] 0): the stock target of db_midi's call
 .equ MIDI_INFO, 0x84                @ [MIDI caller's sp + MIDI_INFO]: the info 0x28e0fe94 built for the node
 .equ FIND_CHECK, 0x28e0f611         @ (ctx, node, &param, 0): the stock target of db_find's call
 .equ FIND_INFO, 0x2c                @ [footswitch caller's sp + FIND_INFO]: its info
+.equ JUMP_VIEW, 0x28d960ed          @ () -> the Edit view: the stock target of db_jump's call
+.equ JUMP_MODEL, 14                 @ [footswitch caller's sp + JUMP_MODEL]: the block's model the Edit view shows (u8)
 .equ PICK_MAP, 0x28d96031           @ 0x28d96030 (through db_sel), the stock target of db_pick's call
 .equ PICK_INFO, 0x24                @ [refresh's sp + PICK_INFO]: its info
 .equ PICK_MODEL, 0x17               @ [refresh's sp + PICK_MODEL]: the model it maps (u8)
@@ -376,6 +387,25 @@ db_struct:                          @ r0 the caller's info, r2 the struct, r4 th
     mov r12, r4
     pop {r0, r1, r2, r3, r4, lr}
     bx r12
+
+.thumb_func
+db_jump:                            @ owns the bl at 0x28dd24d0: r5 the parameter's index, below its model's shown count, is stored next
+    ldrb r0, [sp, #JUMP_MODEL]
+    cbnz r0, db_jump_done           @ the block's second model
+    ldr r0, [sp, #FIND_INFO + INFO_SHOWN]
+    cmp r0, #UI_SHOWN
+    bne db_jump_done                @ a count db_info did not lower
+    ldr r0, [sp, #FIND_INFO]
+    ubfx r0, r0, #8, #16            @ the info's first word: the dual flag, then the first model's preset ID
+    movw r1, #OUT_PRESET
+    cmp r0, r1
+    bne db_jump_done
+    cmp r5, #SELECT_INDEX + 1
+    it hs
+    subhs r5, #1                    @ a knob past select: its UI index
+db_jump_done:
+    ldr r3, =JUMP_VIEW
+    bx r3
 
 @ A parameter's new value redraws its knob in 0x28dc06b0 only if its index minus the page's first is below 3 and below the shown
 @ count; the knob's index 3 is neither, so a turn changed the value but not the screen. Every path with flag 0 calls

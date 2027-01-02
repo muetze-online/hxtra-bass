@@ -384,7 +384,6 @@ bl_strip_shown:
 bl_thick_y_ready:
 .endif
     mov r0, r4
-    ldr r12, [sp, #4]
     bl bl_save_thick
 .else
     ldr r0, [sp, #16]
@@ -393,7 +392,6 @@ bl_thick_y_ready:
     mov r1, r5
     ldr.w r2, [r11, #8]
     mov r0, r4
-    ldr r12, [sp, #4]
     bl bl_save_thick
     b bl_draw_strip
 bl_save_home_extra:
@@ -403,7 +401,6 @@ bl_save_home_extra:
     mov r1, r5
     ldr.w r2, [r11, #8]
     mov r0, r4
-    ldr r12, [sp, #4]
     bl bl_save_thick
 .endif
 bl_draw_strip:
@@ -425,6 +422,16 @@ bl_play_y_ready:
     movs r3, #STRIP
     ldr.w r12, =0x100017e9          @ the ROM rectangle fill (fb, x, y, w, h, colour, anchor)
     blx r12
+    adr.w r0, bl_thick_data         @ the strip's colour as the fill wrote it: the ROM rounds each channel, and bl_clear_thick compares
+    movs r1, #56
+    mla r0, r5, r1, r0
+    ldrb r1, [r0, #2]
+    cbz r1, bl_next                 @ nothing saved under this strip
+    ldrh r2, [r0, #4]               @ its top row
+    mov.w r1, #STRIP * 240
+    mla r2, r5, r1, r2
+    ldrh.w r1, [r4, r2, lsl #1]
+    strh r1, [r0]
 bl_next:
     adds r5, #1
     cmp r5, #STRIPS
@@ -560,13 +567,6 @@ bl_save_thick:
     adr.w r8, bl_thick_data
     movs r0, #56
     mla r8, r5, r0, r8
-    ubfx r0, r12, #3, #5
-    lsls r0, #11
-    ubfx r1, r12, #10, #6
-    orr.w r0, r0, r1, lsl #5
-    ubfx r1, r12, #19, #5
-    orrs r0, r1
-    strh r0, [r8]
     strb r7, [r8, #2]
     strh r6, [r8, #4]
     movs r9, #0

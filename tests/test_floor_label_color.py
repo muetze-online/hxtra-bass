@@ -257,6 +257,30 @@ def test_param_labels(m4emu, images):
     assert m.log == []
 
 
+def test_param_label_past_the_last_slot(m4emu, images):
+    """The knob drawer's label call with a slot past the six, for one of HXtra's parameters and for a stock one: nothing coloured and no
+    text written, as the stock label function returns for it."""
+    e0, text, info = images[PARAMS], 0x28fe0000, 0x28fe1000
+    m = machine(m4emu, e0)
+    for fn in (LABEL_COLOUR, 0x2808e008, 0x2808e0b0, 0x2808df40, 0x281563d8):
+        m.stub(fn)
+    pid, (_, first) = next(iter(ours(images, PARAMS).items()))
+    stock = next(pid for pid in range(1, 800) if pid not in ours(images, PARAMS))
+    for value in range(len(COLOURS)):
+        pick(m, value)
+        for model in (pid, stock):
+            m.write(info, struct.pack('<BII', 0, model, 0x1234))
+            m.write(m4emu.STACK_TOP, bytes(0xd4))
+            m.u8(m4emu.STACK_TOP + 0xa4, first)
+            for slot in (6, 7, 0xff, 0xffffffff):
+                m.log.clear()
+                m.call(bl_target(e0, lc.PARAM_SITE) | 1, slot, text, regs={'r5': info})
+                assert m.log == [], (value, model, slot)
+            m.log.clear()
+            m.call(bl_target(e0, lc.PARAM_SITE) | 1, 5, text, regs={'r5': info})
+            assert len(m.calls(0x2808df40)) == 1
+
+
 def test_needs_a_feature_with_settings(tmp_path):
     stock = needed()
     with pytest.raises(SystemExit, match='nothing to colour'):

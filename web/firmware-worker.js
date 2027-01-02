@@ -36,7 +36,7 @@ var STOCK_MD5 = {
   "329e3a26d60d3de1988b6785fa833ee1": "HX_Stomp_XL",
 };
 var BUILT_MD5 = {
-  "HX_Stomp": "a05c6b77a823cf3e64392b7e152ecd85",
+  "HX_Stomp": "535184555b5ca04ec4e7cb652a55e4c4",
 };
 
 // build.py's KERNEL, STEPS and E3_MAX (tests/test_web_build.py keeps them equal): the kernel
@@ -212,6 +212,7 @@ var SOURCES = [
   "src/m4/tap_command.s",
   "src/m4/tuner.s",
   "src/m4/usb_input.s",
+  "src/m4/trim_guard.inc",
   "src/m4/usb_monitor.s",
   "src/m4/virtual_settings.s",
   "src/m4/inst_level.s",

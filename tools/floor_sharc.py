@@ -10,6 +10,7 @@ takes all of that but 36 words, so there (nam(): the image has its heaps cut for
          0x325df4.. to CODE is left alone: Unbound's builds without tables in Blob 0 put them at 0x325e00
   data   on-chip words Unbound cut from the ends of the two block heaps for its kernel and left over (nam_floor5.Layout, 2 NAM a
          DSP, its spare R2 72 words and R3 179): the kernel's last references are 0xe66f2 + 16 words and 0x9b9ab
+  table  data read a few words a block only (the FX Loop gate's knobs by reader), in DDR2 beside the code
   dead   code over stock code no graph runs (DEAD), on chip and in DDR2, for a feature that costs Entry 2 no byte: the words change in place
   guards on-chip code over GUARDS, stock primitives 0x0105 and 0x0104 that no graph runs (kit_patch_amp.UNUSED_SHARC_PRIMS):
          every wrapped process function enters one first, which goes straight on to what the wrapper hands on to while the
@@ -57,16 +58,19 @@ class Slot(NamedTuple):
     guard: int = 0          # its guards' first instruction, instructions
     n_guard: int = 0
     dead: str = ''          # the start of the SHA-256 of the stock code there
+    table: int = 0          # its data in DDR2, words
+    n_table: int = 0
 
 
 SLOTS = {
     'di_blend': Slot(0xe6702, 65, 0x326800, 0x200, 0x8ea2e, 32, '1d5ddc93a4a0b76d'),
     'click': Slot(code=0x326a00, n_code=0x100),
-    'fx_gate': Slot(0x9b9ac, 67, 0x326b00, 0x100, 0x8ea4e, 6, '6d947446ebfec937'),
+    'fx_gate': Slot(0x9b9ac, 67, 0x326f00, 0x200, 0x8ea4e, 6, '6d947446ebfec937', 0x326b00, 0x40),
     'gate_sidechain': Slot(0x9b9ef, 103, 0x326c00, 0x200, 0x8ea54, 18, 'eb5ed7f8cbc34f3b'),
     'overload_guard': Slot(0xe6743, 5),
 }                                                    # its code and io_meter's: DEAD. io_meter's data (patch_floor_iometer.NAM_DATA, no
-                                                     # LDR block): 0x9ba56.. 9 words, 0xe6748.. 2, 0x326e00.. 3. Free: code 0x326e03.., no guards
+                                                     # LDR block): 0x9ba56.. 9 words, 0xe6748.. 2, 0x326e00.. 3. Free: 0x326b40..0x326c00,
+                                                     # 0x326e03..0x326f00, 0x327100.., no guards
 # Stock code of primitives no graph of either base or of any feature runs, and nothing else enters (workshop repository,
 # Werkzeuge/Firmware/floor_tote_primitive.py on both bases and on both with every feature, 2026-12-24; inferred, as code reached through
 # a computed address does not show). Only of the registry's first table (rows 0..201): the code of 0x50..0x52 from 0x61a57e, in its
@@ -137,15 +141,15 @@ def install(e2, name, secs):
     """(Entry 2 with the feature's guards, the LDR words of its other sections). Fails unless they fit its slot, no LDR block
     loads there past the stock's own zero fill of the heaps, and the guards go over the stock code they are meant to."""
     s = SLOTS[name]
-    size = {k: sum(len(x.words) for x in secs if x.kind == k and (x.addr >= DDR_VISA) == ddr)
-            for k, ddr in (('dm', False), ('pm', True))}
+    size = {k: sum(len(x.words) for x in secs if x.kind == kind and lo <= x.addr < hi)
+            for k, kind, lo, hi in (('dm', 'dm', 0, WORD0), ('table', 'dm', WORD0, DDR_VISA), ('pm', 'pm', DDR_VISA, 1 << 32))}
     guards = [x for x in secs if x.kind == 'pm' and x.addr < DDR_VISA]
     n_guard = sum(len(x.words) for x in guards)
-    if size['dm'] > s.n_dm or 3 * size['pm'] > 2 * s.n_code or n_guard > s.n_guard:
-        raise SystemExit(f'floor_sharc.py: {name} has {size["dm"]} data words, {size["pm"]} instructions and {n_guard} of guards, '
-                         f'its slot {s.n_dm}, {2 * s.n_code // 3} and {s.n_guard}')
+    if size['dm'] > s.n_dm or size['table'] > s.n_table or 3 * size['pm'] > 2 * s.n_code or n_guard > s.n_guard:
+        raise SystemExit(f'floor_sharc.py: {name} has {size["dm"]} data words, {size["table"]} in DDR2, {size["pm"]} instructions and '
+                         f'{n_guard} of guards, its slot {s.n_dm}, {s.n_table}, {2 * s.n_code // 3} and {s.n_guard}')
     w, found, _ = e2_compact.blocks(e2)
-    for lo, hi in ((s.dm, s.dm + s.n_dm), (s.code, s.code + s.n_code)):
+    for lo, hi in ((s.dm, s.dm + s.n_dm), (s.code, s.code + s.n_code), (s.table, s.table + s.n_table)):
         for tag, cnt, addr, _ in found:
             if tag in (4, 6, 10) and addr < hi and addr + cnt * (2 if tag == 6 else 1) > lo:
                 raise SystemExit(f'floor_sharc.py: {name}: LDR tag {tag} at {addr:#x} overlaps {lo:#x}..{hi:#x}')
@@ -158,6 +162,12 @@ def install(e2, name, secs):
         code = b''.join(x.to_bytes(6, 'little') for x in sec.words)
         e2 = e2[:at[0]] + code + e2[at[0] + len(code):]
     return e2, [x for sec in secs if sec not in guards for x in pack(sec)]
+
+
+def set_row(e2, at, row):
+    """Entry 2 with the registry row at address `at` changed where the boot loads it last, so it takes no byte more."""
+    d = [d + at - a for tag, cnt, a, d in e2_compact.blocks(e2)[1] if tag == 4 and a <= at and at + len(row) <= a + cnt][-1]
+    return e2[:4 * d] + struct.pack(f'<{len(row)}I', *row) + e2[4 * (d + len(row)):]
 
 
 def dead_at(e2, at, n):

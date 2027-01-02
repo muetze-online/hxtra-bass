@@ -2,6 +2,7 @@
 and switch icon, lit for the current preset and dimmed for a coloured other one, the colour read from the end of another preset's
 file, the key a save writes and a load finds, the Home paint's recolouring after a change), the stock sites they take, and the
 firmware it builds (Displays' second page, the virtual settings, the hooks)."""
+import inspect
 import os
 import struct
 
@@ -13,7 +14,7 @@ import patch_amp as pa
 import patch_menu as pm
 import setting_ids
 from features import more_snapshots as ms, preset_color as pc, tap_color as tc
-from firmware import (assert_virtual, branch_target, built, built_e0, calls, chain_at, reader, stock_e0, stock_entry,
+from firmware import (assert_virtual, branch_target, built, built_e0, built_xl, calls, chain_at, reader, stock_e0, stock_entry,
                       without_gr)
 
 MODS = features.load()
@@ -150,10 +151,30 @@ def test_feature_settings():
     assert pc.PRESET_KEY == 0x65 and ms.FILE_KEY < pc.PRESET_KEY
 
 
+KEYED = [m for m in MODS if '.preset_key(' in inspect.getsource(m)]      # every feature with a key in the preset file, in ORDER
+
+
 def test_its_key_is_the_last_a_save_writes():
     """Another preset's colour is read from the last 8 bytes of its file, so preset_color writes after every other feature's key."""
-    keyed = [m for m in MODS if m.__name__.endswith(('more_snapshots', 'preset_color'))]
-    assert [features.name(m) for m in keyed] == ['more_snapshots', 'preset_color'], 'features.load() is in ORDER'
+    names = [features.name(m) for m in KEYED]
+    assert {'more_snapshots', 'hxedit_snapshots'} < set(names) and names[-1] == 'preset_color', 'features.load() is in ORDER'
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('unit', ['stomp', 'xl'])
+def test_a_build_with_every_preset_key_writes_its_own_last(monkeypatch, unit):
+    """The keys as a build registers them, the order preset_keys.s writes them in."""
+    keys, real = [], pm.add_preset_keys
+
+    def add_preset_keys(p):
+        keys[:] = p.preset_keys
+        return real(p)
+    monkeypatch.setattr(pm, 'add_preset_keys', add_preset_keys)
+    mods = [m for m in KEYED if unit == 'stomp' or getattr(m, 'XL_PORTED', False)]
+    env = {flag: '1' for m in mods for flag in features.flags(m)}
+    _, on = (built if unit == 'stomp' else built_xl)(env)[:2]
+    assert {features.name(m) for m in mods} <= set(on)
+    assert len(keys) > 1 and keys[-1] == pc.PRESET_KEY
 
 
 @pytest.mark.parametrize('value', range(10))

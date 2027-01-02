@@ -974,8 +974,9 @@ ROM_CODE = 0x100000f0                               # where Entry 0's copy of th
 
 
 def pixel(c):
-    """0xRRGGBB as the framebuffer's 5-6-5 halfword, blue high."""
-    return (c >> 3 & 31) << 11 | (c >> 10 & 63) << 5 | (c >> 19 & 31)
+    """0xRRGGBB as the ROM fill writes it: a 5-6-5 halfword, blue high, each channel rounded to the nearest of its steps."""
+    blue, green, red = (((c >> s & 255) * top + 127) // 255 for s, top in ((0, 31), (8, 63), (16, 31)))
+    return blue << 11 | green << 5 | red
 
 
 def model_fill(m):
@@ -1044,47 +1045,59 @@ def test_stock_fill_is_the_model(m4emu):
         m.write(m4emu.STACK_TOP, struct.pack('<3I', h, c, 6))      # the stack arguments, at SP as call() enters
         m.call(FILL, FBS[0], x, y, w)
         assert m.read(FBS[0], FB_BYTES) == drawn(bytes(FB_BYTES), [(FBS[0], x, y, w, h, c, 6)]), (x, y, h)
+    for shift in (0, 8, 16):                                       # each of a channel's 256 levels, a column each
+        m.write(FBS[0], bytes(FB_BYTES))
+        for v in range(256):
+            m.write(m4emu.STACK_TOP, struct.pack('<3I', 1, v << shift, 6))
+            m.call(FILL, FBS[0], v, 0x77, 1)
+        assert m.read(FBS[0], FB_BYTES) == drawn(bytes(FB_BYTES), [(FBS[0], v, 0x77, 1, 1, v << shift, 6) for v in range(256)]), shift
 
 
 FILLS = ['model', pytest.param('stock', marks=pytest.mark.firmware)]
+LOOKS = [(0, 1), (4, 1), (4, 2), (10, 2)]           # Color and Type: White and Fire, Steady; Fire and Rainbow, Breathe
 
 
 def screens(request, fixture, fill):
     line = request.getfixturevalue(fixture)
     if fill == 'stock':
-        if fixture != 'line':
-            pytest.skip('the stock fill is checked on the HX Stomp file')
         stock_fill(line)
     else:
         line.m.stub(FILL, model_fill)
     return line, Screens(line, background())
 
 
-@pytest.mark.parametrize('fill', FILLS)
-@pytest.mark.parametrize('fixture', ['line', 'line_xl'])
-@pytest.mark.parametrize('next_motion,next_thickness', [(0, 4), (1, 0), (1, 1), (1, 4)])
-def test_extra_thickness_is_removed_after_a_change(request, fixture, fill, next_motion, next_thickness):
+@pytest.mark.parametrize('fixture,fill', [
+    ('line', 'model'), pytest.param('line', 'stock', marks=pytest.mark.firmware), ('line_xl', 'model')])   # the stock fill is the HX Stomp file's
+@pytest.mark.parametrize('running,next_thickness', [(0, 4), (1, 0), (1, 1), (1, 4)])
+@pytest.mark.parametrize('color,motion', LOOKS)
+def test_extra_thickness_is_removed_after_a_change(request, fixture, fill, running, next_thickness, color, motion):
     line, s = screens(request, fixture, fill)
     screen = background()
     for _ in range(4):
-        assert s.paint(motion=1, color=0, speed=0, thickness=4) == drawn(screen, s.fills)
+        line.now += 330000
+        assert s.paint(motion=motion, color=color, speed=0, thickness=4) == drawn(screen, s.fills)
     other = 2 * (240 * 100 + (120 if fixture == 'line_xl' else 0x77) - 3)   # another widget's pixel in the old band
     line.m.write(FBS[s.k % 3] + other, struct.pack('<H', 0x5678))
     screen = screen[:other] + struct.pack('<H', 0x5678) + screen[other + 2:]
     for _ in range(4):
-        shown = s.paint(motion=next_motion, color=0, speed=0, thickness=next_thickness)
-        assert shown == drawn(screen, s.fills if next_motion else []), 'the old band is gone, the other pixel kept'
+        line.now += 330000
+        shown = s.paint(motion=motion * running, color=color, speed=0, thickness=next_thickness)
+        assert shown == drawn(screen, s.fills if running else []), 'the old band is gone, the other pixel kept'
 
 
 @pytest.mark.parametrize('fill', FILLS)
-def test_moving_the_selection_leaves_no_row_behind(request, fill):
+@pytest.mark.parametrize('color,motion', LOOKS)
+def test_moving_the_selection_leaves_no_row_behind(request, fill, color, motion):
     line, s = screens(request, 'line', fill)
     line.segment(1, h=2)
-    assert s.paint(motion=1, color=0, speed=0, thickness=4) == drawn(background(), s.fills)
+    assert s.paint(motion=motion, color=color, speed=0, thickness=4) == drawn(background(), s.fills)
     assert {f[4] for f in s.fills if 80 <= f[1] < 160} == {6}
     line.segment(1)
-    line.segment(2, h=2)
-    assert s.paint(motion=1, color=0, speed=0, thickness=4) == drawn(background(), s.fills)
+    for k in (2, 3, 0):
+        line.segment(k, h=2)
+        line.now += 330000
+        assert s.paint(motion=motion, color=color, speed=0, thickness=4) == drawn(background(), s.fills)
+        line.segment(k)
 
 
 def test_saved_pixels_are_dropped_after_a_home_gap(line):

@@ -50,6 +50,7 @@ PENDING, PENDING_FS, IMMEDIATE, PRESSED = 0x4f, 0x50, 0x6d, 0x78
 LISTS_GET, CTRLS_GET, LISTS, CTRLS = 0x28d96084, 0x28d9608c, 0x28128b4c, 0x28125d30    # the footswitch lists, the controllers
 FS_LEARNING, CC_LEARNING = 0x28dd87a0, 0x28dde9ec    # (lists), (controllers) -> set while a learn waits
 SAVING, VIEW, WRAP, RELAYOUT, PREV6, NONE, STEP, DSP_HELD = 2, 4, 5, 7, 8, 0xff, 3, 9     # in snaps_data
+DUE_TOP, DUE_HOME, DUE_LIST = 3, 18, 19     # in snaps_data: the stock cameras of the top view, the labels and the preset list to be drawn
 DSP_LOCK, DSP_UNLOCK, DSP_MODEL = 0x28e07844, 0x28e0785c, 0x28449e78   # D, the DSP model's lock: (engine), at [DSP_MODEL] + 8
 # What PRESET (0x28d92a98) returns here, the DSP index D's calls take: 0 on the unit, any other value here, so the D stubs can tell
 # it came from that call (the ROM would lock address 8 with it); a DSP model, made
@@ -108,6 +109,7 @@ class Manager:
         self.task, self.d_owner, self.d_depth, self.d_log, self.waiting, self.waits = 'key', None, 0, [], None, []
         self.module_d = 0                   # how many of D's locks are the module's
         self.boot_window = False
+        self.stock_lock = False             # the manager's lock is taken for a stock function, which holds no D
         self.posts, self.dropped, self.quiet_log, self.leds = [], [], [], []
         self.pool, self.pool_blocks, self.pool_waits, self.count_kept = None, False, [], 0
         self.select_fails = None            # select's error exits: 'count' through 0x28de326c (the count one less), 'plain' not
@@ -270,7 +272,8 @@ class Manager:
         """The manager lock is the same recursive ROM mutex as D; the module never nests it: select takes it after D, so the
         module lets it go before select (which takes D again, nested, then this lock) and takes it only under D itself."""
         assert m.reg('r0') == MGR + 4 and self.depth == 0, 'the manager lock, once'
-        self.d_held('the manager lock')
+        if not self.stock_lock:
+            self.d_held('the manager lock')
         self.depth += 1
 
     def _unlock(self, m):
@@ -924,6 +927,8 @@ def test_the_rings_follow_the_stock_block_notice():
 
 
 def test_a_preset_load_during_a_save_does_not_flip_after_it(mgr):
+    """A load can only run between a serializer's flips before the boot makes the DSP model: after it, each holds D. The flip back
+    belongs to the preset that was being saved; the new one opens in bank A."""
     mgr.press(0)
     mgr.call('snaps_saving', STREAM, HEADER)
     mgr.call('snaps_loaded', MGR, 0, 0, 0)
@@ -952,6 +957,29 @@ def labels(lit):
 
 def test_bank_a_paints_nothing(mgr):
     assert mgr.paint() == ([], []) and mgr.paint('home') == ([], [])
+
+
+@pytest.mark.parametrize('first', ['top', 'home'])
+def test_a_paint_that_a_flip_interrupts_loses_no_redraw(mgr, first):
+    """Bank B is left again while a paint takes its own cameras' redraw off the list (the store of it stops here for the other task):
+    the other paint still redraws its cameras."""
+    data = mgr.at + mgr.sym['snaps_data']
+    left = lambda: mgr.m.read(data + 3, 1) + mgr.m.read(data + 18, 2)
+    mgr.press(0)
+    mgr.press(0)
+    due, other = left(), 'home' if first == 'top' else 'top'
+    mgr.paint(other)
+    fired = []
+
+    def flip(uc, kind, addr, size, value, _):
+        if not fired:
+            fired.append(addr)
+            mgr.m.write(data + 3, due[:1]), mgr.m.write(data + 18, due[1:])
+    hook = mgr.m.uc.hook_add(mgr.emu.unicorn.UC_HOOK_MEM_WRITE, flip, begin=data + 3, end=data + 3)
+    hook2 = mgr.m.uc.hook_add(mgr.emu.unicorn.UC_HOOK_MEM_WRITE, flip, begin=data + 18, end=data + 19)
+    mgr.paint(first)
+    mgr.m.uc.hook_del(hook), mgr.m.uc.hook_del(hook2)
+    assert fired and mgr.paint(other)[1] == ([1, 2, 3] if other == 'home' else [0])
 
 
 @pytest.mark.parametrize('lit', [0, 1, 2])
@@ -1170,6 +1198,14 @@ def marked(mgr, value=None):
     mgr.m.write(at, struct.pack('<H', value))
 
 
+def removing(mgr, slot):
+    """Stock's removal of a slot's entries (0x28de2ba4), up to the lock it takes first, and its unlock at the end."""
+    mgr.stock_lock = True
+    mgr.call('snaps_removing', MGR + 4, slot)
+    assert mgr.depth == 1, 'the removal runs under the lock of the manager'
+    mgr.depth, mgr.stock_lock = 0, False
+
+
 def bank_b_waits(mgr, live, waiting, count):
     """Bank A live with footswitch entries live(i), bank B waiting with waiting(i) (marked valid), for snapshots i 0..2."""
     mgr.press(0)
@@ -1193,7 +1229,7 @@ def test_a_command_whose_type_changed_while_bank_b_waited_takes_bank_as_entry(mg
     marks) and adds the new type's at the end. The slot keeps its place when it was the last, so a key match alone would keep bank
     B's old type's values; the mark makes the flip take bank A's."""
     bank_b_waits(mgr, lambda i: [(6, 0x20 + i)], lambda i: [(6, 0xa0 + i)], 1)
-    mgr.call('snaps_removing', MGR, 6)
+    removing(mgr, 6)
     assert marked(mgr) == 1 << 6
     for i in range(3):
         mgr.m.write(record(i), entries(mgr.rec(i), 0x1e8, 9, [(6, 0x60 + i)]))
@@ -1206,7 +1242,7 @@ def test_a_slot_removed_while_bank_b_waited_leaves_bank_bs_other_entries_their_o
     """Slots 6, 7, 8 in both banks; slot 7's removal moves slot 8 up in bank A. By key, bank B keeps its own values for 6 and 8 and
     drops 7; by place it took bank A's values for 8."""
     bank_b_waits(mgr, lambda i: [(6, 0x20 + i), (8, 0x28 + i), (13, 0)], lambda i: [(6, 0xa0 + i), (7, 0xb0 + i), (8, 0xc0 + i)], 2)
-    mgr.call('snaps_removing', MGR, 7)
+    removing(mgr, 7)
     mgr.press(0)
     assert [switches(mgr, i, 2) for i in range(3)] == [[(6, 0xa0 + i), (8, 0xc0 + i)] for i in range(3)]
 
@@ -1220,7 +1256,7 @@ def test_a_slot_assigned_while_bank_b_waited_reaches_it_in_bank_as_place(mgr):
 @pytest.mark.parametrize('slot', [0, 5, 6, 10, 11, 12, 13])
 def test_a_removal_marks_slots_0_to_10(mgr, slot):
     marked(mgr, 0)
-    mgr.call('snaps_removing', MGR, slot)
+    removing(mgr, slot)
     assert marked(mgr) == (1 << slot if slot <= 10 else 0)
 
 
@@ -1228,6 +1264,38 @@ def test_a_load_clears_the_marks(mgr):
     marked(mgr, 0x7ff)
     mgr.call('snaps_loaded', MGR, 0, 0, 0)
     assert marked(mgr) == 0
+
+
+def test_the_marks_change_only_under_the_managers_lock(mgr):
+    """A removal's mark is a load, an or and a store, and a match reads the marks and clears them: both under the manager's lock, so
+    neither loses the other's."""
+    bank_b_waits(mgr, lambda i: [(6, 0x20 + i)], lambda i: [(6, 0xa0 + i)], 1)
+    at, writes = CODE + mgr.sym['snaps_data'] + MARKED, []
+    mgr.m.uc.hook_add(mgr.emu.unicorn.UC_HOOK_MEM_WRITE, lambda uc, kind, addr, size, value, _: writes.append((value, mgr.depth)),
+                      begin=at, end=at + 1)
+    removing(mgr, 6)
+    mgr.press(0)
+    mgr.press(0)
+    mgr.call('snaps_saving', STREAM, HEADER)
+    mgr.call('snaps_saved', STREAM, HEADER)
+    assert writes == [(1 << 6, 1), (0, 1), (0, 1), (0, 1)]
+
+
+def test_a_slot_assigned_again_takes_no_values_of_its_old_command(mgr):
+    """Slot 7 is removed and both banks are heard since, then it gets a new command in bank A. Bank B's old entry for it is past the
+    count, in no use: the flip gives bank B the new one's values, as it does for any new slot."""
+    bank_b_waits(mgr, lambda i: [(6, 0x20 + i), (7, 0x30 + i)], lambda i: [(6, 0xa0 + i), (7, 0xb0 + i)], 2)
+    removing(mgr, 7)
+    for i in range(3):
+        mgr.m.write(record(i), entries(mgr.rec(i), 0x1e8, 9, [(6, 0x20 + i), (13, 0)]))
+    mgr.m.u8(MGR + SWITCHES, 1)
+    mgr.press(0)
+    mgr.press(0)
+    for i in range(3):
+        mgr.m.write(record(i), entries(mgr.rec(i), 0x1e8, 9, [(6, 0x20 + i), (7, 0x70 + i)]))
+    mgr.m.u8(MGR + SWITCHES, 2)
+    mgr.press(0)
+    assert [switches(mgr, i, 2) for i in range(3)] == [[(6, 0xa0 + i), (7, 0x70 + i)] for i in range(3)]
 
 
 def waiting_switches(mgr, n):
@@ -1242,7 +1310,7 @@ def test_a_save_in_bank_a_brings_the_waiting_bank_in_step(mgr, reassigned):
     keep bank B's old entry; the save matches bank B first, as a flip would: a reassigned slot takes A's, the others keep B's own."""
     bank_b_waits(mgr, lambda i: [(6, 0x20 + i), (9, 0x29 + i)], lambda i: [(6, 0xa0 + i)], 2)
     if reassigned:
-        mgr.call('snaps_removing', MGR, 6)
+        removing(mgr, 6)
     live = [mgr.rec(i) for i in range(3)]
     mgr.selects.clear()
     mgr.call('snaps_saving', STREAM, HEADER)
@@ -3101,6 +3169,21 @@ def test_a_select_that_fails_under_d_tells_the_editor_nothing(hm, how, fails):
         assert [e for e, _ in hm.dropped] == [BEGIN_EV, 0x44118] and hm.posts == []
 
 
+@pytest.mark.parametrize('fails', [None, 'count', 'plain'])
+def test_a_cross_whose_select_fails_ends_in_the_state_stocks_failed_select_leaves(mgr, fails):
+    """Select stores the new index before its error exits and may have switched blocks by then, so a failed cross keeps the new
+    bank and index like one that worked: the record that stood in is its own again, and no record of either bank has changed.
+    The result is select's."""
+    bank_a = [mgr.rec(i) for i in range(3)]
+    bank_b = with_bank_b(mgr)
+    mgr.select_fails = fails
+    result = mgr.cc(4)
+    assert mgr.cur() == 1 and mgr.bank_b_live() and mgr.data(CROSSING) == 0
+    assert [mgr.rec(i) for i in range(3)] == bank_b
+    assert mgr.m.read(CODE + mgr.sym['snaps_shadow'], 3 * REC) == b''.join(bank_a)
+    assert len(mgr.selects) == 1 and mgr.selects[0][0] == 1
+
+
 def literal_users(code, sym, word):
     """The labels whose code loads word from a literal pool (ldr rN, =word), by the nearest label before each load."""
     labels = sorted((v, k) for k, v in sym.items())
@@ -3120,11 +3203,11 @@ def literal_users(code, sym, word):
 
 def test_the_module_selects_changes_the_count_and_posts_from_their_own_routines_only(m4emu):
     """The module's code itself: select is called only from snaps_stock (the selects that hold no D of the module) and
-    snaps_quiet; stock's count only from snaps_quiet; the post of 0x2102 only from snaps_dsp_unlock_post. A new call of select
-    under D would have to go through snaps_quiet to be quiet."""
+    snaps_quiet; stock's count only from snaps_quiet and the editor command's rename in the live bank; the post of 0x2102 only from
+    snaps_dsp_unlock_post. A new call of select under D would have to go through snaps_quiet to be quiet."""
     code, sym = m4emu.assemble('src/m4/more_snapshots.s', MODS, IDS, inc=USB_INC)
     assert literal_users(code, sym, ms.SELECT | 1) == {'snaps_stock', 'snaps_quiet'}
-    assert literal_users(code, sym, QUIET | 1) == {'snaps_quiet'}
+    assert literal_users(code, sym, QUIET | 1) == {'snaps_quiet', 'snaps_usb_rename'}       # both under D
     assert literal_users(code, sym, SELECTED_POST | 1) == {'snaps_dsp_unlock_post'}
     assert literal_users(code, sym, LED_REFRESH | 1) == {'snaps_tick'}
 
@@ -3318,7 +3401,8 @@ def test_on_tap_the_hooks_follow_the_live_bank_and_keep_the_footswitches_on_it(h
     footswitches on. A snapshot footswitch press and every move between the banks put them on the live bank, where Hold finds
     them; with neither, the bank held stays held."""
     viewing_b(hm)
-    hm.data(3, 0)
+    for due in (DUE_TOP, DUE_HOME, DUE_LIST):
+        hm.data(due, 0)
     hm.settings[BANK_SWITCH] = TAP_SEL
     assert [layout(hm, i)[::2] for i in range(3)] == [(0, b'A1'), (0, b'A2'), (0, b'A3')], 'the stock reads: bank A, 1 lit'
     assert hm.paint('home') == ([], [])
@@ -3472,7 +3556,8 @@ def test_the_labels_show_the_bank_the_footswitches_select_in(hm):
     """Pointed at bank B with bank A live: 4..6 over the labels, none lit, and the top icon stays on the live snapshot; pointed at
     bank A with bank B live (CC 69 made it live, which leaves them there): no numbers over the labels, the top icon still 4..6."""
     viewing_b(hm)
-    hm.data(3, 0)
+    for due in (DUE_TOP, DUE_HOME, DUE_LIST):
+        hm.data(due, 0)
     assert hm.paint('home', lit=NONE) == (labels(None), [])
     assert hm.paint() == ([], []), 'the top icon: bank A is live'
     hm.hold_fs(0)
@@ -3546,11 +3631,10 @@ def test_build_sends_the_snapshot_footswitch_to_the_module_and_wraps_load_and_sa
              *((s, 'snaps_layout_cur') for s in ms.LAYOUT_CUR_CALLS), *((s, 'snaps_layout_colour') for s in ms.LAYOUT_COLOUR_CALLS),
              (ms.LAYOUT_NAME_CALL, 'snaps_layout_name'), (ms.LAYOUT_RENAMED_CALL, 'snaps_layout_renamed'),
              (ms.LED_CUR_CALL, 'snaps_layout_cur'), (ms.LED_COLOUR_CALL, 'snaps_layout_colour'),
-             *((s, h) for s, _, h in ms.SENDS), (ms.CC69_OUT_CALL, 'snaps_cc69_out'))
+             *((s, h) for s, _, h in ms.SENDS), (ms.CC69_OUT_CALL, 'snaps_cc69_out'), (ms.REMOVE_LOCK_CALL, 'snaps_removing'))
     assert [branch_target(s, read(s, 4)) for s, _ in hooks] == [module + sym[h] for _, h in hooks]
     for site, kind, stock, before, after in (
             (ms.SELECT, 'entry', ms.SELECT_STOCK, 'snaps_selecting', None), (ms.PARSE, 'entry', ms.PARSE_STOCK, 'snaps_loaded', None),
-            (ms.REMOVE, 'entry', ms.REMOVE_STOCK, 'snaps_removing', None),
             *((fn, 'entry', stock, 'snaps_saving', 'snaps_saved') for fn, stock in ms.SERIALIZERS),
             (ms.PARSED_CALL, 'bl', ms.PARSED, 'snaps_parsed', None), (ms.PENDING_SELECT_CALL, 'bl', ms.SELECT, 'snaps_load_pending', None),
             (ms.LOAD_CALL, 'bl', ms.LOAD, None, 'snaps_load_end'),
@@ -4363,6 +4447,59 @@ def test_stock_select_posts_its_last_event_after_it_lets_d_go():
 
 
 @pytest.mark.firmware
+@pytest.mark.parametrize('fails, result, blocks, told', [
+    ('index', -0x2e, [], []),
+    ('setting 0x42', -3, [], [BEGIN_EV, 0x44118]),
+    ('setting 0x47', -3, [], [BEGIN_EV, 0x44118]),
+    ('block 3', -4, [1, 2], [BEGIN_EV, 0x44118]),
+    ('tempo', -4, [b for b in range(1, 19) if b not in (9, 10)], [BEGIN_EV]),
+    (None, 0, [b for b in range(1, 19) if b not in (9, 10)], [BEGIN_EV])])
+def test_stock_select_keeps_the_new_index_at_its_error_exits(m4emu, fails, result, blocks, told):
+    """Stock select run in unicorn from snapshot 1 to 3 with a call of it failing. An index above 2 leaves current and previous
+    alone. Every other error exit (0x28de3272 with 0x44118, 0x28de371a for the tempo without) comes after the new index is stored
+    (0x28de2ff2, 0x28de2ff6), and after the blocks before the failing one were switched, the tempo's after all of them: what
+    snaps_cross relies on when it keeps the new bank after a failed select."""
+    read = reader(stock_e0())
+    lo, hi = SELECT, 0x28de3750
+    m = m4emu.M4(read(lo, hi - lo), lo)
+    outside = set()
+    for at in range(lo, hi - 3, 2):
+        h1, h2 = struct.unpack('<2H', read(at, 4))
+        if (h1 & 0xf800) == 0xf000 and (h2 & 0xd000) == 0xd000:
+            target = branch_target(at, read(at, 4))
+            if not lo <= target < hi and (0x28000000 <= target < 0x29000000 or 0x10000000 <= target < 0x10010000):
+                outside.add(target)                          # (a literal may read as a branch to nowhere)
+    switched, posts = [], []
+
+    def setting(m):
+        ident = m.reg('r0')
+        m.write(m.reg('r1'), bytes(8))
+        m.reg('r0', -3 if fails == f'setting {ident:#x}' else 0)
+
+    def block_state(m):
+        m.u8(m.reg('r2'), 0)
+        m.reg('r0', -4 if fails == f'block {m.reg("r1")}' else 0)
+    own = {0x28e1f844: setting,
+           0x28e04514: block_state,
+           0x28e04044: lambda m: (m.u8(m.reg('r2'), 1), m.reg('r0', 0)),
+           0x28e0f884: lambda m: (switched.append(m.reg('r1')), m.reg('r0', 0)),
+           0x28e1f8f4: lambda m: m.reg('r0', -4 if fails == 'tempo' else 0),
+           EVENT_POST: lambda m: posts.append(m.reg('r0'))}
+    for target in outside | set(own):
+        m.stub(target, own.get(target, lambda m: m.reg('r0', 0)))
+    m.write(MGR, bytes(0x9b0))
+    m.write(MGR + 0x72c, b'\1' * 20)
+    m.u8(MGR + PREV, 1)
+    for i in range(3):
+        m.write(MGR + RECS + i * REC, b'\1' * 20)
+        m.u8(MGR + RECS + i * REC + VALID, 1)
+    new = 3 if fails == 'index' else 2
+    assert m.call(SELECT, MGR, new) == result & 0xffffffff
+    assert (m.read(MGR + CUR, 1)[0], m.read(MGR + PREV, 1)[0]) == ((0, 1) if fails == 'index' else (2, 0))
+    assert switched == blocks and posts == told
+
+
+@pytest.mark.firmware
 def test_stock_refreshes_the_rings_with_the_handlers_object_and_not_in_the_tuner():
     """What snaps_tick's refresh copies: the registration 0x28dd27fc stores the footswitch handler and the tick (TICK_LIT) each
     with the handler's object (r4) as its argument, so the tick's second argument is the object the refresh takes; the message
@@ -4420,6 +4557,7 @@ def test_the_editors_notify_listener_is_the_only_one_for_select_posts():
 USB_REGISTER, USB_REPLY = 0x28e165f0, 0x28e15b30
 SNAP_RENAME, SNAP_UNNAME, STRNCPY = 0x28de3888, 0x28de38c8, 0x28daadb0
 UI_CALLS = (0x28d9615c, 0x28d961dc, 0x28d9625c)
+EVENT_POST, STRCPY, RENAMED_EV, UNNAMED_EV = 0x28d99820, 0x28daad94, 0x44114, 0x4411b
 USB_STREAM, REQ, REQ_BYTES = 0x28840000, 0x28841000, 0x28842000
 NAMED = RENAMED
 
@@ -4449,16 +4587,19 @@ def usb(mgr, params, seq=0x1234):
         def rename(m):
             i, text = m.reg('r1'), bstr(m.read(m.reg('r2'), 16))
             mgr.renames.append(('rename', m.reg('r0'), i, text))
+            assert mgr.d_depth and m.u32(COUNT), 'under D, its post held back'
             m.write(record(i) + NAMED, b'\1')
             m.write(record(i) + NAME, text[:10].ljust(10, b'\0'))
 
         def unname(m):
             mgr.renames.append(('unname', m.reg('r0'), m.reg('r1')))
+            assert mgr.d_depth and m.u32(COUNT), 'under D, its post held back'
             m.write(record(m.reg('r1')) + NAMED, b'\0')
 
         m.stub(USB_REPLY, reply)
         m.stub(SNAP_RENAME, rename)
         m.stub(SNAP_UNNAME, unname)
+        m.stub(EVENT_POST, lambda m: mgr._post(m, m.reg('r0'), True, 'module'))
         for fn in UI_CALLS:
             m.stub(fn, lambda m, fn=fn: mgr.renames.append(('ui', fn)))
         m.stub(STRNCPY, lambda m: m.write(m.reg('r0'), bstr(m.read(m.reg('r1'), 64))[:m.reg('r2')].ljust(m.reg('r2'), b'\0')))
@@ -4524,6 +4665,77 @@ def test_usb_rename_in_the_live_bank_is_the_stock_rename(mgr):
     mgr.renames.clear()
     r0, rep = usb(mgr, msgpack.packb({0x5c: 2, 0x6d: ''}, use_bin_type=False))
     assert mgr.renames[0] == ('unname', MGR, 2) and rep[3][2] == b''
+
+
+@pytest.mark.parametrize('params, event, field, value', [
+    ({0x5c: 1, 0x6d: 'Bridge'}, RENAMED_EV, NAME, b'Bridge'), ({0x5c: 1, 0x6d: ''}, UNNAMED_EV, NAMED, b'\0')])
+def test_usb_rename_in_the_live_bank_stays_there_when_the_bank_changes_as_d_is_let_go(mgr, params, event, field, value):
+    """Another task may cross as soon as the command lets D go: the name is in the bank asked for, the other is untouched, and the
+    editor still hears of it once, from outside D, with the bank the index is in."""
+    import msgpack
+    plain(mgr)
+    for n in (3, 0):                                         # bank B made, bank A live again
+        usb(mgr, msgpack.packb({0x5c: n}))
+    named(mgr, 1, b'Verse')
+    m, data, shadow = mgr.m, mgr.at + mgr.sym['snaps_data'], mgr.at + mgr.sym['snaps_shadow']
+    other = m.read(shadow, 3 * REC)
+    events, crossed = [], []
+
+    def unlock(m):                                           # after the lock's own hook on this address
+        if not mgr.d_depth and not crossed:                  # the cross: the banks change places
+            a, b = m.read(record(0), 3 * REC), m.read(shadow, 3 * REC)
+            m.write(record(0), b), m.write(shadow, a), m.write(data, b'\1')
+            crossed.append(True)
+
+    m.stub(DSP_UNLOCK, unlock)
+    m.stub(EVENT_POST, lambda m: events.append((m.reg('r0'), m.read(m.reg('r1'), 2), mgr.d_depth, m.u32(COUNT), m.reg('sp') % 8)))
+    r0, rep = usb(mgr, msgpack.packb(params, use_bin_type=False))
+    assert r0 == 0 and crossed
+    assert m.read(shadow + REC + field, len(value)) == value, 'snapshot 2 of bank A, which waits now'
+    assert m.read(record(0), 3 * REC) == other, "bank B's records untouched"
+    assert events == [(event, b'\1\0', 0, 0, 0)], 'one event, outside D, with the count back down'
+
+
+@pytest.mark.parametrize('n, bank', [(1, 0), (4, 1)])
+def test_usb_rename_tells_the_editor_which_bank_its_index_is_in(mgr, n, bank):
+    import msgpack
+    plain(mgr)
+    usb(mgr, msgpack.packb({0x5c: 3 * bank}))
+    told = []
+    mgr.m.stub(EVENT_POST, lambda m: told.append((m.reg('r0'), m.read(m.reg('r1'), 2))))
+    usb(mgr, msgpack.packb({0x5c: n, 0x6d: 'Bridge'}, use_bin_type=False))
+    assert told == [(RENAMED_EV, bytes([1, bank]))]
+
+
+@pytest.mark.firmware
+def test_usb_stock_rename_and_unname_post_their_events_with_the_index(m4emu):
+    """What the command posts in their place, run as a black box: one event each, the index its data's first byte."""
+    read = reader(stock_e0())
+    for va, event in ((SNAP_RENAME, RENAMED_EV), (SNAP_UNNAME, UNNAMED_EV)):
+        m = m4emu.M4(read(va, 0x80), va)
+        posted = []
+        m.stub(EVENT_POST, lambda m: posted.append((m.reg('r0'), m.read(m.reg('r1'), 1))))
+        for fn in (STRNCPY, STRCPY, 0x28daaf6c, 0x28daade8):     # the string calls they make
+            m.stub(fn)
+        for i in range(3):
+            m.write(MGR, bytes(RECS + 3 * REC))
+            m.write(REQ_BYTES, b'Bridge\0')
+            m.call(va, MGR, i, REQ_BYTES)
+        assert posted == [(event, bytes([i])) for i in range(3)]
+
+
+def test_usb_rename_in_the_other_bank_has_the_labels_laid_out_again(mgr):
+    """On Hold the footswitch labels may show the bank not live, whose new name no stock call draws."""
+    import msgpack
+    plain(mgr)
+    usb(mgr, msgpack.packb({0x5c: 3}))
+    for name in ('Bridge', ''):
+        mgr.tick()
+        mgr.layouts.clear()
+        assert mgr.data(RELAYOUT) == 0
+        usb(mgr, msgpack.packb({0x5c: 1, 0x6d: name}, use_bin_type=False))
+        mgr.tick()
+        assert len(mgr.layouts) == 1
 
 
 def test_usb_rename_in_the_other_bank_writes_the_shadow(mgr):

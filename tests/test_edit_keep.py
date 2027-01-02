@@ -281,6 +281,22 @@ def test_a_record_grows_to_its_most_values_and_no_further(m4emu, extra, grows):
     assert k.apply(NOISE_GATE, 3, theirs) == want
 
 
+@pytest.mark.parametrize('stock', [26, 27])
+def test_a_record_does_not_grow_over_its_second_model(m4emu, stock):
+    """The record of a block with a second model (an amp's cab) has that model's count, first list and values from +0x99, room for
+    27 values before it: the loader reads them there (0x28e0cc80), so no value may be put in past it."""
+    k = Keep(m4emu, {1: (NOISE_GATE, GATE)})
+    k.arm()
+    second = values(*[100.0 + i for i in range(stock - 3)])
+    head = bytes([6]) + bytes(5) + struct.pack('<I', NOISE_GATE) + bytes(6)
+    cab = bytes([4, 4]) + b''.join(values(1.0, 2.0, 3.0, 4.0))
+    k.m.write(RECORD, (head + bytes([stock, 3]) + b''.join(GATE[:3] + second)).ljust(0x99, b'\0') + cab)
+    k.m.call(CODE + k.sym['ek_apply'], MODEL, KIND, RECORD)
+    want = bytes([27, 4]) + b''.join(GATE + second) if stock == 26 else bytes([27, 3]) + b''.join(GATE[:3] + second)
+    assert k.m.read(RECORD, 0x99) == head + want, 'full at 27 values'
+    assert k.m.read(RECORD + 0x99, len(cab)) == cab, "the second model's part"
+
+
 @pytest.mark.firmware
 def test_every_added_knob_is_last_in_its_models_first_list():
     """ek_apply adds the noted values past the record's own: HX Edit's record holds the stock list, so the knobs the FX Loop

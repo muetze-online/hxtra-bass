@@ -45,6 +45,8 @@ label_none:
 .thumb_func
 .global label_param
 label_param:                        @ the knob drawer's 0x280cd804(slot, name), its block info in r5
+    cmp r0, #5                      @ as the test the jump to label_text stands in for: both ways out pass it
+    bhi label_none
     ldrb.w r2, [sp, #SECOND_MODEL]
     cmp r2, #0
     ite eq
