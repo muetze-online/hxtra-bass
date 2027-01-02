@@ -34,6 +34,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 - **The I/O meters leave a long message between the DSP and the main processor alone** (`src/sharc/io_meter.asm`), and nothing can fill a message while they write into it; an infinity or a NaN no longer stays in the number's filter ([#543](https://github.com/wisemandenny/hxtra/pull/543) by julianoAffonso). HX Stomp; the Helix Floor's meters did the first already.
 - **The DSP code of the FX Loop gate, USB & Send Routing, the Phones block, DI Blend and the I/O meters goes back to the stock firmware as the stock blocks do** (`RTS (LR)`), on the HX Stomp and, as far as it has them, the HX Stomp XL, as on the Helix Floor since December. No fault was seen from it.
 - **These fixes take some DSP memory**, so three sets no longer fit: the Metronome with the FX Loop gate beside 3 NAM A2 Lite blocks (command line only), the I/O meters with Distortion Mix beside 3, and the FX Loop gate with USB & Send Routing and Hold Sustain beside 1. The setup page says so when you pick them.
+- **A thick Breathing Line leaves no row behind** (`src/m4/breathing_line.s`), on the HX Stomp and the HX Stomp XL: with a Size above Normal, a row of the line could stay on the screen when the selection moved on, Size went down or a gain reduction meter took the middle. The line looked for its own color a shade off from what the screen held, at most levels of every Color but plain White. The Helix Floor's line never had it. Checked with the stock firmware's own fill, offline.
 
 ## 2027-01-01
 
