@@ -31,7 +31,7 @@ This writes `build/HX_Stomp_v3.80.0_HXtra.hxf`. It takes about 2 minutes, most o
 
 For XL, supply its stock file instead. NAM A2 Lite uses the same slot counts and DSP memory budget as on the HX Stomp. Only features marked `XL_PORTED` are supported on XL.
 
-The build is deterministic. The default HX Stomp build (no switches) has MD5 `5ab9038774a21d20fe15de8f493b671d`, pinned in `tests/test_firmware.py`.
+The build is deterministic. The default HX Stomp build (no switches) has MD5 `02bc96ee5d0fe11fedd55a3431d28270`, pinned in `tests/test_firmware.py`.
 
 A default build changes only 5 of the 15 parts of the firmware: the main application, the DSP program, the model list, the DSP graph library and the image store (the boot picture; emoji in the boot text also change the font table). **The bootloader is never touched**, which is what keeps [recovery](https://muetze-online.github.io/loxtra/web/#recovery) possible.
 
