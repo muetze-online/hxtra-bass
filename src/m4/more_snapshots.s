@@ -981,6 +981,9 @@ snaps_camera_done:
     add sp, #28
     pop {r4-r7, pc}
 
+@ SAVING, DSP_HELD and the mark in snaps_file_head are one serializer's: its D keeps a second one waiting here. A serializer called
+@ with D free for another task, or one that calls another, would need its own: check that before SERIALIZERS
+@ (tools/features/more_snapshots.py) gets a third.
 snaps_saving:                       @ before a preset serializer: D until snaps_saved, so no cross runs while it reads the records;
     push {r3, lr}                   @ in bank B, bank A live, as a load takes the blocks' live values for its snapshot, and SAVING
     bl snaps_dsp_lock               @ from before this flip until after the flip back
