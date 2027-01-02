@@ -1060,16 +1060,14 @@ LOOKS = [(0, 1), (4, 1), (4, 2), (10, 2)]           # Color and Type: White and 
 def screens(request, fixture, fill):
     line = request.getfixturevalue(fixture)
     if fill == 'stock':
-        if fixture != 'line':
-            pytest.skip('the stock fill is checked on the HX Stomp file')
         stock_fill(line)
     else:
         line.m.stub(FILL, model_fill)
     return line, Screens(line, background())
 
 
-@pytest.mark.parametrize('fill', FILLS)
-@pytest.mark.parametrize('fixture', ['line', 'line_xl'])
+@pytest.mark.parametrize('fixture,fill', [
+    ('line', 'model'), pytest.param('line', 'stock', marks=pytest.mark.firmware), ('line_xl', 'model')])   # the stock fill is the HX Stomp file's
 @pytest.mark.parametrize('running,next_thickness', [(0, 4), (1, 0), (1, 1), (1, 4)])
 @pytest.mark.parametrize('color,motion', LOOKS)
 def test_extra_thickness_is_removed_after_a_change(request, fixture, fill, running, next_thickness, color, motion):
