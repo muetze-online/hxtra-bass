@@ -100,6 +100,23 @@ def with_value(stores, store, sid, value):
 
 # ---------------------------------------------------------------- the window
 @mac
+def test_only_loxtras_names_are_teal(window):
+    cat = a_catalog(True)
+    got, = window(a_unit(), 'set 1 0 1', catalog=cat)
+    assert sorted(got['teal']) == ['A', 'B', 'C', 'Teal: added by LoXtra']
+    got, = window(a_unit(), 'set 0 0 1', catalog=cat)
+    assert got['teal'] == ['Teal: added by LoXtra']
+
+
+@mac
+def test_no_mark_without_settings_of_loxtras(window):
+    cat = a_catalog(True)
+    cat['pages'] = cat['pages'][:1]
+    got, = window(a_unit(), 'set 0 0 1', catalog=cat)
+    assert got['teal'] == []
+
+
+@mac
 @pytest.mark.parametrize('page, row, value, store, sid, stored', [
     (0, 0, 1, 0, 150, True), (0, 1, -12.5, 1, 190, -12.5), (0, 2, 300, 2, 20, 300), (0, 3, -7, 2, 33, -7), (0, 3, -300, 2, 33, -300)])
 def test_own_setting_goes_in_its_type_and_alone(window, page, row, value, store, sid, stored):
@@ -813,7 +830,10 @@ def test_a_disk_that_fails_before_the_program_leaves_it(copy, monkeypatch):
 class TextlessUnit:
     """A unit whose menu gives no text for its I/O settings, as a Helix Floor for some. Its tags: 50 for 1, 51 for 2, 52 for 3."""
     class layout:
-        tags, label_up = 0x100, False
+        tags, label_up, spare = 0x100, False, ()
+
+    def virtual(self, sid):
+        return False
 
     def word(self, at):
         return 0x200 if at == 0x100 else 40 + (at - 0x200) // 4
@@ -924,6 +944,8 @@ def test_catalog_of_a_menu_with_every_setting(unit):
             assert tuple(i['field']) == tuple(want[i['id']]), i['name']
             assert i['default'] == setting.default, i['name']
             assert i['choices'] == [[n, v.decode()] for n, v in enumerate(setting.values) if v is not None], i['name']
+    assert all(i['ours'] for i in items)                                 # a field is a virtual setting or a packed one
+    assert not any(i.get('ours') for i in check_catalog(cat) if 'field' not in i)
     levels = {i['name']: tuple(i['field']) for i in items if not i['id']}
     assert levels == ({f'Inst {name[-1]} Level': (cid, bit, bits) for cid, bit, bits, name, _ in setting_ids.FIELDS} if unit == 'stomp' else {})
 
@@ -956,7 +978,7 @@ def test_catalog_of_stock():
     if not path:
         pytest.skip('HX_STOMP_HXF is not set')
     cat = hs.catalog(path)
-    assert not [i for i in check_catalog(cat) if 'field' in i] and cat['device'] == 'HX Stomp' and cat['containers'] == {}
+    assert not [i for i in check_catalog(cat) if 'field' in i or i.get('ours')] and cat['device'] == 'HX Stomp' and cat['containers'] == {}
 
 
 LEVELS = [f'Inst {n} Level' for n in range(1, 8)]
@@ -974,6 +996,15 @@ def test_the_names_command_is_found_in_its_code(unit, m4emu):
         code = m4emu.assemble(il.NAMES_MODULE, features.load(), setting_ids.by_name(), inc={'usb.inc': usb_commands.inc('inst_level'),
                                                            'inst_names.inc': il.names_inc(0, 0, 0, 0, 0)})[0]
     assert len(hs.NAMES_CODE.findall(b'\x07' * 9 + code + b'\x07' * 9)) == 1
+
+
+def test_floor_spare_settings_are_the_menus():
+    import patch_floor_menu
+    assert hs.FLOOR.spare == patch_floor_menu.SPARE
+
+
+def test_packed_settings_are_loxtras():
+    assert hs._packed('Inst 1 Level', 120, 0, 6, 1, [[v, str(v)] for v in range(-30, 31)])['ours']
 
 
 def test_floor_instruments_stand_where_their_records_do():

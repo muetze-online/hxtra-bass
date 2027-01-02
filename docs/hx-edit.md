@@ -141,7 +141,7 @@ Stock HX Edit shows the 8 blocks of the top row. If your build's More Blocks tak
 
 ## Global Settings on the Mac
 
-HX Edit has no page for the unit's Global Settings. A copy made with this script on a Mac gets a window of its own for them, **Global Settings…** in the menu Window, below Command Center: the pages of the unit's Global Settings on the left, their settings on the right, with the names and the lists of values the unit shows, Line 6's and those HXtra adds (Long Press, BPM Display, GR Meter, Instrument Level and so on, whatever your build has). `patch` and `plan` say `window Global Settings`.
+HX Edit has no page for the unit's Global Settings. A copy made with this script on a Mac gets a window of its own for them, **Global Settings…** in the menu Window, below Command Center: the pages of the unit's Global Settings on the left, their settings on the right, with the names and the lists of values the unit shows, Line 6's and those LoXtra adds (Long Press, BPM Display, GR Meter, Instrument Level and so on, whatever your build has). The names of the settings LoXtra adds are teal, as the unit colours them, and a line at the foot says so (Teal: added by LoXtra). `patch` and `plan` say `window Global Settings`.
 
 The window goes into HX Edit 3.82 only: it reaches into HX Edit's own objects, whose layout another version may change. The patcher knows 3.82's program by the UUIDs in it, for Apple silicon and Intel; a copy of any other version is made without the window, and `patch` and `plan` say so.
 

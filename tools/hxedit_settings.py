@@ -84,6 +84,7 @@ class Layout:
     skip: tuple = ()        # settings that belong to the preset, not to the unit
     tags: int = 0           # a literal: -> u32 tags of the texts of a parameter's numbers, the number 0's at [9]; 0 where the menu has every text itself
     extra: tuple = ()       # (container, first bit, name, the virtual ID it is like): fields without an ID
+    spare: tuple = ()       # stock IDs that hold settings of HXtra's (patch_floor_menu.SPARE): marked like the virtual ones
 
 
 def _stomp(menu, name, device_id, io_keys):
@@ -105,9 +106,10 @@ def layouts():
 
 
 FLOOR = Layout('Helix Floor', 0x210001, 0x10088a30, lookup=0x280c2cd8, slots=6, label=0x28094020, limits=0x2814ea2c, limits_of=0x28150be8, get=0x28150828,
-               text=0x280941c0, text_len=33, io_keys=0x28151790, params=4, store=0x284e80ac, containers=(57, 61, 62), counts=0x280c301c,
+               text=0x280941c0, text_len=33, io_keys=0x28151790, params=4, store=0x284e80ac, containers=(57, 61, 62, 130), counts=0x280c301c,
                titles=0x280c2f54, last=5, stubs=(0x2808ee38, 0x2808ee44, 0x10089148, 0x10089168, 0x2809305c), title_at=0x280cd274,
-               label_up=False, floats=False, skip=(124,), tags=0x28123074)
+               label_up=False, floats=False, skip=(124,), tags=0x28123074,
+               spare=(*range(58, 61), 63, 74, *range(118, 126), *range(129, 133)))
 
 
 class Unit:
@@ -325,7 +327,8 @@ def _titles(unit, category, page):
 def catalog_of(entry0, params, layout):
     """The settings of an image as {'device', 'device_id', 'floats', 'pages': [{'title', 'items': [...]}], 'containers',
     'float_or_int' (the records that are a float until HXtra stores in them)}. An item has 'id', 'name', 'type', 'min', 'max', 'default'
-    and, but for a float, 'choices' [[value, text], ...], else 'unit' and, if the unit has a text for the minimum, 'low_text'. 'untold' marks
+    and, but for a float, 'choices' [[value, text], ...], else 'unit' and, if the unit has a text for the minimum, 'low_text'. 'ours' marks
+    one that is HXtra's (the window draws its name in teal, as the unit does). 'untold' marks
     one whose texts were not found: its choices are bare numbers, or its unit is missing. One in bits of a record also has 'field' [record, first bit,
     bits], 'reads' (the value of each stored number) and 'stores' (of each choice).
     An image whose instruments' names the computer can set has 'names' (_names)."""
@@ -392,6 +395,8 @@ def _item(unit, sid, io, params):
     else:
         kind, low, high, default = unit.limits(sid)
     item = {'id': sid, 'name': _name(unit.label(sid), unit.layout.label_up), 'type': TYPES[kind], 'min': low, 'max': high, 'default': default}
+    if unit.virtual(sid) or sid in unit.layout.spare:               # as the unit colours the names (label_color)
+        item['ours'] = True
     if kind == FLOAT:
         text = unit.text(sid, kind, low)
         texts = {} if text or at is None else _io_texts(unit, params, at)
@@ -434,7 +439,7 @@ def _packed(name, cid, first, bits, xor, choices):
     values = [v for v, _ in choices]
     signed = values[0] < 0
     reads = [(raw ^ xor) - ((1 << bits) if signed and (raw ^ xor) >> (bits - 1) else 0) for raw in range(1 << bits)]
-    return {'id': 0, 'name': name, 'type': 'int', 'min': values[0], 'max': values[-1], 'default': 0, 'choices': choices,
+    return {'id': 0, 'name': name, 'type': 'int', 'min': values[0], 'max': values[-1], 'default': 0, 'choices': choices, 'ours': True,
             'field': [cid, first, bits], 'reads': reads, 'stores': [reads.index(v) for v in values]}
 
 

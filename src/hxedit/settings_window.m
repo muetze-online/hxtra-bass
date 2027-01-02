@@ -532,6 +532,13 @@ static NSString *shown_number(NSDictionary *item, double value) {
     [a beginSheetModalForWindow:self.window completionHandler:nil];
 }
 
+- (BOOL)marks {                                                     // does any setting of this unit carry LoXtra's mark
+    for (NSDictionary *page in self.catalog[@"pages"])
+        for (NSDictionary *item in page[@"items"])
+            if ([item[@"ours"] boolValue]) return YES;
+    return NO;
+}
+
 - (void)build {
     NSWindow *w = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 750, 560)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
@@ -560,9 +567,12 @@ static NSString *shown_number(NSDictionary *item, double value) {
     self.backUp = [NSButton buttonWithTitle:@"Back Up…" target:self action:@selector(backUp:)];
     self.restore = [NSButton buttonWithTitle:@"Restore…" target:self action:@selector(restore:)];
     NSStackView *buttons = [NSStackView stackViewWithViews:@[reload, self.backUp, self.restore]];
-    NSDictionary *v = @{@"left": left, @"right": right, @"status": self.status, @"buttons": buttons};
+    NSTextField *legend = [NSTextField labelWithString:@"Teal: added by LoXtra"];
+    legend.textColor = NSColor.systemTealColor;
+    legend.hidden = ![self marks];
+    NSDictionary *v = @{@"left": left, @"right": right, @"status": self.status, @"buttons": buttons, @"legend": legend};
     for (NSView *view in v.allValues) { view.translatesAutoresizingMaskIntoConstraints = NO; [root addSubview:view]; }
-    for (NSString *f in @[@"H:|[left(230)][right]|", @"H:|-12-[status]-12-[buttons]-12-|", @"V:|[left]-10-[status(>=32)]-10-|",
+    for (NSString *f in @[@"H:|[left(230)][right]|", @"H:|-12-[status]-12-[buttons]-12-|", @"V:|[left]-8-[legend]-6-[status(>=32)]-10-|", @"H:|-12-[legend]",
                           @"V:|[right]-10-[buttons]-10-|"])
         [root addConstraints:[NSLayoutConstraint constraintsWithVisualFormat:f options:0 metrics:nil views:v]];
     [self.status setContentHuggingPriority:1 forOrientation:NSLayoutConstraintOrientationHorizontal];
@@ -755,6 +765,7 @@ static NSString *shown_number(NSDictionary *item, double value) {
     for (NSDictionary *item in self.items) {
         NSNumber *value = all ? value_of(item, all, self.catalog) : nil;
         NSTextField *name = [NSTextField labelWithString:item[@"name"]];
+        if ([item[@"ours"] boolValue]) name.textColor = NSColor.systemTealColor;     // as the unit draws LoXtra's names
         NSView *control;
         if (item[@"choices"]) {
             NSPopUpButton *b = [NSPopUpButton new];
