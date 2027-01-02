@@ -1,6 +1,8 @@
-@ dsp_meter.s - the per-block DSP usage meter: each block in the Edit view's signal-flow row shows its share of the DSP in per cent, in black,
+@ dsp_meter.s - the per-block DSP usage meter: each block in the Edit view's signal-flow row shows its share of the DSP in per cent, in black or white,
+@ whichever stands out on the block's colour, in the firmware's hx21_regularFont (BIG_GLYPHS: dsp_meter.py takes its digits from the image store),
 @ and the top right corner shows their sum against what blocks may use (90% less the firmware's fixed 15%), as used/75,
 @ as Global Settings > DSP Usage Display > Total asks: Small (3x5 digits at 2x), Large (a text widget of our own on the block title's baseline) or Off.
+@ A number too wide for its place, as 100 on a block, takes the 3x5 digits.
 @ DSP Usage Display > Model Browser and Edit Blocks turn the numbers on or off in the model browser and in the Edit view's blocks.
 @ The Edit view's top half (0x281282f8) has eight block slots, image widgets at view+0x4a4+0x24k, hidden when empty.
 @ DSP costs are the firmware's own, in hundredths of a per cent (the preset total adds 1500 and must stay within 9000).
@@ -195,9 +197,10 @@ xl_slots_done:
 .equ MODELS, 2                      @ the browser's list level that shows models (0x28dc3424 fills it)
 .equ ROWS, 5
 .equ PITCH, 40
-.equ NAMES_X, 60                    @ where dsp_meter.py moves the names (stock 44) to make room for the labels
-.equ LABEL_TOP, 187                 @ the first row's digits, centred on its icon (y 194 down)
+.equ NAMES_X, 64                    @ where dsp_meter.py moves the names (stock 44) to make room for the labels
+.equ LABEL_TOP, 187                 @ the first row's 3x5 digits, centred on its icon (y 194 down)
 .equ LABEL_SCALE, 2
+.equ LABEL_BOTTOM, 174              @ the first row's big digits' lowest row, on the same middle
 .thumb_func
 dsp_browser:                        @ r0 the framebuffer, r1 the model browser, after its stock paint
 .if DSP_XL
@@ -337,9 +340,9 @@ wipe:                               @ r0 a browser row, r1 its icon's right edge
     sub sp, #12                     @ 0 height, 4 colour, 8 anchor
     movs r2, #PITCH
     mul r2, r2, r0
-    rsb r2, r2, #(LABEL_TOP - 5 * LABEL_SCALE - 2)
+    rsb r2, r2, #(LABEL_BOTTOM - 1)
     rsb r3, r1, #NAMES_X
-    movs r0, #(5 * LABEL_SCALE + 4)
+    movs r0, #(BIG_H + 2)
     str r0, [sp]
     movs r0, #0
     str r0, [sp, #4]
@@ -351,15 +354,35 @@ wipe:                               @ r0 a browser row, r1 its icon's right edge
     pop {pc}
 
 label:                              @ r0 a browser row, r1 a number 0..999, r2 its icon's right edge, r4 the framebuffer: in white, centred between icon and name
-    push {r5, r6, lr}
+    push {r5-r8, lr}
     sub sp, #12
     mov r5, r0
     add r6, r2, #NAMES_X            @ twice the gap's centre
+    rsb r8, r2, #(NAMES_X - 2)      @ the room, a pixel free on both sides
     mov r0, r1
     mov r1, sp
     bl digits
     mov r1, sp
-    subs r1, r0, r1
+    subs r7, r0, r1
+    mov r0, sp
+    mov r1, r7
+    bl big_width
+    cmp r0, r8
+    bgt label_small
+    adr.w r12, style
+    movw r2, #0xffff                @ white on black
+    str r2, [r12, #8]
+    subs r2, r6, r0
+    asrs r2, r2, #1                 @ the left edge
+    movs r3, #PITCH
+    mul r3, r3, r5
+    rsb r3, r3, #LABEL_BOTTOM
+    mov r0, sp
+    mov r1, r7
+    bl big
+    b label_out
+label_small:
+    mov r1, r7
     adr.w r12, style
     movs r2, #LABEL_SCALE
     str r2, [r12]
@@ -374,8 +397,9 @@ label:                              @ r0 a browser row, r1 a number 0..999, r2 i
     rsb r3, r3, #LABEL_TOP
     mov r0, sp
     bl put
+label_out:
     add sp, #12
-    pop {r5, r6, pc}
+    pop {r5-r8, pc}
 
 read_settings:                      @ -> r0 METER_NO_BLOCKS and METER_NO_BROWSER as they are Off, r1 DSP > Total
     push {r3-r5, lr}
@@ -594,7 +618,7 @@ no_cost:
     mvn r0, #0
     bx lr
 
-number:                             @ r0 an image widget, r1 a number 0..999, r4 the framebuffer: in black at the block's centre
+number:                             @ r0 an image widget, r1 a number 0..999, r4 the framebuffer: at the block's centre, black or white
     push {r5-r11, lr}
     sub sp, #16                     @ 0 digits, 8 block side
     mov r5, r0
@@ -610,6 +634,16 @@ number:                             @ r0 an image widget, r1 a number 0..999, r4
     movhi r0, r9
     movls r0, r10
     str r0, [sp, #8]                @ the block is the square at the top of its image: move mode lifts it in a 28x40 one
+    movs r11, #0                    @ the big digits, where they stay a pixel inside the icon as well
+    cmp r0, #(BIG_H + 2)
+    blt try_small
+    mov r0, sp
+    mov r1, r7
+    bl big_width
+    adds r1, r0, #2
+    cmp r1, r9
+    ble fits
+try_small:
     movs r11, #2
 fit:                                @ the icon redraw erases only its own rectangle, so the digits must stay a pixel inside it
     lsls r0, r7, #2
@@ -628,10 +662,6 @@ smaller:
     bne fit
     b number_out
 fits:
-    adr.w r12, style
-    str r11, [r12]
-    movs r1, #0
-    str r1, [r12, #4]               @ black
     mov r6, r0
     ldrb r3, [r5, #0x1c]            @ the widget's anchor 0..8: column picks no, half or whole width left of x, row the same for height below y
     movs r2, #3
@@ -647,13 +677,56 @@ fits:
     sub.w r2, r2, r1, asr #1
     add r2, r2, r10                 @ top edge
     ldr r3, [sp, #8]
-    sub.w r2, r2, r3, asr #1        @ centre y of the block
+    sub.w r10, r2, r3, asr #1       @ centre y of the block
+    movs r3, #BIG_H
+    cmp r11, #0
+    it ne
+    addne r3, r11, r11, lsl #2      @ the digits' height
+    sub.w r5, r10, r3, lsr #1       @ their lowest row
+    cmp r9, #0
+    blt number_out
+    add.w r1, r9, r6
+    cmp.w r1, #320
+    bgt number_out
+    cmp r5, #1
+    blt number_out
+    adds r1, r5, r3
+    cmp r1, #240
+    bgt number_out
+    add.w r0, r9, r6, lsr #1        @ the pixel under the digits' middle has the block's colour: they never cover it, and it is off the
+    movs r1, #240                   @ block's frame and, switched off, the line through it
+    mla r0, r0, r1, r5
+    add.w r0, r4, r0, lsl #1
+    ldrh r0, [r0, #-2]
+    adr.w r12, style
+    str r11, [r12]
+    strh r0, [r12, #10]             @ the ground
+    and r1, r0, #31                 @ its brightness: 19 a step of red and of green, 7 of blue, 2003 for white
+    ubfx r2, r0, #5, #6
+    add r1, r2
+    movs r2, #19
+    mul r1, r1, r2
+    lsrs r0, r0, #11
+    rsb r0, r0, r0, lsl #3
+    add r0, r1
+    movs r1, #0                     @ black on a bright block
+    cmp.w r0, #1000
+    it lo
+    mvnlo r1, #0xff000000           @ white on a dark one
+    str r1, [r12, #4]
+    strh r1, [r12, #8]
+    mov r0, sp
+    mov r1, r7
+    mov r2, r9
+    cmp r11, #0
+    bne number_small
+    mov r3, r5
+    bl big
+    b number_out
+number_small:
     add r3, r11, r11, lsl #2
     adds r3, #1
-    add.w r3, r2, r3, lsr #1        @ the number's top edge
-    mov r2, r9
-    mov r1, r7
-    mov r0, sp
+    add.w r3, r10, r3, lsr #1       @ the number's top edge
     bl put
 number_out:
     add sp, #16
@@ -684,6 +757,98 @@ digit:
     bne digit
     mov r0, r4
     pop {r4, pc}
+
+big_width:                          @ r0 ASCII digits, r1 how many (not 0) -> r0 their width in the big font, a column between two; keeps r4-r11
+    push {r4, lr}
+    adr.w r12, big_columns
+    subs r2, r1, #1
+bw_digit:
+    ldrb r3, [r0], #1
+    subs r3, #'0'
+    ldrb.w r3, [r12, r3]
+    add r2, r3
+    subs r1, #1
+    bne bw_digit
+    mov r0, r2
+    pop {r4, pc}
+
+big:                                @ r0 ASCII digits, r1 how many, r2 left edge, r3 lowest row, r4 the framebuffer: the big digits and the box
+    push {r4-r11, lr}               @ behind them, all on the screen; text and ground colour from style, so drawing them twice changes nothing
+    sub sp, #36                     @ 0 the 16 steps from ground to text
+    mov r8, r0
+    mov r7, r1
+    movs r5, #240
+    mla r5, r2, r5, r3
+    add.w r5, r4, r5, lsl #1        @ the first column's lowest pixel: column by column, bottom up
+    adr.w r12, style
+    ldrh.w r9, [r12, #8]
+    ldrh.w r10, [r12, #10]
+    movs r6, #0
+    movs r4, #15
+bg_step:
+    rsb r11, r6, #15
+    lsr.w r0, r9, #11               @ blue
+    lsr.w r1, r10, #11
+    mul r0, r0, r6
+    mla r0, r1, r11, r0
+    adds r0, #7
+    udiv r0, r0, r4
+    lsls r2, r0, #11
+    ubfx r0, r9, #5, #6             @ green
+    ubfx r1, r10, #5, #6
+    mul r0, r0, r6
+    mla r0, r1, r11, r0
+    adds r0, #7
+    udiv r0, r0, r4
+    orr.w r2, r2, r0, lsl #5
+    and r0, r9, #31                 @ red
+    and r1, r10, #31
+    mul r0, r0, r6
+    mla r0, r1, r11, r0
+    adds r0, #7
+    udiv r0, r0, r4
+    orrs r2, r0
+    strh.w r2, [sp, r6, lsl #1]
+    adds r6, #1
+    cmp r6, #16
+    bne bg_step
+bg_digit:
+    ldrb r0, [r8], #1
+    subs r0, #'0'
+    adr.w r1, big_columns
+    ldrb r6, [r1, r0]
+    adr.w r1, big_pixels
+    movs r2, #BIG_BYTES
+    mla r9, r0, r2, r1
+bg_column:
+    ldr r10, [r9], #4               @ 16 steps of 4 bits, the lowest row first
+    ldr r11, [r9], #4
+bg_gap:
+    movs r2, #0
+bg_row:
+    and r0, r10, #15
+    ldrh.w r0, [sp, r0, lsl #1]
+    strh.w r0, [r5, r2, lsl #1]
+    lsr.w r10, r10, #4
+    adds r2, #1
+    cmp r2, #8
+    it eq
+    moveq r10, r11
+    cmp r2, #BIG_H
+    bne bg_row
+    add.w r5, r5, #480
+    subs r6, #1
+    bgt bg_column
+    blt bg_digit                    @ that was the column between two
+    subs r7, #1
+    beq bg_out
+    movs r6, #0
+    mov r10, r6
+    mov r11, r6
+    b bg_gap
+bg_out:
+    add sp, #36
+    pop {r4-r11, pc}
 
 put:                                @ r0 ASCII digits and /, r1 how many, r2 left edge, r3 top edge, r4 the framebuffer; scale and colour from style
     push {r5-r11, lr}
@@ -745,8 +910,9 @@ HXTRA_SETTING_GET
 
 .ltorg
 .balign 4
-style:                              @ the scale and colour put draws with
+style:                              @ the scale and colour put draws with, then big's text and ground colour as the screen takes them
     .word 2, 0
+    .hword 0, 0
 drawn:                              @ nonzero while the browser shows labels
     .word 0
 small_drawn:                        @ nonzero while Small's digits are in the framebuffer
@@ -757,6 +923,7 @@ font:                               @ 3x5 glyphs, bit 14 the top left pixel, row
     .hword 0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111, 0b101101111001001
     .hword 0b111100111001111, 0b111100111101111, 0b111001001001001, 0b111101111101111, 0b111101111001111
     .hword 0b001001010100100                    @ /
+BIG_GLYPHS                          @ big_columns and big_pixels, the ten digits
 .balign 4
 total_widget:                       @ the total's text widget
     .space 0x30

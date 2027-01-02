@@ -3,9 +3,14 @@ the model browser shows each listed model's share between its icon and name.
 
 Global Settings > Meters: DSP Meter Browser and DSP Meter Blocks (On, Off) turn the numbers on or off in the model browser and
 the Edit view's blocks; DSP Meter Total (Small, Large, Off) the corner's used/75: Small, the default, draws it in the meter's 3x5 digits at 2x, Large in the title's font, as before these settings,
-Off not at all, leaving the corner to the title."""
+Off not at all, leaving the corner to the title.
+
+The numbers on the blocks and in the browser are in the firmware's hx21_regularFont, whose digits the build takes from the image's own
+image store (Entries 7 and 8); dsp_meter.s draws them itself, as the stock text widget has no smooth edges on a coloured ground."""
+import struct
 import types
 
+import image_store
 import patch_menu as pm
 from features import Setting
 
@@ -23,7 +28,7 @@ EDIT_PAINT_LIT, EDIT_PAINT = 0x28d96da0, 0x28dc27f9     # the Edit view top half
 BROWSER_PAINT_LIT, BROWSER_PAINT = 0x28d96df0, 0x28dc4dd1   # the model browser's paint function, as registered
 XL_EDIT_PAINT_LIT, XL_EDIT_PAINT = 0x28d99a38, 0x28dc5939
 NAMES_X = 0x28d90f72                # the browser constructor's movs r3, #44: its name list's x
-NAMES_X_STOCK, NAMES_X_LABELLED = bytes([44, 0x23]), bytes([60, 0x23])     # room for the labels browser draws
+NAMES_X_STOCK, NAMES_X_LABELLED = bytes([44, 0x23]), bytes([64, 0x23])     # room for the labels browser draws
 
 STOMP = types.SimpleNamespace(dsp_ptr=0x28449e78, dsp_lock=0x28e07845, dsp_unlock=0x28e0785d,
                                         slot_model=0x2812c590, widget_lock=0x28e24971, widget_unlock=0x28e24ae9,
@@ -48,8 +53,41 @@ XL = types.SimpleNamespace(dsp_ptr=0x2844c5e8, dsp_lock=0x28e0db89, dsp_unlock=0
 XL_EDIT_PANEL, XL_BROWSER_PANEL = 1, 3
 
 
-def dsp_meter_inc(profile=STOMP):
-    return ''.join(f'.equ {name}, {value:#x}\n' for name, value in (
+FONT = b'hx21_regularFont'
+BIG_H, BIG_COLUMNS = 16, 10         # the digits' rows, and the columns of the widest
+
+
+def digits(e7, e8):
+    """Per digit of FONT its columns from the left, each 16 steps 0..15 of its brightness, the lowest row first."""
+    image_store.check(e7, e8)
+    _, table = image_store.font(e7, FONT)
+    cells = []
+    for c in '0123456789':
+        h, w, item = image_store.glyph(e7, table, ord(c))
+        if item == image_store.EMPTY_GLYPH:
+            raise SystemExit(f'dsp_meter: {FONT.decode()} has no {c}')
+        px = struct.unpack_from(f'<{w * h}H', e8, image_store.item(e8, item)[0])
+        cells.append([[round(max(image_store.pixel_rgb(v)) / 17) for v in px[x * h:(x + 1) * h]] for x in range(w)])
+    rows = {y for cell in cells for column in cell for y, v in enumerate(column) if v}
+    if not rows or max(rows) - min(rows) + 1 != BIG_H or max(map(len, cells)) > BIG_COLUMNS:
+        raise SystemExit(f'dsp_meter: the digits of {FONT.decode()} are not {BIG_H} rows high and at most {BIG_COLUMNS} columns wide')
+    low = min(rows)
+    return [[column[low:low + BIG_H] for column in cell] for cell in cells]
+
+
+def glyph_inc(cells):
+    """digits() for dsp_meter.s: the macro BIG_GLYPHS, two words a column."""
+    words = []
+    for cell in cells:
+        for column in cell + [[0] * BIG_H] * (BIG_COLUMNS - len(cell)):
+            words += [sum(v << 4 * i for i, v in enumerate(column[at:at + 8])) for at in (0, 8)]
+    rows = ''.join(f'    .word {", ".join(map(hex, words[i:i + 8]))}\n' for i in range(0, len(words), 8))
+    return (f'.equ BIG_H, {BIG_H}\n.equ BIG_BYTES, {8 * BIG_COLUMNS}\n.macro BIG_GLYPHS\nbig_columns:\n'
+            f'    .byte {", ".join(str(len(cell)) for cell in cells)}\n.balign 4\nbig_pixels:\n{rows}.endm\n')
+
+
+def dsp_meter_inc(profile, cells):
+    return glyph_inc(cells) + ''.join(f'.equ {name}, {value:#x}\n' for name, value in (
         ('DSP_XL', int(profile is XL)), ('DSP_PANEL', getattr(profile, 'panel', 0)),
         ('EDIT_PANEL', XL_EDIT_PANEL), ('BROWSER_PANEL', XL_BROWSER_PANEL),
         ('DSP_PTR', profile.dsp_ptr), ('DSP_LOCK', profile.dsp_lock), ('DSP_UNLOCK', profile.dsp_unlock),
@@ -63,7 +101,7 @@ def dsp_meter_inc(profile=STOMP):
 
 def apply(p):
     profile = XL if getattr(p, 'layout', pm.STOMP_MENU).base == pm.XL_MENU.base else STOMP
-    m = p.module('src/m4/dsp_meter.s', inc={'dsp_meter.inc': dsp_meter_inc(profile)})
+    m = p.module('src/m4/dsp_meter.s', inc={'dsp_meter.inc': dsp_meter_inc(profile, digits(p.entry(7).data, p.entry(8).data))})
     if profile is XL:
         p.chain_ptr(XL_EDIT_PAINT_LIT, XL_EDIT_PAINT, after=m['dsp_paint_xl'])
         p.chain_ptr(profile.browser_paint_lit, profile.browser_paint, after=m['dsp_browser'])
