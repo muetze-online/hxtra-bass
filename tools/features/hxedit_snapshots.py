@@ -45,6 +45,11 @@ POST, POST_CALLS = 0x28d99820, (0x28de3006, 0x28de3436, 0x28de3284)
 # whose data starts with a snapshot index, by their pointers there: a rename (0x44114), a cleared name (0x4411b), a colour (0x44119)
 NOTIFY_CUR_CALL = 0x28e142ce
 NOTIFY_INDEXED = ((0x28e1566c, 0x28e1436d), (0x28e15684, 0x28e143f9), (0x28e15690, 0x28e145d5))
+# These three events' only posts, in the rename, the default name and the colour setter, and their writers' reads of the name and the
+# colour by the index they wrote, which the getters take without a limit
+TOLD_CALLS = (0x28de38b8, 0x28de3914, 0x28de2f70)
+NOTIFY_READS = ((0x28e143cc, ms.NAME_GET, 'six_notify_name'), (0x28e14458, ms.NAME_GET, 'six_notify_name'),
+                (0x28e14634, ms.COLOUR_GET, 'six_notify_colour'))
 CALLED = (                          # the firmware functions the module calls that no hook above checks, by their first bytes
     (0x28e165f0, '7b28 0dd8', 'the editor command table setter'),                   # cmp r0, #0x7b; bhi
     (0x28e19204, '0020 7047', 'the no-parameter check'),                            # movs r0, #0; bx lr
@@ -96,6 +101,10 @@ def apply(p):
     p.own_call(NOTIFY_CUR_CALL, ms.CUR_GET, "the notify writer's read of the current snapshot", m['six_notify_cur'])
     for literal, writer in NOTIFY_INDEXED:
         p.chain_ptr(literal, writer, before=m['six_notify_index'], after=m['six_notify_indexed'])
+    for site in TOLD_CALLS:
+        p.own_call(site, POST, f"the post of a snapshot's new name or colour at {site:#x}", m['six_told'])
+    for site, stock, handler in NOTIFY_READS:
+        p.own_call(site, stock, f"a notify writer's read of a snapshot's name or colour at {site:#x}", m[handler])
     p.own_call(LENGTH_CALL, FILE_LENGTH, "read preset's call for the file's length", m['sf_length'])
     p.own_call(READ_CALL, FILE_READ, "the file sender's read", m['sf_read'])
     for site in WRITE_CALLS:

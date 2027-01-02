@@ -10,7 +10,7 @@ in Preset mode and with the presets on the second row: the current preset's ring
 Color's; every other ring red and off, as stock, unless its preset's file ends in a whole colour key: then on in its dim colour,
 read from that slot's file; red before the boot fills the store and past the range; the stock image red whatever the records say.
 The Home paint: a changed setting recolours the ring it lit, once; not when the LED shows another colour by now (another mode lit
-it). The preset file: both serializers (A's four arguments passed on) then This Preset's key last, the count raised by one with
+it, also in the very colour the preset had: Snapshot, Stomp and Looper mode and the layouts without presets). The preset file: both serializers (A's four arguments passed on) then This Preset's key last, the count raised by one with
 PRESET_FLAG(_, 2), none for None; a load sets This Preset from the key and to None without it, a preset change switches the ring;
 HX Edit's set edit buffer takes the key when it carries one and keeps This Preset when it carries none. The firmware's limits
 function gives 0..9 and 0..10, default 0, Global Settings > LoXtra a page "Preset LEDs" with both, and the value texts are the
@@ -45,7 +45,9 @@ STORE, LIMITS, LONG_LABEL = 0x284e80ac, 0x2814ea2c, 0x28094020
 LED_MODE, STRIP, CLOCK_OBJ, STRIP_TEXT, SWITCH_FN = 0x2808a1d8, 0x2808a3bc, 0x280928cc, 0x280b3150, 0x280b3264
 RINGS = (7, 8, 9, 10, 1, 2, 3, 4)               # *0x280b3a5c: the preset switches' rings
 STOCK_PAINT = 0x280d6be9
-VIEW, FRAME = 0x28f80000, 0x28f90000
+VIEW, FRAME, HOME = 0x28f80000, 0x28f90000, 0x28fa0000     # the footswitch view, which the preset LEDs function takes; the Home view
+PRESET_MODE, LAYOUT = 1, 0xba               # view + 0x40: 0 Stomp, 1 Preset, 2 Snapshot, 3 Looper; Preset's: 0 8 presets, 1..4 presets and
+                                            # stomps or snapshots, 5..7 no presets
 
 
 @pytest.fixture(scope='module')
@@ -183,7 +185,7 @@ def this(m):
     return struct.unpack('<2I', m.read(STORE + 40 * THIS + 8, 8))
 
 
-def leds(m, current, count=4, mode=0, row=0):
+def leds(m, current, count=4, mode=PRESET_MODE, row=0):
     """The stock preset LEDs function on a view of count switches with preset current selected -> ({ring: colour}, {ring: mode})."""
     m.write(VIEW, bytes(0x100))
     m.u8(VIEW + 0x40, mode)
@@ -207,10 +209,10 @@ def lit(current, count=4, second_row=False):
 def test_ring(m4emu, images, names):
     e0 = images[names]
     for value, want in enumerate(stomp.LEDS):
-        for current, count, mode, row in ((5, 4, 0, 0), (2, 8, 0, 0), (7, 8, 0, 0), (1, 4, 1, 1)):
+        for current, count, mode, row in ((5, 4, 1, 0), (2, 8, 1, 0), (7, 8, 1, 0), (1, 4, 1, 1)):
             m = unit(m4emu, e0, value)
             colours, modes = leds(m, current, count, mode, row)
-            ring, bank = lit(current, count, mode == 1)
+            ring, bank = lit(current, count, row == 1)
             assert set(colours) == set(bank)
             assert colours == {r: want if r == ring else tc.RED_VALUE for r in bank}
             assert modes == {r: 1 if r == ring else 0 for r in bank}
@@ -230,7 +232,7 @@ def test_stock_red(m4emu, images):
 def paint(m, e0):
     """The Home view's paint through the pointer the boot registers -> the colour calls it made."""
     m.log.clear()
-    m.call(u32(e0, pc.PAINT_LIT), FRAME, VIEW)
+    m.call(u32(e0, pc.PAINT_LIT), FRAME, HOME)
     return [c[:2] for c in m.calls(pc.LED_COLOUR)]
 
 
@@ -254,6 +256,38 @@ def test_paint(m4emu, images):
     leds(m, 5)
     setting(m, 3)
     assert paint(m, e0) == [(ring, stomp.LEDS[3])]
+
+
+@pytest.mark.parametrize('names', CASES)
+@pytest.mark.parametrize('mode, layout', [(2, 0), (0, 0), (3, 0), (1, 5), (1, 6), (1, 7)])
+def test_paint_leaves_another_modes_ring_in_the_same_colour(m4emu, images, names, mode, layout):
+    """Snapshot, Stomp and Looper mode and Preset mode's layouts without presets light the ring in the very colour the preset had: a
+    changed setting leaves it. Back in Preset mode the ring has the new colour, and follows the setting again."""
+    e0 = images[names]
+    m = unit(m4emu, e0, 0)
+    m.stub(u32(e0, module(e0)[0] + module(e0)[1]['pc_else']))
+    leds(m, 5)
+    ring = lit(5)[0]
+    m.u8(VIEW + 0x40, mode)
+    m.u8(VIEW + LAYOUT, layout)
+    m.write(pc.LED_STATE + 12 * ring + 8, struct.pack('<HB', stomp.LEDS[0] & 0xffff, stomp.LEDS[0] >> 16))      # a red snapshot or block
+    setting(m, 6)
+    assert paint(m, e0) == [] and paint(m, e0) == []
+    assert leds(m, 5)[0][ring] == stomp.LEDS[6]
+    assert paint(m, e0) == []
+    setting(m, 3)
+    assert paint(m, e0) == [(ring, stomp.LEDS[3])]
+
+
+@pytest.mark.parametrize('layout', range(5))
+def test_paint_in_every_layout_with_presets(m4emu, images, layout):
+    e0 = images['preset_color']
+    m = unit(m4emu, e0, 0)
+    m.stub(STOCK_PAINT)
+    leds(m, 5, 4 if layout else 8, row=layout)
+    ring = lit(5, 4 if layout else 8, layout in (1, 3))[0]
+    setting(m, 6)
+    assert paint(m, e0) == [(ring, stomp.LEDS[6])]
 
 
 def test_paint_chain(m4emu, images):
@@ -296,7 +330,7 @@ def coloured(m4emu, e0, current, count, files, row=0, this_value=None, global_va
     if this_value is not None:
         setting(m, this_value, THIS)
     preset_files(m, files)
-    return m, leds(m, current, count, 1 if row else 0, row)
+    return m, leds(m, current, count, PRESET_MODE, row)
 
 
 def bank(current, count):

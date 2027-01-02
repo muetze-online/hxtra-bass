@@ -14,7 +14,7 @@ import patch_menu as pm
 from features import hxedit_snapshots as hs, more_snapshots as ms
 from firmware import built_e0, seen_modules, stock_e0
 from test_hxedit_snapshot_files import LIB_PUT, LIB_PUT_NAMED, NAMES, REFUSED, preset_file
-from test_hxedit_snapshots import A, B, CONTROLLERS, CUR, FLAGS, NAME, RECS, SWITCHES, fields, section
+from test_hxedit_snapshots import A, B, CONTROLLERS, CUR, FLAGS, NAME, RECS, SNAP_UNNAME, SWITCHES, fields, section
 from test_more_snapshots import MODS, IDS, REC
 
 pytestmark = pytest.mark.firmware
@@ -401,3 +401,95 @@ def test_stocks_parser_refuses_a_key_it_does_not_know(m4emu, where):
     else:
         value = head + b'\x89' + entries[0][1:] + b'\x20\x00' + b''.join(entries[1:]) + tail
     assert snaps.parse(value) == -3
+
+
+# ---- the notifies of a name and a colour ----
+class Notify(Stock):
+    """Stock's rename, default name and colour setter post their event, whose data waits in EVENTS as the pool copies it (0x40 bytes),
+    until tell() has the event's notify writer, as the build hooks it, write it."""
+
+    def __init__(self, m4emu, image):
+        super().__init__(m4emu, image)
+        m = self.m
+        self.events = []
+        m.stub(hs.POST, lambda m: self.events.append((m.reg('r0'), m.read(m.reg('r1'), 0x40))))
+        for fn in MGR_LOCK:
+            m.stub(fn)
+        m.stub(0x28d960a4, lambda m: m.reg('r0', MGR))      # the manager's getter
+        m.stub(OUT, lambda m: self.out.append(m.read(m.reg('r1'), m.reg('r2'))))
+        snaps, six = self.modules[ms.MODULE], self.modules[hs.MODULE]
+        self.data, self.shadow, self.six = snaps['snaps_data'] & ~1, snaps['snaps_shadow'] & ~1, six['six_data'] & ~1
+        m.u8(self.six + 1, 1)                               # DIALECT
+        for b, at in enumerate((MGR + RECS, self.shadow)):
+            for i in range(3):
+                m.write(at + REC * i, bytes(REC))
+                m.write(at + REC * i + NAME, b'%c%d\0' % (b'AB'[b], i))
+                m.u8(at + REC * i + 0x254, 0x10 * (b + 1) + i)
+        m.write(MGR + RECS + 3 * REC, b'\x7f' * 0x180)       # what follows the three
+
+    def cross(self):
+        a, b = self.m.read(MGR + RECS, 3 * REC), self.m.read(self.shadow, 3 * REC)
+        self.m.write(MGR + RECS, b)
+        self.m.write(self.shadow, a)
+        self.m.u8(self.data, 1 - self.m.read(self.data, 1)[0])
+
+    def tell(self):
+        """The oldest event's notify: {0x5c: the snapshot, 0x6d: its name or 0x42: its colour}."""
+        event, data = self.events.pop(0)
+        self.out = []
+        self.m.write(STREAM, struct.pack('<2I', 0, OUT | 1))
+        self.m.write(DATA, data)
+        literal, _ = hs.NOTIFY_INDEXED[{0x44114: 0, 0x4411b: 1, 0x44119: 2}[event]]
+        assert self.m.call(self.m.u32(literal) & ~1, STREAM, event, DATA) == 0
+        assert self.m.read(DATA, 0x40) == data
+        return msgpack.unpackb(b''.join(self.out), strict_map_key=False)
+
+
+@pytest.mark.parametrize('bank', [0, 1])
+@pytest.mark.parametrize('crosses', [0, 1])
+def test_a_notify_tells_the_snapshot_named_or_coloured_though_the_bank_changed_since(m4emu, image, bank, crosses):
+    n = Notify(m4emu, image)
+    if bank:
+        n.cross()
+    n.m.write(SECTION, b'Bridge\0')
+    n.m.call(hs.RENAME, MGR, 1, SECTION)
+    n.m.call(hs.COLOUR_SET, MGR, 2, 0x45)
+    n.m.call(SNAP_UNNAME, MGR, 0)
+    if crosses:
+        n.cross()
+    assert n.tell() == {0x5c: 3 * bank + 1, 0x6d: 'Bridge\0'}
+    assert n.tell() == {0x5c: 3 * bank + 2, 0x42: 0x45}
+    told = n.tell()
+    assert told[0x5c] == 3 * bank and told[0x6d].startswith('SNAPSHOT')
+
+
+def test_two_notifies_waiting_from_different_banks_keep_theirs(m4emu, image):
+    n = Notify(m4emu, image)
+    n.m.call(hs.COLOUR_SET, MGR, 1, 0x21)
+    n.cross()
+    n.m.call(hs.COLOUR_SET, MGR, 1, 0x22)
+    assert [n.tell(), n.tell()] == [{0x5c: 1, 0x42: 0x21}, {0x5c: 4, 0x42: 0x22}]
+
+
+def test_stocks_footswitch_entries_past_the_count_are_free(m4emu, image):
+    """Key 0x0d, no slot's: in a default record all eleven, and after a removal the one the others moved up from. What lets a bank
+    take the live bank's entries past the count."""
+    s = Stock(m4emu, image)
+    m, at = s.m, [MGR + RECS + REC * i for i in range(3)]
+    for fn in MGR_LOCK:
+        m.stub(fn)
+    m.stub(0x28d92a98)
+    m.stub(0x28e04044)
+    m.write(SECTION, b'SNAPSHOT 1\0')
+    m.write(MGR, bytes(0x9b0))
+    for a in at:
+        m.write(a, b'\xee' * REC)
+        m.call(0x28de14b4, MGR, a, SECTION)
+        assert [m.read(a + 0x1e8 + 9 * k, 1)[0] for k in range(11)] == [13] * 11
+        for k, slot in enumerate((6, 7, 8)):
+            m.write(a + 0x1e8 + 9 * k, bytes([slot]) + bytes([0x50 + k]) * 8)
+    m.u8(MGR + SWITCHES, 3)
+    m.call(ms.REMOVE, MGR, 7)
+    assert m.read(MGR + SWITCHES, 1)[0] == 2
+    assert [[m.read(a + 0x1e8 + 9 * k, 1)[0] for k in range(11)] for a in at] == [[6, 8] + [13] * 9] * 3
+    assert int.from_bytes(m.read((s.modules[ms.MODULE]['snaps_data'] & ~1) + 14, 2), 'little') == 1 << 7, 'the mark for the other bank'
