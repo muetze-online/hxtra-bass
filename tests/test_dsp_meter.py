@@ -35,6 +35,30 @@ FONT = {                            # what the glyphs must look like, independen
     '/': ('..#', '..#', '.#.', '#..', '#..'),
 }
 GLYPH = {tuple(rows): ch for ch, rows in FONT.items()}
+BIG = 0                             # texts()' scale for the big digits
+BIG_H = dsp_meter.BIG_H
+
+
+def big_cell(ch):
+    """A made-up big digit, as dsp_meter.digits gives the firmware's: columns from the left, steps 0..15 from the lowest row up. FONT's at
+    3x, the 1 narrower, with its lowest row doubled at half brightness as a smooth edge."""
+    rows = ('..#..', '.##..', '..#..', '..#..', '#####') if ch == '1' else [''.join(c * 3 for c in row) for row in FONT[ch]]
+    up = [row for row in reversed(rows) for _ in range(3)]
+    return [[8 * (up[0][x] == '#')] + [15 * (row[x] == '#') for row in up] for x in range(len(up[0]))]
+
+
+CELLS = [big_cell(ch) for ch in '0123456789']
+ORANGE, YELLOW, GREEN, GREY = 0x051f, 0x06ff, 0x0666, 0x8c51            # blue in the top five bits, red in the lowest
+RED, BLUE, VIOLET, DARK = 0x001f, 0xf9a0, 0xc00f, 0x2104
+
+
+def rgb565(c):
+    return c >> 11, c >> 5 & 63, c & 31
+
+
+def ramp(ground, text):
+    """The 16 steps from ground to text, each channel rounded."""
+    return [sum(((a * (15 - k) + b * k + 7) // 15) << at for a, b, at in zip(rgb565(ground), rgb565(text), (11, 5, 0))) for k in range(16)]
 EDIT_BLOCKS, MODEL_BROWSER, TOTAL = IDS['dsp_meter.blocks'], IDS['dsp_meter.browser'], IDS['dsp_meter.total']
 ON, OFF = 0, 1                      # DSP Meter Blocks, DSP Meter Browser
 T_SMALL, T_LARGE, T_OFF = 0, 1, 2   # DSP > Total
@@ -60,9 +84,12 @@ class Meter:
         self.profile = profile
         layout = pm.XL_MENU if profile is dsp_meter.XL else pm.STOMP_MENU
         code, self.sym = m4emu.assemble('src/m4/dsp_meter.s', MODS, IDS,
-                                        inc={'dsp_meter.inc': dsp_meter.dsp_meter_inc(profile)}, layout=layout)
+                                        inc={'dsp_meter.inc': dsp_meter.dsp_meter_inc(profile, CELLS)}, layout=layout)
         self.m = m4emu.M4(code, CODE)
         self.fills, self.events = [], []
+        self.icons = {}             # slot: its icon's rectangle and colour, which the stock paint draws
+        self.m.write(FB, bytes(2 * 240 * 320))
+        self.before = self.screen()
         self.widget, self.drawn = {}, []
         self.m.stub(FILL, self._fill)
         text = {profile.text_init: 'init', profile.text_pos: 'pos', profile.text_font: 'font',
@@ -98,6 +125,49 @@ class Meter:
         h, colour, anchor = m.stack_args(3)
         self.fills.append((m.reg('r1'), m.reg('r2'), m.reg('r3'), h, colour & 0xffffff, anchor & 0xff))
         self.events.append('fill')
+        self.rect(m.reg('r1'), m.reg('r2'), m.reg('r3'), h, 0xffff if colour & 0xffffff == WHITE else 0)
+
+    def rect(self, x, y, w, h, colour):
+        for c in range(x, x + w):
+            self.m.write(FB + 2 * (240 * c + y), struct.pack('<H', colour) * h)
+
+    def screen(self):
+        """The framebuffer's columns from the left, each from the lowest row up."""
+        px = struct.unpack('<76800H', self.m.read(FB, 153600))
+        return [px[240 * x:240 * x + 240] for x in range(320)]
+
+    def big(self, within=lambda y: True):
+        """[(text, left, right, top, bottom, BIG, text colour, ground)] of the big digits the last paint put on the screen, which must be
+        pixel for pixel CELLS between ground and text, and nothing else."""
+        now, out, x = self.screen(), [], 0
+        inked = [[y for y in range(240) if now[c][y] != self.before[c][y] and within(y)] for c in range(320)]
+        while x < 320:
+            if not inked[x]:
+                x += 1
+                continue
+            left = right = x
+            while right < 320 and any(inked[right:right + 2]):
+                right += 1
+            bottom, top = min(min(c) for c in inked[left:right] if c), max(max(c) for c in inked[left:right] if c) + 1
+            x = right
+            if top - bottom != BIG_H:
+                continue                                    # the 3x5 digits: in fills
+            ground = now[(left + right) // 2][bottom - 1]
+            box = [c[bottom:top] for c in now[left:right]]
+            for colour in (0, 0xffff):
+                steps = ramp(ground, colour)
+                text, at = '', 0
+                while at < len(box):
+                    hit = [d for d in range(10) if box[at:at + len(CELLS[d])] == [tuple(steps[v] for v in col) for col in CELLS[d]]]
+                    if not hit:
+                        break
+                    text, at = text + str(hit[0]), at + len(CELLS[hit[0]]) + 1
+                else:
+                    out.append((text, left, right, top, bottom, BIG, colour, ground))
+                    break
+            else:
+                raise AssertionError(f'no digits at x {left}..{right}, y {bottom}..{top}')
+        return out
 
     def _text(self, m, name):
         """The widget's state as its setters leave it; draw notes the text shown (None while hidden)."""
@@ -131,8 +201,12 @@ class Meter:
         self.m.u8(obj + 5, 1)
         self.m.u32(obj + 0x44, cost)
 
-    def slot(self, k, image, w=24, h=24, second_row=False, x=None, y=0xb5):
-        """Edit view slot k showing image (None: hidden), centre-anchored as the stock layout places them."""
+    def slot(self, k, image, w=24, h=24, second_row=False, x=None, y=0xb5, colour=ORANGE):
+        """Edit view slot k showing image (None: hidden) in colour, centre-anchored as the stock layout places them."""
+        cx = 41 + 34 * k if x is None else x
+        self.icons[k] = (cx - w // 2, y - h // 2, w, h, colour)
+        if image is None:
+            del self.icons[k]
         wd = VIEW + 0x4a4 + 0x24 * k
         self.m.u32(wd, image or 0)
         self.m.u32(wd + 0xc, 41 + 34 * k if x is None else x)
@@ -143,7 +217,13 @@ class Meter:
         self.m.u8(wd + 0x1d, image is not None)
         self.m.u8(self.profile.slot_model + 0x3f + k, 1 if second_row else 0)
 
-    def paint(self):
+    def paint(self, redraw=True):
+        """redraw: after the stock paint drew the icons anew."""
+        if redraw:
+            self.m.write(FB, bytes(2 * 240 * 320))
+            for icon in self.icons.values():
+                self.rect(*icon)
+            self.before = self.screen()
         self.fills.clear()
         self.events.clear()
         self.drawn.clear()
@@ -179,8 +259,13 @@ class Meter:
             out.append((text, left, right, top, bottom, s))
         return out
 
+    def shown(self):
+        """The blocks' numbers from the left as texts() gives them, big and small, without DSP > Total."""
+        small = [t for c in (BLACK, WHITE) for t in self.texts(c) if t[3] < 222]
+        return sorted([t[:6] for t in self.big()] + small, key=lambda t: t[1])
+
     def numbers(self):
-        return [t[0] for t in self.texts(BLACK)]
+        return [t[0] for t in self.shown()]
 
     def total(self):
         assert len(self.drawn) == 1
@@ -204,7 +289,7 @@ def test_xl_edit_numbers_follow_the_visible_block_row(m4emu, record, second_row)
     meter.block(record, 2345)
     meter.slot(2, 0x113, second_row=second_row)
     assert meter.paint().numbers() == ['23']
-    assert meter.events[:4] == ['dsp lock', 'dsp unlock', 'widget lock', 'fill']
+    assert meter.events[:3] == ['dsp lock', 'dsp unlock', 'widget lock']
     assert meter.events[-1] == 'widget unlock'
 
 
@@ -323,31 +408,70 @@ def test_block_cost_to_per_cent(meter, cost, shown):
     assert one_block(meter, cost).numbers() == [shown]
 
 
-def test_number_is_centred_on_the_block_at_2x(meter):
+def test_number_is_centred_on_the_block(meter):
     meter.block(0, 2345)
     meter.slot(3, 0x113)
     meter.m.u32(DSP + 0x14 + 0x54 * 3, 0)           # slot 3 shows record 3, whose handle is the block's
-    (text, left, right, top, bottom, s), = meter.paint().texts(BLACK)
-    assert (text, s) == ('23', 2)
-    assert (left + right) / 2 == 41 + 34 * 3 and (top + bottom) / 2 == 0xb5
+    (text, left, right, top, bottom, s), = meter.paint().shown()
+    assert (text, s) == ('23', BIG)
+    assert abs((left + right) / 2 - 41 - 34 * 3) <= 0.5 and (top + bottom) / 2 == 0xb5
 
 
 def test_lifted_block_number_follows_the_block(meter):
     """Move mode draws the picked-up block as the 28x28 square at the top of a 28x40 image."""
     meter.block(0, 2345)
     meter.slot(0, 0x104, w=28, h=40)
-    (_, left, right, top, bottom, _), = meter.paint().texts(BLACK)
-    assert (left + right) / 2 == 41 and (top + bottom) / 2 == 0xb5 + 20 - 14
+    (_, left, right, top, bottom, s), = meter.paint().shown()
+    assert s == BIG and abs((left + right) / 2 - 41) <= 0.5 and (top + bottom) / 2 == 0xb5 + 20 - 14
 
 
-@pytest.mark.parametrize('side, scale', [(24, 2), (12, 1), (6, None)])
+@pytest.mark.parametrize('side, scale', [(24, BIG), (20, 2), (12, 1), (6, None)])
 def test_scale_keeps_the_number_inside_the_icon(meter, side, scale):
     meter.block(0, 2345)
     meter.slot(0, 0x113, w=side, h=side)
-    t = meter.paint().texts(BLACK)
+    t = meter.paint().shown()
     assert [s for *_, s in t] == ([scale] if scale else [])
     for _, left, right, top, bottom, _ in t:
         assert 41 - side // 2 < left and right < 41 + side // 2 and 0xb5 - side // 2 < bottom and top < 0xb5 + side // 2
+
+
+@pytest.mark.parametrize('ground, text', [(c, 0) for c in (ORANGE, YELLOW, GREEN, GREY)] + [(c, 0xffff) for c in (RED, BLUE, VIOLET, DARK, 0)])
+def test_digits_are_black_on_a_bright_block_and_white_on_a_dark_one(meter, ground, text):
+    meter.block(0, 2345)
+    meter.block(1, 9950)
+    meter.slot(0, 0x113, colour=ground)
+    meter.slot(1, 0x113, colour=ground)
+    meter.paint()
+    assert [(t[0], *t[6:]) for t in meter.big()] == [('23', text, ground)]
+    (number, *_, scale), = meter.texts(WHITE if text else BLACK)
+    assert (number, scale) == ('100', 2), 'three digits are too wide for the big ones'
+
+
+def test_a_switched_off_blocks_line_is_cleared_behind_the_digits(meter):
+    meter.block(0, 2345)
+    meter.slot(0, 0x113, colour=DARK)
+    plain = meter.paint().screen()
+    _, left, right, *_ = meter.shown()[0]
+    meter.rect(41 - 10, 0xb5 - 1, 20, 2, GREY)
+    lined = meter.paint(redraw=False).screen()
+    assert lined[left:right] == plain[left:right]
+
+
+def test_painting_again_over_its_own_digits_changes_nothing(meter):
+    for k, (cost, colour) in enumerate([(2345, ORANGE), (509, RED), (9950, VIOLET), (1100, GREY)]):
+        meter.block(k, cost)
+        meter.slot(k, 0x113, colour=colour)
+    first = meter.paint().screen()
+    assert meter.paint(redraw=False).screen() == first and meter.paint(redraw=False).screen() == first
+
+
+@pytest.mark.parametrize('x, y', [(5, 0xb5), (317, 0xb5), (100, 6), (100, 236)])
+def test_a_block_partly_off_the_screen_gets_no_number(meter, x, y):
+    meter.block(0, 2345)
+    meter.slot(0, 0x113, x=x, y=y)
+    del meter.icons[0]
+    before = meter.paint().before
+    assert meter.screen() == before and meter.fills == []
 
 
 def test_empty_slot_cursor_and_hidden_slots_get_no_number(meter):
@@ -423,7 +547,7 @@ def test_dsp_lock_is_released_before_the_widget_lock(meter):
     blocks(meter, 2345)
     ev = meter.paint().events
     assert ev[:2] == ['dsp lock', 'dsp unlock'] and ev[2] == 'widget lock' and ev[-1] == 'widget unlock'
-    assert 'fill' in ev and 'text draw' in ev and all(e == 'fill' or e.startswith('text') for e in ev[3:-1])
+    assert 'text draw' in ev and all(e == 'fill' or e.startswith('text') for e in ev[3:-1])
 
 
 def test_no_dsp_model_hides_the_total_and_takes_no_dsp_lock(meter):
@@ -446,7 +570,7 @@ ICON_W = 28
 
 def wipe(r, w=ICON_W):
     """Row r's label box, cleared in black from the right edge of its w-px icon, centred on x 21, to the names."""
-    return (21 + w // 2, 175 - 40 * r, NAMES_X - 21 - w // 2, 14, BLACK, 0)
+    return (21 + w // 2, 173 - 40 * r, NAMES_X - 21 - w // 2, 18, BLACK, 0)
 
 
 class Browser(Meter):
@@ -517,6 +641,8 @@ class Browser(Meter):
         self.events.clear()
         self.items.clear()
         self.drawn.clear()
+        self.m.write(FB, bytes(2 * 240 * 320))
+        self.before = self.screen()
         assert self.m.call(CODE + self.sym['dsp_browser'], FB, BROWSER, 0, 0) == 0
         return self
 
@@ -527,8 +653,9 @@ class Browser(Meter):
     def texts(self, colour, rows=None):
         return super().texts(colour, rows or [(194 - 40 * (r + 1), 194 - 40 * r) for r in range(5)])
 
-    def numbers(self):
-        return [t[0] for t in self.texts(WHITE)]
+    def shown(self):
+        big = [t[:6] for r in range(5) for t in self.big(lambda y: 194 - 40 * (r + 1) <= y < 194 - 40 * r)]
+        return sorted(big + self.texts(WHITE), key=lambda t: -t[3])
 
 
 @pytest.fixture
@@ -541,16 +668,19 @@ def test_browser_shows_each_listed_models_per_cent(browser):
     assert browser.paint().numbers() == ['5', '5', '23', '0', '100']
 
 
-@pytest.mark.parametrize('cost, width', [(2345, 14), (509, 6)])
+@pytest.mark.parametrize('cost, width, small', [(2345, 19, 14), (509, 9, 6), (9950, 25, 22)])
 @pytest.mark.parametrize('icon_w', [22, 28, 36])
-def test_browser_number_is_centred_between_its_rows_icon_and_name(browser, cost, width, icon_w):
+def test_browser_number_is_centred_between_its_rows_icon_and_name(browser, cost, width, small, icon_w):
     browser.lists[(2, 0)] = [cost] * 5
     for r in range(5):
         browser.icon(r, 0x175, icon_w)
     edge = 21 + icon_w // 2
-    for r, (text, left, right, top, bottom, s) in enumerate(browser.paint().texts(WHITE)):
-        assert s == 2 and (top, bottom) == (187 - 40 * r, 177 - 40 * r)
-        assert right - left == width and abs((left - edge) - (NAMES_X - right)) <= 1 and edge < left
+    fits = width + 2 <= NAMES_X - edge
+    shown = browser.paint().shown()
+    assert len(shown) == 5
+    for r, (text, left, right, top, bottom, s) in enumerate(shown):
+        assert (s, top, bottom) == ((BIG, 190 - 40 * r, 174 - 40 * r) if fits else (2, 187 - 40 * r, 177 - 40 * r))
+        assert right - left == (width if fits else small) and abs((left - edge) - (NAMES_X - right)) <= 1 and edge < left
 
 
 def test_browser_wipes_each_rows_label_before_drawing_it(browser):
@@ -561,8 +691,7 @@ def test_browser_wipes_each_rows_label_before_drawing_it(browser):
     assert wipe(2, 36) in f
     f[f.index(wipe(2, 36))] = wipe(2)
     boxes = [f.index(wipe(r)) for r in range(5)]
-    assert boxes == sorted(boxes) and all(c == WHITE for *_, c, _ in f[boxes[0] + 1:boxes[1]])
-    assert [c for *_, c, _ in f[boxes[1]:]] == [BLACK] * 4
+    assert boxes == list(range(5)) == list(range(len(f))) and browser.numbers() == ['23'], 'the big digits are on top of the wipe'
 
 
 def test_browser_reads_the_page_from_the_first_rows_item(browser):
@@ -640,7 +769,20 @@ def test_browser_takes_the_widget_lock_after_the_level_and_count(browser):
     browser.lists[(2, 0)] = [2345]
     ev = browser.paint().calls()
     assert ev[:5] == ['dsp lock', 'dsp unlock', 'level', 'count', 'widget lock'] and ev[-1] == 'widget unlock'
-    assert 'fill' in ev and all(e == 'fill' for e in ev[5:-1])
+    assert ev[5:-1] == ['fill'] * 5
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('image', ['HX_STOMP_HXF', 'HX_STOMP_XL_HXF'])
+def test_the_big_digits_come_from_the_firmwares_font(image):
+    path = os.environ.get(image)
+    if not path:
+        pytest.skip(f'{image} is not set')
+    archive = pa.load_l6ia_from_any(path)[0]
+    cells = dsp_meter.digits(pa.get_entry_swapped(archive, 7), pa.get_entry_swapped(archive, 8))
+    assert [len(cell) for cell in cells] == [10, 5] + [10] * 8, 'two digits and the column between them fit a 24-px block'
+    assert all(len(column) == BIG_H and 0 <= min(column) and max(column) <= 15 for cell in cells for column in cell)
+    assert all(any(column[0] for column in cell) and any(column[-1] for column in cell) for cell in cells), 'all stand on one line, equally high'
 
 
 @pytest.mark.firmware
