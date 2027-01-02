@@ -86,9 +86,8 @@ NEEDS = {
     'exp_display': dict(m4=1_300),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
     'screen_mirror': dict(m4=1_572, mirror=1),
-    # DSP Usage (patch_floor_dsp_meter, Unbound's meter): its code behind segment 0 of Entry 0; measured 2026-12-21 on the
-    # stock base
-    'dsp_meter': dict(m4=1_988),
+    # DSP Usage (patch_floor_dsp_meter): its code behind segment 0 of Entry 0; measured 2027-01-02
+    'dsp_meter': dict(m4=1_888),
     # BPM Display (patch_floor_bpm): its ring colours' table behind segment 0 of Entry 0; measured 2026-12-24 on both bases
     'bpm': dict(m4=420),
     # Long Press and the looper's footswitch (patch_floor_long_press, patch_floor_looper): their code behind segment 0 of Entry 0; measured
