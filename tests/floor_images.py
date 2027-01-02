@@ -15,6 +15,7 @@ import l6ia  # noqa: E402
 import m4asm  # noqa: E402
 import partition_guard as pg  # noqa: E402
 import patch_floor_update_screen as update  # noqa: E402
+import patch_stereo_links  # noqa: E402
 from patch_floor_mirror import offset  # noqa: E402
 
 VARS = {'stock': 'HELIX_FLOOR_HXF', 'unbound': 'HXTRA_FLOOR_BASE'}
@@ -38,6 +39,11 @@ def needed(name='stock'):
 def base(name):
     path = base_file(name)
     return path and kp.load_l6ia_from_any(path)[0]
+
+
+def start(path):
+    """The L6IA the features go on: the base with its five stereo blocks fixed, as floor_overlay does first."""
+    return patch_stereo_links.patch(kp.load_l6ia_from_any(path)[0], log=lambda *a: None)
 
 
 def every(name):
@@ -71,9 +77,9 @@ def built(stock, path, names):
 
 
 def archives(tmp_path_factory, cases, name='stock'):
-    """{features: the image written with them}, the base called name itself under ''; skips without its file."""
+    """{features: the image written with them}, what they go on (start) under ''; skips without the base's file."""
     stock = needed(name)
-    return {'': base(name)} | {names: written(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names) for names in cases}
+    return {'': start(stock)} | {names: written(stock, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), names) for names in cases}
 
 
 def entries0(tmp_path_factory, cases, name='stock'):

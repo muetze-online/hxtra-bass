@@ -24,7 +24,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import VARS as BASES, home_paint, machine, needed, rgb555, target as bl_target, written  # noqa: E402
+from floor_images import VARS as BASES, home_paint, machine, needed, rgb555, start, target as bl_target, written  # noqa: E402
 import floor_budget as bud  # noqa: E402
 import floor_overlay as fo  # noqa: E402
 import floor_setting_ids as ids  # noqa: E402
@@ -116,9 +116,9 @@ class Image:
 
 @pytest.fixture(scope='module', params=BASES)
 def images(request, tmp_path_factory):
-    """{features: Image} on a base, the base itself under ''; every feature but screen_mirror on Unbound's, which has its own"""
+    """{features: Image} on a base, what they go on (start) under ''; every feature but screen_mirror on Unbound's, which has its own"""
     base = needed(request.param)
-    out = {'': Image(kp.load_l6ia_from_any(base)[0])}
+    out = {'': Image(start(base))}
     for names in CASES:
         built = [n for n in names.split(',') if request.param == 'stock' or n != 'screen_mirror']
         out[names] = Image(written(base, str(tmp_path_factory.mktemp('floor') / 'out.hxf'), ','.join(built)))

@@ -37,6 +37,10 @@ d2aa6b1e19d36278a6b80abfcc2cb9840ad6fec1, GPL-3.0-or-later) by Suddl3 and its
 contributors, itself built on this project's origin, hx-stomp-nam-lite by Derek
 Bui, by way of savedadodo's Helix Floor port. See unbound/NOTICE.
 
+tools/patch_stereo_links.py: the fixes of the stereo Horizon Drive and 3-Band
+Comp are those of HX Unbound Floor (stage_hdrive_fix.py, stage_3band_fix.py;
+https://github.com/Suddl3/hx-unbound-floor, GPL-3.0-or-later).
+
 Photo docs/hx-stomp-xl-amp-nam.jpg: Med Hamza, used with credit.
 
 Neural Amp Modeler (https://github.com/sdatkinson/neural-amp-modeler,
