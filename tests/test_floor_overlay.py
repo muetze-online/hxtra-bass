@@ -1,5 +1,5 @@
 """tools/floor_overlay.py on both pinned Floor bases (stock: HELIX_FLOOR_HXF; Unbound: HXTRA_FLOOR_BASE): with no
-feature the output is the base byte for byte. Gegenproben: another file as base (the base with one byte more) is
+feature the output is the base with five stereo blocks fixed (tools/patch_stereo_links.py), all else byte for byte. Gegenproben: another file as base (the base with one byte more) is
 refused; a feature that changes one byte of Entry 0 gives a valid image with another MD5, that byte and Entry 0's image
 CRC changed; a feature that grows Entry 2 one word past its partition is refused by the partition guard and no file is
 written; an unknown feature name is refused. Budget (tools/floor_budget.py): a feature with DSP code of DI Blend's size
@@ -28,6 +28,7 @@ import partition_guard as pg  # noqa: E402
 import patch_dist as pd  # noqa: E402
 import patch_floor_gate as pfg  # noqa: E402
 import patch_floor_mirror as pm  # noqa: E402
+import patch_stereo_links  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 VARS = {"stock": "HELIX_FLOOR_HXF", "unbound": "HXTRA_FLOOR_BASE"}
@@ -50,6 +51,11 @@ def run(monkeypatch, src, out, features=None):
     fo.main()
 
 
+def start(path):
+    """The L6IA the features go on: the base with its five stereo blocks fixed."""
+    return patch_stereo_links.patch(kp.load_l6ia_from_any(path)[0], log=lambda *a: None)
+
+
 def md5(p):
     return hashlib.md5(open(p, "rb").read()).hexdigest()
 
@@ -64,7 +70,8 @@ def test_no_feature_is_the_base(monkeypatch, tmp_path, base):
     name, path = base
     out = tmp_path / "out.hxf"
     run(monkeypatch, path, out)
-    assert md5(out) == fo.BASES[name]["md5"] == md5(path)
+    assert fo.BASES[name]["md5"] == md5(path)
+    assert kp.load_l6ia_from_any(str(out))[0] == start(path) != kp.load_l6ia_from_any(path)[0]                                # tests/test_stereo_links.py: only Entry 5, five blobs
 
 
 def test_refuses_another_base(monkeypatch, tmp_path, base):
@@ -133,7 +140,7 @@ def test_budget_dsp_feature(monkeypatch, tmp_path, base):
     out = tmp_path / "out.hxf"
     if name == "stock":
         run(monkeypatch, path, out, ["dsp"])
-        assert ran and md5(out) == md5(path)
+        assert ran and kp.load_l6ia_from_any(str(out))[0] == start(path)
     else:
         with pytest.raises(SystemExit, match=r"BUDGET \(unbound base\): block3: 297 W wanted \(dsp 297\), 36 W free"):
             run(monkeypatch, path, out, ["dsp"])
@@ -182,7 +189,7 @@ def test_dist_mix(monkeypatch, tmp_path, base):
     name, path = base
     out = tmp_path / "out.hxf"
     run(monkeypatch, path, out, ["dist_mix"])
-    a, b = kp.load_l6ia_from_any(path)[0], kp.load_l6ia_from_any(str(out))[0]
+    a, b = start(path), kp.load_l6ia_from_any(str(out))[0]
     assert pd.device(a)["name"] == pd.device(b)["name"] == "Helix Floor"
     wa, wb = e2_words(a), e2_words(b)
     assert len(wa) == len(wb)
@@ -306,7 +313,7 @@ def test_all_on_unbound(monkeypatch, tmp_path):
     for name, size in took.items():                               # with every setting there is
         assert 0 < size <= fb.NEEDS[name]["m4"], (name, size)
     assert len(took) == 2
-    a, b = kp.load_l6ia_from_any(need("unbound"))[0], kp.load_l6ia_from_any(str(out))[0]
+    a, b = start(need("unbound")), kp.load_l6ia_from_any(str(out))[0]
     room = fb.free(a, fo.BASES["unbound"])
     assert not fb.check(room, ["gr"]) and not fb.check(room, names)
     names = fo.with_menu(names)

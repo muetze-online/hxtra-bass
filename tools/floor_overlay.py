@@ -15,12 +15,12 @@ di_blend, fx_gate, gate_sidechain, overload_guard and io_meter goes to DDR2 ther
 
   floor_overlay.py <base.hxf> -o <out.hxf> [--features a,b]   (HX_FLOOR_FEATURES: the same list)
 
-Steps: unpack, the budget (tools/floor_budget.py: the chosen features against the base's free room, refused before
+Steps: unpack, the links the stock firmware lacks in five stereo blocks (always, tools/patch_stereo_links.py), the budget (tools/floor_budget.py: the chosen features against the base's free room, refused before
 any change), each feature in FEATURES order (Entry 0 and the others as L6IA payloads), every integrity field
 (tools/l6ia_verify.py), every entry against its flash partition (tools/partition_guard.py, the Floor's own table),
 pack with the base as donor (Unbound sets the container header itself: with the stock file as donor the same payload
 packs to a different file), then the container's dinf length set to the payload's (fix_dinf: hxf.py does that only
-for the Stomp's two-dinf files, and the updater fails on a length that is too short). With no feature the output is the base byte for byte (tests/test_floor_overlay.py).
+for the Stomp's two-dinf files, and the updater fails on a length that is too short). With no feature the output is the base with those links, every other byte kept (tests/test_floor_overlay.py).
 
 Each feature is a function taking and returning the L6IA bytes, with its Floor addresses in its own module's device
 block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängiges bündeln):
@@ -182,6 +182,7 @@ import patch_floor_tuner  # noqa: E402
 import patch_floor_update_screen  # noqa: E402
 import patch_floor_virtual  # noqa: E402
 import patch_floor_volume_off  # noqa: E402
+import patch_stereo_links  # noqa: E402
 import patch_transient_shaper  # noqa: E402
 
 # The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
@@ -322,6 +323,7 @@ def main():
     base_name, base = base_of(a.base)
     names = with_menu([n for n in a.features.split(",") if n])
     data, _ = kp.load_l6ia_from_any(a.base)
+    data = patch_stereo_links.patch(data)           # always, and before the budget: it takes room in Entry 5
     room = floor_budget.free(data, base)
     print(f"Base {base_name}; budget of {', '.join(names) or 'no feature'}:")
     print("\n".join(floor_budget.report(room, names)))

@@ -90,6 +90,7 @@ var SOURCES = [
   "tools/patch_comp.py",
   "tools/patch_dist.py",
   "tools/patch_transient_shaper.py",
+  "tools/patch_stereo_links.py",
   "tools/patch_teemah.py",
   "tools/e2_compact.py",
   "tools/e4_compact.py",
@@ -412,6 +413,9 @@ async function build(stock, flags, slots, requestedUnit) {
     } else {
       p.FS.rename("/repo/" + base, "/repo/build/nam_lite.l6ia");
     }
+    step(5, "Adding the kernel to the DSP program…",
+         ["tools/patch_stereo_links.py", "build/nam_lite.l6ia", "build/nam_lite_links.l6ia"]);
+    p.FS.rename("/repo/build/nam_lite_links.l6ia", "/repo/build/nam_lite.l6ia");
     if (flags.indexOf("HX_CLICK") >= 0) {
       step(5, "Adding the kernel to the DSP program…",
            ["tools/patch_click.py", "build/nam_lite.l6ia", "build/nam_lite_click.l6ia", "--device", unit]);
