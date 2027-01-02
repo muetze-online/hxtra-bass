@@ -8,8 +8,7 @@ Floor runs blocks on two, so here the M4 sets a hidden parameter in each block (
 hidden_ag adds): src/m4/floor/floor_auto_gain.s, behind Entry 0's segment 0 (patch_floor_mirror.add_code). No DSP code.
 
 The setting is a virtual one (patch_floor_virtual, 'auto_gain.switch'), so a record no build has written reads as Off. It was the
-spare ID 118 until 2026-12-28, whose stock default is 1 and saved on every unit: it would read On after an install. The spare ID
-left, 130, has the stock default 8 (0..9). The menu shows the label and the texts, so this feature goes after virtual.
+spare ID 118 until 2026-12-28, whose stock default is 1 and saved on every unit: it would read On after an install. The menu shows the label and the texts, so this feature goes after virtual.
 Checked 2026-12-13: tests/test_floor_auto_gain.py (emulator, on the built image). On a unit 2026-12-29 (beside
 NAM): Off from the factory, and the level between Off and On as meant on both paths."""
 import os
