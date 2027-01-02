@@ -2020,7 +2020,7 @@ def test_the_move_engine_never_moves_a_tail_presets_merge(patched):
     import random
     emu, m = engine_emu(patched)
     runs = refused = 0
-    for s, m_col in ((0, 4), (1, 5), (2, 6), (0, 7), (3, 5)):
+    for s, m_col in ((0, 4), (1, 5), (2, 6), (0, 7), (3, 5), (4, 4), (5, 5)):
         cells = ([(0, i) for i in range(s)] + [(1, i) for i in range(m_col - s)] + [(3, i) for i in range(8 - m_col)] +
                  [(2, c) for c in range(8)])
         for seed in range(6):
@@ -2039,6 +2039,17 @@ def test_the_move_engine_never_moves_a_tail_presets_merge(patched):
                     else:
                         assert emu.r8(m['bound']) == 0 and emu.r8(m['serial']) == 0
     assert runs > 500 and refused > 10
+
+
+@pytest.mark.parametrize('bound', [2, 0])
+@pytest.mark.parametrize('col', [4, 5, 7])
+def test_right_from_the_head_with_no_span_moves_the_split_not_the_merge(patched, col, bound):
+    """S = M: the head's last block going right ends behind the Split, which moves one column left, even with the cell
+    behind the Merge taken. So the engine's hook lets it pass."""
+    emu, m = engine_emu(patched)
+    blocks = {(0, col - 1): 1, (3, 0): 5, (2, 1): 10}
+    assert engine_move(emu, m, col, col, blocks, (0, col - 1), 1, bound=bound) == (
+        0, (col - 1, col), {(1, 0): 1, (3, 0): 5, (2, 1): 10})
 
 
 def test_row_b_emptied_by_the_move_engine_ends_a_tail_preset(patched):
