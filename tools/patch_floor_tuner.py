@@ -18,7 +18,7 @@ What the Floor has of its own: the TAP switch (hold for the tuner, "HOLD FOR TUN
 labels; stock limits bool 0..1, default 0, a case shared with eleven other IDs, so no limits patch). Their value texts go before
 the others: TEXT_FN's jump goes to tu_text, which goes on to what was there (BPM's, Tap LED Color's, the meter's,
 else the stock function) through its word tu_else. So the feature goes after those and before label_color, which colours its
-labels Teal. The module sits in the unused Entry 2 copy right under Home Screen BPM's window.
+labels. The module sits in the unused Entry 2 copy right under Home Screen BPM's window.
 Sites found 2026-12-17 (fdis, Ghidra on the stock image). Checked 2026-12-17: tests/test_floor_tuner.py (emulator, on the built
 image). Not yet run on a unit."""
 import hashlib

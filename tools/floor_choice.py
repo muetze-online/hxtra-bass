@@ -80,13 +80,13 @@ CHOICES = {                 # id (floor_overlay's feature name, but nam) -> Choi
     'screen_mirror': Choice('Screen mirror', has=('unbound',), web=False),     # for developers, as on the HX Stomp's page
 }
 
-VIRTUAL = set(patch_floor_virtual.SETTINGS)             # features with virtual settings
+VIRTUAL = set(patch_floor_virtual.SETTINGS) - {'label_color'}   # features with virtual settings that a user chooses
 LABELLED = VIRTUAL | set(floor_overlay.WITH_SETTINGS) | {'dist_mix', 'di_blend', 'fx_gate', 'gate_sidechain'}
 
 AUTO = {                    # floor_overlay feature -> whether a build of these features (a set) on this base gets it
-    'virtual': lambda base, names: bool(names & VIRTUAL),
+    'virtual': lambda base, names: bool(names & LABELLED),            # label_color's setting is one
     'virtual_test': lambda base, names: False,          # a page for testing the virtual settings: not for users
-    'menu': lambda base, names: bool(names & (VIRTUAL | set(floor_overlay.WITH_SETTINGS))),
+    'menu': lambda base, names: bool(names & LABELLED),
     'label_color': lambda base, names: bool(names & LABELLED),        # refuses an image with nothing of ours to colour
     'save_fix': lambda base, names: True,
     'store_repair': lambda base, names: True,
