@@ -139,16 +139,22 @@ def entries(l6ia_bytes):
 
 
 def replace(words, k, blob):
-    """The blobs' entry (words, changed here) with blob k: in its place if it is as long, else at the end, where nothing else moves."""
-    row = words[3] + 2 * k
-    n, at = words[row: row + 2]
-    if len(blob) != n:
-        at = len(words)
-        words[row: row + 2] = [len(blob), at]
-        words += blob
-        words[5] = len(words)
-    else:
-        words[at: at + n] = blob
+    """The blobs' entry (words, changed here) with blob k in its place; what lies behind it moves along. Not at the end: a later
+    add-model (kit_patch_amp.add_model_entry4) writes everything behind the directory anew, and of it knows only Blob 0 and the
+    added blobs, so a stock blob there would be lost."""
+    d, count = words[3], words[2]
+    n, at = words[d + 2 * k: d + 2 * k + 2]
+    grow = len(blob) - n
+    for row in range(d, d + 2 * count, 2):
+        if words[row + 1] > at:
+            assert words[row + 1] >= at + n, 'blobs overlap'
+            words[row + 1] += grow
+    words[d + 2 * k] = len(blob)
+    words[4] = words[d + 1]
+    words[at: at + n] = blob
+    if d > at:
+        words[3] += grow
+    words[5] = len(words)
 
 
 def patch(l6ia_bytes, log=print):

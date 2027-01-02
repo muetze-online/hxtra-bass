@@ -110,6 +110,21 @@ def test_only_the_five_blobs_change(unit):
 
 
 @pytest.mark.parametrize('unit', UNITS)
+def test_the_blobs_keep_their_order_and_the_directory_its_place(unit):
+    """A later add-model writes everything behind a moved directory anew and keeps of the stock blobs only Blob 0: none may lie there."""
+    def order(data):
+        raw = links.entries(data)[2]
+        w = struct.unpack(f'<{len(raw) // 4}I', raw)
+        rows = {k: w[w[3] + 2 * k: w[3] + 2 * k + 2] for k in range(w[2])}
+        assert w[4] == rows[0][1] and w[5] == len(w) == max(n + at for n, at in rows.values())
+        at = sorted((at, n) for n, at in rows.values())
+        gaps = [b[0] - a[0] - a[1] for a, b in zip(at, at[1:])]
+        return sorted([('directory', w[3]), *((k, r[1]) for k, r in rows.items())], key=lambda x: x[1]), gaps
+    (was, holes), (new, now) = order(image(unit)), order(fixed(unit))
+    assert [k for k, _ in was] == [k for k, _ in new] and holes == now and min(now) >= 0
+
+
+@pytest.mark.parametrize('unit', UNITS)
 @pytest.mark.parametrize('name', links.FIXES)
 def test_init_records_and_relocations_keep_their_values(unit, name):
     a, b = blob(image(unit), name), blob(fixed(unit), name)
