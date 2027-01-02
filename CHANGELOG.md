@@ -10,6 +10,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 
 ## 2027-01-02
 
+- **Helix Floor: Preset LED Color leaves the rings of the other footswitch modes alone** (`src/m4/floor/floor_preset_color.s`): in Snapshot, Stomp and Looper mode a changed Preset LED Color or This Preset could recolor the ring that had shown the current preset, if it was lit in the same color there. Back in Preset mode the ring takes the new color as before. The HX Stomp and the HX Stomp XL never did that.
 - **Label Color on the Helix Floor** (`tools/patch_floor_label_color.py`, `src/m4/floor/floor_label_color.s`): Global Settings > Displays picks the colour of LoXtra's labels, as on the HX Stomp, or White for stock labels. Needs firmware with this change. Tested on a Floor: all ten colours, the block parameters' labels and a restart.
 - **LoXtra Edit's Global Settings window names LoXtra's settings in teal** (`src/hxedit/settings_window.m`, `tools/hxedit_settings.py`), with a line at the foot that says so. A new copy has it.
 - **Seven of Line 6's stereo blocks work on both sides** (`tools/patch_stereo_links.py`), in every build for the HX Stomp, the HX Stomp XL and the Helix Floor, without a setting. In the stock firmware some of their knobs miss one side; the mono versions are right, and the stereo ones now match them. Knobs, saved values and DSP cost stay as they were. **A preset with one of these blocks in stereo sounds different on the side that was wrong:**
