@@ -35,6 +35,7 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
 - **The DSP code of the FX Loop gate, USB & Send Routing, the Phones block, DI Blend and the I/O meters goes back to the stock firmware as the stock blocks do** (`RTS (LR)`), on the HX Stomp and, as far as it has them, the HX Stomp XL, as on the Helix Floor since December. No fault was seen from it.
 - **These fixes take some DSP memory**, so three sets no longer fit: the Metronome with the FX Loop gate beside 3 NAM A2 Lite blocks (command line only), the I/O meters with Distortion Mix beside 3, and the FX Loop gate with USB & Send Routing and Hold Sustain beside 1. The setup page says so when you pick them.
 - **A thick Breathing Line leaves no row behind** (`src/m4/breathing_line.s`), on the HX Stomp and the HX Stomp XL: with a Size above Normal, a row of the line could stay on the screen when the selection moved on, Size went down or a gain reduction meter took the middle. The line looked for its own color a shade off from what the screen held, at most levels of every Color but plain White. The Helix Floor's line never had it. Checked with the stock firmware's own fill, offline.
+- **Edit Keep stays inside a block's own values** (`src/m4/edit_keep.s`), on the HX Stomp: a block of a preset from HX Edit that would have grown past 27 values could have written over what follows them, a second model's values or an IR's name. No block in the firmware has that many, so no fault was seen. The Helix Floor has the limit since its first version.
 
 ## 2027-01-01
 

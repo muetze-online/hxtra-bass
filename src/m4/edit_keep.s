@@ -31,7 +31,7 @@
 .equ NOTES, 16
 .equ RECORDS, 20                    @ a preset's records: 0x122 bytes each, the record proper from + 1; types 6 an effect, 7 another block, 8 none
 .equ RECORD, 0x122
-.equ MOST, 48                       @ the most values a record may hold after the change (its buffer is 0x122 bytes)
+.equ MOST, 27                       @ the most values a record may hold after the change: its second model's starts at +0x99
 
 .macro CALL fn
     ldr r12, =\fn
