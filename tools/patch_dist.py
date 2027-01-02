@@ -1745,8 +1745,8 @@ def f_row(pm, off):
 def nest_blob(blob, outer_id):
     """Model blob `blob` (patch_teemah.Blob) one level down, in the stock form of a nested composite (Teemah!'s
     drive at slot 3): the root on outer_id with one child, slot S, holding the stock children; every stock member
-    path (k, ..) -> (S, k, ..), init records and writers of all maps included; the stock map, shifted by the new
-    root map's 24-word header, the nested map of table F's first row; a new root map with an input per stock knob
+    path (k, ..) -> (S, k, ..), init records, writers and listeners (Blob.listener_keys) of all maps included; the
+    stock map, shifted by the new root map's 24-word header, the nested map of table F's first row; a new root map with an input per stock knob
     (stock node order and Entry 3 indices kept) written on to (S,) pid slot, a hidden one (Bronze Master's Smart:
     no state, writes nothing) kept as its stock node without edges; init records (S,) slot with the knob defaults;
     sub-bindings (S, ..) -> (1, ..). Writers to the root's switches and their init records go to (S,), the stock
@@ -1754,7 +1754,8 @@ def nest_blob(blob, outer_id):
     composites the same way)."""
     old = list(blob.pm)
     writers = list(blob.writer_data())
-    member = {old[d] for d in writers} | {r[0] for r in blob.pins} | {p for p, _ in blob.sub}
+    listeners = list(blob.listener_keys())                 # Horizon Drive's gate hears its follower, member (7,)
+    member = {old[d] for d in writers + listeners} | {r[0] for r in blob.pins} | {p for p, _ in blob.sub}
     moved = {}
     for w in sorted(member):
         p = blob.path(w)
@@ -1783,6 +1784,8 @@ def nest_blob(blob, outer_id):
             switches.append(d)
         else:
             nested[d] = moved[old[d]]
+    for d in listeners:                                    # left at (7,) the gate heard the outer low-pass: never
+        nested[d] = moved[old[d]]
     blob.reloc = [(t, r, o + D if r == 'pm' else o) for t, r, o in blob.reloc]
     frow = [D, 0] + f_row(old, 0)
     a, dn, ne = old[0], old[21], old[22]

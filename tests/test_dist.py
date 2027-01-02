@@ -471,10 +471,23 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
         assert lo - hi == pytest.approx(-6.02, abs=0.01)
 
 
+def _by_path(e, b, shift=tuple):
+    """A writer's expression with each listening node's (op 0x2) path in place of the path's offset in the blob."""
+    if not isinstance(e, dict):
+        return e
+    e = {k: {p: _by_path(x, b, shift) for p, x in v.items()} if k == 'ins' else v for k, v in e.items()}
+    if e.get('op') == '0x2':
+        import pmap
+        key, at, n = e['data']
+        e['data'] = [key, tuple(shift(pmap.path_at(b, at))), n]
+    return e
+
+
 @pytest.mark.firmware
 @pytest.mark.parametrize('name', PATCHED)
 def test_each_models_stock_writes_survive_renumbered(full, name):
-    _, _, plans, reports = full
+    old, new_l6, plans, reports = full
+    bo, bn = (eb.blob(_w4(x), _model(x, name)['blob_index']) for x in (old, new_l6))
     ro, rn = reports[name]
     p = plans[name]
     n = _n_new(p)
@@ -484,12 +497,50 @@ def test_each_models_stock_writes_survive_renumbered(full, name):
     shift = (lambda path: (path[0] if path[0] <= p['at'] else path[0] + n + (tail if path[0] == last else 0),) +
              tuple(path[1:])) \
         if p['group'] == 'xover' else (lambda path: (pdist.S,) + (tuple(path) if list(path) != [0] else ()))
-    stock = sorted((shift(w['path']), w['pid'], repr(w['expr'])) for w in ro['writes'])
+    stock = sorted((shift(w['path']), w['pid'], repr(_by_path(w['expr'], bo, shift))) for w in ro['writes'])
     mine = {'Frequency', _mode_disp(ro)} | {q['name'] for q in rn['params'] if q['name'] in MIXES and
                                             q['slot'] not in {r['slot'] for r in ro['params']}}
-    new = sorted((tuple(w['path']), w['pid'], repr(w['expr'])) for w in rn['writes']
+    new = sorted((tuple(w['path']), w['pid'], repr(_by_path(w['expr'], bn))) for w in rn['writes']
                  if not pdist._knobs(w['expr'], set()) & mine)
     assert new == stock
+
+
+def _heard(l6, name, reports):
+    """[(path, type, output)] of the members whose outputs the model's listening nodes (op 0x2) take."""
+    m, w4 = _model(l6, name), _w4(l6)
+    blob = pt.Blob(eb.blob(w4, m['blob_index']))
+    types = {tuple(c['path']): c['type'] for c in reports['chain']}
+    return [(blob.path(blob.pm[o]), types[blob.path(blob.pm[o])], blob.pm[o + 1]) for o in blob.listener_keys()]
+
+
+@pytest.mark.firmware
+def test_every_listening_node_still_hears_its_stock_member(full):
+    """Horizon Drive's gate opens on what its follower 0x23a4 reports. Its path stayed (7,) when the stock root went
+    down to slot S: that is the outer low-pass, which reports nothing, and the gate never worked (2027-01-02)."""
+    stock, new, plans, reports = full
+    heard = {n: (_heard(stock, n, reports[n][0]), _heard(new, n, reports[n][1])) for n in PATCHED}
+    assert {n for n, (a, _) in heard.items() if a} == {'HD2_DistHorizonDriveMono'}
+    for n, (a, b) in heard.items():
+        assert plans[n]['group'] == 'mix' or not a, n
+        assert b == [((pdist.S, *p), t, o) for p, t, o in a], n
+    assert heard['HD2_DistHorizonDriveMono'][1] == [((pdist.S, 7), '0x23a4', 1)]
+
+
+@pytest.mark.firmware
+def test_every_stock_listeners_path_is_relocated():
+    """What Blob.listener_keys rests on: in stock each op 0x2 node's second word is a relocated path of the blob."""
+    w4, seen = _w4(firmware.stock()), 0
+    for i in range(1, len(eb.directory(w4))):
+        b = eb.blob(w4, i)
+        if not b or b[0] != 3:
+            continue
+        blob = pt.Blob(b)
+        n = sum(blob.pm[blob.pm[b] + 10 * k + 3] == 2 for b in blob.maps() for k in range(blob.pm[b + 18]))
+        keys = list(blob.listener_keys())
+        assert len(keys) == n, i
+        assert {blob.pm[o] for o in keys} <= {p for p, _ in blob.sub} | {r[0] for r in blob.pins}, i
+        seen += n
+    assert seen == 136
 
 
 @pytest.mark.firmware
@@ -1169,11 +1220,11 @@ def test_auto_gain_reads_the_blocks_switches(full, monkeypatch, name):
 # ---- whole builds through build.py, pinned as the other features' builds are
 
 DIST_BUILT_MD5 = {
-    'HX_DIST_XOVER': '4094bea6ed0c967b131792bbddd3ea61',
-    'HX_DIST_XOVER HX_NAM_SLOTS=0': '52aabef76b1bed691be091620c338fec',               # Xenomorph Fuzz keeps its row and gets the knobs
+    'HX_DIST_XOVER': '19626072bb37e34def52acdd2f501e7e',
+    'HX_DIST_XOVER HX_NAM_SLOTS=0': '4fbb575e38f752c9b0a742f148bc3304',               # Xenomorph Fuzz keeps its row and gets the knobs
     # the page's worst selection, every DSP box and Real block names with no NAM: the most Entry 3 and RAM-run overlay
     'HX_NAM_SLOTS=0 HX_DIST_XOVER HX_DI_BLEND HX_HOLD_SUSTAIN HX_GR HX_CLICK HX_FX_GATE HX_GATE_SC HX_USB_MONITOR HX_MIDI_BLOCK '
-    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': 'b0ef6519743d3307fe79f05523d1a72e',
+    'HX_PHONES_BLOCK HX_REAL_NAMES HX_LABEL_COLOR': '4ff3938e22ed2332a5ec507a9a3d69c7',
 }
 
 

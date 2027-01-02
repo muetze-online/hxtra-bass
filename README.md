@@ -129,7 +129,7 @@ The graphs are drawn from the same curves the firmware writes (`tools/patch_dist
 - A hidden block: the stock firmware 3.80 holds a complete Transient Shaper, Line 6's own code and knobs, but lists it in no browser. Line 6 has not enabled it, presumably for a reason; which one isn't known. On stock firmware it can't be added, and a preset that holds it doesn't load. LoXtra lists it (`tools/patch_transient_shaper.py`, Entry 0 data only).
 - Knobs as stock: Attack and Sustain −30 to +30 dB, Gain ±12 dB, Sensitivity, Mix, Level −60 to +6 dB. DSP as stock reserves it: 21.5 % mono, 39.5 % stereo.
 - LoXtra Edit shows it too (stock HX Edit's catalog hides it). Presets with it load on this build only. In every build; on the HX Stomp XL not yet tested on the unit.
-- **Stereo:** both channels are shaped. In Line 6's block Attack and Sustain reach the left channel only; LoXtra connects them to the right one too (`tools/patch_stereo_links.py`), and mends the same kind of fault in four more of Line 6's stereo blocks: see [CHANGELOG.md](CHANGELOG.md).
+- **Stereo:** both channels are shaped. In Line 6's block Attack and Sustain reach the left channel only; LoXtra connects them to the right one too (`tools/patch_stereo_links.py`), and mends the same kind of fault in six more of Line 6's stereo blocks: see [CHANGELOG.md](CHANGELOG.md).
 
 <a href="https://muetze-online.github.io/loxtra/web/features.html#transient-shaper"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 

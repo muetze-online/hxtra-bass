@@ -1,4 +1,4 @@
-"""tools/patch_stereo_links.py on the stock HX Stomp, HX Stomp XL and Helix Floor: what the knobs of the five stereo blocks reach
+"""tools/patch_stereo_links.py on the stock HX Stomp, HX Stomp XL and Helix Floor: what the knobs of the seven stereo blocks reach
 before and after, that nothing else in the image changes, and the step's place in the three builds."""
 import functools
 import os
@@ -9,11 +9,12 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'tools'))
+sys.path[:0] = [str(ROOT / 'tools'), str(ROOT / 'tools/sharc')]
 import kit_patch_amp as kp  # noqa: E402
 import l6ia  # noqa: E402
 import patch_comp  # noqa: E402
 import patch_stereo_links as links  # noqa: E402
+import pmap  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 UNITS = ('HX_STOMP_HXF', 'HX_STOMP_XL_HXF', 'HELIX_FLOOR_HXF', 'HXTRA_FLOOR_BASE')
@@ -25,6 +26,8 @@ GAINED = {
     'HD2_Compressor3BandCompStereo': {0: {((28,), 2)}},                                            # Lo X Freq: the left first filter
     'HD2_DistZeroAmpBassDIStereo': {0: {((17,), 4)}},                                              # Drive: one filter's Q
     'HD2_DistPrizeDriveStereo': {95: {((40,), 4), *(((42,), pid) for pid in (2, 3, 4, 5))}},       # Voltage
+    'HD2_DistXenomorphFuzzStereo': {30: {((m,), pid) for m in (7, 10) for pid in (2, 3, 4, 5)}},    # Clipping: the right clippers
+    'HD2_DelayCosmosEchoStereo': {n: {((53,), 3)} for n in (8, 41, 42, 64)},        # Time, its sync and note, Ramp: the right shelf's gain
 }
 
 
@@ -97,7 +100,7 @@ def test_every_knob_reaches_both_sides(unit, name):
 
 
 @pytest.mark.parametrize('unit', UNITS)
-def test_only_the_five_blobs_change(unit):
+def test_only_the_seven_blobs_change(unit):
     old, new = image(unit), fixed(unit)
     entry, index, a = blobs(old)
     assert blobs(new)[:2] == (entry, index)
@@ -129,12 +132,57 @@ def test_the_blobs_keep_their_order_and_the_directory_its_place(unit):
 def test_init_records_and_relocations_keep_their_values(unit, name):
     a, b = blob(image(unit), name), blob(fixed(unit), name)
     (init, relocated), (init_new, relocated_new) = records(a), records(b)
-    new_links, paths, _ = links.FIXES[name]
-    assert init == init_new and [t for t, _ in relocated] == [t for t, _ in relocated_new]
-    assert len(b) == len(a) + 4 * len(new_links)
+    new_links, paths, writers, _ = links.FIXES[name]
+    assert init == init_new
+    assert len(b) == len(a) + 4 * len(new_links) + 19 * len(writers)     # a writer: its data 3, node 10, relocation 2, link 4
+    if writers:                                                          # each has one relocation more, of its path word
+        paths_of = lambda blob, rows: sorted((t, links.path_at(blob, o)) for t, o in rows)      # noqa: E731
+        assert paths_of(b, relocated_new) == sorted(paths_of(a, relocated) + [(1, path) for path, _, _ in writers])
+        return
+    assert [t for t, _ in relocated] == [t for t, _ in relocated_new]
     steps = range(0, 4 * len(new_links) + 1, 4)                                     # an offset moves by the links before it
     other = [k for k, ((_, x), (_, y)) in enumerate(zip(relocated, relocated_new)) if y - x not in steps]
     assert len(other) == len(paths)                                                 # the corrected writers name another path
+
+
+class Blobs:
+    """One image's blobs as pmap.model_report reads them."""
+
+    def __init__(self, data):
+        _, db, _ = links.entries(data)
+        self.models, self.every = {m['name']: m for m in db['models']}, blobs(data)[2]
+        self.b0 = self.every[0]
+
+    def blob(self, k):
+        return list(self.every[k])
+
+    comp = pmap.Firmware.comp
+
+
+@pytest.mark.parametrize('unit', UNITS)
+@pytest.mark.parametrize('name', [n for n, f in links.FIXES.items() if f[2]])
+def test_new_writers_are_all_that_a_map_gains(unit, name):
+    """The signal chain, the knobs and every write, those of nested maps included, as before; a new one has its left twin's source."""
+    old, new = (Blobs(image(unit)), Blobs(fixed(unit)))
+    a, b = (pmap.model_report(fw, fw.models[name]) for fw in (old, new))
+    assert all(a[k] == b[k] for k in a if k != 'writes')
+    gained = [w for w in b['writes'] if w not in a['writes']]
+    assert [w for w in b['writes'] if w in a['writes']] == a['writes']
+    assert [(tuple(w['path']), w['pid']) for w in gained] == [(p, pid) for p, pid, _ in links.FIXES[name][2]]
+    left = {7: 28, 10: 31, 53: 46}
+    assert all([w['expr']] == [x['expr'] for x in a['writes'] if x['path'] == [left[w['path'][0]]] and x['pid'] == w['pid']] for w in gained)
+
+
+def test_a_control_takes_one_writer():
+    b = blob(fixed('HX_STOMP_HXF'), 'HD2_DelayCosmosEchoStereo')
+    with pytest.raises(AssertionError, match='has a writer'):
+        links.add_writers(b, [((53,), 3, 80)])
+
+
+def test_a_writer_needs_an_init_record():
+    b = blob(image('HX_STOMP_HXF'), 'HD2_DelayCosmosEchoStereo')
+    with pytest.raises(AssertionError, match='no init record'):
+        links.add_writers(b, [((53,), 99, 80)])
 
 
 def test_a_fixed_blob_stays_and_another_is_refused():
