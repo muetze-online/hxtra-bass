@@ -2,11 +2,13 @@
 
 <a href="https://muetze-online.github.io/loxtra/web/"><img src="docs/assets/banner.svg" alt="LoXtra: build your own firmware" width="100%"></a>
 
+**[Setup page](https://muetze-online.github.io/loxtra/web/)** · **[All features, with videos](https://muetze-online.github.io/loxtra/web/features.html)** · **[Release notes](https://github.com/muetze-online/loxtra/releases/latest)**
+
 [![Release](https://img.shields.io/github/v/release/muetze-online/loxtra?style=flat-square&color=0097e4&label=release)](https://github.com/muetze-online/loxtra/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/github/license/muetze-online/loxtra?style=flat-square&color=blue)](LICENSE)
 [![Last commit](https://img.shields.io/github/last-commit/muetze-online/loxtra/bass?style=flat-square)](https://github.com/muetze-online/loxtra/commits/bass)
 
-<p><a href="https://muetze-online.github.io/loxtra/web/features.html#distortion-crossover"><img src="docs/assets/loxtra-stomp.jpg" width="560" alt="muetze's blue HX Stomp running LoXtra: Global Settings, Distortion, Auto-Gain"></a></p>
+<p><a href="https://muetze-online.github.io/loxtra/web/features.html#distortion-crossover"><img src="docs/assets/loxtra-stomp.jpg" width="560" alt="muetze's blue HX Stomp running LoXtra: Distortion Mix on a Teemah!, with the added knobs Mode and Mix"></a></p>
 
 </div>
 
