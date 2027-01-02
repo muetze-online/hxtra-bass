@@ -46,6 +46,8 @@
 .equ RENAME, 0x28de3889             @ (manager, index, name)
 .equ COLOUR_SET, 0x28de2f55         @ (manager, index, colour): stores it and posts 0x44119
 .equ CUR_GET, 0x28de3751            @ (manager) -> the current snapshot
+.equ NAME_GET, 0x28de3865           @ (manager, k) -> record k's name
+.equ COLOUR_GET, 0x28de2f81         @ (manager, k) -> record k's colour; neither limits k
 .equ POST, 0x28d99821               @ (event, data): an event for the editor's notify listener; nothing while stock's count is up
 .equ COUNT, 0x281caa8c              @ stock's count: POST drops its event while it is above 0
 .equ EVENTS, 0x281caa28             @ the editor's event queue (POST's 0x28d99884),
@@ -898,23 +900,80 @@ six_notify_cur:                     @ in place of the notify writer's read of th
 .thumb_func
 .global six_notify_index
 six_notify_index:                   @ before the notify writers of a rename, a cleared name and a colour (stream, event, data): the
-    cbz r2, six_notify_index_done   @ snapshot they tell of, the data's first byte, is the manager's
-    push {r4, lr}
-    mov r4, r2
-    bl six_bank
-    cbz r0, six_notify_index_out
-    ldrb r1, [r4]
-    cmp r1, #2
-    bhi six_notify_index_out
-    adds r1, #3
-    strb r1, [r4]
+    cbz r2, six_notify_index_done   @ snapshot they tell of, the data's first byte, is its bank's 0..2, the bank the second (six_told)
     adr.w r0, six_data
+    ldrb r1, [r0, #DIALECT]
+    cbz r1, six_notify_index_done
+    ldrb r1, [r2, #1]
+    cbz r1, six_notify_index_done
+    ldrb r1, [r2]
+    cmp r1, #2
+    bhi six_notify_index_done
+    adds r1, #3
+    strb r1, [r2]
     movs r1, #1
     strb r1, [r0, #BUMPED]
-six_notify_index_out:
-    pop {r4, pc}
 six_notify_index_done:
     bx lr
+
+.thumb_func
+.global six_told
+six_told:                           @ in place of the post (event, data) of the rename, the cleared name and the colour, whose data is the
+    push {r4, r5, r6, lr}           @ index alone: with the bank it is in after it, as another may be live when the notify is written.
+    mov r4, r0                      @ The manager has the other bank already while a cross's select runs
+    ldrb r5, [r1]
+    ldr r2, =SNAPS_DATA
+    ldrb r6, [r2]
+    ldrb r3, [r2, #CROSSING]
+    eors r6, r3
+    movs r0, #0
+    movs r1, #0
+    movs r2, #0
+    movs r3, #0
+    push {r0-r3}                    @ the post copies 0x40 bytes
+    push {r0-r3}
+    push {r0-r3}
+    push {r0-r3}
+    strb.w r5, [sp]
+    strb.w r6, [sp, #1]
+    mov r0, r4
+    mov r1, sp
+    ldr r3, =POST
+    blx r3
+    add sp, #0x40
+    pop {r4, r5, r6, pc}
+
+.thumb_func
+.global six_notify_name
+six_notify_name:                    @ in place of those writers' reads of the name and the colour (manager, the index they wrote, in the
+    ldr.w r12, =NAME_GET            @ dialect 0..5): from the bank's records, wherever they are. Without D, which the listener must not
+    b six_notify_record             @ wait for: a cross waits for it under D when the events run out
+.thumb_func
+.global six_notify_colour
+six_notify_colour:
+    ldr.w r12, =COLOUR_GET
+six_notify_record:
+    movs r3, #0
+    cmp r1, #3
+    itt hs
+    subhs r1, #3
+    movhs r3, #1                    @ its bank
+    bhs six_notify_bank
+    adr.w r2, six_data
+    ldrb r2, [r2, #DIALECT]
+    cbz r2, six_notify_get          @ a stock HX Edit: the manager's 0..2, as stock
+six_notify_bank:
+    push {r4}
+    ldr r2, =SNAPS_DATA
+    ldrb r4, [r2]
+    eors r3, r4
+    ldrb r4, [r2, #CROSSING]
+    eors r3, r4
+    pop {r4}
+    cbz r3, six_notify_get
+    ldr r0, =SNAPS_SHADOW - RECS    @ the bank that waits
+six_notify_get:
+    bx r12
 
 .thumb_func
 .global six_notify_indexed
