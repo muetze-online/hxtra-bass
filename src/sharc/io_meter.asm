@@ -187,7 +187,7 @@ b_out:
     L4 = DM(IO_SAVE + 5);
     MODE1 = DM(IO_SAVE + 0);
     NOP;
-    RTS;
+    RTS (LR);                           // as the stock process code returns
 
 kw:                                     // I4 16 samples, left past them; I5 a channel's state; inside a wrapper's save of MODE1, R0..R2, I4, L4
     DM(IO_SAVE + 8) = R3;

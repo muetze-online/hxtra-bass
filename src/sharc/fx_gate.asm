@@ -112,7 +112,7 @@ g_out:
     L4 = DM(G_SAVE + 12);
     MODE1 = DM(G_SAVE + 0);
     NOP;
-    RTS;
+    RTS (LR);                           // as the stock process code returns
 
 CTRL_2618:                              // (pid R4, the value at R8, the reader's state R12): a C function
     R2 = R4;

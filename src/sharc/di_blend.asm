@@ -238,7 +238,7 @@ b_out:
     I4 = DM(DB_SAVE + 5);
     MODE1 = DM(DB_SAVE + 0);
     NOP;
-    RTS;
+    RTS (LR);                           // as the stock process code returns
 
 CTRL_80:                                // (pid R4, the value at R8, the gain's state R12): a C function, scratch R0-R2 R4 R8 R12 I4
     R2 = GAIN_PID;

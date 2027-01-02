@@ -7,9 +7,9 @@ block, two a stereo one; each reader gates what it brings in, before the block's
 
   Entry 2  src/sharc/fx_gate.asm right under the Metronome's place in Block 3 (patch_floor_click.place(), taken or not), its
            ORIG the process code 0x2618's registry row enters before (the stock reader, or DI Blend's wrapper around it: the gate
-           runs both and gates what they leave), ORIG_CTRL_2618 the Floor's stock control function. It returns as the stock
-           reader does (RTS (LR)); the Stomp's returns with a plain RTS.
-           On the Unbound base its slot beside NAM (floor_sharc.py): code in DDR2, data in Block 0, a guard on-chip
+           runs both and gates what they leave), ORIG_CTRL_2618 the Floor's stock control function.
+           On the Unbound base its slot beside NAM (floor_sharc.py): code and G_TAB in DDR2, the other data in
+           Block 0, a guard on-chip
   Entry 4  the knobs' parameter and state records (patch_gate.e3_add_gate), from the Floor's Input model HD2_AppDSPFlow1Input;
            the state records' second word the Floor's (STATE_TAG: all 7 077 stock ones have it), not the Stomp's
   Entry 5  each model's blob with an input node per knob, a root default each and writers to each reader as pids 100..102
@@ -45,7 +45,6 @@ MODELS = patch_gate.MODELS                       # the same twelve names on the 
 STATE_TAG, STOMP_STATE_TAG = floor_block.STATE_TAG, floor_block.STOMP_STATE_TAG    # word 1 of every state record in Entry 4 (Floor; the Stomp's Entry 3)
 ORIG_LINE = r'(\.equ ORIG,\s*)0x8d872'
 CTRL_LINE = r'(\.equ ORIG_CTRL_2618,\s*)0x60f99a'
-RET = '    RTS;\n\nCTRL_2618:'
 
 
 def dsp_asm(dm, pm, orig=STOCK_PROC, ctrl=STOCK_CTRL):
@@ -54,8 +53,7 @@ def dsp_asm(dm, pm, orig=STOCK_PROC, ctrl=STOCK_CTRL):
     for pat, val in ((ORIG_LINE, orig), (CTRL_LINE, ctrl)):
         src, n = re.subn(pat, r'\g<1>%#x' % val, src)
         assert n == 1, pat
-    assert src.count(RET) == 1, 'fx_gate.asm: the reader wrapper\'s return is not where it was'
-    return src.replace(RET, '    RTS (LR);                           // as the stock reader returns\n\nCTRL_2618:')
+    return src
 
 
 def nam_asm(dm, pm, orig=STOCK_PROC, ctrl=STOCK_CTRL):
