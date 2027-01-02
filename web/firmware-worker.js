@@ -208,6 +208,7 @@ var SOURCES = [
   "src/m4/tap_command.s",
   "src/m4/tuner.s",
   "src/m4/usb_input.s",
+  "src/m4/trim_guard.inc",
   "src/m4/usb_monitor.s",
   "src/m4/virtual_settings.s",
   "src/m4/inst_level.s",
