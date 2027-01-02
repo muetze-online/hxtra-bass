@@ -15,9 +15,9 @@ These entries come from the upstream NAM A2 Lite project, before HXtra had versi
   - **Horizon Drive:** Gate Range reached the right gate only; with Extended the left side kept the other range, up to 32 dB apart on quiet notes.
   - **3-Band Comp:** Lo X Freq missed a filter of the left low band, which stayed at 1000 Hz: 2.7 dB too little around 160 Hz with Lo X Freq at 100 Hz, more with a low threshold.
   - **ZeroAmp Bass DI:** Drive missed the shape of one filter on the right side: up to 0.9 dB at 4 kHz.
-  - **Prize Drive:** Voltage missed a part of the right side: 0.1 dB.
+  - **Prize Drive:** Voltage missed a part of the right side: 0.1 dB on noise, up to 1.1 dB on a loud tone (einkahumor's measurement).
 
-  Found by einkahumor ([#8](https://github.com/muetze-online/loxtra/issues/8)) and muetze. The fixes of the Horizon Drive and the 3-Band Comp are the same as HX Unbound Floor's.
+  Measured on an HX Stomp, left and right of the last four are now alike to 0.01 dB. Not yet measured on a Helix Floor or an HX Stomp XL. Found by einkahumor ([#8](https://github.com/muetze-online/loxtra/issues/8)) and muetze. The fixes of the Horizon Drive and the 3-Band Comp are the same as HX Unbound Floor's.
 
 ## 2027-01-01
 

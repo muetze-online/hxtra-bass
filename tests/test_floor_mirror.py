@@ -20,7 +20,7 @@ import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import partition_guard as pg  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
-from floor_images import machine, needed, written  # noqa: E402
+from floor_images import machine, needed, start, written  # noqa: E402
 
 UNBOUND_SHA256 = '6db707f7d64b4f8bea991311f3ca56357ce745800a705c4c05f36be2f136fd99'    # its m4/floor_mirror.bin, 9a20bfccab9d
 TABLE, STRIDE = 0x281c927c, 20          # the editor's command table: {.., handler at +4, check at +8, ..}
@@ -46,7 +46,7 @@ def test_code_is_unbounds():
 def built(tmp_path_factory):
     """(stock Entry 0, built Entry 0, live.json, the images) of stock + screen_mirror, built through floor_overlay's main."""
     stock, out = needed(), str(tmp_path_factory.mktemp('floor') / 'out.hxf')
-    a, b = kp.load_l6ia_from_any(stock)[0], written(stock, out, 'screen_mirror')
+    a, b = start(stock), written(stock, out, 'screen_mirror')
     return kp.get_entry_swapped(a, 0), kp.get_entry_swapped(b, 0), json.loads(Path(f'{out}.live.json').read_text()), a, b
 
 

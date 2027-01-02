@@ -106,7 +106,7 @@ def test_only_the_five_blobs_change(unit):
     b = blobs(new)[2]
     assert len(a) == len(b) and {k for k in range(len(a)) if a[k] != b[k]} == {index[n] for n in links.FIXES}
     was, now = (struct.unpack_from('<IIIIII', kp.get_entry_swapped(d, entry)) for d in (old, new))
-    assert was[:5] == now[:5]
+    assert was[:3] == now[:3]           # the directory and Blob 0 may move: the next test
 
 
 @pytest.mark.parametrize('unit', UNITS)

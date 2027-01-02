@@ -28,7 +28,7 @@ import partition_guard as pg  # noqa: E402
 import patch_dist as pd  # noqa: E402
 import patch_floor_gate as pfg  # noqa: E402
 import patch_floor_mirror as pm  # noqa: E402
-import patch_stereo_links  # noqa: E402
+from floor_images import start  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 VARS = {"stock": "HELIX_FLOOR_HXF", "unbound": "HXTRA_FLOOR_BASE"}
@@ -49,11 +49,6 @@ def base(request):
 def run(monkeypatch, src, out, features=None):
     monkeypatch.setattr(sys, "argv", ["floor_overlay.py", src, "-o", str(out), "--features", ",".join(features or [])])
     fo.main()
-
-
-def start(path):
-    """The L6IA the features go on: the base with its five stereo blocks fixed."""
-    return patch_stereo_links.patch(kp.load_l6ia_from_any(path)[0], log=lambda *a: None)
 
 
 def md5(p):
