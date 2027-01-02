@@ -1705,6 +1705,11 @@ def test_blob_two_in_column_reads_the_flow(patched, cells, wide, cut, want):
 def test_blob_two_in_column_refuses_what_is_no_preset(patched):
     e0, m = patched
     emu = fresh(e0, m)
+    blob = preset_blob(set(TWO))
+    assert blob.count(b'\x16\xdc\x00\x14') == 1
+    blob = blob.replace(b'\x16\xdc\x00\x14', b'\x16\x94')
+    emu.uc.mem_write(BLOB, blob)
+    assert emu.call(m['blob_two_in_column'], BLOB, len(blob)) == 0, '0x94 is an array of 4, not the flow of 20'
     emu.uc.mem_write(BLOB, b'\xc1' + bytes(range(200)))
     assert emu.call(m['blob_two_in_column'], BLOB, 201) == 0
     emu.uc.mem_write(BLOB, b'\xdb\xff\xff\xff\xf0abc')

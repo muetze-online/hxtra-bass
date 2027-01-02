@@ -3033,15 +3033,13 @@ blob_two_in_column:                 @ (blob, length) -> r0 1 when the preset in 
     cmp r4, #0
     beq 8f
     movs r0, #22
-    bl map_find                     @ the flow, an array of 20
+    bl map_find                     @ the flow, an array of 20: 0xdc and a 16-bit count
     cmp r4, #0
     beq 8f
     subs r0, r5, r4
     cmp r0, #3
     blo 8f
     ldrb r0, [r4], #1
-    cmp r0, #0x94
-    beq 1f
     cmp r0, #0xdc
     bne 8f
     ldrb r0, [r4], #1
@@ -3049,7 +3047,7 @@ blob_two_in_column:                 @ (blob, length) -> r0 1 when the preset in 
     orr r0, r1, r0, lsl #8
     cmp r0, #20
     bne 8f
-1:  movs r6, #0                     @ the entry
+    movs r6, #0                     @ the entry
     movs r7, #0                     @ bit i: entry i holds a block
 2:  str r4, [sp]
     movs r0, #19
