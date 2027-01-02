@@ -2,10 +2,12 @@
 tests/test_edit_keep.py on the Stomp: what it notes of the edit buffer's blocks before HX Edit's whole-preset write, and what it
 puts into a block's record as the loader applies it.
 The built image's own Entry 0 runs in the emulator, entered at the stock's call of the rebuild's function: its jump, the module, the
-stock function's rest. In place of the parse that runs inside it (0x28106a24), a small loop calls the record's apply for each
-record, through its jump and the module, to the stock function's ninth byte, where it returns. The block model is stubbed.
-The preset written is a real one (tools/hx_ctl.py encode_preset): the module reads its models with the stock's own parser.
-Gegenproben: without the rebuild a record stays as it is; the stock images apply a short record short.
+stock function's rest. The preset written is a real one (tools/hx_ctl.py encode_preset), and it is loaded as the stock does it
+(0x280fdeb4): path 2 first, each path's records parsed by the stock's own 0x280fde28 into the stock's buffer. In place of the load of
+those records (0x28137f30), a small loop calls the record's apply for each, at the cell the stock names for its place, through its
+jump and the module, to the stock function's ninth byte, where it returns. With TWICE it applies a second row's record at its
+column's first-row cell too, as the stock can (0x28144bc0). The block model is stubbed.
+Gegenproben: the module that gave the notes as the records came mixed up the twins on two paths; without the rebuild a record stays as it is; the stock images apply a short record short.
 Not covered: HX Edit's write on the unit (muetze's test). Checked 2026-12-30."""
 import re
 import struct
@@ -24,7 +26,8 @@ CASES = [('stock', 'edit_keep'), ('stock', 'click,dsp_meter,inst_level,long_pres
          ('unbound', 'edit_keep'), ('unbound', 'click,dsp_meter,inst_level,long_press,save_fix,blocks_off,edit_keep')]
 CONTEXT, BLOCK_INFO, PARAM_READ, MEMSET = 0x28114a1c, 0x28148ccc, 0x2814a834, 0x28155f34
 PARSE, LOCK, UNLOCK, MODEL_GET = 0x28106a24, 0x2813e63c, 0x281474dc, 0x281474c0
-LOOP_AT, RECORDS, KINDPATH, COUNT, MODEL = 0x29f00000, 0x29f10000, 0x29f08000, 0x29f08010, 0x29f09000
+PATH_LOAD, RECORDS_LOAD, OFFSETS, CELL_OF = 0x280fde28, 0x28137f30, 0x280fdaa4, 0x2813e2e4
+LOOP_AT, LOAD_AT, MODEL, ORDER, TWICE, LIVE = 0x29f00000, 0x29f00400, 0x29f09000, 0x29f09100, 0x29f09200, 0x29f09300
 ONE_PATH, THE_PATH = 0x28091eac, 0x28091e88
 STREAM = 0x29f40000
 SIZE = 0x122
@@ -33,28 +36,89 @@ FLOAT, BOOL = 3, 1
 FX_LOOP, NOISE_GATE, NO_BLOCK = 141, 123, 0xffffffff
 EQU = dict(re.findall(r'^\.equ (\w+), (\d+)', open(ek.SRC).read(), re.M))
 FIRST, MOST, NOTES = int(EQU['FIRST']), int(EQU['MOST']), int(EQU['NOTES'])
-LOOP_SRC = f'''.syntax unified
+PARSE_SRC = f'''.syntax unified
 .thumb
 .thumb_func
-loop:
-    push {{r4-r6, lr}}
-    ldr r4, ={RECORDS:#x}
-    ldr r5, ={COUNT:#x}
-    ldr r5, [r5]
-1:  cbz r5, 2f
-    ldr r0, ={MODEL:#x}
-    ldr r1, ={KINDPATH:#x}
-    mov r2, r4
-    ldr r3, ={ek.APPLY | 1:#x}
+parse:                              @ (stream, size)
+    push {{r4-r7, lr}}
+    sub sp, #0x34
+    mov r4, r0
+    adds r0, #10
+    mov r2, sp
+    ldr r3, ={OFFSETS | 1:#x}
     blx r3
-    add r4, r4, #{SIZE:#x}
-    subs r5, #1
-    b 1b
-2:  movs r0, #0x55
-    pop {{r4-r6, pc}}
+    ldr r3, ={ONE_PATH | 1:#x}
+    blx r3
+    movs r5, #1                     @ path 2, then path 1
+    cbz r0, 1f
+    movs r5, #0                     @ one path: the first, where the unit plays
+1:  add r1, sp, r5, lsl #2
+    ldrd r0, r1, [r1, #4]
+    cbz r0, 2f
+    subs r1, r1, r0
+    adds r0, r4
+    mov r2, r5
+    ldr r6, ={LIVE:#x}
+    ldr r6, [r6]
+    orrs r2, r6
+    ldr r3, ={PATH_LOAD | 1:#x}
+    blx r3
+2:  subs r5, #1
+    bpl 1b
+    movs r0, #0x55
+    add sp, #0x34
+    pop {{r4-r7, pc}}
 .ltorg
 '''
-
+LOAD_SRC = f'''.syntax unified
+.thumb
+.thumb_func
+load:                               @ (model, path, buffer, size)
+    push {{r4-r8, lr}}
+    sub sp, #8
+    mov r4, r1
+    adds r5, r2, #1
+    movs r6, #0
+1:  ldr r7, ={ORDER:#x}
+    ldrb r7, [r7, r6]               @ the record's place
+    movs r0, #{RECORDS_A_PATH}
+    mla r0, r4, r0, r7
+    mov r1, sp
+    ldr r3, ={CELL_OF | 1:#x}
+    blx r3
+    movw r3, #{SIZE}
+    mla r8, r7, r3, r5
+    ldrb r0, [sp]
+    cmp r0, #{EFFECT}
+    bne 2f
+    ldrb.w r0, [r8]
+    cmp r0, #{EMPTY}
+    beq 2f
+    bl 3f
+    ldr r0, ={TWICE:#x}
+    ldr r0, [r0]
+    cbz r0, 2f
+    ldr r0, [sp, #4]
+    tst r0, #8
+    beq 2f
+    subs r0, #8
+    str r0, [sp, #4]
+    bl 3f
+2:  adds r6, #1
+    cmp r6, #{RECORDS_A_PATH}
+    blo 1b
+    movs r0, #0
+    add sp, #8
+    pop {{r4-r8, pc}}
+3:  mov r1, sp
+    push {{r4, lr}}
+    ldr r0, ={MODEL:#x}
+    mov r2, r8
+    ldr r3, ={ek.APPLY | 1:#x}
+    blx r3
+    pop {{r4, pc}}
+.ltorg
+'''
 
 def value(v):
     """A record's value: {u8 type, u32 value}."""
@@ -71,13 +135,33 @@ def record(pid, first, vals, kind=6):
     return raw + b'\xee' * (SIZE - len(raw))
 
 
+PLACES = [*range(1, 9), *range(11, 19)]                  # of a path's records, the effects'
+
+
+def entry(raw):
+    """A record as the preset holds it."""
+    kind, pid, n, first = raw[0], struct.unpack_from('<i', raw, 6)[0], raw[0x10], raw[0x11]
+    vals = [raw[0x12 + 5 * i: 0x17 + 5 * i] for i in range(n)]
+    vals = [bool(v[1]) if v[0] == BOOL else struct.unpack_from('<f', v, 1)[0] for v in vals]
+    if kind == LOOPER:
+        return {19: kind, 20: {8: pid, 9: 22, 10: False, 7: {2: 4, 3: 4, 4: [0.0, 0.0, 20.0, 20000.0]}}}
+    return {19: kind, 20: None if kind == EMPTY else {24: {23: False, 25: pid, 26: -1}, 9: 1, 10: True, 11: {2: n, 3: first, 4: vals},
+                                                      12: {2: 0, 3: 0, 4: []}}}
+
+
+def placed(blocks):
+    """A path's twenty records with these in the effects' places, in order; None leaves one empty."""
+    out = [record(-1, 0, [], EMPTY)] * RECORDS_A_PATH
+    for place, raw in zip(PLACES, blocks):
+        out[place] = raw or out[place]
+    return out
+
+
 def section(path, blocks, raw=False):
-    """A path of a written preset, blocks: [(record's kind, preset ID)] behind its input; raw: as the records themselves."""
-    blocks = [(0, None), *blocks]
-    blocks += [(EMPTY, None)] * (RECORDS_A_PATH - len(blocks))
+    """A path of a written preset; raw: as the records themselves."""
     if raw:
-        return (bytes([path]) + b''.join(record(-1 if pid is None else pid, 0, [], kind) for kind, pid in blocks)).decode('latin-1')
-    return {21: path, 22: [{19: kind, 20: None if pid is None else {9: 1, 10: True, 24: {25: pid}}} for kind, pid in blocks]}
+        return (bytes([path]) + b''.join(placed(blocks))).decode('latin-1')
+    return {21: path, 22: [entry(r) for r in placed(blocks)]}
 
 
 def preset(first, second=(), magic='l6-helix\0'):
@@ -92,9 +176,11 @@ class Unit:
         self.m, self.blocks, self.seen, self.one_path = machine(m4emu, e0), blocks, [], None
         self.counts = {}                # {position: the info's count}, where it is not the list's
         m = self.m
-        src = tmp_path / 'loop.s'
-        src.write_text(LOOP_SRC)
-        m.load(LOOP_AT, m4asm.assemble_module(str(src))[0])
+        for at, text in ((LOOP_AT, PARSE_SRC), (LOAD_AT, LOAD_SRC)):
+            src = tmp_path / f'{at:x}.s'
+            src.write_text(text)
+            m.load(at, m4asm.assemble_module(str(src))[0])
+        m.write(ORDER, bytes(range(RECORDS_A_PATH)))
         m.stub(CONTEXT, lambda m: m.reg('r0', 0x1234))
         m.stub(BLOCK_INFO, self.info)
         m.stub(PARAM_READ, self.param)
@@ -103,6 +189,7 @@ class Unit:
         for fn in (LOCK, UNLOCK, MODEL_GET):
             m.stub(fn)
         m.stub(PARSE, code=bytes.fromhex('5ff800f0') + struct.pack('<I', LOOP_AT | 1))
+        m.stub(RECORDS_LOAD, self.loads, code=bytes.fromhex('5ff800f0') + struct.pack('<I', LOAD_AT | 1))
         # the apply's rest: vpop {d8}; pop.w {r4-r11, pc}
         m.stub(ek.APPLY + 8, self.applied, code=bytes.fromhex('bdec028b bde8f08f'))
 
@@ -125,29 +212,45 @@ class Unit:
         m.write(m.reg('r3'), vals[index])
         m.reg('r0', 0)
 
-    def applied(self, m):
-        assert (m.reg('r0'), m.reg('r1')) == (MODEL, KINDPATH), "the stock function gets its caller's arguments"
-        self.seen.append(m.read(m.reg('r2'), SIZE))
+    def loads(self, m):
+        """A path's records, as the stock's parser left them."""
+        self.parsed[m.reg('r1')] = m.read(m.reg('r2') + 1, RECORDS_A_PATH * SIZE)
+        self.at = m.reg('r2') + 1, m.reg('r1')
 
-    def write(self, *records, armed=True, stream=None):
-        """HX Edit's write of a preset with these records -> [(count, first list's count, values)] as the stock applies them.
-        stream: the preset, else one with the records' blocks, up to 16 on path 1 and the rest on path 2."""
+    def applied(self, m):
+        assert m.reg('r0') == MODEL, "the stock function gets its caller's arguments"
+        at, path = self.at
+        place, off = divmod(m.reg('r2') - at, SIZE)
+        cell = m.u32(m.reg('r1') + 4)
+        assert not off and m.read(m.reg('r1'), 1)[0] == EFFECT and cell >> 4 == path
+        self.seen.append((path, place, cell & 15, m.read(m.reg('r2'), SIZE)))
+
+    def write(self, first, second=(), armed=True, stream=None, own=True, twice=False, order=None):
+        """HX Edit's write of a preset with these records on its two paths -> {(path, which of its records): (count, first list's
+        count, values)}, as the stock applies them last; stream: the preset, where it is not made
+        of them; own: the stock parses it into a buffer of its own, so the preset stays as it is."""
         m = self.m
-        blocks = [(raw[0], struct.unpack_from('<I', raw, 6)[0]) for raw in records]
-        stream = stream or preset(blocks[:16], blocks[16:])
+        stream = stream or preset(first, second)
         m.write(STREAM, stream)
-        m.write(RECORDS, b''.join(records))
-        m.u32(COUNT, len(records))
+        m.write(ORDER, bytes(order or range(RECORDS_A_PATH)))
+        m.u32(TWICE, int(twice))
+        m.u32(LIVE, self.one_path or 0)
         self.seen.clear()
+        self.parsed = {}
         assert m.call(ek.REBUILD if armed else LOOP_AT, STREAM, len(stream)) == 0x55, "the stock function's result comes back"
-        assert len(self.seen) == len(records) and m.read(STREAM, len(stream)) == stream
-        out = []
-        for raw, was in zip(self.seen, records):
-            n = raw[0x10]
+        assert not own or m.read(STREAM, len(stream)) == stream
+        out = {}
+        for path, place, cell, raw in self.seen:
+            was, n = self.parsed[path][place * SIZE:][:SIZE], raw[0x10]
             assert raw[:0x10] == was[:0x10], "the record's head is kept"
             assert raw[0x12 + 5 * n:] == was[0x12 + 5 * n:], 'nothing past the values is written'
-            out.append((n, raw[0x11], [raw[0x12 + 5 * i: 0x17 + 5 * i] for i in range(n)]))
+            got = n, raw[0x11], [raw[0x12 + 5 * i: 0x17 + 5 * i] for i in range(n)]
+            assert out.setdefault((path, PLACES.index(place)), got) == got, 'applied again it is the same'
         return out
+
+    def one(self, *records, **how):
+        """write() of a preset with the records on path 1 -> what each got, in order."""
+        return [got for _, got in sorted(self.write(records, **how).items())]
 
 
 LOOP = values(0.0, 0.0, 1.0, True, -37.0, 0.3)          # Send, Return, Mix, Gate, Thresh, Decay; Trails is its second list
@@ -156,8 +259,20 @@ TRAILS = values(False)
 SHORT = values(-41.0, 0.25, 0.0)
 BLOCKS = {1: (FX_LOOP, LOOP), 2: (NOISE_GATE, GATE)}
 SHORT_LOOP = values(0.0, 0.0, 1.0)
-SAME = preset([(EFFECT, FX_LOOP), (EFFECT, NOISE_GATE)])
 OTHER_MODEL = 122
+NOTHING, LOOPERS = None, lambda pid=504: record(pid, 0, [], LOOPER)
+
+
+def gate(vals=SHORT, pid=NOISE_GATE):
+    return record(pid, 3, vals)
+
+
+def loop(vals=SHORT_LOOP, second=TRAILS):
+    return record(FX_LOOP, 3, vals + second)
+
+
+GOT_LOOP = (7, 6, LOOP + TRAILS)
+GOT_GATE, LEFT_GATE, LEFT_LOOP = (4, 4, GATE), (3, 3, SHORT), (4, 3, SHORT_LOOP + TRAILS)
 
 
 @pytest.fixture(params=CASES, ids=lambda c: f'{c[0]}-{c[1].count(",") + 1}')
@@ -168,61 +283,86 @@ def unit(request, m4emu, tmp_path):
 def test_the_added_knobs_come_back(unit):
     """FX Loop: the gate's knobs go before its second list; Noise Gate: Input SC. A record with every knob stays as it is."""
     u = unit(BLOCKS)
-    assert u.write(record(NOISE_GATE, 3, SHORT), record(FX_LOOP, 3, values(0.0, 0.0, 1.0) + values(True))) == [
-        (4, 4, GATE), (7, 6, LOOP + values(True))]
+    assert u.one(gate(), loop(second=values(True))) == [GOT_GATE, (7, 6, LOOP + values(True))]
     full = values(-6.0, 0.5, 1.0, False)
-    assert u.write(record(NOISE_GATE, 4, full), stream=SAME) == [(4, 4, full)]
+    assert u.one(loop(), record(NOISE_GATE, 4, full)) == [GOT_LOOP, (4, 4, full)]
 
 
-def looks(u, stream):
-    """Whether a preset written gives the Noise Gate's record its added knob."""
-    (n, first, vals), = u.write(record(NOISE_GATE, 3, SHORT), stream=stream)
-    assert (n, first, vals) in ((3, 3, SHORT), (4, 4, GATE))
-    return n == 4
+OTHER = record(OTHER_MODEL, 3, SHORT)
 
 
 @pytest.mark.parametrize('first, second', [
-    ([(EFFECT, OTHER_MODEL), (EFFECT, NOISE_GATE)], []), ([(EFFECT, NOISE_GATE)], []), ([], [(EFFECT, NOISE_GATE)]),
-    ([(EFFECT, FX_LOOP), (EFFECT, NOISE_GATE), (EFFECT, OTHER_MODEL)], []), ([(EFFECT, FX_LOOP), (EFFECT, NOISE_GATE)], [(EFFECT, NOISE_GATE)]),
-    ([(EFFECT, NOISE_GATE)] * 2, []), ([(EFFECT, FX_LOOP), (EFFECT, 0x10000 + NOISE_GATE)], []),
-    ([(LOOPER, FX_LOOP), (LOOPER, NOISE_GATE), (LOOPER, 9)], [])],
+    ([OTHER, gate()], []), ([gate()], []), ([], [gate()]), ([loop(), gate(), OTHER], []), ([loop(), gate()], [gate()]),
+    ([gate(), gate()], []), ([loop(), gate(pid=0x10000 + NOISE_GATE)], []), ([LOOPERS(FX_LOOP), LOOPERS(NOISE_GATE), LOOPERS(9)], [])],
     ids=['another model', 'one less', 'one less, path 2', 'one more', 'one twice', 'one for the other', 'a larger ID', 'no effect'])
 def test_another_preset_takes_nothing(unit, first, second):
     """A preset with other blocks written whole, one of them of a noted model with bit-identical stock values: it keeps its own."""
     u = unit(BLOCKS)
-    assert not looks(u, preset(first, second))
-    assert looks(u, SAME), 'the next write is told apart anew'
+    assert len(u.write(first, second)) == len(first) + len(second)
+    assert all(raw == u.parsed[path][place * SIZE:][:SIZE] for path, place, _, raw in u.seen)
+    assert u.one(loop(), gate()) == [GOT_LOOP, GOT_GATE], 'the next write is told apart anew'
 
 
-@pytest.mark.parametrize('first, second', [([NOISE_GATE, FX_LOOP], []), ([FX_LOOP], [NOISE_GATE]), ([NOISE_GATE], [FX_LOOP]), ([], [FX_LOOP, NOISE_GATE])])
-def test_the_blocks_may_be_anywhere(unit, first, second):
+@pytest.mark.parametrize('first, second', [([gate(), loop()], []), ([loop()], [gate()]), ([gate()], [loop()]), ([], [loop(), gate()]),
+                                           ([NOTHING] * 15 + [gate()], [NOTHING] * 15 + [loop()])])
+@pytest.mark.parametrize('twice', [False, True])
+def test_the_blocks_may_be_anywhere(unit, first, second, twice):
     """A block dragged to another place or to the other path: the preset's models are the same."""
-    assert looks(unit(BLOCKS), preset(*([(EFFECT, pid) for pid in path] for path in (first, second))))
+    got = unit(BLOCKS).write(first, second, twice=twice)
+    assert sorted(got.values()) == sorted([GOT_GATE, GOT_LOOP])
+
+
+SECOND_GATE = values(-41.0, 0.25, 0.0, False)           # the stock values of GATE, another Input SC
+
+
+@pytest.mark.parametrize('order', [range(RECORDS_A_PATH), range(RECORDS_A_PATH - 1, -1, -1)], ids=['up', 'down'])
+@pytest.mark.parametrize('twice', [False, True])
+@pytest.mark.parametrize('a, b', [(1, 21), (1, 11), (21, 31), (3, 5), (18, 38), (11, 21)])
+def test_twins_keep_their_own(unit, a, b, twice, order):
+    """Two blocks of one model with the same stock values and their own added ones (hxtra #488): on two paths, on a path's two rows, in
+    one row. The stock loads path 2 first, and may apply a second row's record at the first row's cell too."""
+    def half(path):
+        return [gate() if path * 20 + place in (a, b) else NOTHING for place in PLACES]
+    for one, other in ((GATE, SECOND_GATE), (SECOND_GATE, GATE)):
+        u = unit({a: (NOISE_GATE, one), b: (NOISE_GATE, other)})
+        got = u.write(half(0), half(1), twice=twice, order=order)
+        assert [got[p // 20, PLACES.index(p % 20)] for p in (a, b)] == [(4, 4, one), (4, 4, other)]
+
+
+def test_a_third_twin_changed_in_the_write_takes_no_note(unit):
+    """The gate whose stock knob HX Edit changed has no note; its column's twin above and the one after it keep theirs."""
+    u = unit({1: (NOISE_GATE, GATE), 11: (NOISE_GATE, GATE), 21: (NOISE_GATE, SECOND_GATE)})
+    new = values(-12.0, 0.25, 0.0)
+    got = u.write([NOTHING] * 8 + [gate(new)], [gate(), gate()], twice=True)
+    assert got == {(0, 8): (3, 3, new), (1, 0): GOT_GATE, (1, 1): GOT_GATE}
 
 
 def test_a_looper_does_not_count(unit):
     """Its record has another form; noted or not, the effects decide."""
-    both = [(EFFECT, FX_LOOP), (EFFECT, NOISE_GATE), (LOOPER, None)]
-    assert looks(unit(BLOCKS), preset(both)) and looks(unit(BLOCKS | {25: (460, values(1.0))}), preset(both))
-    assert not looks(unit(BLOCKS | {25: (460, values(1.0)), 26: (461, values(1.0))}), preset(both))
+    both = [loop(), gate(), LOOPERS()]
+    at = {25: (460, values(1.0))}
+    for blocks, keeps in ((BLOCKS, True), (BLOCKS | at, True), (BLOCKS | at | {26: (461, values(1.0))}, False)):
+        assert unit(blocks).one(*both)[:2] == ([GOT_LOOP, GOT_GATE] if keeps else [LEFT_LOOP, LEFT_GATE])
 
 
 def test_the_records_themselves_in_the_preset(unit):
-    """The stock takes a path as its records' bytes too."""
-    def raw(*pids):
+    """The stock takes a path as its records' bytes too. It changes them where they are, in the preset."""
+    def raw(*records):
         stream = hx_ctl.encode_preset('l6-helix\0', {0: 0, 1: section(1, [])})
-        body = b'\xda\x16\xa9' + section(0, [(EFFECT, pid) for pid in pids], raw=True).encode('latin-1')
+        body = b'\xda\x16\xa9' + section(0, records, raw=True).encode('latin-1')
         at = stream.index(b'\0\0', 61) + 1                # section 0's value
         grown = struct.pack('<12I', *(w + (len(body) - 1 if i > 1 else 0) for i, w in enumerate(struct.unpack_from('<12I', stream, 13))))
         return stream[:13] + grown + stream[61:at] + body + stream[at + 1:]
     u = unit(BLOCKS)
-    assert looks(u, raw(NOISE_GATE, FX_LOOP)) and not looks(u, raw(NOISE_GATE, OTHER_MODEL))
+    assert u.one(stream=raw(gate(), loop()), own=False) == [GOT_GATE, GOT_LOOP]
+    assert u.one(stream=raw(gate(), OTHER), own=False) == [LEFT_GATE, LEFT_GATE]
 
 
 def test_a_preset_it_cannot_read_takes_nothing(unit):
     u = unit(BLOCKS)
-    assert not looks(u, preset([(EFFECT, FX_LOOP), (EFFECT, NOISE_GATE)], magic='l6-helix'))
-    assert not looks(u, hx_ctl.encode_preset('l6-helix\0', {0: 'no path', 1: section(1, [])}))
+    assert u.write([loop(), gate()], stream=preset([loop(), gate()], magic='l6-helix')) in ({}, {(0, 0): LEFT_LOOP, (0, 1): LEFT_GATE})
+    got = u.write([], stream=hx_ctl.encode_preset('l6-helix\0', {0: 'no path', 1: section(1, [loop(), gate()])}))
+    assert got == {(1, 0): LEFT_LOOP, (1, 1): LEFT_GATE}
 
 
 @pytest.mark.parametrize('live', [0, 1])
@@ -231,9 +371,8 @@ def test_with_one_path_a_preset(unit, live):
     here, there = 20 * live + 1, 21 - 20 * live
     u = unit({here: (NOISE_GATE, GATE), there: (FX_LOOP, LOOP)})
     u.one_path = live
-    assert looks(u, preset([(EFFECT, NOISE_GATE)], [(EFFECT, OTHER_MODEL)]))
-    assert not looks(u, preset([(EFFECT, NOISE_GATE), (EFFECT, FX_LOOP)]))
-    assert u.write(record(FX_LOOP, 3, SHORT_LOOP), stream=preset([(EFFECT, NOISE_GATE)])) == [(3, 3, SHORT_LOOP)]
+    assert u.write([gate()], [OTHER]) == {(live, 0): GOT_GATE}
+    assert u.write([gate(), loop()]) == {(live, 0): LEFT_GATE, (live, 1): LEFT_LOOP}
 
 
 @pytest.mark.parametrize('name', ['stock', 'unbound'])
@@ -241,25 +380,22 @@ def test_the_stock_applies_the_short_record(m4emu, tmp_path, name):
     e0 = fi.entry0(name)
     m = machine(m4emu, e0)
     assert m.read(ek.APPLY, 8) == ek.JUMPS[1][1] and m.read(ek.REBUILD, 8) == ek.JUMPS[0][1]
-    u = Unit(m4emu, e0, tmp_path, BLOCKS)
-    assert u.write(record(NOISE_GATE, 3, SHORT)) == [(3, 3, SHORT)]
+    assert Unit(m4emu, e0, tmp_path, BLOCKS).one(loop(), gate()) == [LEFT_LOOP, LEFT_GATE]
 
 
 def test_a_record_no_note_holds_is_left_alone(unit):
-    u = unit(BLOCKS)
-    other, wrong = values(-12.0, 0.25, 0.0), values(-6.0, 0.0, 1.0) + TRAILS
-    assert u.write(record(NOISE_GATE, 3, other), record(FX_LOOP, 3, wrong), record(NOISE_GATE, 3, SHORT, kind=1),
-                   record(122, 3, SHORT), record(-1, 3, SHORT), record(0x10000 + NOISE_GATE, 3, SHORT),
-                   record(NOISE_GATE, 3, SHORT), record(NOISE_GATE, 3, SHORT), stream=SAME) == [
-        (3, 3, other), (4, 3, wrong)] + [(3, 3, SHORT)] * 4 + [(4, 4, GATE), (3, 3, SHORT)], 'a noted block serves one record'
+    """Its stock values are not the noted ones: another block's, or changed in the write. The other gate has its own note still."""
+    u = unit(BLOCKS | {21: (NOISE_GATE, GATE)})
+    other, wrong = values(-12.0, 0.25, 0.0), values(-6.0, 0.0, 1.0)
+    assert u.one(gate(other), loop(wrong), gate()) == [(3, 3, other), (4, 3, wrong + TRAILS), GOT_GATE]
 
 
 def test_nothing_without_the_whole_preset_write(unit):
     """A preset load applies its records through the same function: before a write and after one they stay as they are."""
     u = unit(BLOCKS)
-    assert u.write(record(NOISE_GATE, 3, SHORT), armed=False) == [(3, 3, SHORT)]
-    assert u.write(record(FX_LOOP, 3, SHORT_LOOP + TRAILS), stream=SAME) == [(7, 6, LOOP + TRAILS)]
-    assert u.write(record(NOISE_GATE, 3, SHORT), armed=False) == [(3, 3, SHORT)]
+    assert u.one(loop(), gate(), armed=False) == [LEFT_LOOP, LEFT_GATE]
+    assert u.one(loop(), gate()) == [GOT_LOOP, GOT_GATE]
+    assert u.one(loop(), gate(), armed=False) == [LEFT_LOOP, LEFT_GATE]
 
 
 def test_every_position_of_both_paths_is_noted(unit):
@@ -267,18 +403,19 @@ def test_every_position_of_both_paths_is_noted(unit):
     positions = [p + 10 * row for row in range(4) for p in range(1, 9)]
     blocks = {p: (NOISE_GATE, values(-float(p), 0.25, 0.0, p % 2 == 1) + values(float(p))) for p in positions}
     u = unit(blocks)
-    got = u.write(*(record(NOISE_GATE, 3, blocks[p][1][:3]) for p in reversed(positions)))
+    back = [gate(blocks[p][1][:3]) for p in reversed(positions)]
+    got = [v for _, v in sorted(u.write(back[:16], back[16:]).items())]
     assert [r[1] for r in u.m.calls(BLOCK_INFO)] == positions and len(positions) == NOTES
     assert got == [(5, 5, blocks[p][1]) for p in reversed(positions)]
 
 
 def test_a_second_write_notes_the_blocks_again(unit):
     u = unit(BLOCKS)
-    u.write(record(NOISE_GATE, 3, SHORT), stream=SAME)
-    u.blocks = {35: (NOISE_GATE, values(-9.0, 0.1, 0.0, False))}
-    theirs = SHORT_LOOP + TRAILS
-    assert u.write(record(NOISE_GATE, 3, values(-9.0, 0.1, 0.0)), record(FX_LOOP, 3, theirs), stream=preset([(EFFECT, NOISE_GATE)])) == [
-        (4, 4, values(-9.0, 0.1, 0.0, False)), (4, 3, theirs)]
+    assert u.one(loop(), gate()) == [GOT_LOOP, GOT_GATE]
+    quiet = values(-9.0, 0.1, 0.0)
+    u.blocks = {35: (NOISE_GATE, quiet + values(False))}
+    assert u.one(gate(quiet)) == [(4, 4, quiet + values(False))]
+    assert u.one(loop(), gate(quiet)) == [LEFT_LOOP, (3, 3, quiet)]
 
 
 DELAY = values(0.375, 0.48, True, 0.28, 0.2, 0.0, 1.0, 0.272, 0.1, 3.0, 5.0, True)     # a delay's twelve; Trails is its second list
@@ -290,7 +427,7 @@ def test_a_read_that_goes_on_past_the_first_list_is_not_noted(unit):
     the loader drops the whole preset over the value put in. A block beside it still gets its added knobs."""
     u = unit({3: (DELAY_ID, DELAY, values(False)), 24: (FX_LOOP, LOOP, TRAILS)})
     theirs = DELAY + values(False)
-    assert u.write(record(DELAY_ID, 12, theirs), record(FX_LOOP, 3, SHORT_LOOP + values(True))) == [
+    assert u.one(record(DELAY_ID, 12, theirs), loop(second=values(True))) == [
         (13, 12, theirs), (7, 6, LOOP + values(True))]
     assert len(u.m.calls(PARAM_READ)) == 12 + 6, 'as many reads as the infos count'
 
@@ -298,7 +435,7 @@ def test_a_read_that_goes_on_past_the_first_list_is_not_noted(unit):
 def test_a_read_that_fails_before_the_infos_count_ends_the_note(unit):
     u = unit({1: (NOISE_GATE, GATE)})
     u.counts[1] = 9
-    assert u.write(record(NOISE_GATE, 3, SHORT)) == [(4, 4, GATE)]
+    assert u.one(gate()) == [GOT_GATE]
     assert len(u.m.calls(PARAM_READ)) == 5
 
 
@@ -310,7 +447,7 @@ def test_a_record_grows_to_its_most_values_and_no_further(unit, extra, grows):
     u = unit({38: (NOISE_GATE, long)})
     second = values(*[100.0 + i for i in range(extra)])
     want = (MOST, FIRST, long[:FIRST] + second) if grows else (3 + extra, 3, long[:3] + second)
-    assert u.write(record(NOISE_GATE, 3, long[:3] + second)) == [want]
+    assert u.one(record(NOISE_GATE, 3, long[:3] + second)) == [want]
     assert len(u.m.calls(PARAM_READ)) == FIRST
 
 

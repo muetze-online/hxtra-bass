@@ -7,13 +7,14 @@ their defaults. No setting. Both bases; it does nothing where no model has an ad
 
 src/m4/floor/floor_edit_keep.s notes each block's first list of values before that write (editor command 0x15, parsed by
 0x28104584) rebuilds the preset, and puts the missing ones into the record of the block whose values it holds. Before that it reads
-the preset about to come in, with the stock parser: only one with the very effects of the present one, wherever they stand now,
-takes the notes. Another preset that HX Edit loads keeps the values it has, also where a block of it has the same model with the
+the preset about to come in, with the stock parser, and gives each cell its note, in the cells' order, so two blocks of one model
+with the same stock values keep their own, also one on each path (2027-01-02; the stock loads path 2 first). Only a preset with the
+very effects of the present one, wherever they stand now, takes the notes. Another preset that HX Edit loads keeps the values it has, also where a block of it has the same model with the
 same stock values. Unlike the Stomp's it notes 32 blocks (the Floor's two paths of two rows of eight, positions 1..8, 11..18,
 21..28, 31..38), and a record grows to 27 values, not 48: past them, at +0x99, the record has its second model's values (an
 Amp+Cab's cab).
 
-The module goes behind segment 0 (patch_floor_mirror.add_code), which is SRAM and takes the notes with it (3 968 B of its size). A bl from the
+The module goes behind segment 0 (patch_floor_mirror.add_code), which is SRAM and takes the notes with it (4 008 B of its size). A bl from the
 app does not reach there, so the two functions it runs before, REBUILD (its one caller is command 0x15's parse) and APPLY, get an
 8-byte jump at their entry; the module has the bytes it replaces. DI Blend jumps at APPLY too (tools/patch_floor_diblend.py
 db_entry): where its jump is, the module goes on to that one's target, so the features are laid over in the order DI Blend, Edit Keep.
@@ -33,7 +34,7 @@ SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 
 # Device block: Helix Floor 3.80.0, Entry 0
 REBUILD_CALL, REBUILD = 0x28104598, 0x28106acc  # in 0x28104584 (editor command 0x15's parse): its call of the rebuild
-APPLY = 0x28144f50                              # (model, &{kind, path}, record)
+APPLY = 0x28144f50                              # (model, &{kind, cell}, record)
 JUMPS = (                                       # (function, its first 8 bytes, the module's entry)
     (REBUILD, bytes.fromhex('10b5 82b0 0446 0191'), 'ek_rebuild'),     # push {r4, lr}; sub sp, #8; mov r4, r0; str r1, [sp, #4]
     (APPLY, bytes.fromhex('2de9 f04f 2ded 028b'), 'ek_record'),        # push.w {r4-r11, lr}; vpush {d8}

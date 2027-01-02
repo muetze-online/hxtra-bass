@@ -104,9 +104,9 @@ NEEDS = {
     'virtual': dict(m4=2_100),
     # Label Color (patch_floor_label_color): the settings' half behind segment 0 of Entry 0; measured 2027-01-02 on both bases
     'label_color': dict(m4=148),
-    # Edit Keep (patch_floor_edit_keep): its code and its 32 notes (3 968 B) behind segment 0 of Entry 0; measured 2026-12-31 on
-    # both bases
-    'edit_keep': dict(m4=4_808),
+    # Edit Keep (patch_floor_edit_keep): its code and its 32 notes (4 008 B with their cells) behind segment 0 of Entry 0;
+    # measured 2027-01-02 on both bases
+    'edit_keep': dict(m4=5_004),
     # the preset store's repair (patch_floor_store_repair): its code behind segment 0 of Entry 0; measured 2026-12-30
     'store_repair': dict(m4=132),
     # the update screen's check (patch_floor_update_screen): its code behind segment 0 of Entry 0; measured 2026-12-30

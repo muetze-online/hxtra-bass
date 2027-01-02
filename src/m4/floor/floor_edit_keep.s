@@ -10,13 +10,17 @@
 @ where the list ends (docs/research/features/edit-keep.md): a note one value longer than the list makes a whole record look
 @ short, and the loader drops the preset over the value put in. At an empty position the block's read gives 0 all the same, with
 @ the model -1.
-@ ek_record, at the entry of 0x28144f50(model, &{kind, path}, record), which applies one block's record: ek_apply, then the stock, or
+@ ek_record, at the entry of 0x28144f50(model, &{kind, cell}, record), which applies one block's record: ek_apply, then the stock, or
 @ the feature's entry whose jump was there before (NEXT, set by the patch tool).
-@ ek_apply: while armed, an effect's record (type 6: the model's preset ID at +6, its values' count at +0x10, its first list's at
-@ +0x11, the values as {u8 type, u32 value} from +0x12) whose first list is shorter than the one noted for the same model gets
-@ the noted values past its own put in, its second list moved up, and both counts raised. Each noted block serves one record: the
-@ one whose values it holds as far as the record's first list goes, so two blocks of one model keep their own values when they
-@ trade places. A record no note holds is left alone.
+@ ek_plan, for each effect's record (type 6: the model's preset ID at +6, its values' count at +0x10, its first list's at +0x11, the
+@ values as {u8 type, u32 value} from +0x12) of the preset about to come in, in the cells' order (path 1's rows, then path 2's): the
+@ record's cell gets the first note of its model that no cell has yet and whose values are the record's as far as the record's
+@ first list goes. So a block keeps its own values wherever it went, and blocks of one model with the same stock values keep theirs
+@ in their order. The stock loads path 2 first: taking the notes as the records came gave path 2's block the added knobs of its
+@ twin on path 1, and the other way round (hxtra #488, found on the HX Stomp; by-cell notes after hxtra #551, julianoAffonso).
+@ A record no note holds gets none and is left alone.
+@ ek_apply: while armed, a record whose first list is shorter than its cell's note gets the noted values past its own put in, its
+@ second list moved up, and both counts raised.
 @ ek_match: the notes hold only for a preset with the same blocks, moved: unless its effects' models are the noted ones, each as
 @ often, it disarms, and another preset written whole keeps its own values. The other blocks of the looper's kind (type 7) may be
 @ noted or not. The Floor parses and loads its paths one after the other (0x280fdeb4, path 2 first), so unlike the Stomp's it
@@ -42,7 +46,10 @@
 .equ APPLY_REST, 0x28144f59         @ the record's apply past its first 8 bytes
 .equ FIRST, 24                      @ the most values of a first list noted: an added knob past them keeps its default
 .equ NOTE, 4 + 5 * FIRST            @ a note: u16 the preset ID, u8 its first list's count, u8 used, the values
-.equ NOTES, 32
+.equ NOTES, 32                      @ a note for each cell
+.equ PLACES, 20                     @ a path's records
+.equ NONE, 0xff
+.equ LIVE, 0x34                     @ in ek_match's frame: with one path a preset the path that plays, else 0
 .equ MOST, 27                       @ the most values a record may hold after the change: its second model's starts at +0x99
 
 .global ek_rebuild, ek_record
@@ -179,6 +186,13 @@ ek_match:
     CALL OFFSETS
     cmp r0, #0
     bne 8f
+    str r0, [sp, #LIVE]
+    adr.w r3, ek_cells              @ no cell has a note yet
+    movs r1, #NONE
+    movs r2, #NOTES
+15: strb r1, [r3], #1
+    subs r2, #1
+    bne 15b
     movs r5, #0                     @ effects
     movs r6, #0                     @ the looper's kind
     movs r7, #0                     @ the path
@@ -188,6 +202,9 @@ ek_match:
     CALL THE_PATH
     adr.w r3, ek_notes              @ the other path's notes go
     cmp r0, #0
+    it ne
+    movne r0, #1
+    str r0, [sp, #LIVE]             @ the path the preset's first goes to
     it eq
     addeq r3, #NOTE * NOTES / 2
     movs r1, #0
@@ -227,7 +244,11 @@ ek_match:
     cmp r0, #1
     beq 8f
 3:  add.w r11, r11, #1
-    movs r2, #20
+    ldr r0, [sp, #LIVE]
+    add r0, r7
+    adr.w r3, ek_records            @ the stock applies the records from there
+    str.w r11, [r3, r0, lsl #2]
+    movs r2, #PLACES
 4:  ldrb.w r0, [r11]
     cmp r0, #7
     it eq
@@ -249,6 +270,7 @@ ek_match:
     bne 10f
     movs r0, #1
     strb r0, [r3, #3]
+    bl ek_plan
     b 6f
 10: adds r3, #NOTE
     subs r1, #1
@@ -277,17 +299,64 @@ ek_match:
     cmp r1, r5
     beq 13f
 8:  bl ek_disarm
-13: adr.w r3, ek_notes              @ ek_apply takes the notes anew, by their values
-    movs r2, #NOTES
-    movs r1, #0
-14: strb r1, [r3, #3]
-    adds r3, #NOTE
-    subs r2, #1
-    bne 14b
-    add sp, #0x3c
+13: add sp, #0x3c
     pop {r4-r11, pc}
 
-@ ek_apply(model, &{kind, path}, record): (clobbers r0-r3, r12)
+@ ek_plan: r11 an effect's record of the preset coming in, PLACES - r2 its place in its path, r7 + [sp, #LIVE] the path: its cell
+@ gets the first note of its model that no cell has yet and whose values are the record's as far as the record's first list goes.
+@ (keeps all but r0, r1, r3, r12)
+.thumb_func
+ek_plan:
+    ldr r0, [sp, #LIVE]
+    add r0, r7
+    push {r2, r4-r8, lr}
+    rsb r4, r2, #PLACES             @ 1..8 the first row's, 11..18 the second's
+    subs r4, #1
+    cmp r4, #8
+    blo 1f
+    subs r4, #2
+    cmp r4, #8
+    blo 9f                          @ no block's place
+    cmp r4, #16
+    bhs 9f
+1:  add r4, r4, r0, lsl #4          @ the cell
+    ldrh.w r5, [r11, #6]
+    ldrb.w r6, [r11, #0x11]         @ the record's first list's count
+    add r7, r6, r6, lsl #2          @ its bytes
+    adr.w r8, ek_notes
+    movs r2, #0                     @ the note's number
+2:  ldrh.w r0, [r8]
+    cmp r0, r5
+    bne 4f
+    ldrb.w r0, [r8, #2]
+    cmp r0, r6
+    blo 4f
+    adr.w r3, ek_cells              @ another cell's?
+    movs r1, #NOTES
+5:  ldrb r0, [r3], #1
+    cmp r0, r2
+    beq 4f
+    subs r1, #1
+    bne 5b
+3:  cmp r1, r7
+    bhs 6f
+    add.w r3, r11, r1
+    ldrb.w r12, [r3, #0x12]
+    add.w r3, r8, r1
+    ldrb r0, [r3, #4]
+    adds r1, #1
+    cmp r0, r12
+    beq 3b
+4:  add.w r8, r8, #NOTE
+    adds r2, #1
+    cmp r2, #NOTES
+    blo 2b
+    b 9f
+6:  adr.w r3, ek_cells
+    strb r2, [r3, r4]
+9:  pop {r2, r4-r8, pc}
+
+@ ek_apply(model, &{u8 kind, u32 cell}, record): (clobbers r0-r3, r12)
 .thumb_func
 ek_apply:
     adr.w r3, ek_armed
@@ -299,42 +368,41 @@ ek_apply:
     cmp r3, #6
     it ne
     bxne lr
+    ldrb r3, [r1]
+    cmp r3, #6                      @ an effect's cell: 0..15 path 1's two rows, 16..31 path 2's
+    it ne
+    bxne lr
+    ldr r3, [r1, #4]
+    cmp r3, #NOTES
+    it hs
+    bxhs lr
+    and r0, r3, #15                 @ its place in the path
+    cmp r0, #8
+    ite lo
+    addlo r0, #1
+    addhs r0, #3
+    movw r1, #RECORD
+    mul r0, r0, r1
+    adr.w r12, ek_records
+    lsrs r1, r3, #4
+    ldr.w r1, [r12, r1, lsl #2]
+    add r0, r1
+    cmp r0, r2                      @ the preset's record of this cell, the one its note was given to: the stock applies a second
+    it ne                           @ row's record at its column's first-row cell too, inside its own apply (0x28144bc0)
+    bxne lr
+    adr.w r1, ek_cells
+    ldrb r1, [r1, r3]
+    cmp r1, #NONE
+    it eq
+    bxeq lr
     push {r4-r8, lr}
-    ldrb r0, [r2, #6]               @ the preset ID, unaligned
-    ldrb r1, [r2, #7]
-    orr r0, r0, r1, lsl #8
-    ldrb r1, [r2, #8]
-    ldrb r3, [r2, #9]
-    orrs r1, r3
-    bne 9f                          @ no model, or not one a note holds
-    ldrb r6, [r2, #0x11]            @ the record's first list's count
-    add r7, r6, r6, lsl #2          @ its bytes
-    adr.w r4, ek_notes              @ an unused note of the model holding the record's values, as far as its first list goes
-    movs r5, #NOTES
-1:  ldrh r1, [r4]
-    cmp r1, r0
-    bne 2f
-    ldrb r1, [r4, #3]
-    cbnz r1, 2f
-    ldrb r1, [r4, #2]
-    cmp r1, r6
-    blo 2f
-    movs r1, #0
-7:  cmp r1, r7
-    bhs 3f
-    add r3, r2, r1
-    ldrb.w r12, [r3, #0x12]
-    add r3, r4, r1
-    ldrb r3, [r3, #4]
-    adds r1, #1
-    cmp r3, r12
-    beq 7b
-2:  adds r4, #NOTE
-    subs r5, #1
-    bne 1b
-    b 9f
-3:  movs r1, #1
-    strb r1, [r4, #3]               @ used, whether it gives values or not
+    movs r0, #NOTE
+    adr.w r4, ek_notes
+    mla r4, r1, r0, r4              @ the cell's note
+    ldrh.w r0, [r2, #6]
+    ldrh r1, [r4]
+    cmp r0, r1
+    bne 9f
     ldrb r5, [r2, #0x10]            @ the record's values
     ldrb r6, [r2, #0x11]            @ its first list's
     ldrb r7, [r4, #2]               @ the noted first list's
@@ -373,6 +441,10 @@ ek_apply:
 ek_armed:
     .byte 0
 .balign 4
+ek_records:                         @ for each path, where its records start
+    .space 8
+ek_cells:                           @ for each cell, the number of the note its record takes values from, or NONE
+    .space NOTES, NONE
 ek_notes:
     .space NOTE * NOTES
 .balign 4
