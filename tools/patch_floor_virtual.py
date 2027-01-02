@@ -26,7 +26,9 @@ import floor_setting_ids as ids
 import kit_patch_amp as kp
 import l6ia
 import m4asm
+from features import label_color
 from patch_floor_mirror import add_code, jump, offset
+from patch_floor_preset_color import COLOURS
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src', 'm4', 'floor', 'floor_virtual.s')
 
@@ -48,8 +50,9 @@ IO_SETTINGS = ((ids.field('io_meter.show')[0], b'I/O Meter\nSource', (b'Off', b'
 AUTO_GAIN = ((ids.field('auto_gain.switch')[0], b'Dist Mix\nAuto-Gain', (b'Off', b'On'), 0),)
 EXP = (b'Off', b'EXP 1', b'EXP 2', b'EXP 3', b'Auto')
 EXP_SETTINGS = ((ids.field('exp_display.upper')[0], b'Home EXP\nUpper', EXP, 0), (ids.field('exp_display.lower')[0], b'Home EXP\nLower', EXP, 0))
+LABEL = ((ids.field('label_color.color')[0], b'Label\nColor', tuple(COLOURS[i] for i in label_color.PALETTE), 0),)      # Turquoise first
 SETTINGS = {'auto_gain': AUTO_GAIN, 'bpm': BPM, 'long_press': HOLDS + FUNCTIONS + HOLD_TIME, 'looper': LOOPER, 'io_meter': IO_SETTINGS,
-            'exp_display': EXP_SETTINGS,
+            'exp_display': EXP_SETTINGS, 'label_color': LABEL,
             'virtual_test': TEST_SETTINGS}      # feature -> ((virtual ID, label, choices or highest value, default), ...)
 
 # Device block: Helix Floor 3.80.0, Entry 0

@@ -66,7 +66,7 @@ FOOTSWITCHES, EXP_PEDALS, DISPLAYS = 3, 4, 5
 BEHIND = {                                      # the pages behind a stock category's own: IDs (at most six)
     FOOTSWITCHES: (tuple(s[0] for s in vs.HOLDS[:5] + vs.HOLD_TIME), tuple(s[0] for s in vs.HOLDS[5:]), tuple(s[0] for s in vs.FUNCTIONS)),
     EXP_PEDALS: (tuple(s[0] for s in vs.EXP_SETTINGS),),
-    DISPLAYS: (tuple(s[0] for s in bl.SETTINGS), (*(s[0] for s in vs.BPM), tc.ID, *(s[0] for s in pc.SETTINGS)),
+    DISPLAYS: (tuple(s[0] for s in (*bl.SETTINGS, *vs.LABEL)), (*(s[0] for s in vs.BPM), tc.ID, *(s[0] for s in pc.SETTINGS)),
                tuple(s[0] for s in gr.SETTINGS + dm.SETTINGS + vs.IO_SETTINGS)),
 }
 PER_PAGE, TITLE_MAX, CHOICE = 6, 63, 16         # knobs a page; the title's buffer less its NUL; a value text's field with its NUL
@@ -74,7 +74,7 @@ PER_PAGE, TITLE_MAX, CHOICE = 6, 63, 16         # knobs a page; the title's buff
 # Device block: Helix Floor 3.80.0, Entry 0
 EMPTY = 0x17e
 LABELS, LABEL_LEN = tc.LABELS, tc.LABEL_LEN
-SPARE = (*range(58, 61), 63, 74, *range(118, 126), *range(129, 133))     # main-store IDs with no stock label, reader or writer
+SPARE = (*range(58, 61), 63, 74, *range(118, 126), 129, 131, 132)     # main-store IDs with no stock label, reader or writer
 TABLES = (0x280c3e2c, 0x280c3e8c, 0x280c3e5c, 0x280c3e20, 0x280c3e14, 0x280c3e08)   # the stock categories' page tables (u16, 6 a page)
 TABLE_REFS = {                                  # the literals that name BEHIND's: the slot's ID, a knob's press, its turn
     FOOTSWITCHES: (0x280c2d6c, 0x280c382c, 0x280c3d0c), EXP_PEDALS: (0x280c2d70, 0x280c3830, 0x280c3d08),

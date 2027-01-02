@@ -1,19 +1,21 @@
-@ LoXtra: HX Unbound Floor's m4/floor_dsp_meter.s (github.com/Suddl3/hx-unbound-floor, helix-floor/floor/m4, commit 9a20bfccab9d,
-@ GPL-3.0) unchanged below these lines, for tools/patch_floor_dsp_meter.py (feature dsp_meter, stock base).
+@ LoXtra: from HX Unbound Floor's m4/floor_dsp_meter.s (github.com/Suddl3/hx-unbound-floor, helix-floor/floor/m4, commit
+@ 9a20bfccab9d, GPL-3.0), for tools/patch_floor_dsp_meter.py (feature dsp_meter). Changed here: the texts are in the firmware's own font
+@ (Unbound draws 3 x 5 cells of 2 pixels), DSP Meter / Blocks counts Off, On (Unbound: On, Off), and one record of the labels serves
+@ both framebuffers (dm_track).
 @
 @ floor_dsp_meter.s - Helix Floor DSP meter, ported from HXtra's dsp_meter.s (wisemandenny/hxtra, GPL-3.0).
 @ The home view shows each block's DSP cost in whole per cent under its icon, in grey, and each path's blocks' sum against
 @ what blocks may use on its DSP (90% less the firmware's fixed 15%) as "P1 used/75" and "P2 used/75", in white, in the
 @ title bar left of the snapshot icon (the paths' own ends move with the layout: a full path 2 lifts its output), or as
 @ "Pn" and a bar (green, yellow, red). Global Settings > Preferences page 2 sets them: DSP Meter / Blocks (Off/On, ID 74)
-@ and DSP Meter / Paths (Off/Numbers/Meters, ID 122); dm_text gives their value strings.
+@ and DSP Meter / Paths (Off/Meters/Numbers, ID 122); dm_text gives their value strings.
 @ The costs are the firmware's own declared ones (hundredths of a per cent), not measured load.
 @
 @ dm_paint takes the home view's paint function pointer (the literal 0x2809372c, which the boot registers at 0x28093592):
 @ it wipes (black) the labels that changed or went, runs the stock paint, which draws over the wipes whatever its own
 @ changes put there (a moved path line, an icon), then draws every label into the same frame. The Floor's frame is
-@ 800 x 480 RGB555, two buffers drawn in turn; the labels live outside every widget, so each buffer keeps the labels it
-@ got (dm_track).
+@ 800 x 480 RGB555, two buffers drawn in turn; the labels live outside every widget. After every paint the render task copies
+@ the painted buffer into the other one, so one record of the labels (dm_track) is right for both.
 @
 @ Home view (0x2818c21c): path p's 16 block slots are image widgets at view + 0x64 + 0x4c0 p + 0x4c k (k 0..7 row A,
 @ 8..15 row B, as the layout 0x280d38a0 places them); block record 16 p + k in the DSP model (the ID map 0x2813dfc2).
@@ -50,36 +52,41 @@
 .equ WLOCK, 0x2808ee39              @ the widget lock (0x28178e6c), never held with the DSP model's
 .equ WUNLOCK, 0x2808ee45
 .equ FB0, 0x285a3f50                @ the first framebuffer; the second is 0xbb800 on
+.equ TEXT, 0x2808c761               @ (frame, text, its size, x, y, font, 0xRRGGBB, anchor, 1: only the glyphs' pixels, not the cell's black)
+.equ TEXT_SIZE, 0x2808c4d1          @ (out {width, height}, text, its size, font); takes no lock
 .equ SLOTS, 0x64
 .equ PATH_SLOTS, 0x4c0
 .equ WIDGET, 0x4c
 .equ W, 800
 .equ H, 480
 .equ BUDGET, 75                     @ per cent of a DSP blocks may use: the limit 9000 less the fixed 1500, in hundredths
-.equ SCALE, 2                       @ a glyph is 3 x 5 cells of SCALE pixels, a cell's gap between glyphs
-.equ ADV, 4 * SCALE
-.equ TALL, 5 * SCALE
-.equ GAP, 6                         @ between an icon's bottom and its label (the selection frame is outside the icon)
-.equ GREY, 0x6318                   @ RGB555 (24, 24, 24)
-.equ WHITE, 0x7fff
-.equ TOTAL_WIDE, 9 * ADV - SCALE   @ "P2 999/75"
+.equ FONT, 0                        @ 10_regularFont: cells of 23 rows, the digits in rows 2..17, '/' in 1..18
+.equ INK, 2
+.equ INK_H, 16
+.equ GAP, 4                         @ between an icon's bottom and its label's digits: with a path split the next icon is 24 rows on
+.equ PAD, 2                         @ black beside a cost: a split path's connecting line (LINE) has a gap there
+.equ LINE, 125                      @ the three rows that line may have between a path's two rows, path 1's ...
+.equ LINE_STEP, 144                 @ ... and path 2's
+.equ GREY, 0xc0c0c0
+.equ WHITE, 0xffffff
+.equ TOTAL_WIDE, 97                 @ "P2  999/75"
 .equ TOTAL_RIGHT1, 736              @ P2 right-aligned here, the snapshot icon from x ~745
 .equ TOTAL_RIGHT0, TOTAL_RIGHT1 - TOTAL_WIDE - 16
-.equ TOTAL_TOP, 24                  @ centred on the title bar's icon (y ~12..46); a 16-character name ends near x 530
-.equ NTRACK, 34                     @ 32 block labels and 2 totals a buffer
-.equ VALID, 0x80000000              @ a label: value | left << 10 | top << 20 | PATH2 | TOTAL | VALID
+.equ TOTAL_TOP, 19                  @ the digits in rows 21..36, centred on the snapshot icon (13..44); a 16-character name ends near x 530
+.equ NTRACK, 34                     @ 32 block labels and 2 totals
+.equ VALID, 0x80000000              @ a label: value | its text's left << 10 | top << 20 | PATH2 | TOTAL | VALID
 .equ TOTAL, 0x40000000
 .equ PATH2, 0x20000000
 .equ METER, 0x200                  @ a total's value bit 9: drawn as "Pn" and a bar (value then 0..511)
-.equ BAR_X, 20                      @ the bar after "Pn"
+.equ BAR_X, 26                      @ the bar after "Pn"
+.equ BAR_Y, 5                       @ its first row below the text's top
 .equ BAR_W, 50
+.equ BAR_H, 10
+.equ METER_WIDE, BAR_X + BAR_W
 .equ GREEN, 0x0300                  @ RGB555 (0, 24, 0): up to 60% of the 75
 .equ YELLOW, 0x7f00                 @ (31, 24, 0): to 90%
 .equ RED, 0x7c00                    @ (31, 0, 0)
 .equ EDGE, 0x4210                   @ (16, 16, 16)
-.equ G_SLASH, 10                    @ glyphs past the digits
-.equ G_P, 11
-.equ G_SPACE, 12
 
 .thumb_func
 dm_paint:                           @ r0 the frame, r1 the home view
@@ -95,8 +102,9 @@ dm_paint:                           @ r0 the frame, r1 the home view
     cmp r0, #0
     blt dm_cfg_paths
     ldr r0, [sp, #132]
-    clz r0, r0
-    lsrs r0, r0, #5                 @ 1 only for a value of 0: 0 = On, 1 = Off (the setting's stock default 1 makes the labels Off)
+    cmp r0, #0                      @ 0 = Off, 1 = On, the setting's stock default
+    it ne
+    movne r0, #1
     strb r0, [r6]
 dm_cfg_paths:
     movs r0, #ID_PATHS
@@ -140,13 +148,9 @@ dm_costed:
     ldr r3, =WLOCK
     blx r3
     adr.w r9, dm_track
-    ldr r3, =FB0
-    cmp r4, r3
-    it ne
-    addne r9, r9, #(NTRACK * 4)
     movs r6, #0                     @ i: 16 p + k, then 32 + p for the totals
 dm_item:
-    movs r10, #0                    @ the label this buffer should have
+    movs r10, #0                    @ the label the screen should have
     cmp r6, #32
     bhs dm_total
     adr.w r0, dm_cfg
@@ -178,26 +182,24 @@ dm_item:
     mul r0, r0, r2
     ldr r3, [r8, #0xc]
     sub.w r3, r3, r0, asr #1
-    add.w r3, r3, r2, asr #1        @ the icon's centre x
+    add.w r7, r3, r2, asr #1        @ the icon's centre x
     ldr r2, [r8, #0x18]
     mul r1, r1, r2
     ldr r0, [r8, #0x10]
     sub.w r0, r0, r1, asr #1
     add r0, r2
-    add.w r8, r0, #GAP              @ the label's top
+    add.w r8, r0, #(GAP - INK)      @ the text's top
     mov r0, r11
-    bl ndigits
-    lsls r0, r0, #3
-    subs r0, #SCALE                 @ its width
-    sub.w r3, r3, r0, asr #1        @ its left
-    cmp r3, #0
+    bl wide
+    sub.w r3, r7, r0, asr #1        @ its left
+    cmp r3, #(PAD + 1)
     blt dm_place
     add r0, r3
-    cmp.w r0, #W
+    cmp.w r0, #(W - PAD - 2)
     bgt dm_place
     cmp.w r8, #0
     blt dm_place
-    add.w r0, r8, #TALL
+    add.w r0, r8, #(INK + INK_H)
     cmp.w r0, #H
     bgt dm_place
     orr.w r10, r11, r3, lsl #10
@@ -236,18 +238,18 @@ dm_summed:
     it hi
     movhi r11, #0xff
     orr r11, r11, #METER
-    movs r0, #TOTAL_WIDE
+    movs r0, #METER_WIDE
     b dm_wide
 dm_numbers:
-    movw r0, #999
+    movw r0, #(METER - 1)           @ no more: bit 9 says it is a meter
     cmp r11, r0
     it hi
     movhi r11, r0
-    mov r0, r11
-    bl ndigits
-    adds r0, #6                     @ "Pn " and "/75"
-    lsls r0, r0, #3
-    subs r0, #SCALE
+    orr r0, r11, #TOTAL
+    cmp r6, #32
+    it ne
+    orrne r0, r0, #PATH2
+    bl wide
 dm_wide:
     cmp r6, #32
     ite eq
@@ -317,125 +319,151 @@ cost_none:
     mvn r0, #0
     bx lr
 
-ndigits:                            @ r0 a number 0..999 -> r0 how many digits
-    cmp r0, #100
-    bhs nd3
-    cmp r0, #10
-    ite hs
-    movhs r0, #2
-    movlo r0, #1
-    bx lr
-nd3:
-    movs r0, #3
-    bx lr
+text_of:                            @ r0 a label, r1 -> its text, NUL padded (12 bytes); keeps r4-r11
+    push {r4, lr}
+    movs r2, #0
+    strd r2, r2, [r1]
+    str r2, [r1, #8]
+    tst r0, #TOTAL
+    beq to_value
+    movs r3, #'P'
+    strb r3, [r1], #1
+    tst r0, #PATH2
+    ite eq
+    moveq r3, #'1'
+    movne r3, #'2'
+    strb r3, [r1], #1
+    tst r0, #METER
+    bne to_done                     @ a meter: "Pn" and its bar
+    movs r3, #' '                   @ two: the font's blank is narrow
+    strb r3, [r1], #1
+    strb r3, [r1], #1
+to_value:
+    ubfx r2, r0, #0, #10
+    movw r3, #999
+    cmp r2, r3
+    it hi
+    movhi r2, r3
+    movs r4, #100
+    cmp r2, #100
+    bhs to_digit
+    movs r4, #10
+    cmp r2, #10
+    it lo
+    movlo r4, #1
+to_digit:                           @ r4 the digit's weight
+    udiv r3, r2, r4
+    mls r2, r3, r4, r2
+    adds r3, #'0'
+    strb r3, [r1], #1
+    movs r3, #10
+    udiv r4, r4, r3
+    cmp r4, #0
+    bne to_digit
+    tst r0, #TOTAL
+    beq to_done
+    movs r3, #'/'
+    strb r3, [r1], #1
+    movs r3, #'7'
+    strb r3, [r1], #1
+    movs r3, #'5'
+    strb r3, [r1]
+to_done:
+    pop {r4, pc}
+
+wide:                               @ r0 a label (its place does not matter) -> r0 its text's width; keeps r4-r11
+    push {lr}
+    sub sp, #20                     @ 0 the width and height, 8 the text
+    add r1, sp, #8
+    bl text_of
+    mov r0, sp
+    add r1, sp, #8
+    movs r2, #12
+    movs r3, #FONT
+    ldr r12, =TEXT_SIZE
+    blx r12
+    ldr r0, [sp]
+    add sp, #20
+    pop {pc}
 
 label:                              @ r0 a label, r1 0 to wipe it (black), 1 to draw it; r4 the frame
     push {r5-r11, lr}
-    sub sp, #16                     @ 0 its glyphs (9 at most), 12..14 the digits, right to left
+    sub sp, #32                     @ 0 TEXT's y, font, colour, anchor and flag, 20 the text
     mov r5, r0
-    mov r6, r1
-    mov r0, sp                      @ where the next glyph goes
-    tst r5, #TOTAL
-    beq lb_value
-    movs r3, #G_P
-    strb r3, [r0], #1
-    tst r5, #PATH2
-    ite eq
-    moveq r3, #1
-    movne r3, #2
-    strb r3, [r0], #1
-    tst r5, #METER
-    bne lb_counted                  @ a meter: "Pn" and its bar
-    movs r3, #G_SPACE
-    strb r3, [r0], #1
-lb_value:
-    ubfx r1, r5, #0, #10
-    movw r2, #999
-    cmp r1, r2
-    it hi
-    movhi r1, r2
-    add r7, sp, #15
-    movs r2, #10
-lb_digit:
-    udiv r12, r1, r2
-    mls r3, r12, r2, r1
-    strb r3, [r7, #-1]!
-    movs r1, r12
-    bne lb_digit
-    add r2, sp, #15
-lb_move:                            @ r7 the first digit
-    ldrb r3, [r7], #1
-    strb r3, [r0], #1
-    cmp r7, r2
-    bne lb_move
-    tst r5, #TOTAL
-    beq lb_counted
-    movs r3, #G_SLASH
-    strb r3, [r0], #1
-    movs r3, #7
-    strb r3, [r0], #1
-    movs r3, #5
-    strb r3, [r0], #1
-lb_counted:
-    str r5, [sp, #12]               @ the label (the digits' scratch is free now)
-    mov r7, sp
-    subs r7, r0, r7                 @ glyphs
     ubfx r8, r5, #10, #10           @ left
     ubfx r9, r5, #20, #9            @ top
-    cbnz r6, lb_draw
+    mov r6, r1
+    bl wide
+    mov r7, r0
     movs r10, #0
-    mov r0, r8
-    mov r1, r9
-    lsls r2, r7, #3
-    subs r2, #SCALE
     tst r5, #TOTAL
-    beq lb_wipe
+    beq lb_cost
+    cbnz r6, lb_draw
+    mov r2, r7
     tst r5, #METER
     it ne
-    movne r2, #TOTAL_WIDE           @ a meter: its bar too
-lb_wipe:
-    movs r3, #TALL
+    movne r2, #METER_WIDE           @ a meter: its bar too
+    mov r0, r8
+    add r1, r9, #(INK - 1)          @ the '/' is a row higher and lower
+    movs r3, #(INK_H + 2)
     bl fill
     b lb_out
+lb_cost:                            @ a block's: its box black, to draw it as well, so the connecting line does not run through it
+    sub r0, r8, #PAD
+    add r1, r9, #INK
+    add r2, r7, #(2 * PAD)
+    movs r3, #INK_H
+    bl fill
+    cbnz r6, lb_draw
+    movs r6, #INK_H                 @ wiped: the line closes again where it has the same colour on both sides
+lb_line:
+    sub.w r3, r1, #LINE
+    cmp r3, #3
+    blo lb_close
+    subs r3, #LINE_STEP
+    cmp r3, #3
+    bhs lb_closed
+lb_close:
+    mov.w r3, #W
+    mla r3, r1, r3, r0
+    add.w r3, r4, r3, lsl #1
+    ldrh r10, [r3, #-2]
+    ldrh.w r3, [r3, r2, lsl #1]
+    cmp r3, r10
+    bne lb_closed
+    movs r3, #1
+    bl fill
+lb_closed:
+    adds r1, #1
+    subs r6, #1
+    bne lb_line
+    b lb_out
 lb_draw:
-    movw r10, #GREY
+    mov r0, r5
+    add r1, sp, #20
+    bl text_of
+    movs r0, #FONT
+    strd r9, r0, [sp]
+    ldr r0, =GREY
     tst r5, #TOTAL
     it ne
-    movwne r10, #WHITE
-    movs r6, #0                     @ the glyph
-lb_glyph:
-    ldrb r0, [sp, r6]
-    adr.w r1, dm_font
-    ldrh.w r11, [r1, r0, lsl #1]
-    movs r5, #0                     @ the cell, row by row from the top left
-lb_cell:
-    tst r11, #0x4000
-    beq lb_off
-    movs r2, #3
-    udiv r1, r5, r2
-    mls r0, r1, r2, r5
-    movs r2, #SCALE
-    mul r0, r0, r2
-    mul r1, r1, r2
-    add.w r0, r0, r6, lsl #3
-    add r0, r8
-    add r1, r9
-    movs r3, #SCALE
-    bl fill
-lb_off:
-    lsl.w r11, r11, #1
-    adds r5, #1
-    cmp r5, #15
-    bne lb_cell
-    adds r6, #1
-    cmp r6, r7
-    bne lb_glyph
-    ldr r5, [sp, #12]
+    ldrne r0, =WHITE
+    str r0, [sp, #8]
+    movs r0, #0                     @ anchor 0: x and y are its top left
+    movs r1, #1
+    strd r0, r1, [sp, #12]
+    mov r0, r4
+    add r1, sp, #20
+    movs r2, #12
+    mov r3, r8
+    ldr r12, =TEXT
+    blx r12
     tst r5, #TOTAL
     beq lb_out
     tst r5, #METER
     beq lb_out
     add r8, r8, #BAR_X              @ the bar: an edge, black inside, filled to used/75 in green, yellow or red
+    add r9, r9, #BAR_Y
     movw r10, #EDGE
     mov r0, r8
     mov r1, r9
@@ -443,25 +471,25 @@ lb_off:
     movs r3, #1
     bl fill
     mov r0, r8
-    add r1, r9, #(TALL - 1)
+    add r1, r9, #(BAR_H - 1)
     movs r2, #BAR_W
     movs r3, #1
     bl fill
     mov r0, r8
     mov r1, r9
     movs r2, #1
-    movs r3, #TALL
+    movs r3, #BAR_H
     bl fill
     add r0, r8, #(BAR_W - 1)
     mov r1, r9
     movs r2, #1
-    movs r3, #TALL
+    movs r3, #BAR_H
     bl fill
     movs r10, #0
     add r0, r8, #1
     add r1, r9, #1
     movs r2, #(BAR_W - 2)
-    movs r3, #(TALL - 2)
+    movs r3, #(BAR_H - 2)
     bl fill
     ubfx r11, r5, #0, #9
     cmp r11, #BUDGET
@@ -482,10 +510,10 @@ lb_colour:
     cbz r2, lb_out
     add r0, r8, #1
     add r1, r9, #1
-    movs r3, #(TALL - 2)
+    movs r3, #(BAR_H - 2)
     bl fill
 lb_out:
-    add sp, #16
+    add sp, #32
     pop {r5-r11, pc}
 
 focus_fill:                         @ r4 the frame: the paths' area blanked, the placeholder block in it
@@ -579,7 +607,7 @@ fp_out:
     add sp, #0x40
     pop {r4, pc}
 
-fill:                               @ r0 x, r1 y, r2 width, r3 height (on the screen), r10 the colour, r4 the frame
+fill:                               @ r0 x, r1 y, r2 width, r3 height (on the screen), r10 the colour, r4 the frame; keeps r0-r2
     push {r5, r6}
     mov.w r12, #W
     mla r12, r1, r12, r0
@@ -716,16 +744,11 @@ dm_seq:                             @ key, value: gear menu press and release, H
     .byte 19, 1, 19, 2, 2, 1, 2, 2
 .balign 4
 dt_onoff:
-    .ascii "On\0\0\0\0\0\0Off\0\0\0\0\0"
+    .ascii "Off\0\0\0\0\0On\0\0\0\0\0\0"
 dt_modes:
     .ascii "Off\0\0\0\0\0Meters\0\0Numbers\0"
-.balign 2
-dm_font:                            @ 3x5 glyphs, bit 14 the top left cell, rows of 3 bits: 0..9, '/', 'P', ' '
-    .hword 0b111101101101111, 0b010110010010111, 0b111001111100111, 0b111001111001111, 0b101101111001001
-    .hword 0b111100111001111, 0b111100111101111, 0b111001001001001, 0b111101111101111, 0b111101111001111
-    .hword 0b001001010100100, 0b111101111100100, 0
 .balign 4
-dm_cfg:                             @ block labels 0 off / 1 on; path totals 0 off / 1 numbers / 2 meters (the settings' defaults until read)
+dm_cfg:                             @ block labels 0 off / 1 on; path totals 0 off / 1 meters / 2 numbers (the settings' defaults until read)
     .byte 1, 1, 0, 0
-dm_track:                           @ the labels each framebuffer has (FB0's, then the other's)
-    .space NTRACK * 4 * 2
+dm_track:                           @ the labels on the screen
+    .space NTRACK * 4

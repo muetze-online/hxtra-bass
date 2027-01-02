@@ -1,9 +1,11 @@
 """floor_overlay feature label_color (tools/patch_floor_label_color.py, src/m4/floor/floor_label_color.s and floor_label_param.s)
 on the stock Floor base (HELIX_FLOOR_HXF), behind each feature with settings and behind those with block parameters, built
-through floor_overlay's main. The image: both calls' bl on their modules, the modules in their windows of the Entry 2 copy, the IDs
-those with a label the stock image has empty, the parameters those the stock image's models have not. The M4, in the emulator
-with the stock functions stubbed: Teal for HXtra's settings and parameters, white for the others, a Teal left over taken back.
-Without a feature that has either the build refuses. Not covered: the paints on the unit."""
+through floor_overlay's main, and with a few of them on the Unbound base too. The image: both calls' bl, the settings' through its jump
+in the window, the modules at their places, the IDs those with a label the stock image has empty, the parameters those the stock image's
+models have not; without label_color none of it. The M4, in the emulator with the stock functions stubbed: each of Label Color's
+colours for HXtra's settings and parameters, white for the others and with White, a colour left over taken back; a change of Label Color
+paints the page again by the firmware's own section paint. Without another feature that has either the build refuses. Not covered: the
+paints on the unit."""
 import struct
 import sys
 from pathlib import Path
@@ -13,16 +15,21 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
-from floor_images import archives, machine, needed, read as rd, target as bl_target, written  # noqa: E402
+from features import label_color as stomp, tap_color  # noqa: E402
+from floor_images import archives, entry0, machine, needed, read as rd, rgb555, target as bl_target, written  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
-import m4asm  # noqa: E402
 import patch_dist  # noqa: E402
 import patch_floor_label_color as lc  # noqa: E402
 import patch_floor_menu as menu  # noqa: E402
+import patch_floor_mirror as fm  # noqa: E402
+import patch_floor_preset_color as pc  # noqa: E402
 import patch_floor_virtual as vs  # noqa: E402
 
 pytestmark = pytest.mark.firmware
 VIRTUAL = tuple(s[0] for s in vs.BPM)      # the module knows these by their range
+LC, _, NAMES, _ = vs.LABEL[0]
+RECORD = vs.ids.STORE + 40 * 130 + 12       # Label Color's, as the value XOR 8, the record's stock default
+COLOURS = stomp.COLOURS
 LABEL_COLOUR, WHITE, TEAL = 0x280cd88c, 0xffffff, 0x3cceb5
 PARAMS = 'click,dist_mix,di_blend,fx_gate,gate_sidechain,gr,label_color'
 CASES = {'dsp_meter,label_color': (74, 122), 'dist_mix,auto_gain,dsp_meter,label_color': (74, 122),
@@ -45,24 +52,58 @@ def images(tmp_path_factory):
     return {names: entries(data) for names, data in archives(tmp_path_factory, CASES).items()}
 
 
+def pick(m, value):
+    """The store with Label Color on value."""
+    m.u32(RECORD, 8 ^ value)
+
+
+def module(e0):
+    """(the settings' module's address, its bytes, its symbols), from the jump the settings' bl goes to."""
+    code, sym = fm.assemble(lc.SRC, lc.head())
+    at = bl_target(e0, lc.SITE)
+    assert at == lc.CODE_TOP - 8 and rd(e0, at, 4) == fm.jump(0)[:4]
+    return struct.unpack('<I', rd(e0, at + 4, 4))[0] - 1 - sym['label_colour'], code, sym
+
+
+def settings_site(e0):
+    va, _, sym = module(e0)
+    return va + sym['label_colour']
+
+
+def test_colours_and_names():
+    """The HX Stomp's colours under the Floor's names, Turquoise first; on the display a parameter's label looks as a setting's, and
+    its mark is no colour of any other label."""
+    assert NAMES[0] == b'Turquoise' and COLOURS[0] == TEAL and NAMES[-1] == b'White' and COLOURS[-1] == WHITE
+    assert sorted(NAMES) == sorted(pc.COLOURS) and len(NAMES) == len(COLOURS) == 10
+    assert NAMES[1:3] == (b'Red', b'Dark Orange')
+    for name, colour in zip(NAMES[:-1], COLOURS):
+        assert colour == tap_color.TEXTS[pc.COLOURS.index(name)]
+    marked = {c ^ 1 for c in COLOURS}
+    assert all(rgb555(c) == rgb555(c ^ 1) for c in COLOURS)
+    assert not marked & {*COLOURS, *tap_color.TEXTS, WHITE, 0x808080, 0x6b6b6b, 0x979797, 0xb1b1b1, 0x666666, 0}
+
+
 def test_site_and_module(images):
     assert bl_target(images[''], lc.SITE) == LABEL_COLOUR
-    code, sym = m4asm.assemble_module(lc.SRC)
     for names, ids in CASES.items():
         e0 = images[names]
-        va = bl_target(e0, lc.SITE) - sym['label_colour']
-        assert lc.CODE_TOP - lc.ROOM <= va and va + len(code) <= lc.CODE_TOP
+        va, code, sym = module(e0)
+        filled = {*range(sym['label_menu'], sym['label_menu'] + 4), *range(sym['label_bits'], sym['label_bits'] + lc.BITS // 8 + 2)}
+        assert all(a == b for k, (a, b) in enumerate(zip(rd(e0, va, len(code)), code)) if k not in filled)
+        assert rd(e0, lc.CODE_TOP - lc.ROOM, lc.ROOM - 8) == rd(images[''], lc.CODE_TOP - lc.ROOM, lc.ROOM - 8)
+        assert rd(e0, lc.CHANGED, 8) == fm.jump(va + sym['label_changed'])
         assert rd(e0, lc.SITE - 4, 4) == rd(images[''], lc.SITE - 4, 4)             # mvn r1, #0xff000000 stays
         bits = int.from_bytes(rd(e0, va + sym['label_bits'], lc.BITS // 8), 'little')
         assert tuple(lc.FIRST + k for k in range(lc.BITS) if bits >> k & 1) == ids
 
 
 def test_every_spare_id(m4emu, images):
-    """All 19 spare IDs at once (more than the 15 the old ID list held): Teal for each, white next to them."""
+    """Every spare ID at once: coloured each, white next to them."""
     names = 'dsp_meter,label_color'
     m, e0 = machine(m4emu, images[names]), images[names]
-    _, sym = m4asm.assemble_module(lc.SRC)
-    va = bl_target(e0, lc.SITE) - sym['label_colour']
+    va, _, sym = module(e0)
+    pick(m, 0)
+    assert len(menu.SPARE) == 16 and 130 not in menu.SPARE
     bits = sum(1 << (sid - lc.FIRST) for sid in menu.SPARE)
     m.write(va + sym['label_bits'], bits.to_bytes(lc.BITS // 8, 'little'))
     m.stub(LABEL_COLOUR)
@@ -73,16 +114,63 @@ def test_every_spare_id(m4emu, images):
 
 @pytest.mark.parametrize('names', list(CASES))
 def test_colours(m4emu, images, names):
+    """Each of Label Color's values, and one past the last (Turquoise)."""
     m = machine(m4emu, images[names])
     m.stub(LABEL_COLOUR)
-    fn = bl_target(images[names], lc.SITE)
-    for sid in (*CASES[names], 127, 136, 0x17e, 103, 0, 7, 25, 26, 102, 126, 57, 63, 137, 138, 0xffff):
-        m.call(fn | 1, 3, WHITE, regs={'r5': sid})
-        want = TEAL if sid in CASES[names] else WHITE
-        assert m.calls(LABEL_COLOUR)[-1][:2] == (3, want), sid
-    for sid in VIRTUAL if 'bpm' in names else ():
-        m.call(fn | 1, 3, WHITE, regs={'r5': sid})
-        assert m.calls(LABEL_COLOUR)[-1][:2] == (3, TEAL), sid
+    fn = settings_site(images[names])
+    for value, colour in (*enumerate(COLOURS), (10, TEAL), (15, TEAL)):
+        pick(m, value)
+        for sid in (*CASES[names], LC, *(VIRTUAL if 'bpm' in names else ()),
+                    127, 136, 0x17e, 103, 0, 7, 25, 26, 102, 126, 57, 63, 130, 137, 138, 0xffff):
+            m.call(fn | 1, 3, WHITE, regs={'r5': sid})
+            want = colour if sid in CASES[names] or sid in vs.ids.VIRTUAL_IDS else WHITE
+            assert m.calls(LABEL_COLOUR)[-1][:2] == (3, want), (value, sid)
+
+
+@pytest.mark.parametrize('base', ['stock', 'unbound'])
+def test_without_label_color(base):
+    """A build without the feature has nothing of it: no setting, the stock's label calls, the menu's own jump."""
+    names = 'dist_mix,tuner,bpm,gr'
+    e0, stock = entry0(base, names), entry0(base)
+    assert LC not in menu.own(lambda a, n: rd(e0, a, n))
+    for site, n in ((lc.SITE, 4), (lc.PARAM_SITE, 4), (lc.TEXT_FN, 8), (lc.CODE_TOP - lc.ROOM, lc.ROOM)):
+        assert rd(e0, site, n) == rd(stock, site, n)
+    va = struct.unpack('<I', rd(e0, menu.LIMITS + 4, 4))[0] - 1
+    _, sym = fm.m4asm.assemble_module(menu.SRC)
+    assert rd(e0, lc.CHANGED, 8) == fm.jump(va - sym['mn_limits'] + sym['mn_repaint'])
+
+
+PAGE_CALLS = (0x280cd42c, 0x280cd420, 0x280cdf3c, 0x280cd2e8, 0x280cdf6c, 0x280cdfc4, 0x280cd444, 0x280cd438, 0x280cd250, 0x280cd2a8,
+              0x280cd274, 0x280cd290, 0x280ccd54, 0x280ccd78, 0x280cde7c, 0x280cd954, 0x280cd96c, 0x280cd93c, 0x280cde4c, 0x280cd8a8,
+              0x280c2da4, 0x280cd804)           # the section paint's calls that draw; not the store's, nor the page function
+LOCK, UNLOCK, REDRAW, CHANGED_FN = 0x2808ee38, 0x2808ee44, 0x2808a060, 0x280c31f8
+
+
+@pytest.mark.parametrize('base', ['stock', 'unbound'])
+def test_a_change_recolours_the_page(m4emu, base):
+    """Label Color turned on any page, HXtra's and a stock one: the whole section paint, once, so each slot's label takes the new colour,
+    also those of settings with a store ID of their own. Another setting's change goes to the menu's repaint, no label coloured."""
+    e0 = entry0(base, 'breathing_line,tap_color,bpm,tuner,label_color')
+    m, panel, view = machine(m4emu, e0), 0x29f02000, 0x29f03000
+    for fn in (*PAGE_CALLS, LOCK, UNLOCK, REDRAW, LABEL_COLOUR, 0x281567e0, 0x281569f8):
+        m.stub(fn)
+    pages = {(5, 1): [131, 58, 59, 60, LC], (5, 2): [*VIRTUAL, 121], (6, 0): [125, 129], (0, 0): [], (5, 0): []}
+    for (cat, page), own in pages.items():
+        m.write(view, bytes(5) + bytes([cat]) + bytes(10))
+        m.write(panel, struct.pack('<I', view) + bytes(6) + bytes([cat, page]) + bytes(0x60))
+        shown = [m.call(0x280c2cd8, panel, k) for k in range(6)]
+        assert not own or shown[:len(own)] == own
+        for value, colour in enumerate(COLOURS):
+            pick(m, value)
+            m.log.clear()
+            m.call(CHANGED_FN, panel, 130)
+            assert [c[:2] for c in m.calls(LABEL_COLOUR)] == [(k, colour if sid in own else WHITE) for k, sid in enumerate(shown) if sid != menu.EMPTY]
+            assert len(m.calls(LOCK)) == len(m.calls(UNLOCK)) == len(m.calls(REDRAW)) == 1
+            assert [c[1] for c in m.calls(0x280c2da4)] == [k for k, sid in enumerate(shown) if sid != menu.EMPTY]
+        m.log.clear()
+        m.call(CHANGED_FN, panel, 57)                                   # BPM's container
+        assert not m.calls(LABEL_COLOUR) and len(m.calls(REDRAW)) == 1
+        assert [c[1] for c in m.calls(0x280c2da4)] == [k for k, sid in enumerate(shown) if sid in vs.ids.VIRTUAL_IDS and (cat, page) != (5, 0)]
 
 
 def ours(images, names):
@@ -107,7 +195,7 @@ def test_param_table(images):
         assert lc.hxtra_params(images[names], META[images[names]]) == want
         e0, sizes[names] = images[names], len(want)
         if want:
-            code, sym = m4asm.assemble_module(lc.PARAM_SRC)
+            code, sym = fm.assemble(lc.PARAM_SRC, lc.head())
             va = bl_target(e0, lc.PARAM_SITE) - sym['label_param']
             end = va + len(code) + 4 * len(want) + 4
             assert end == menu.CODE_TOP - menu.ROOM and va >= end - lc.PARAM_ROOM
@@ -140,15 +228,27 @@ def test_param_labels(m4emu, images):
     for slot in range(6):
         m.u32(objects + 0x30 * slot + 0x1c, WHITE)
     models = ours(images, PARAMS)
+    pick(m, 0)
     for k, (pid, (n, first)) in enumerate(models.items()):
         for second in (0, 1):
             for index in (*range(first, n), *range(first)):             # a stock label right after one of HXtra's, on the same slot
-                assert label(k % 6, pid, index, second) == (TEAL - 1 if index >= first else WHITE), (pid, index)
+                assert label(k % 6, pid, index, second) == (TEAL ^ 1 if index >= first else WHITE), (pid, index)
     stock = next(pid for pid in range(1, 800) if pid not in models)
-    for before, after in ((TEAL - 1, WHITE), (TEAL, TEAL), (0x808080, 0x808080)):      # the settings' Teal and the stock's gray stay
-        m.u32(objects + 0x30 * 2 + 0x1c, before)
-        assert label(2, stock, 9) == after
-    label(4, *next((pid, first) for pid, (_, first) in models.items()))
+    pid, first = next((pid, first) for pid, (_, first) in models.items())
+    for value, colour in enumerate(COLOURS):
+        pick(m, value)
+        assert label(1, pid, first) == (WHITE if colour == WHITE else colour ^ 1)
+        for now in range(len(COLOURS)):                                 # a label left from before a change of Label Color
+            pick(m, now)
+            m.u32(objects + 0x30 * 1 + 0x1c, colour ^ 1 if colour != WHITE else WHITE)
+            assert label(1, stock, 9) == WHITE
+            m.u32(objects + 0x30 * 1 + 0x1c, colour ^ 1 if colour != WHITE else WHITE)
+            assert label(1, pid, first) == (WHITE if now == len(COLOURS) - 1 else COLOURS[now] ^ 1)
+    pick(m, 0)
+    for stays in (*COLOURS, *tap_color.TEXTS, 0x808080, 0x6b6b6b, 0x979797):        # the settings' and the stock's own colours
+        m.u32(objects + 0x30 * 2 + 0x1c, stays)
+        assert label(2, stock, 9) == stays
+    label(4, pid, first)
     m.log.clear()
     m.call(lc.TEXT_FN | 1, 4, text)
     assert m.u32(objects + 0x30 * 4 + 0x1c) == WHITE and len(m.calls(0x2808df40)) == 1

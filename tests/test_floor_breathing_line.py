@@ -21,6 +21,7 @@ for d in ('tools', 'tools/sharc'):
     sys.path.insert(0, str(ROOT / d))
 from floor_images import entries0, machine, read as rd, rgb555, target as bl_target  # noqa: E402
 import m4asm  # noqa: E402
+import floor_setting_ids as fids  # noqa: E402
 import patch_floor_bpm as bp  # noqa: E402
 import patch_floor_breathing_line as bl  # noqa: E402
 from test_breathing_line import RATES, TEMPO, colour, dim, f32, level, lift, mix, tempo_rate  # noqa: E402
@@ -392,12 +393,12 @@ def test_size_needs_the_track(m4emu, images):
 
 
 def test_settings_page(m4emu, images):
-    """The four settings on HXtra's page, their limits and texts; stock: none of it."""
+    """The four settings on HXtra's page, Label Color behind them where it is in, their limits and texts; stock: none of it."""
     stock = machine(m4emu, images[''])
     assert hx_pages(stock) == []
     for names in CASES:
         m = machine(m4emu, images[names])
-        assert hx_pages(m)[0] == [TYPE, COLOR, SPEED, SIZE]
+        assert hx_pages(m)[0] == [TYPE, COLOR, SPEED, SIZE] + [fids.field('label_color.color')[0]] * ('label_color' in names)
         for sid, _, choices, default in bl.SETTINGS:
             assert limits(m, sid)[2] == (default, 0, len(choices) - 1, default)
     assert [value_text(m, TYPE, v) for v in range(7)] == [b'Off', b'Steady', b'Breathe', b'Cylon', b'Comet', b'Heart', b'Sparkle']
