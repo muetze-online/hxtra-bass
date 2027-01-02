@@ -3101,6 +3101,21 @@ def test_a_select_that_fails_under_d_tells_the_editor_nothing(hm, how, fails):
         assert [e for e, _ in hm.dropped] == [BEGIN_EV, 0x44118] and hm.posts == []
 
 
+@pytest.mark.parametrize('fails', [None, 'count', 'plain'])
+def test_a_cross_whose_select_fails_ends_in_the_state_stocks_failed_select_leaves(mgr, fails):
+    """Select stores the new index before its error exits and may have switched blocks by then, so a failed cross keeps the new
+    bank and index like one that worked: the record that stood in is its own again, and no record of either bank has changed.
+    The result is select's."""
+    bank_a = [mgr.rec(i) for i in range(3)]
+    bank_b = with_bank_b(mgr)
+    mgr.select_fails = fails
+    result = mgr.cc(4)
+    assert mgr.cur() == 1 and mgr.bank_b_live() and mgr.data(CROSSING) == 0
+    assert [mgr.rec(i) for i in range(3)] == bank_b
+    assert mgr.m.read(CODE + mgr.sym['snaps_shadow'], 3 * REC) == b''.join(bank_a)
+    assert len(mgr.selects) == 1 and mgr.selects[0][0] == 1
+
+
 def literal_users(code, sym, word):
     """The labels whose code loads word from a literal pool (ldr rN, =word), by the nearest label before each load."""
     labels = sorted((v, k) for k, v in sym.items())
@@ -4360,6 +4375,59 @@ def test_stock_select_posts_its_last_event_after_it_lets_d_go():
     assert read(0x28de3002, 8) == bytes.fromhex('bb48') + bytes.fromhex('0021') + pm.bl(0x28de3006, 0x28d99820), \
         'the first post (0x44113, no data) after the index check'
     assert read(0x28de36e2, 4) == bytes.fromhex('6ff02d05'), 'mvn r5, #0x2d'
+
+
+@pytest.mark.firmware
+@pytest.mark.parametrize('fails, result, blocks, told', [
+    ('index', -0x2e, [], []),
+    ('setting 0x42', -3, [], [BEGIN_EV, 0x44118]),
+    ('setting 0x47', -3, [], [BEGIN_EV, 0x44118]),
+    ('block 3', -4, [1, 2], [BEGIN_EV, 0x44118]),
+    ('tempo', -4, [b for b in range(1, 19) if b not in (9, 10)], [BEGIN_EV]),
+    (None, 0, [b for b in range(1, 19) if b not in (9, 10)], [BEGIN_EV])])
+def test_stock_select_keeps_the_new_index_at_its_error_exits(m4emu, fails, result, blocks, told):
+    """Stock select run in unicorn from snapshot 1 to 3 with a call of it failing. An index above 2 leaves current and previous
+    alone. Every other error exit (0x28de3272 with 0x44118, 0x28de371a for the tempo without) comes after the new index is stored
+    (0x28de2ff2, 0x28de2ff6), and after the blocks before the failing one were switched, the tempo's after all of them: what
+    snaps_cross relies on when it keeps the new bank after a failed select."""
+    read = reader(stock_e0())
+    lo, hi = SELECT, 0x28de3750
+    m = m4emu.M4(read(lo, hi - lo), lo)
+    outside = set()
+    for at in range(lo, hi - 3, 2):
+        h1, h2 = struct.unpack('<2H', read(at, 4))
+        if (h1 & 0xf800) == 0xf000 and (h2 & 0xd000) == 0xd000:
+            target = branch_target(at, read(at, 4))
+            if not lo <= target < hi and (0x28000000 <= target < 0x29000000 or 0x10000000 <= target < 0x10010000):
+                outside.add(target)                          # (a literal may read as a branch to nowhere)
+    switched, posts = [], []
+
+    def setting(m):
+        ident = m.reg('r0')
+        m.write(m.reg('r1'), bytes(8))
+        m.reg('r0', -3 if fails == f'setting {ident:#x}' else 0)
+
+    def block_state(m):
+        m.u8(m.reg('r2'), 0)
+        m.reg('r0', -4 if fails == f'block {m.reg("r1")}' else 0)
+    own = {0x28e1f844: setting,
+           0x28e04514: block_state,
+           0x28e04044: lambda m: (m.u8(m.reg('r2'), 1), m.reg('r0', 0)),
+           0x28e0f884: lambda m: (switched.append(m.reg('r1')), m.reg('r0', 0)),
+           0x28e1f8f4: lambda m: m.reg('r0', -4 if fails == 'tempo' else 0),
+           EVENT_POST: lambda m: posts.append(m.reg('r0'))}
+    for target in outside | set(own):
+        m.stub(target, own.get(target, lambda m: m.reg('r0', 0)))
+    m.write(MGR, bytes(0x9b0))
+    m.write(MGR + 0x72c, b'\1' * 20)
+    m.u8(MGR + PREV, 1)
+    for i in range(3):
+        m.write(MGR + RECS + i * REC, b'\1' * 20)
+        m.u8(MGR + RECS + i * REC + VALID, 1)
+    new = 3 if fails == 'index' else 2
+    assert m.call(SELECT, MGR, new) == result & 0xffffffff
+    assert (m.read(MGR + CUR, 1)[0], m.read(MGR + PREV, 1)[0]) == ((0, 1) if fails == 'index' else (2, 0))
+    assert switched == blocks and posts == told
 
 
 @pytest.mark.firmware

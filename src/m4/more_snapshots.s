@@ -392,9 +392,9 @@ snaps_ready:
     mov r0, r4
     mov r1, r5
     bl snaps_quiet
-    mov r10, r0
-    movs r0, #0
-    strb r0, [r6, #CROSSING]
+    mov r10, r0                     @ a select that failed is a cross all the same: it has stored the new index by then (0x28de2ff6,
+    movs r0, #0                     @ before the error exits 0x28de3272 and 0x28de371a) and switched some or all of its blocks, so
+    strb r0, [r6, #CROSSING]        @ with the old bank back a save would put that sound in the snapshot left. As stock leaves it
     add.w r0, r4, #4
     ldr r3, =LOCK
     blx r3
