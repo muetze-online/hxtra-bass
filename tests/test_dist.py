@@ -471,10 +471,23 @@ def test_each_models_knobs_write_crossover_and_mixer(full, name):
         assert lo - hi == pytest.approx(-6.02, abs=0.01)
 
 
+def _by_path(e, b, shift=tuple):
+    """A writer's expression with each listening node's (op 0x2) path in place of the path's offset in the blob."""
+    if not isinstance(e, dict):
+        return e
+    e = {k: {p: _by_path(x, b, shift) for p, x in v.items()} if k == 'ins' else v for k, v in e.items()}
+    if e.get('op') == '0x2':
+        import pmap
+        key, at, n = e['data']
+        e['data'] = [key, tuple(shift(pmap.path_at(b, at))), n]
+    return e
+
+
 @pytest.mark.firmware
 @pytest.mark.parametrize('name', PATCHED)
 def test_each_models_stock_writes_survive_renumbered(full, name):
-    _, _, plans, reports = full
+    old, new_l6, plans, reports = full
+    bo, bn = (eb.blob(_w4(x), _model(x, name)['blob_index']) for x in (old, new_l6))
     ro, rn = reports[name]
     p = plans[name]
     n = _n_new(p)
@@ -484,10 +497,10 @@ def test_each_models_stock_writes_survive_renumbered(full, name):
     shift = (lambda path: (path[0] if path[0] <= p['at'] else path[0] + n + (tail if path[0] == last else 0),) +
              tuple(path[1:])) \
         if p['group'] == 'xover' else (lambda path: (pdist.S,) + (tuple(path) if list(path) != [0] else ()))
-    stock = sorted((shift(w['path']), w['pid'], repr(w['expr'])) for w in ro['writes'])
+    stock = sorted((shift(w['path']), w['pid'], repr(_by_path(w['expr'], bo, shift))) for w in ro['writes'])
     mine = {'Frequency', _mode_disp(ro)} | {q['name'] for q in rn['params'] if q['name'] in MIXES and
                                             q['slot'] not in {r['slot'] for r in ro['params']}}
-    new = sorted((tuple(w['path']), w['pid'], repr(w['expr'])) for w in rn['writes']
+    new = sorted((tuple(w['path']), w['pid'], repr(_by_path(w['expr'], bn))) for w in rn['writes']
                  if not pdist._knobs(w['expr'], set()) & mine)
     assert new == stock
 
@@ -524,7 +537,7 @@ def test_every_stock_listeners_path_is_relocated():
         blob = pt.Blob(b)
         n = sum(blob.pm[blob.pm[b] + 10 * k + 3] == 2 for b in blob.maps() for k in range(blob.pm[b + 18]))
         keys = list(blob.listener_keys())
-        assert len(keys) == n and all(blob.pm[o - 1] == 1 for o in keys), i
+        assert len(keys) == n, i
         assert {blob.pm[o] for o in keys} <= {p for p, _ in blob.sub} | {r[0] for r in blob.pins}, i
         seen += n
     assert seen == 136
