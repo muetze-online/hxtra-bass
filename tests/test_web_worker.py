@@ -155,8 +155,8 @@ def test_worker_runs_build_pys_steps_for_every_combination_the_page_offers(tmp_p
 def test_only_the_hx_stomps_entry_4_is_packed():
     """The XL's pins come from build.py (m4cache.make), which leaves its Entry 4 as the steps wrote it."""
     ran = {unit: [s[0] for s in steps(worker_events(unit, m4cache.combos(unit)[-1:])[0])] for unit in UNITS}
-    assert ran['HX_Stomp'][-4:] == ['tools/e4_compact.py', 'tools/l6ia_verify.py', 'tools/partition_guard.py', 'tools/hxf.py']
-    assert ran['HX_Stomp_XL'][-4:] == ['tools/patch_comp.py', 'tools/l6ia_verify.py', 'tools/partition_guard.py', 'tools/hxf.py']
+    assert ran['HX_Stomp'][-5:] == ['tools/e4_compact.py', 'tools/l6ia_verify.py', 'tools/partition_guard.py', 'tools/value_guard.py', 'tools/hxf.py']
+    assert ran['HX_Stomp_XL'][-5:] == ['tools/patch_comp.py', 'tools/l6ia_verify.py', 'tools/partition_guard.py', 'tools/value_guard.py', 'tools/hxf.py']
 
 
 def test_steps_tell_a_missing_a_moved_and_a_misfed_step_apart():

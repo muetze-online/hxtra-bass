@@ -816,9 +816,9 @@ def test_build_compacts_entry_4_last(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     for env in ({'HX_DIST_XOVER': '1'}, {k: '1' for k in ('HX_CLICK', 'HX_FX_GATE', 'HX_DIST_XOVER', 'HX_GR')}):
         ran = build_steps(tmp_path, monkeypatch, 'HX_Stomp', env)
-        assert ran[-4:] == ['tools/e4_compact.py', 'tools/l6ia_verify.py', 'tools/partition_guard.py', 'tools/hxf.py'], env
+        assert ran[-5:] == ['tools/e4_compact.py', 'tools/l6ia_verify.py', 'tools/partition_guard.py', 'tools/value_guard.py', 'tools/hxf.py'], env
     monkeypatch.delenv('HX_DIST_XOVER', raising=False)     # bass: every HX Stomp build compacts Entry 4
-    assert build_steps(tmp_path, monkeypatch, 'HX_Stomp', {})[-4] == 'tools/e4_compact.py'
+    assert build_steps(tmp_path, monkeypatch, 'HX_Stomp', {})[-5] == 'tools/e4_compact.py'
 
 
 def test_web_worker_compacts_where_build_py_does():

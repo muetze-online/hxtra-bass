@@ -55,7 +55,7 @@ def build(tmp_path, monkeypatch):
 
 def test_a_build_runs_its_steps_and_packs(build):
     ran = build.go()
-    assert ran[-3:] == ['tools/l6ia_verify.py', 'tools/partition_guard.py', 'tools/hxf.py'] and build.out.read_bytes() == b'new'
+    assert ran[-4:] == ['tools/l6ia_verify.py', 'tools/partition_guard.py', 'tools/value_guard.py', 'tools/hxf.py'] and build.out.read_bytes() == b'new'
 
 
 @pytest.mark.parametrize('options', [['--output', 'x.hxf'], ['--nocheck'], ['--no-chec'], ['another.hxf'], ['--splash-fit', 'wide'],

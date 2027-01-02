@@ -15,7 +15,8 @@ di_blend, fx_gate, gate_sidechain, overload_guard and io_meter goes to DDR2 ther
 
   floor_overlay.py <base.hxf> -o <out.hxf> [--features a,b]   (HX_FLOOR_FEATURES: the same list)
 
-Steps: unpack, the links the stock firmware lacks in seven stereo blocks (always, tools/patch_stereo_links.py), the budget (tools/floor_budget.py: the chosen features against the base's free room, refused before
+Steps: unpack, the links the stock firmware lacks in seven stereo blocks (always, tools/patch_stereo_links.py), two USB faults
+(always, tools/patch_usb_fix.py), the budget (tools/floor_budget.py: the chosen features against the base's free room, refused before
 any change), each feature in FEATURES order (Entry 0 and the others as L6IA payloads), every integrity field
 (tools/l6ia_verify.py), every entry against its flash partition (tools/partition_guard.py, the Floor's own table),
 pack with the base as donor (Unbound sets the container header itself: with the stock file as donor the same payload
@@ -185,6 +186,8 @@ import patch_floor_virtual  # noqa: E402
 import patch_floor_volume_off  # noqa: E402
 import patch_stereo_links  # noqa: E402
 import patch_transient_shaper  # noqa: E402
+import patch_usb_fix  # noqa: E402
+import value_guard  # noqa: E402
 
 # The pinned bases (device block). block3 and m4 are floor_budget's pinned resources:
 #   block3  words of the SHARC's Block 3 free for new code per DSP: the LDR stream's gaps in 0xe729a..0xe8000 (the
@@ -325,6 +328,7 @@ def main():
     names = with_menu([n for n in a.features.split(",") if n])
     data, _ = kp.load_l6ia_from_any(a.base)
     data = patch_stereo_links.patch(data)           # always, and before the budget: it takes room in Entry 5
+    data = patch_usb_fix.patch(data)                # always
     room = floor_budget.free(data, base)
     print(f"Base {base_name}; budget of {', '.join(names) or 'no feature'}:")
     print("\n".join(floor_budget.report(room, names)))
@@ -347,6 +351,10 @@ def main():
         print("\n".join(lines))
         if bad:
             sys.exit("PARTITION GUARD: " + "; ".join(bad))
+        bad, lines = value_guard.check(data, kp.load_l6ia_from_any(a.base)[0])      # against the base, so Unbound's own models pass
+        print("\n".join(lines))
+        if bad:
+            sys.exit("VALUE GUARD: " + "; ".join(bad))
         subprocess.run([sys.executable, os.path.join(HERE, "hxf.py"), "pack", work, a.out, "--donor", a.base], check=True)
         with open(a.out, "rb") as f:
             raw = f.read()

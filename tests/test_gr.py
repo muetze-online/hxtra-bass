@@ -151,7 +151,7 @@ def test_gr_build(tmp_path, flags):
     r = subprocess.run([sys.executable, str(ROOT / 'build.py'), stock, '-o', str(out), '--no-check', '--work', str(tmp_path / 'work')],
                        capture_output=True, text=True, cwd=ROOT, env=env)
     assert r.returncode == 0, r.stdout + r.stderr
-    shown = 'gr, blocks_off, edit_keep, fs_xl_ids, hang_guard, metronome, nam_title, save_fix, splash; Entry 3; Entry 7; Entry 8' if 'HX_CLICK' in flags else 'gr, edit_keep, fs_xl_ids, hang_guard, nam_title, save_fix, splash; Entry 3; Entry 7; Entry 8'    # GR Meter's strip icons; the boot picture
+    shown = 'gr, blocks_off, capture_order, edit_keep, fs_xl_ids, hang_guard, metronome, nam_title, save_fix, splash; Entry 3; Entry 7; Entry 8' if 'HX_CLICK' in flags else 'gr, capture_order, edit_keep, fs_xl_ids, hang_guard, nam_title, save_fix, splash; Entry 3; Entry 7; Entry 8'    # GR Meter's strip icons; the boot picture
     assert 'ALL OK' in r.stdout and f'Entry 0: features {shown}\n' in r.stdout
     assert r.stdout.count(': Mtr Position, Mtr Direction, Mtr Size on slots') == len(pc.COMP_MODELS)
     assert hashlib.md5(out.read_bytes()).hexdigest() == GR_BUILT_MD5[flags]
@@ -190,8 +190,8 @@ def test_gr_leaves_nam_three_slots_and_patches_last(tmp_path, monkeypatch, env):
     assert '--slots' not in next(a for a in ran if a[0] == 'tools/sharc/nam_multi.py')
     patch = next(a for a in ran if a[:2] == ('tools/patch_amp.py', 'patch'))
     assert '--wrap-prim' not in patch and patch[patch.index('--asm') + 1].endswith('nam_lite.asm')
-    assert [a[0] for a in ran][-5:] == ['tools/patch_comp.py', 'tools/e4_compact.py', 'tools/l6ia_verify.py',
-                                        'tools/partition_guard.py', 'tools/hxf.py']
+    assert [a[0] for a in ran][-6:] == ['tools/patch_comp.py', 'tools/e4_compact.py', 'tools/l6ia_verify.py',
+                                        'tools/partition_guard.py', 'tools/value_guard.py', 'tools/hxf.py']
 
 
 # ---- the feature: its hooks on the stock firmware

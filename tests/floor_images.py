@@ -16,6 +16,7 @@ import m4asm  # noqa: E402
 import partition_guard as pg  # noqa: E402
 import patch_floor_update_screen as update  # noqa: E402
 import patch_stereo_links  # noqa: E402
+import patch_usb_fix  # noqa: E402
 from patch_floor_mirror import offset  # noqa: E402
 
 VARS = {'stock': 'HELIX_FLOOR_HXF', 'unbound': 'HXTRA_FLOOR_BASE'}
@@ -42,8 +43,9 @@ def base(name):
 
 
 def start(path):
-    """The L6IA the features go on: the base with its seven stereo blocks fixed, as floor_overlay does first."""
-    return patch_stereo_links.patch(kp.load_l6ia_from_any(path)[0], log=lambda *a: None)
+    """The L6IA the features go on: the base with its seven stereo blocks and USB fixed, as floor_overlay does first."""
+    data = patch_stereo_links.patch(kp.load_l6ia_from_any(path)[0], log=lambda *a: None)
+    return patch_usb_fix.patch(data, log=lambda *a: None)
 
 
 def every(name):

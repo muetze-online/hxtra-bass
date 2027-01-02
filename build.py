@@ -236,6 +236,8 @@ def steps(unit, stock, out, build, check):
         os.replace(base, image)
     run(py, "tools/patch_stereo_links.py", image, titled)                                   # before every step that changes a model
     os.replace(titled, image)
+    run(py, "tools/patch_usb_fix.py", image, titled)
+    os.replace(titled, image)
     if os.environ.get("HX_CLICK"):
         run(py, "tools/patch_click.py", image, titled, "--device", unit)
         os.replace(titled, image)
@@ -307,6 +309,8 @@ def steps(unit, stock, out, build, check):
         sys.exit("build.py: the image failed its check")
     # every entry against its flash partition: an install writes a too large one over the next data (tools/partition_guard.py)
     run(py, "tools/partition_guard.py", image, "--stock", stock)
+    # every block's number of values: a preset with more values than the firmware knows loads empty (tools/value_guard.py)
+    run(py, "tools/value_guard.py", image, "--stock", stock)
     run(py, "tools/hxf.py", "pack", image, out, "--donor", stock)
     if slots:
         os.remove(base)

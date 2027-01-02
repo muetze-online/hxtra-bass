@@ -1,5 +1,5 @@
 """tools/floor_overlay.py on both pinned Floor bases (stock: HELIX_FLOOR_HXF; Unbound: HXTRA_FLOOR_BASE): with no
-feature the output is the base with seven stereo blocks fixed (tools/patch_stereo_links.py), all else byte for byte. Gegenproben: another file as base (the base with one byte more) is
+feature the output is the base with seven stereo blocks fixed (tools/patch_stereo_links.py) and USB (tools/patch_usb_fix.py), all else byte for byte. Gegenproben: another file as base (the base with one byte more) is
 refused; a feature that changes one byte of Entry 0 gives a valid image with another MD5, that byte and Entry 0's image
 CRC changed; a feature that grows Entry 2 one word past its partition is refused by the partition guard and no file is
 written; an unknown feature name is refused. Budget (tools/floor_budget.py): a feature with DSP code of DI Blend's size
@@ -66,7 +66,7 @@ def test_no_feature_is_the_base(monkeypatch, tmp_path, base):
     out = tmp_path / "out.hxf"
     run(monkeypatch, path, out)
     assert fo.BASES[name]["md5"] == md5(path)
-    # the stereo links alone; tests/test_stereo_links.py: only Entry 5, seven blobs
+    # the stereo links (tests/test_stereo_links.py: only Entry 5, seven blobs) and the USB fix (tests/test_usb_fix.py: only the audio core)
     assert kp.load_l6ia_from_any(str(out))[0] == start(path) != kp.load_l6ia_from_any(path)[0]
 
 
@@ -88,7 +88,7 @@ def test_feature_changes_one_byte(monkeypatch, tmp_path, base):
     out = tmp_path / "out.hxf"
     run(monkeypatch, path, out, ["poke"])
     assert md5(out) != fo.BASES[name]["md5"]
-    a, b = kp.get_entry_swapped(kp.load_l6ia_from_any(str(out))[0], 0), kp.get_entry_swapped(kp.load_l6ia_from_any(path)[0], 0)
+    a, b = kp.get_entry_swapped(kp.load_l6ia_from_any(str(out))[0], 0), kp.get_entry_swapped(start(path), 0)
     diff = [i for i, (x, y) in enumerate(zip(a, b)) if x != y]
     assert len(a) == len(b) and [i for i in diff if not 8 <= i < 12] == [len(a) - 1]   # + the image CRC at 8..11
     assert any(8 <= i < 12 for i in diff)
@@ -118,6 +118,16 @@ def test_partition_guard_refuses(monkeypatch, tmp_path, base):
     out = tmp_path / "out.hxf"
     with pytest.raises(SystemExit, match="PARTITION GUARD: Entry 2 "):
         run(monkeypatch, base[1], out, ["grow"])
+    assert not out.exists() and not Path(str(out) + ".l6ia").exists()
+
+
+def test_value_guard_refuses(monkeypatch, tmp_path, base):
+    """A block with a count we did not plan stops the build before it packs (tools/value_guard.py)."""
+    from test_value_guard import with_count
+    monkeypatch.setattr(fo, "FEATURES", {"one_more": lambda d: with_count(d, 1, 1)})
+    out = tmp_path / "out.hxf"
+    with pytest.raises(SystemExit, match="VALUE GUARD: preset ID 1 "):
+        run(monkeypatch, base[1], out, ["one_more"])
     assert not out.exists() and not Path(str(out) + ".l6ia").exists()
 
 

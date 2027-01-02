@@ -71,6 +71,7 @@ var SOURCES = [
   "tools/hxf_ram.py",
   "tools/l6ia_verify.py",
   "tools/partition_guard.py",
+  "tools/value_guard.py",
   "tools/patch_amp.py",
   "tools/block3.py",
   "tools/effects.py",
@@ -91,6 +92,7 @@ var SOURCES = [
   "tools/patch_dist.py",
   "tools/patch_transient_shaper.py",
   "tools/patch_stereo_links.py",
+  "tools/patch_usb_fix.py",
   "tools/patch_teemah.py",
   "tools/e2_compact.py",
   "tools/e4_compact.py",
@@ -105,6 +107,7 @@ var SOURCES = [
   "tools/numbox.py",
   "tools/features/__init__.py",
   "tools/features/blocks_off.py",
+  "tools/features/capture_order.py",
   "tools/features/di_blend.py",
   "tools/features/bpm.py",
   "tools/features/breathing_line.py",
@@ -170,6 +173,7 @@ var SOURCES = [
   "src/m4/di_blend.s",
   "src/m4/bpm.s",
   "src/m4/breathing_line.s",
+  "src/m4/capture_order.s",
   "src/m4/cc_snap_lit.s",
   "src/m4/di_blend.s",
   "src/m4/dist_xover.s",
@@ -422,6 +426,9 @@ async function build(stock, flags, slots, requestedUnit) {
     step(5, "Adding the kernel to the DSP program…",
          ["tools/patch_stereo_links.py", "build/nam_lite.l6ia", "build/nam_lite_links.l6ia"]);
     p.FS.rename("/repo/build/nam_lite_links.l6ia", "/repo/build/nam_lite.l6ia");
+    step(5, "Adding the kernel to the DSP program…",
+         ["tools/patch_usb_fix.py", "build/nam_lite.l6ia", "build/nam_lite_usb.l6ia"]);
+    p.FS.rename("/repo/build/nam_lite_usb.l6ia", "/repo/build/nam_lite.l6ia");
     if (flags.indexOf("HX_CLICK") >= 0) {
       step(5, "Adding the kernel to the DSP program…",
            ["tools/patch_click.py", "build/nam_lite.l6ia", "build/nam_lite_click.l6ia", "--device", unit]);
@@ -511,6 +518,8 @@ async function build(stock, flags, slots, requestedUnit) {
     // as in build.py: every entry against its flash partition
     step(6, "Checking every entry against its partition…",
          ["tools/partition_guard.py", "build/nam_lite.l6ia", "--stock", "build/stock.hxf"]);
+    step(6, "Checking every block's number of values…",
+         ["tools/value_guard.py", "build/nam_lite.l6ia", "--stock", "build/stock.hxf"]);
     var file = unit === "HX_Stomp_XL" ? "loxtra-xl.hxf" : "loxtra.hxf";
     step(6, "Checking every checksum and packing the file…",
          ["tools/hxf.py", "pack", "build/nam_lite.l6ia", "build/" + file, "--donor", "build/stock.hxf"]);
