@@ -22,8 +22,9 @@ Rules, as units hold values here:
 
 VIRTUAL_IDS = range(0xcc, 0xfa)     # between two of the stock's ranges: every stock accessor refuses these
 STORE, RECORD, VALUE = 0x284e80ac, 40, 12       # the main store, a record's size, its value's offset
-CONTAINERS = {57: 0, 61: 0, 62: 1023}  # container ID -> its stock default (no label, no code that names them; checked 2026-12-23, 12-24;
-                                    # 61 and 62 were Long Press's two bindings before: a unit that had one set reads it as FS1's and FS2's, or FS10's and FS11's Hold)
+CONTAINERS = {57: 0, 61: 0, 62: 1023, 130: 8}  # container ID -> its stock default (no label, no code that names them; checked 2026-12-23,
+                                    # 12-24, 130 2027-01-02; 61 and 62 were Long Press's two bindings before: a unit that had one set reads it as FS1's and FS2's, or FS10's and FS11's Hold;
+                                    # 130 was BPM's one setting, in test images until 2026-12-24 only: a unit that ran one may read a Label Color not picked)
 
 VIRTUAL = (   # (virtual ID, container, first bit, bits, '<feature>.<key>' or None, notes)
     (0xcc, 57, 0, 3, 'bpm.font', ''),
@@ -53,6 +54,7 @@ VIRTUAL = (   # (virtual ID, container, first bit, bits, '<feature>.<key>' or No
     (0xe7, 57, 22, 3, 'exp_display.upper', ''),
     (0xe8, 57, 25, 3, 'exp_display.lower', ''),
     (0xe9, 57, 13, 1, 'auto_gain.switch', 'a switch, so no spare bit'),
+    (0xea, 130, 0, 4, 'label_color.color', 'ten of sixteen values used'),
     (0xf8, 57, 28, 1, 'virtual_test.switch', 'the test page; from the top down, so features start at 0xcc and bit 0'),
     (0xf9, 57, 29, 3, 'virtual_test.choice', ''),
 )

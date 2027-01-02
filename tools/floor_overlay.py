@@ -105,8 +105,9 @@ block and an assert on the bytes it replaces (Bauen-und-Release: Geräteabhängi
              a release.
   menu       the pages of the features' settings (tools/patch_floor_menu.py): behind the stock pages of Footswitches, EXP Pedals and
              Displays, the others in a category of its own, LoXtra, the seventh icon. Added by itself with any of them (WITH_SETTINGS).
-  label_color  the labels of those settings and of the block parameters HXtra adds in Teal, the stock ones white (the Stomp's
-             HX_LABEL_COLOR; tools/patch_floor_label_color.py). Needs a feature with either.
+  label_color  the labels of those settings and of the block parameters HXtra adds in the colour Global Settings > Displays > Label
+             Color picks (Turquoise by default, White: as the stock ones; the Stomp's HX_LABEL_COLOR; tools/patch_floor_label_color.py).
+             A virtual setting. Needs another feature with settings or parameters.
   transient_shaper   the stock firmware's hidden Transient Shaper (preset IDs 586 mono, 587 stereo) in the browser,
              Dynamics > Mono and Stereo after Autoswell, as the HX Stomp's HX_TRANSIENT_SHAPER (tools/patch_transient_shaper.py
              on kit_patch_amp's Floor branch: the two lists go into the tables' home, A.TABLE_HOME). Entry 0 data only; both bases.

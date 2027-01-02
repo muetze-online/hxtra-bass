@@ -22,7 +22,7 @@ Both modules sit in the unused Entry 2 copy under Label Color's parameter window
 
 The settings are the spare main-store IDs 123 and 124 (no stock reader, empty labels; their stock limits cases are their own,
 floats). Their ranges, defaults and value texts come from the menu's table (patch_floor_menu INTS), so the feature
-goes before menu, which reads their labels, and before label_color, which colours them Teal. This Preset is a store record like
+goes before menu, which reads their labels, and before label_color, which colours them. This Preset is a store record like
 the others: the key's finder sets it on every load (None for a file without the key), the writer saves it with the preset.
 Checked 2026-12-21: tests/test_floor_preset_color.py (emulator, on the built image). Not yet run on a unit."""
 import hashlib

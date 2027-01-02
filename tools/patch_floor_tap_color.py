@@ -19,7 +19,7 @@ default 0). Its own case in the limits function's switch (LIMIT_CASE, no other I
 14 becomes 11, one byte. Its value text goes before the others: the
 value-text function's start (TEXT_FN) jumps to tc_text, which goes on to whatever was there (the DSP meter's
 texts, else the stock function) through its word tc_else. So the feature goes after dsp_meter, and before
-label_color, which colours its label Teal.
+label_color, which colours its label.
 Checked 2026-12-17: tests/test_floor_tap_color.py (emulator, on the built image). Not yet run on a unit."""
 import hashlib
 import os

@@ -17,14 +17,14 @@ import floor_overlay as fo  # noqa: E402
 import floor_setting_ids as ids  # noqa: E402
 import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
-import patch_floor_label_color as lc  # noqa: E402
 import patch_floor_menu as mn  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_virtual as vs  # noqa: E402
-from floor_images import machine, target as bl_target  # noqa: E402
+from floor_images import machine  # noqa: E402
 from test_floor_menu import CHANGED, KNOB, LOCK, OUT, UNLOCK, VALUE, hx_places, rd, value_text  # noqa: E402
 
 CHOICE, SWITCH = (s[0] for s in vs.TEST_SETTINGS)
+LC = vs.LABEL[0][0]                  # Label Color, with label_color: in ALONE
 ALONE, OTHERS = ('virtual_test', 'label_color'), ('dsp_meter', 'tuner', 'inst_level', 'virtual_test')
 GET, GET2, SET, LIMITS, CLASS, LABEL, SHORT = 0x28150828, 0x2814f2a8, 0x2814f448, 0x28150be8, 0x28150bac, 0x28094020, 0x280940e4
 TURN, CLICK, RESET, LIMIT = 0x28150cb0, 0x28150930, 0x28150efc, 0x2814ea2c
@@ -135,7 +135,7 @@ def test_image(images):
     _, sym = m4asm.assemble_module(vs.SRC)
     for names in (ALONE, OTHERS):
         e0 = images[names]
-        assert vs.installed(lambda a, n: rd(e0, a, n)) == [CHOICE, SWITCH]
+        assert vs.installed(lambda a, n: rd(e0, a, n)) == [LC] * (names == ALONE) + [CHOICE, SWITCH]
         at = struct.unpack('<I', rd(e0, GET, 8)[4:])[0] - 1 - sym['vs_get']
         for va, want, entry, before, _ in vs.JUMPS:
             assert va % 4 == 0 and rd(base, va, 8).hex() == want and rd(e0, va, 8) == fm.jump(at + sym[entry])
@@ -201,7 +201,7 @@ def test_other_bits_and_records_stay(unit):
 def test_stock_ids_as_before(m4emu, images, unit):
     """Every accessor gives for each stock ID, and for a virtual one the image has not, what the base's gives."""
     stock = Unit(m4emu, images[()])
-    others = [i for i in range(0x182) if i not in (CHOICE, SWITCH)]
+    others = [i for i in range(0x182) if i not in (CHOICE, SWITCH, LC)]
     named = set(mn.SPARE) | {0x86}                                      # with labels or limits of the features'
     for sid in others:
         got = []
@@ -298,14 +298,35 @@ def test_page_and_paint(unit):
 
 
 @pytest.mark.firmware
-def test_teal(m4emu, images):
-    from test_floor_label_color import LABEL_COLOUR, TEAL, WHITE
-    m = machine(m4emu, images[ALONE])
-    m.stub(LABEL_COLOUR)
-    fn = bl_target(images[ALONE], lc.SITE)
+def test_label_colour(m4emu, images):
+    """Every virtual ID, also one the image has no setting for, in Label Color's colour; the rest white."""
+    from test_floor_label_color import LABEL_COLOUR, TEAL, WHITE, settings_site
+    u = Unit(m4emu, images[ALONE])
+    u.m.stub(LABEL_COLOUR)
     for sid in range(0x180):
-        m.call(fn | 1, 3, WHITE, regs={'r5': sid})
-        assert m.calls(LABEL_COLOUR)[-1][:2] == (3, TEAL if sid in ids.VIRTUAL_IDS else WHITE), sid
+        u.m.call(settings_site(images[ALONE]) | 1, 3, WHITE, regs={'r5': sid})
+        assert u.m.calls(LABEL_COLOUR)[-1][:2] == (3, TEAL if sid in ids.VIRTUAL_IDS else WHITE), sid
+
+
+@pytest.mark.firmware
+def test_label_color_setting(m4emu, images):
+    """Label Color through the firmware's own setter, knob and press: in container 130, whose stock default is 8, the default Turquoise;
+    all of its 32 bits are kept, past the last colour reads as the default."""
+    u = Unit(m4emu, images[ALONE])
+    sid, _, names, default = vs.LABEL[0]
+    raw = ids.STORE + 40 * 130 + 12
+    assert ids.field('label_color.color')[1] == 130 and u.m.u32(raw) == 8 and u.get(sid) == (INT, default) == (INT, 0)
+    for v, name in enumerate(names):
+        assert u.set(sid, v) == 0 and u.told == ([(130, (INT, 8 ^ v))] if v else [])
+        assert u.get(sid) == (INT, v) and u.m.u32(raw) == 8 ^ v and value_text(u.m, sid, v) == name
+    assert u.call(TURN, sid, STEP, 1) == 0 and u.call(TURN, sid, -STEP & 0xffffffff, 1) == 1 and u.get(sid) == (INT, len(names) - 2)
+    u.call(CLICK, 0, sid, 1)
+    assert u.get(sid) == (INT, 0) and u.m.u32(raw) == 8
+    assert u.set(130, 0xfffffff0) == 0 and u.m.u32(raw) == 0xfffffff0 and u.get(sid) == (INT, 8)
+    u.set(sid, 3)
+    assert u.m.u32(raw) == 0xfffffff0 | 8 ^ 3
+    u.m.u32(raw, 8 ^ 10)
+    assert u.get(sid) == (INT, 0)
 
 
 @pytest.mark.firmware
