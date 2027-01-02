@@ -261,7 +261,7 @@ Ideas and HX Stomp versions by wisemandenny and the HXtra contributors, from [HX
 
 </div>
 
-LoXtra's settings and block knobs have teal labels, so you can tell them from the stock ones at a glance. On the HX Stomp, Label Color (Global Settings > Displays, beside Tap LED Color) picks another colour, or White for stock labels.
+LoXtra's settings and block knobs have teal labels, so you can tell them from the stock ones at a glance. On the HX Stomp and the Helix Floor, Label Color (Global Settings > Displays) picks another colour, or White for stock labels.
 
 The page numbers named with the features are those of a build with all features: with fewer features pages are left out, and the ones after them move up. The HX Stomp XL has the HX Stomp's places unless another is named.
 

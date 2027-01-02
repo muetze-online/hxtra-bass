@@ -8,6 +8,11 @@ HXtra has version numbers. Each release is a git tag with its notes on [GitHub R
 
 These entries come from the upstream NAM A2 Lite project, before HXtra had version numbers, so each is dated and names its commit. Status labels follow its README of the time: "ran on" means a person ran that build on that unit.
 
+## 2027-01-02
+
+- **Label Color on the Helix Floor** (`tools/patch_floor_label_color.py`, `src/m4/floor/floor_label_color.s`): Global Settings > Displays picks the colour of LoXtra's labels, as on the HX Stomp, or White for stock labels. Needs firmware with this change. Checked offline only.
+- **LoXtra Edit's Global Settings window names LoXtra's settings in teal** (`src/hxedit/settings_window.m`, `tools/hxedit_settings.py`), with a line at the foot that says so. A new copy has it.
+
 ## 2027-01-01
 
 - **The features page has a new layout** ([web/features.html](web/features.html)), with a table of contents, in all ten languages. Its texts are complete in all of them.
