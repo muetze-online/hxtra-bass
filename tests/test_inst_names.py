@@ -214,6 +214,74 @@ def test_a_save_writes_the_names_over_what_a_preset_left(unit):
     assert unit.records() == good and unit.name(1) == 'Jazz'
 
 
+def interrupted(unit, m4emu, name, args, symbol, by):
+    """A call of the module's function name(*args) in which another task's by() runs where it first reaches symbol."""
+    m, at = unit.m, MOD + (unit.sym[symbol] & ~1)
+    for r, v in zip(('r0', 'r1', 'sp', 'lr'), (*args, 0, 0)[:2] + (m4emu.STACK_TOP, m4emu.RETURN | 1)):
+        m.reg(r, v)
+    hook = m.uc.hook_add(m4emu.unicorn.UC_HOOK_CODE, lambda uc, *_: uc.emu_stop(), begin=at, end=at)
+    m.uc.emu_start(MOD + unit.sym[name] | 1, m4emu.RETURN, count=m4emu.STEPS)
+    m.uc.hook_del(hook)
+    assert m.reg('pc') == at, f'{name} did not reach {symbol}'
+    context, stack = m.uc.context_save(), m.read(m4emu.STACK_TOP - 0x400, 0x400)
+    by()
+    m.write(m4emu.STACK_TOP - 0x400, stack)
+    m.uc.context_restore(context)
+    m.uc.emu_start(at | 1, m4emu.RETURN, count=m4emu.STEPS)
+    assert m.stray is None and m.reg('pc') == m4emu.RETURN
+
+
+def saved(unit, m4emu):
+    """The names a unit started with this one's records has."""
+    again = Unit(m4emu)
+    for i, r in enumerate(unit.records()):
+        again.m.write(FIRST + 40 * i, r)
+    again.call('in_loaded')
+    return again.names()
+
+
+@pytest.mark.parametrize('edited_before', (False, True))
+def test_a_save_in_the_middle_of_a_rename_keeps_the_new_name(unit, m4emu, edited_before):
+    """The save worker runs between nu_put's mark and its text: it writes the old name and takes the mark back, and the save after
+    it read the old name over the new one."""
+    unit.rename(1, 'Jazz')
+    if not edited_before:
+        unit.call('in_save')
+    unit.m.write(BYTES, b'Other   ')
+    interrupted(unit, m4emu, 'nu_put', (1, BYTES), 'put_name', lambda: unit.call('in_save'))
+    assert unit.name(1) == 'Other'
+    unit.call('in_save')
+    assert unit.name(1) == 'Other' and saved(unit, m4emu)[1] == 'Other'
+
+
+def test_a_rename_in_the_middle_of_a_save_keeps_the_new_name(unit, m4emu):
+    """The other way round: the save worker has read the old names from the records when the rename comes, and then wrote them over
+    the new one."""
+    unit.rename(1, 'Jazz')
+    unit.call('in_save')
+    unit.m.write(BYTES, b'Other   ')
+    interrupted(unit, m4emu, 'in_save', (), 'check', lambda: unit.call('nu_put', 1, BYTES))
+    assert unit.name(1) == 'Other'
+    unit.call('in_save')
+    assert unit.name(1) == 'Other' and saved(unit, m4emu)[1] == 'Other'
+
+
+def test_a_save_writes_the_texts_with_interrupts_off(unit, m4emu):
+    """No rename can come between the look at the mark and the last text; the interrupts are as before afterwards."""
+    unit.rename(1, 'Jazz')
+    unit.call('in_save')
+    at, seen = MOD + unit.sym['put_name'] & ~1, []
+    primask = m4emu.A.UC_ARM_REG_PRIMASK
+    hook = unit.m.uc.hook_add(m4emu.unicorn.UC_HOOK_CODE, lambda uc, *_: seen.append(uc.reg_read(primask)), begin=at, end=at)
+    for mask in (0, 1):
+        seen.clear()
+        unit.m.uc.reg_write(primask, mask)
+        unit.call('in_save')
+        assert seen == [1] * 7 and unit.m.uc.reg_read(primask) == mask
+    unit.m.uc.reg_write(primask, 0)
+    unit.m.uc.hook_del(hook)
+
+
 def test_a_restored_backup_brings_its_names(unit):
     unit.rename(1, 'Jazz')
     unit.call('in_save')

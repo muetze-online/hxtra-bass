@@ -18,8 +18,9 @@ above the mode words' K 1..24), just before each mode word and again after a tur
 src/sharc/usb_monitor.asm takes as the gain of USB 3/4 into the Send jacks (with the Phones block, its control wrapper
 src/sharc/phones_block.asm hands code 30 on to usb_monitor.asm's). The I/O init copies the app's usbInGain0_1 into USB In 1/2
 Trim's record, and the app may hold the last word sent on it: when the copy is a code word (above 500), USB In 1/2 Trim gets back
-the value it held before the init, or 0 dB when that was a code word too. The build checks each unit's I/O init for the store's
-lock, unlock and addresses that usb_monitor.s takes from its profile."""
+the value it held before the init, or 0 dB when that was a code word too (src/m4/trim_guard.inc, which the Phones block takes too
+in a build without USB monitoring). The build checks each unit's I/O init for the store's lock, unlock and addresses that the
+guard takes from its profile."""
 import struct
 import types
 
@@ -57,13 +58,25 @@ XL = types.SimpleNamespace(send=0x28dfb884, changed=0x28dd45e0, page=0x28dd4304,
                            mutex_lock=0x28e2ae80, mutex_unlock=0x28e2aef8)
 
 
+def guard_inc(profile):
+    """The addresses src/m4/trim_guard.inc takes from its including file."""
+    return (f'.equ MUTEX_LOCK, {profile.mutex_lock | 1:#x}\n.equ MUTEX_UNLOCK, {profile.mutex_unlock | 1:#x}\n'
+            f'.equ IO_STORE, {profile.io_store:#x}\n.equ STORE_LOCK, {profile.store_lock:#x}\n')
+
+
+def guard_trim(p, profile, m):
+    """src/m4/trim_guard.inc's functions, in module m, around the I/O store's init: USB In 1/2 Trim never keeps a code word."""
+    init = profile.io_init
+    p.expect(init + IO_INIT_LOCK, pm.bl(init + IO_INIT_LOCK, profile.mutex_lock), "the I/O init's store lock")
+    p.expect(init + IO_INIT_UNLOCK, pm.bl(init + IO_INIT_UNLOCK, profile.mutex_unlock), "the I/O init's store unlock")
+    p.expect(init + IO_INIT_POOL, struct.pack('<2I', profile.store_lock, profile.io_store), "the I/O init's store lock and records")
+    p.chain_entry(init, IO_INIT_STOCK, before=m['trim_guard_save'], after=m['trim_guard'])
+
+
 def monitor_inc(profile):
     addresses = {'ENGINE': profile.engine, 'SET_OUTPUT': profile.output, 'PARAM_FIND': profile.find,
-                 'PARAM_SEND': profile.param_send, 'GET_VALUE': profile.get,
-                 'MUTEX_LOCK': profile.mutex_lock, 'MUTEX_UNLOCK': profile.mutex_unlock}
-    memory = {'IO_STORE': profile.io_store, 'STORE_LOCK': profile.store_lock}
-    return (''.join(f'.equ {name}, {address | 1:#x}\n' for name, address in addresses.items())
-            + ''.join(f'.equ {name}, {address:#x}\n' for name, address in memory.items()))
+                 'PARAM_SEND': profile.param_send, 'GET_VALUE': profile.get}
+    return ''.join(f'.equ {name}, {address | 1:#x}\n' for name, address in addresses.items()) + guard_inc(profile)
 
 
 def apply(p):
@@ -76,11 +89,7 @@ def apply(p):
     p.chain_entry(profile.changed, CHANGED_STOCK, after=m['um_changed'])
     p.chain_entry(profile.page, PAGE_STOCK, after=m['um_page'])
     p.setting_received(m['um_page'])
-    init = profile.io_init
-    p.expect(init + IO_INIT_LOCK, pm.bl(init + IO_INIT_LOCK, profile.mutex_lock), "the I/O init's store lock")
-    p.expect(init + IO_INIT_UNLOCK, pm.bl(init + IO_INIT_UNLOCK, profile.mutex_unlock), "the I/O init's store unlock")
-    p.expect(init + IO_INIT_POOL, struct.pack('<2I', profile.store_lock, profile.io_store), "the I/O init's store lock and records")
-    p.chain_entry(init, IO_INIT_STOCK, before=m['um_io_init_save'], after=m['um_io_init'])
+    guard_trim(p, profile, m)
     p.chain_bl(profile.io_reset_call, profile.io_reset, after=m['um_io_reset'])
     a = pm.Asm(p.next())
     a.movw_movt(12, hook.stock | 1)

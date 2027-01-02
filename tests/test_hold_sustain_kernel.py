@@ -104,6 +104,8 @@ class Kernel:
             sim.set(c, rnd.getrandbits(8) or 1 if 0x30 <= c < 0x40 else rnd.getrandbits(32) & 0xFFFFF)
         for c, v in ((0x10, self.i0), (0x11, self.bi), (0x12, self.out), (0x13, self.entry)):
             sim.set(c, v)
+        for c in range(0x14, 0x20):                # loading B loads I too: an I of its own shows one put back before its B
+            sim.u[c] = rnd.getrandbits(19)
         sim.u[ssim.U_MODE1] |= 0x1000000
         regs = lambda: ([sim.R(r) for r in range(16)], list(sim.alt[:16]), list(sim.u[0x50:0x60]),
                         {c: sim.get(c) for c in keep}, sim.u[ssim.U_MODE1])
@@ -390,6 +392,18 @@ def test_a_grab_of_silence_fades_the_quieter_voice_out_and_plays_nothing():
 
 def tab(k):
     return [k.sim.rd(SYMS['HS_TAB'] + i) for i in range(1536)]
+
+
+def test_a_grab_of_a_tone_dying_away_digitally_stays_finite(monkeypatch):
+    """A gate or a tail before the block: the level in the capture falls under what the sines' sizes squared can hold. With RECIPS as
+    the unit has it (1/0 is infinite; the simulator's own gives 0) the voice was NaN."""
+    monkeypatch.setattr(ssim, 'RECIPS_HW', True)
+    before, held = 820, 140
+    t = np.arange((before + held) * B) / hs.FS
+    k = Kernel()
+    got = k.run(1e-12 * 10 ** (-15 * t) * np.cos(2 * np.pi * 440 * t), [False] * before + [True] * held)
+    assert k.g('G_TAKEN') and k.state('S_DONE') == 1, 'the grab found sines'
+    assert np.isfinite(got).all() and np.abs(got).max() < 1e-9
 
 
 def test_a_grab_let_go_during_its_candidates_makes_the_table_again():

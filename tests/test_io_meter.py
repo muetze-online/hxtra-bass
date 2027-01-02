@@ -266,6 +266,32 @@ def test_a_buffer_without_the_marker_is_left_alone(dsp):
     assert sent(s, BUF + STRIDE) == [0] * 3
 
 
+@pytest.mark.parametrize('lengths, written', [((217, 217), (True, True)), ((218, 10), (False, True)), ((10, 300), (True, False))])
+def test_a_long_payload_keeps_its_words(dsp, lengths, written):
+    """A message that reaches word 219 (its length, word 1's low half, counts from word 2) goes out whole, without the window."""
+    s, syms = dsp
+    for k, n in enumerate(lengths):
+        s.wr(BUF + k * STRIDE + 1, 0x70000 | n)
+    for _ in range(WIN):
+        block(s, syms)
+    assert [s.rd(BUF + k * STRIDE + 219) != 0 for k in (0, 1)] == list(written)
+    assert all(ok or not any(s.rd(BUF + k * STRIDE + w) for w in pi.WORDS) for k, ok in enumerate(written))
+
+
+def test_nothing_refills_a_frame_between_its_check_and_the_writes(dsp, monkeypatch):
+    """Interrupts are off from the read of a frame's length to its last word, and back as they came after (call() checks)."""
+    s, syms = dsp
+    frames = {BUF + k * STRIDE + w for k in (0, 1) for w in (1, *pi.WORDS)}
+    on, rd, wr = [], s.rd, s.wr
+    for _ in range(WIN - 1):
+        block(s, syms)
+    see = lambda a: on.append((a, bool(s.u[ssim.U_MODE1] & 0x1000))) if a in frames else None
+    monkeypatch.setattr(s, 'rd', lambda a: (see(a), rd(a))[1])
+    monkeypatch.setattr(s, 'wr', lambda a, v: (see(a), wr(a, v))[1])
+    block(s, syms)
+    assert {a for a, _ in on} == frames and not any(i for _, i in on)
+
+
 def test_every_call_is_handed_on(dsp):
     s, syms = dsp
     for _ in range(WIN):
@@ -310,9 +336,9 @@ def test_frame_words_are_not_the_gr_meters():
 
 
 def test_size_and_cost():
-    assert pi.dsp_size() == (46, 210)
-    assert block3.cost(io.FLAG) == 3 * 105 + 3 * 16 == 363
-    assert block3.ENTRY2[io.FLAG] == 1600
+    assert pi.dsp_size() == (46, 218)
+    assert block3.cost(io.FLAG) == 3 * 109 + 3 * 16 == 375
+    assert block3.ENTRY2[io.FLAG] == 1648
 
 
 # The K-weighted sums
@@ -334,6 +360,30 @@ def test_the_sums_are_the_k_filters_squares(dsp):
             want.append(total)
         for got, ref in zip(sums(s), want):
             assert got == pytest.approx(ref, rel=2e-3), f'window {w}'
+
+
+@pytest.mark.parametrize('bits', [0x7FC00000, 0xFFFFFFFF, 0x7F800000, 0xFF800000])
+@pytest.mark.parametrize('where, at', [('input', IN_L + 7), ('input', IN_R + 15), ('output', OUT + 0x100 + 2), ('output', OUT + 0x100 + 31)])
+def test_a_sample_that_is_not_finite_does_not_stay_in_the_k_filter(where, at, bits):
+    """One NaN or infinity: its window's sum is lost, and the windows after it measure as if it had never come."""
+    def run(bad):
+        s, syms = build()
+        got = []
+        for w in range(4):
+            for k in range(WIN):
+                if bad and w == 1 and k == 30:
+                    good = s.rd(at)
+                    s.wr(at, bits)
+                    block(s, syms)
+                    s.wr(at, good)
+                else:
+                    block(s, syms)
+            got.append(sums(s)[where == 'output'])
+        return got
+    clean, got = run(False), run(True)
+    assert got[0] == clean[0]
+    assert math.isfinite(got[2]) and got[2] == pytest.approx(clean[2], rel=0.02)
+    assert got[3] == pytest.approx(clean[3], rel=0.002)
 
 
 def test_a_full_scale_997_hz_sine_reads_minus_3_lufs(dsp):

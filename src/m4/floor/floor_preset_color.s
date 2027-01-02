@@ -9,7 +9,8 @@
 @   pc_off    the call that turns a ring that is not the current one off (led, 0), r5 its preset's slot: a coloured preset's
 @             ring stays on in its dim colour
 @   pc_paint  the Home view's paint (frame, view), after what was there: a changed setting recolours the ring it lit, as long
-@             as the LED still shows that colour (Snapshot and Stomp mode light the rings their own way; then nothing)
+@             as the footswitches still show presets and the LED that colour (the other modes light the rings their own way, maybe
+@             in the same colour; then nothing)
 @ The settings' ranges and value texts are the menu's (tools/patch_floor_menu.py INTS).
 .syntax unified
 .thumb
@@ -31,6 +32,10 @@
 .equ FS_READ, 0x28112339            @ (file, buffer, n) -> bytes read
 .equ FS_SIZE, 0x28112565            @ (file) -> its length
 .equ H_FILE, 0x18                   @ in a handle: the store file
+.equ FS_MODE, 0x40                   @ in the footswitch view (the preset LEDs function's): 0 Stomp, 1 Preset, 2 Snapshot, 3 Looper
+.equ FS_PRESET, 1
+.equ FS_LAYOUT, 0xba                @ Preset mode's rows: 0 8 presets, 1..4 presets and stomps or snapshots, 5..7 no presets
+.equ FS_NO_PRESETS, 5
 .equ LEDS, 12
 .equ COLOURS, 10
 .equ NONE, 0xff
@@ -39,7 +44,7 @@
 
 .thumb_func
 .global pc_led
-pc_led:                             @ (led, red): the current preset's ring in its colour, the others as stock
+pc_led:                             @ (led, red), r6 the footswitch view: the current preset's ring in its colour, the others as stock
     cmp r8, r10
     itt ne
     ldrne r3, =LED_COLOUR
@@ -50,6 +55,7 @@ pc_led:                             @ (led, red): the current preset's ring in i
     adr.w r3, pc_shown
     strb r4, [r3]                   @ the ring
     strb r0, [r3, #1]               @ and the colour it shows
+    str r6, [r3, #4]
     mov r0, r4
     pop {r4, lr}
     ldr r3, =LED_COLOUR
@@ -90,6 +96,13 @@ pc_paint:                           @ (frame, view): the paint that was there, t
     adr.w r4, pc_shown
     ldrb r5, [r4]
     cmp r5, #LEDS
+    bhs pc_paint_done
+    ldr r3, [r4, #4]                @ the footswitch view: not the Home view this paint gets
+    ldrb.w r0, [r3, #FS_MODE]
+    cmp r0, #FS_PRESET
+    bne pc_paint_done
+    ldrb.w r0, [r3, #FS_LAYOUT]
+    cmp r0, #FS_NO_PRESETS
     bhs pc_paint_done
     bl pc_colour                    @ r0 the colour, r1 its LED value
     ldrb r2, [r4, #1]
@@ -258,6 +271,7 @@ else_paint:                         @ the Home view's paint that was there (Thum
     .word 0
 pc_shown:                           @ the ring last lit in the current preset's colour (NONE: none yet) and that colour
     .byte NONE, 0, 0, 0
+    .word 0                         @ and the footswitch view that lit it
 pc_key_head:                        @ key 0x65, bin8 of 5: "HXPC" and the colour (1 Red .. 10 White)
     .byte PRESET_KEY, 0xc4, 5, 'H', 'X', 'P', 'C', 0
 .global pc_leds

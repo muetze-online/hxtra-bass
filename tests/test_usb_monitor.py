@@ -16,7 +16,7 @@ import setting_ids
 from features import usb_monitor as um
 from features import splash
 import patch_menu as pm
-from firmware import assert_virtual, branch_target, built, built_e0, reader, stock_e0, stock_entry
+from firmware import assert_virtual, branch_target, built, built_e0, reader, seen_modules, stock_e0, stock_entry
 from test_hxtra import page_table
 from test_virtual_settings import MEMCPY, MUTEX_LOCK, MUTEX_UNLOCK, stock_m4
 
@@ -581,12 +581,12 @@ def io(mon):
 
 
 def init_over(io, before, copied):
-    """um_io_init_save with USB In 1/2 Trim's record holding before, the init's copy of the app's value (copied), then
-    um_io_init -> USB In 1/2 Trim's {type, value}; each {type, value} as the record's 8 bytes from +4."""
+    """trim_guard_save with USB In 1/2 Trim's record holding before, the init's copy of the app's value (copied), then
+    trim_guard -> USB In 1/2 Trim's {type, value}; each {type, value} as the record's 8 bytes from +4."""
     io.m.write(io_record(TRIM_ID) + 4, before)
-    io.m.call(MOD + io.sym['um_io_init_save'], 0x3333, 0x4444, 0x5555, 0x6666)
+    io.m.call(MOD + io.sym['trim_guard_save'], 0x3333, 0x4444, 0x5555, 0x6666)
     io.m.write(io_record(TRIM_ID) + 4, copied)
-    io.m.call(MOD + io.sym['um_io_init'], 0x3333, 0x4444, 0x5555, 0x6666)
+    io.m.call(MOD + io.sym['trim_guard'], 0x3333, 0x4444, 0x5555, 0x6666)
     return io.m.read(io_record(TRIM_ID) + 4, 8)
 
 
@@ -785,16 +785,17 @@ _built = {}
 
 
 class Built:
-    """The built Entry 0 with HX_USB_MONITOR in unicorn: the stock settings code and usb_monitor's handlers run for real. The app's
+    """The built Entry 0 with HX_USB_MONITOR (or another flag alone) in unicorn: the stock settings code and the feature's handlers run for real. The app's
     parameters are Entry 3's (usbInGain0_1 holds -12.5 dB); PARAM_SEND logs (handle, type, value) in sent, the change message
     (ID, type, value) in changes. The app's value of a parameter (PGET, which the I/O init copies into a record) is the last
-    value sent on its handle, kept in last: whether the app on the unit keeps it so is not known, and this is the case where the
-    init copies a code word into USB In 1/2 Trim."""
+    value sent on its handle, kept in last, as on the unit (2027-01-02: after DI Blend's word or the Phones block's, the init left
+    that word in USB In 1/2 Trim's record)."""
 
-    def __init__(self, m4emu):
-        if 'e0' not in _built:
-            _built['e0'] = built_e0({'HX_USB_MONITOR': '1'}, MODS)
-        e0 = _built['e0']
+    def __init__(self, m4emu, flag='HX_USB_MONITOR'):
+        if flag not in _built:
+            with seen_modules() as modules:
+                _built[flag] = built_e0({flag: '1'}, MODS), modules
+        e0, self.modules = _built[flag]
         segs = pa._parse_e0_segments(e0)
         _, poff, slen, va, _ = segs[6]
         self.m = m = m4emu.M4(e0[poff:poff + slen], va)
@@ -815,6 +816,7 @@ class Built:
         m.stub(PDESC, self.desc)
         m.stub(PGET, self.get)
         m.stub(PMETA, self.meta)
+        m.stub(um.STOMP.find, self.find)
         m.stub(PARAM_SEND, self.send)
         m.stub(CHANGE_MESSAGE, self.change)
         for fn in (NOTIFY, ENGINE_CALL):
@@ -828,6 +830,11 @@ class Built:
             m.reg('r0', -3)
             return
         m.write(m.reg('r2'), self.params[index])
+        m.reg('r0', 0)
+
+    def find(self, m):                  # (ctx, instance, name's Entry 3 string, out): its handle
+        assert (m.reg('r0'), m.reg('r1')) == (PCTX, INST)
+        m.u32(m.reg('r3'), next(h for n, h in (struct.unpack_from('<I4xI', p, 8) for p in self.params) if n == m.reg('r2')))
         m.reg('r0', 0)
 
     def get(self, m):                   # (ctx, instance, handle, out): the last value sent, else the default (usbInGain0_1: -12.5)
@@ -903,7 +910,7 @@ def test_built_global_settings_reset_keeps_usb_in_1_2_trim_s_own_value(b, last):
     USB In 3/4 Trim send, or a mode word, the app's usbInGain0_1 is a code word, which the init copies into 0x99's record;
     usb_monitor gives 0x99 its value back, so the re-apply sends and stores 0x99's own value, the reset takes it to 0 dB, and no
     change message tells a code word for 0x99."""
-    read, stock = reader(_built['e0']), reader(stock_e0())
+    read, stock = reader(_built['HX_USB_MONITOR'][0]), reader(stock_e0())
     assert all(stock(at, 4) == pm.bl(at, fn) for at, fn in GS_RESET)
     assert branch_target(GS_RESET[1][0], read(GS_RESET[1][0], 4)) == um.IO_INIT, 'chained at its entry'
     reset = branch_target(um.IO_RESET_CALL, read(um.IO_RESET_CALL, 4))

@@ -504,6 +504,11 @@ hs_done:
     R12 = DM(I4, M4), R13 = PM(I12, M12);
     R14 = DM(I4, M4), R15 = PM(I12, M12);
     B4 = DM(HS_SAVE + 7);
+    B5 = DM(HS_SAVE + 25);              // each B before its I: it loads I too
+    B6 = DM(HS_SAVE + 26);
+    B12 = DM(HS_SAVE + 27);
+    B13 = DM(HS_SAVE + 28);
+    B14 = DM(HS_SAVE + 29);
     I5 = DM(HS_SAVE + 8);
     I6 = DM(HS_SAVE + 9);
     I7 = DM(HS_SAVE + 10);
@@ -521,11 +526,6 @@ hs_done:
     L13 = DM(HS_SAVE + 22);
     L14 = DM(HS_SAVE + 23);
     L15 = DM(HS_SAVE + 24);
-    B5 = DM(HS_SAVE + 25);
-    B6 = DM(HS_SAVE + 26);
-    B12 = DM(HS_SAVE + 27);
-    B13 = DM(HS_SAVE + 28);
-    B14 = DM(HS_SAVE + 29);
     I4 = DM(HS_SAVE + 1);
     I12 = DM(HS_SAVE + 2);
     M4 = DM(HS_SAVE + 3);
@@ -1346,7 +1346,9 @@ HS_SCALE:                               // the sines to the input's level less 4
     F4 = F0 * F1;
     F0 = DM(HS_G + G_SUMA);
     CALL hs_recip;
-    F5 = F0 * F4;                       // g^2
+    F5 = F0 * F4;                       // g^2, held over 0 as (g a)^2 below: of 0 hs_log2 and hs_recip give no number
+    F1 = 1e-30;
+    F5 = MAX(F5, F1);
     F0 = PASS F5;
     CALL hs_log2;
     F1 = 0.5;
@@ -1366,6 +1368,8 @@ sc_k:
     DM(2, I5) = F0;
     F0 = DM(8, I5);
     F0 = F0 * F5;
+    F1 = 1e-30;
+    F0 = MAX(F0, F1);
     CALL hs_recip;
     DM(8, I5) = F0;
     R13 = R13 + 1;
