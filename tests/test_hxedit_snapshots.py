@@ -13,7 +13,7 @@ import patch_menu as pm
 import usb_commands
 from features import hxedit_snapshots as hs, more_snapshots as ms
 from firmware import branch_target, built, chain_at
-from test_more_snapshots import (BUFFER, COLOUR, CONTROLLERS, CROSSING, CUR, DSP_LOCK, DSP_UNLOCK, ENGINE, HEADER, IDS, MGR, MODS,
+from test_more_snapshots import (BUFFER, COLOUR, CONTROLLERS, CROSSING, CUR, DSP_LOCK, DSP_UNLOCK, ENGINE, HEADER, IDS, LOCK, MGR, MODS,
                                  NAME, OPEN, PRESET, REC, RECS, RENAMED, SAVING, SELECTED_EV, SERIALIZE, STREAM, SWITCHES, VALID,
                                  BEGIN_EV, Manager, bank_b_file, d_let_go, load_file_with_bank_b, module_of,
                                  record)                                                    # noqa: F401 (d_let_go)
@@ -288,6 +288,15 @@ def test_a_read_of_six_with_values_above_0x7f_in_the_head(six):
     staged = six.mgr.at + six.mgr.sym['snaps_shadow'] + 3 * REC         # where the shadow as a manager has its counts and CUR
     six.m.write(staged + CONTROLLERS - RECS - 3 * REC, bytes([0x90, 0x7f, 0xa0]))
     assert six.read() == section(0, [entry(r) for r in A + B], 0x80, 0xff, six.m.read(MGR + FLAGS, 20), count=b'\x96')
+
+
+def test_a_removal_while_the_waiting_bank_is_matched_keeps_its_mark(six):
+    """The blank bank B's match clears the marks, which are kept over it: one set by the task that had the manager's lock just before
+    is among them."""
+    six.mgr.data(MARKED, 5)
+    six.m.stub(LOCK, lambda m: six.mgr.data(MARKED, six.mgr.data(MARKED) | 8))
+    six.read()
+    assert six.mgr.data(MARKED) == 13
 
 
 def test_a_read_of_six_without_bank_b_lists_three_unused_snapshots(six):

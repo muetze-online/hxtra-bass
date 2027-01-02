@@ -152,18 +152,18 @@ six_blank_record:
     adds r5, #1
     cmp r5, #3
     bne six_blank_record
-    ldrh r5, [r6, #MARKED]          @ kept: the match is no bank's turn at being live
     add.w r0, r4, #4                @ the manager's lock after D, as a cross takes them
     ldr r3, =LOCK
     blx r3
+    ldrh r5, [r6, #MARKED]          @ kept: the match is no bank's turn at being live. Under the lock, as a removal sets one
     mov r0, r7
     add.w r1, r4, #RECS
     ldr r3, =SNAPS_MATCH_BANK       @ (to, from; r4 the manager)
     blx r3
+    strh r5, [r6, #MARKED]
     add.w r0, r4, #4
     ldr r3, =UNLOCK
     blx r3
-    strh r5, [r6, #MARKED]
     strb.w r9, [r6, #1]
 six_blank_done:
     mov r0, r8

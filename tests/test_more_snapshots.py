@@ -50,6 +50,7 @@ PENDING, PENDING_FS, IMMEDIATE, PRESSED = 0x4f, 0x50, 0x6d, 0x78
 LISTS_GET, CTRLS_GET, LISTS, CTRLS = 0x28d96084, 0x28d9608c, 0x28128b4c, 0x28125d30    # the footswitch lists, the controllers
 FS_LEARNING, CC_LEARNING = 0x28dd87a0, 0x28dde9ec    # (lists), (controllers) -> set while a learn waits
 SAVING, VIEW, WRAP, RELAYOUT, PREV6, NONE, STEP, DSP_HELD = 2, 4, 5, 7, 8, 0xff, 3, 9     # in snaps_data
+DUE_TOP, DUE_HOME, DUE_LIST = 3, 18, 19     # in snaps_data: the stock cameras of the top view, the labels and the preset list to be drawn
 DSP_LOCK, DSP_UNLOCK, DSP_MODEL = 0x28e07844, 0x28e0785c, 0x28449e78   # D, the DSP model's lock: (engine), at [DSP_MODEL] + 8
 # What PRESET (0x28d92a98) returns here, the DSP index D's calls take: 0 on the unit, any other value here, so the D stubs can tell
 # it came from that call (the ROM would lock address 8 with it); a DSP model, made
@@ -108,6 +109,7 @@ class Manager:
         self.task, self.d_owner, self.d_depth, self.d_log, self.waiting, self.waits = 'key', None, 0, [], None, []
         self.module_d = 0                   # how many of D's locks are the module's
         self.boot_window = False
+        self.stock_lock = False             # the manager's lock is taken for a stock function, which holds no D
         self.posts, self.dropped, self.quiet_log, self.leds = [], [], [], []
         self.pool, self.pool_blocks, self.pool_waits, self.count_kept = None, False, [], 0
         self.select_fails = None            # select's error exits: 'count' through 0x28de326c (the count one less), 'plain' not
@@ -270,7 +272,8 @@ class Manager:
         """The manager lock is the same recursive ROM mutex as D; the module never nests it: select takes it after D, so the
         module lets it go before select (which takes D again, nested, then this lock) and takes it only under D itself."""
         assert m.reg('r0') == MGR + 4 and self.depth == 0, 'the manager lock, once'
-        self.d_held('the manager lock')
+        if not self.stock_lock:
+            self.d_held('the manager lock')
         self.depth += 1
 
     def _unlock(self, m):
@@ -954,6 +957,29 @@ def test_bank_a_paints_nothing(mgr):
     assert mgr.paint() == ([], []) and mgr.paint('home') == ([], [])
 
 
+@pytest.mark.parametrize('first', ['top', 'home'])
+def test_a_paint_that_a_flip_interrupts_loses_no_redraw(mgr, first):
+    """Bank B is left again while a paint takes its own cameras' redraw off the list (the store of it stops here for the other task):
+    the other paint still redraws its cameras."""
+    data = mgr.at + mgr.sym['snaps_data']
+    left = lambda: mgr.m.read(data + 3, 1) + mgr.m.read(data + 18, 2)
+    mgr.press(0)
+    mgr.press(0)
+    due, other = left(), 'home' if first == 'top' else 'top'
+    mgr.paint(other)
+    fired = []
+
+    def flip(uc, kind, addr, size, value, _):
+        if not fired:
+            fired.append(addr)
+            mgr.m.write(data + 3, due[:1]), mgr.m.write(data + 18, due[1:])
+    hook = mgr.m.uc.hook_add(mgr.emu.unicorn.UC_HOOK_MEM_WRITE, flip, begin=data + 3, end=data + 3)
+    hook2 = mgr.m.uc.hook_add(mgr.emu.unicorn.UC_HOOK_MEM_WRITE, flip, begin=data + 18, end=data + 19)
+    mgr.paint(first)
+    mgr.m.uc.hook_del(hook), mgr.m.uc.hook_del(hook2)
+    assert fired and mgr.paint(other)[1] == ([1, 2, 3] if other == 'home' else [0])
+
+
 @pytest.mark.parametrize('lit', [0, 1, 2])
 def test_bank_b_draws_its_numbers_over_the_icon_and_the_labels(mgr, lit):
     mgr.m.u8(MGR + CUR, lit)
@@ -1170,6 +1196,14 @@ def marked(mgr, value=None):
     mgr.m.write(at, struct.pack('<H', value))
 
 
+def removing(mgr, slot):
+    """Stock's removal of a slot's entries (0x28de2ba4), up to the lock it takes first, and its unlock at the end."""
+    mgr.stock_lock = True
+    mgr.call('snaps_removing', MGR + 4, slot)
+    assert mgr.depth == 1, 'the removal runs under the lock of the manager'
+    mgr.depth, mgr.stock_lock = 0, False
+
+
 def bank_b_waits(mgr, live, waiting, count):
     """Bank A live with footswitch entries live(i), bank B waiting with waiting(i) (marked valid), for snapshots i 0..2."""
     mgr.press(0)
@@ -1193,7 +1227,7 @@ def test_a_command_whose_type_changed_while_bank_b_waited_takes_bank_as_entry(mg
     marks) and adds the new type's at the end. The slot keeps its place when it was the last, so a key match alone would keep bank
     B's old type's values; the mark makes the flip take bank A's."""
     bank_b_waits(mgr, lambda i: [(6, 0x20 + i)], lambda i: [(6, 0xa0 + i)], 1)
-    mgr.call('snaps_removing', MGR, 6)
+    removing(mgr, 6)
     assert marked(mgr) == 1 << 6
     for i in range(3):
         mgr.m.write(record(i), entries(mgr.rec(i), 0x1e8, 9, [(6, 0x60 + i)]))
@@ -1206,7 +1240,7 @@ def test_a_slot_removed_while_bank_b_waited_leaves_bank_bs_other_entries_their_o
     """Slots 6, 7, 8 in both banks; slot 7's removal moves slot 8 up in bank A. By key, bank B keeps its own values for 6 and 8 and
     drops 7; by place it took bank A's values for 8."""
     bank_b_waits(mgr, lambda i: [(6, 0x20 + i), (8, 0x28 + i), (13, 0)], lambda i: [(6, 0xa0 + i), (7, 0xb0 + i), (8, 0xc0 + i)], 2)
-    mgr.call('snaps_removing', MGR, 7)
+    removing(mgr, 7)
     mgr.press(0)
     assert [switches(mgr, i, 2) for i in range(3)] == [[(6, 0xa0 + i), (8, 0xc0 + i)] for i in range(3)]
 
@@ -1220,7 +1254,7 @@ def test_a_slot_assigned_while_bank_b_waited_reaches_it_in_bank_as_place(mgr):
 @pytest.mark.parametrize('slot', [0, 5, 6, 10, 11, 12, 13])
 def test_a_removal_marks_slots_0_to_10(mgr, slot):
     marked(mgr, 0)
-    mgr.call('snaps_removing', MGR, slot)
+    removing(mgr, slot)
     assert marked(mgr) == (1 << slot if slot <= 10 else 0)
 
 
@@ -1228,6 +1262,23 @@ def test_a_load_clears_the_marks(mgr):
     marked(mgr, 0x7ff)
     mgr.call('snaps_loaded', MGR, 0, 0, 0)
     assert marked(mgr) == 0
+
+
+def test_the_marks_change_only_under_the_managers_lock(mgr):
+    """A removal's mark is a load, an or and a store, and a match reads the marks and clears them: both under the manager's lock, so
+    neither loses the other's."""
+    bank_b_waits(mgr, lambda i: [(6, 0x20 + i)], lambda i: [(6, 0xa0 + i)], 1)
+    at, writes = CODE + mgr.sym['snaps_data'] + MARKED, []
+    mgr.m.uc.hook_add(mgr.emu.unicorn.UC_HOOK_MEM_WRITE, lambda uc, kind, addr, size, value, _: writes.append((value, mgr.depth)),
+                      begin=at, end=at + 1)
+    removing(mgr, 6)
+    mgr.press(0)
+    mgr.press(0)
+    mgr.call('snaps_saving', STREAM, HEADER)
+    mgr.call('snaps_saved', STREAM, HEADER)
+    assert writes == [(1 << 6, 1), (0, 1), (0, 1), (0, 1)]
+
+
 
 
 def waiting_switches(mgr, n):
@@ -1242,7 +1293,7 @@ def test_a_save_in_bank_a_brings_the_waiting_bank_in_step(mgr, reassigned):
     keep bank B's old entry; the save matches bank B first, as a flip would: a reassigned slot takes A's, the others keep B's own."""
     bank_b_waits(mgr, lambda i: [(6, 0x20 + i), (9, 0x29 + i)], lambda i: [(6, 0xa0 + i)], 2)
     if reassigned:
-        mgr.call('snaps_removing', MGR, 6)
+        removing(mgr, 6)
     live = [mgr.rec(i) for i in range(3)]
     mgr.selects.clear()
     mgr.call('snaps_saving', STREAM, HEADER)
@@ -3333,7 +3384,8 @@ def test_on_tap_the_hooks_follow_the_live_bank_and_keep_the_footswitches_on_it(h
     footswitches on. A snapshot footswitch press and every move between the banks put them on the live bank, where Hold finds
     them; with neither, the bank held stays held."""
     viewing_b(hm)
-    hm.data(3, 0)
+    for due in (DUE_TOP, DUE_HOME, DUE_LIST):
+        hm.data(due, 0)
     hm.settings[BANK_SWITCH] = TAP_SEL
     assert [layout(hm, i)[::2] for i in range(3)] == [(0, b'A1'), (0, b'A2'), (0, b'A3')], 'the stock reads: bank A, 1 lit'
     assert hm.paint('home') == ([], [])
@@ -3487,7 +3539,8 @@ def test_the_labels_show_the_bank_the_footswitches_select_in(hm):
     """Pointed at bank B with bank A live: 4..6 over the labels, none lit, and the top icon stays on the live snapshot; pointed at
     bank A with bank B live (CC 69 made it live, which leaves them there): no numbers over the labels, the top icon still 4..6."""
     viewing_b(hm)
-    hm.data(3, 0)
+    for due in (DUE_TOP, DUE_HOME, DUE_LIST):
+        hm.data(due, 0)
     assert hm.paint('home', lit=NONE) == (labels(None), [])
     assert hm.paint() == ([], []), 'the top icon: bank A is live'
     hm.hold_fs(0)
@@ -3561,11 +3614,10 @@ def test_build_sends_the_snapshot_footswitch_to_the_module_and_wraps_load_and_sa
              *((s, 'snaps_layout_cur') for s in ms.LAYOUT_CUR_CALLS), *((s, 'snaps_layout_colour') for s in ms.LAYOUT_COLOUR_CALLS),
              (ms.LAYOUT_NAME_CALL, 'snaps_layout_name'), (ms.LAYOUT_RENAMED_CALL, 'snaps_layout_renamed'),
              (ms.LED_CUR_CALL, 'snaps_layout_cur'), (ms.LED_COLOUR_CALL, 'snaps_layout_colour'),
-             *((s, h) for s, _, h in ms.SENDS), (ms.CC69_OUT_CALL, 'snaps_cc69_out'))
+             *((s, h) for s, _, h in ms.SENDS), (ms.CC69_OUT_CALL, 'snaps_cc69_out'), (ms.REMOVE_LOCK_CALL, 'snaps_removing'))
     assert [branch_target(s, read(s, 4)) for s, _ in hooks] == [module + sym[h] for _, h in hooks]
     for site, kind, stock, before, after in (
             (ms.SELECT, 'entry', ms.SELECT_STOCK, 'snaps_selecting', None), (ms.PARSE, 'entry', ms.PARSE_STOCK, 'snaps_loaded', None),
-            (ms.REMOVE, 'entry', ms.REMOVE_STOCK, 'snaps_removing', None),
             *((fn, 'entry', stock, 'snaps_saving', 'snaps_saved') for fn, stock in ms.SERIALIZERS),
             (ms.PARSED_CALL, 'bl', ms.PARSED, 'snaps_parsed', None), (ms.PENDING_SELECT_CALL, 'bl', ms.SELECT, 'snaps_load_pending', None),
             (ms.LOAD_CALL, 'bl', ms.LOAD, None, 'snaps_load_end'),
