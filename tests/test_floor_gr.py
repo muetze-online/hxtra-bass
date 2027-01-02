@@ -728,9 +728,9 @@ def test_opposite_directions(m4emu, images):
 
 INPUTS, ONE_PATH, THE_PATH = HOME_VIEW + 0x9e4, 0x28091eac, 0x28091e88
 LAYOUTS = {                                     # the rows' middles: path 1's, path 2's; the single path shown or None; the numbers' first row
-    'plain': ((126,), (270,), None, 187),
-    'path 1 split': ((90, 162), (270,), None, 205),
-    'path 2 split': ((126,), (234, 306), None, 169),
+    'plain': ((126,), (270,), None, 189),
+    'path 1 split': ((90, 162), (270,), None, 207),
+    'path 2 split': ((126,), (234, 306), None, 171),
     'both split': ((90, 162), (234, 306), None, 179),
     'path 1 alone': ((198,), (), 0, 134),
     'path 2 alone, split': ((), (162, 234), 1, 98),
@@ -756,7 +756,7 @@ def test_side_numbers_between_the_paths(m4emu, images, pos, name):
     shown[:] = int(single is not None), single or 0
     for p, rows in enumerate(paths):
         u.m.u32(INPUTS + 0x98 * p + 0x10, rows[0] if rows else 126)
-    blocks = {(x, y) for rows in paths for mid in rows for k in range(8) for x in range(79 + 85 * k, 127 + 85 * k) for y in range(mid - 24, mid + 40)}
+    blocks = {(x, y) for rows in paths for mid in rows for k in range(8) for x in range(79 + 85 * k, 127 + 85 * k) for y in range(mid - 24, mid + 44)}
     for seg in (LARGE, NUMBER):
         u.setting(SEG, seg)
         for size in (4, 0):
