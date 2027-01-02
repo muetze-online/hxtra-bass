@@ -1,5 +1,5 @@
 """tools/floor_overlay.py on both pinned Floor bases (stock: HELIX_FLOOR_HXF; Unbound: HXTRA_FLOOR_BASE): with no
-feature the output is the base with five stereo blocks fixed (tools/patch_stereo_links.py), all else byte for byte. Gegenproben: another file as base (the base with one byte more) is
+feature the output is the base with seven stereo blocks fixed (tools/patch_stereo_links.py), all else byte for byte. Gegenproben: another file as base (the base with one byte more) is
 refused; a feature that changes one byte of Entry 0 gives a valid image with another MD5, that byte and Entry 0's image
 CRC changed; a feature that grows Entry 2 one word past its partition is refused by the partition guard and no file is
 written; an unknown feature name is refused. Budget (tools/floor_budget.py): a feature with DSP code of DI Blend's size
@@ -66,7 +66,7 @@ def test_no_feature_is_the_base(monkeypatch, tmp_path, base):
     out = tmp_path / "out.hxf"
     run(monkeypatch, path, out)
     assert fo.BASES[name]["md5"] == md5(path)
-    # the stereo links alone; tests/test_stereo_links.py: only Entry 5, five blobs
+    # the stereo links alone; tests/test_stereo_links.py: only Entry 5, seven blobs
     assert kp.load_l6ia_from_any(str(out))[0] == start(path) != kp.load_l6ia_from_any(path)[0]
 
 

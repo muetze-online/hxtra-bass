@@ -42,7 +42,7 @@ def base(name):
 
 
 def start(path):
-    """The L6IA the features go on: the base with its five stereo blocks fixed, as floor_overlay does first."""
+    """The L6IA the features go on: the base with its seven stereo blocks fixed, as floor_overlay does first."""
     return patch_stereo_links.patch(kp.load_l6ia_from_any(path)[0], log=lambda *a: None)
 
 

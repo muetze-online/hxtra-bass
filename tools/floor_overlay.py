@@ -15,7 +15,7 @@ di_blend, fx_gate, gate_sidechain, overload_guard and io_meter goes to DDR2 ther
 
   floor_overlay.py <base.hxf> -o <out.hxf> [--features a,b]   (HX_FLOOR_FEATURES: the same list)
 
-Steps: unpack, the links the stock firmware lacks in five stereo blocks (always, tools/patch_stereo_links.py), the budget (tools/floor_budget.py: the chosen features against the base's free room, refused before
+Steps: unpack, the links the stock firmware lacks in seven stereo blocks (always, tools/patch_stereo_links.py), the budget (tools/floor_budget.py: the chosen features against the base's free room, refused before
 any change), each feature in FEATURES order (Entry 0 and the others as L6IA payloads), every integrity field
 (tools/l6ia_verify.py), every entry against its flash partition (tools/partition_guard.py, the Floor's own table),
 pack with the base as donor (Unbound sets the container header itself: with the stock file as donor the same payload
