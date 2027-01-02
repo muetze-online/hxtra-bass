@@ -430,7 +430,7 @@ def test_scale_keeps_the_number_inside_the_icon(meter, side, scale):
     meter.block(0, 2345)
     meter.slot(0, 0x113, w=side, h=side)
     t = meter.paint().shown()
-    assert [s for *_, s in t] == ([scale] if scale else [])
+    assert [s for *_, s in t] == ([] if scale is None else [scale])
     for _, left, right, top, bottom, _ in t:
         assert 41 - side // 2 < left and right < 41 + side // 2 and 0xb5 - side // 2 < bottom and top < 0xb5 + side // 2
 
