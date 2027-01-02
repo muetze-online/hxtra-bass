@@ -46,19 +46,18 @@ def test_fx_gate_patterns_match_once_in_the_stomp_source():
     src = patch_gate.dsp_asm(0x1000, 0x2000)
     for pat in (fg.ORIG_LINE, fg.CTRL_LINE):
         assert len(re.findall(pat, src)) == 1, pat
-    assert src.count(fg.RET) == 1
+    assert 'RTS;' not in src        # both return as the stock process code does
 
 
-def test_fx_gate_floor_source_differs_only_in_its_three_lines():
+def test_fx_gate_floor_source_differs_only_in_its_two_lines():
     stock = patch_gate.dsp_asm(0x1000, 0x2000).split('\n')
     floor = fg.dsp_asm(0x1000, 0x2000).split('\n')
     changed = [ln for ln in difflib.unified_diff(stock, floor, lineterm='', n=0)
                if ln[:1] in '+-' and not ln.startswith(('+++', '---'))]
     removed = [ln for ln in changed if ln[0] == '-']
-    assert len(removed) == 3, changed
+    assert len(removed) == 2, changed
     assert any('ORIG,' in ln for ln in removed) and any('ORIG_CTRL_2618' in ln for ln in removed)
-    assert any('RTS;' in ln for ln in removed), changed
-    assert len(changed) == 6, changed
+    assert len(changed) == 4, changed
 
 
 def test_click_uses_the_stomps_dsp_source():

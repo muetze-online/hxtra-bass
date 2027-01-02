@@ -7,9 +7,9 @@ block, two a stereo one; each reader gates what it brings in, before the block's
 
   Entry 2  src/sharc/fx_gate.asm right under the Metronome's place in Block 3 (patch_floor_click.place(), taken or not), its
            ORIG the process code 0x2618's registry row enters before (the stock reader, or DI Blend's wrapper around it: the gate
-           runs both and gates what they leave), ORIG_CTRL_2618 the Floor's stock control function. It returns as the stock
-           reader does (RTS (LR)); the Stomp's returns with a plain RTS.
-           On the Unbound base its slot beside NAM (floor_sharc.py): code in DDR2, data in Block 0, a guard on-chip
+           runs both and gates what they leave), ORIG_CTRL_2618 the Floor's stock control function.
+           On the Unbound base its slot beside NAM (floor_sharc.py): code and G_TAB in DDR2, the other data in
+           Block 0, a guard on-chip
   Entry 4  the knobs' parameter and state records (patch_gate.e3_add_gate), from the Floor's Input model HD2_AppDSPFlow1Input;
            the state records' second word the Floor's (STATE_TAG: all 7 077 stock ones have it), not the Stomp's
   Entry 5  each model's blob with an input node per knob, a root default each and writers to each reader as pids 100..102
@@ -45,7 +45,6 @@ MODELS = patch_gate.MODELS                       # the same twelve names on the 
 STATE_TAG, STOMP_STATE_TAG = floor_block.STATE_TAG, floor_block.STOMP_STATE_TAG    # word 1 of every state record in Entry 4 (Floor; the Stomp's Entry 3)
 ORIG_LINE = r'(\.equ ORIG,\s*)0x8d872'
 CTRL_LINE = r'(\.equ ORIG_CTRL_2618,\s*)0x60f99a'
-RET = '    RTS;\n\nCTRL_2618:'
 
 
 def dsp_asm(dm, pm, orig=STOCK_PROC, ctrl=STOCK_CTRL):
@@ -54,12 +53,14 @@ def dsp_asm(dm, pm, orig=STOCK_PROC, ctrl=STOCK_CTRL):
     for pat, val in ((ORIG_LINE, orig), (CTRL_LINE, ctrl)):
         src, n = re.subn(pat, r'\g<1>%#x' % val, src)
         assert n == 1, pat
-    assert src.count(RET) == 1, 'fx_gate.asm: the reader wrapper\'s return is not where it was'
-    return src.replace(RET, '    RTS (LR);                           // as the stock reader returns\n\nCTRL_2618:')
+    return src
 
 
 def nam_asm(dm, pm, orig=STOCK_PROC, ctrl=STOCK_CTRL):
-    """dsp_asm() with its guard beside NAM (floor_sharc.py): on while a tracked reader's Gate is."""
+    """dsp_asm() with its guard beside NAM (floor_sharc.py), on while a tracked reader's Gate is, and G_TAB in DDR2: the on-chip words
+    there are too few for it."""
+    src, table = dsp_asm(dm, pm, orig, ctrl), re.compile(r'^G_TAB:\s*\.space \d+.*\n', re.M)
+    (line,), src = table.findall(src), table.sub('', src)
     any_on = """    R0 = 0;
     I4 = G_TAB + 1;
     R2 = N_INST;
@@ -70,7 +71,8 @@ gc_any:
     R2 = R2 - 1;
     IF NE JUMP gc_any;
 """
-    return floor_sharc.guarded('fx_gate', dsp_asm(dm, pm, orig, ctrl), [('ENTRY_2618', 'ORIG')], 'gc_ret:\n', any_on)
+    src = floor_sharc.guarded('fx_gate', src, [('ENTRY_2618', 'ORIG')], 'gc_ret:\n', any_on)
+    return src + f"\n.section dm {floor_sharc.SLOTS['fx_gate'].table:#x}\n{line}"
 
 
 def dsp_size():
@@ -111,7 +113,7 @@ def patch_dsp(l6ia_bytes, log=print):
     e2, ldr = floor_sharc.install(e2, 'fx_gate', secs) if nam else (e2, [x for sec in secs for x in floor_sharc.pack(sec)])
     new = list(row)
     new[ROW_PROC], new[ROW_CTRL] = syms.get('G_ENTRY_2618', syms['ENTRY_2618']), syms['CTRL_2618']
-    ldr += pa.pack_init_l32(at, new)
+    e2 = floor_sharc.set_row(e2, at, new)
     where = 'in DDR2' if nam else f'{hi - lo} words of Block 3'
     log(f'[+] Helix Floor: FX Loop gate, DSP code at PM {pm:#x}, data at DM {dm:#x}: {where}; '
         f'{READER:#x} enters it, then {orig:#x}')

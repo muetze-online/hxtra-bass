@@ -25,6 +25,7 @@ import kit_patch_amp as kp  # noqa: E402
 import m4asm  # noqa: E402
 import patch_floor_breathing_line as bl  # noqa: E402
 import patch_floor_gr as gr  # noqa: E402
+import patch_floor_label_color as lc  # noqa: E402
 import patch_floor_menu as mn  # noqa: E402
 import patch_floor_mirror as fm  # noqa: E402
 import patch_floor_virtual as vs  # noqa: E402
@@ -32,19 +33,20 @@ import patch_floor_virtual as vs  # noqa: E402
 pytestmark = pytest.mark.firmware
 ALL = 'click,dist_mix,auto_gain,di_blend,dsp_meter,tap_color,bpm,tuner,gr,breathing_line,label_color,screen_mirror'
 BPM = [s[0] for s in vs.BPM]
+LC = vs.LABEL[0][0]                              # Label Color, in the images with label_color
 FULL = every('stock')
 FS, EXP, DISP, HX = 3, 4, 5, 6                  # Footswitches, EXP Pedals, Displays, HXtra's own
 CASES = {'breathing_line': {DISP: [[131, 58, 59, 60]]}, 'gr': {DISP: [[132, 119]]}, 'tap_color,bpm': {DISP: [[*BPM, 121]]},
          'tuner': {HX: [[125, 129]]},
-         ALL: {DISP: [[131, 58, 59, 60], [*BPM, 121], [132, 119, 74, 122]], HX: [[vs.AUTO_GAIN[0][0]], [125, 129]]},
+         ALL: {DISP: [[131, 58, 59, 60, LC], [*BPM, 121], [132, 119, 74, 122]], HX: [[vs.AUTO_GAIN[0][0]], [125, 129]]},
          FULL: {FS: [[*range(0xcf, 0xd4), 0xde], [*range(0xd4, 0xd9)], [*range(0xd9, 0xde)]], EXP: [[s[0] for s in vs.EXP_SETTINGS]],
-                DISP: [[131, 58, 59, 60], [*BPM, 121, 123, 124], [132, 119, 74, 122, *(s[0] for s in vs.IO_SETTINGS)]],
+                DISP: [[131, 58, 59, 60, LC], [*BPM, 121, 123, 124], [132, 119, 74, 122, *(s[0] for s in vs.IO_SETTINGS)]],
                 HX: [[63, 120, vs.AUTO_GAIN[0][0]], [125, 129, *(s[0] for s in vs.LOOPER)], [s[0] for s in vs.TEST_SETTINGS]]}}
 LAYOUT = {                                      # the whole of HXtra's menu as a unit shows it (muetze 2026-12-31), but for the test page
     (FS, 1): 'Hold FS1, Hold FS2, Hold FS3, Hold FS4, Hold FS5, Hold Time', (FS, 2): 'Hold FS7, Hold FS8, Hold FS9, Hold FS10, Hold FS11',
     (FS, 3): 'Function FS13, Function FS14, Function FS15, Function FS16, Function FS17',
     (EXP, 1): 'Home EXP Upper, Home EXP Lower',
-    (DISP, 1): 'Breathing Type, Breathing Color, Breathing Speed, Breathing Size',
+    (DISP, 1): 'Breathing Type, Breathing Color, Breathing Speed, Breathing Size, Label Color',
     (DISP, 2): 'BPM Font Size, BPM Color, BPM Dot Position, Tap LED Color, Preset LED Color, This Preset',
     (DISP, 3): 'GR Meter Size, GR Meter dB, DSP Meter Blocks, DSP Meter Paths, I/O Meter Source, I/O Meter Number',
     (HX, 0): 'Active Instr., Instr. Level, Dist Mix Auto-Gain',
@@ -79,6 +81,13 @@ def text_next(e0):
     va, sym = module(e0)
     assert rd(e0, mn.TEXT_FN, 8) == fm.jump(va + sym['mn_text'])
     return struct.unpack('<I', rd(e0, va + sym['mn_next'], 4))[0]
+
+
+def lc_menu(e0):
+    """Where Label Color's check of a changed setting goes on to."""
+    _, sym = fm.assemble(lc.SRC, lc.head())
+    at = struct.unpack('<I', rd(e0, lc.CHANGED + 4, 4))[0] - 1 - sym['label_changed']
+    return struct.unpack('<I', rd(e0, at + sym['label_menu'], 4))[0]
 
 
 def page_ids(m, cat, page):
@@ -162,8 +171,11 @@ def test_image(images):
                                              ('mn_hx_titles', 4), ('mn_tab', 4)) for k in range(size)}
         assert all(full[i] == b for i, b in enumerate(code) if i not in filled)
         category = HX in want                   # without a page of its own the grid stays the stock's
+        before = lc.CHANGED if 'label_color' in names else None       # label_color's goes before the menu's own
+        if before:
+            assert lc_menu(e0) == va + sym['mn_repaint'] | 1
         for site, (old, name) in (mn.HOOKS | mn.REPAINT).items():
-            assert site % 4 == 0 and rd(e0, site, 8) == (fm.jump(va + sym[name]) if category or site in mn.REPAINT else bytes.fromhex(old))
+            assert site == before or site % 4 == 0 and rd(e0, site, 8) == (fm.jump(va + sym[name]) if category or site in mn.REPAINT else bytes.fromhex(old))
         for site, versions in mn.CODE.items():
             assert rd(e0, site, len(versions[0]) // 2).hex() == versions[category]
         for site, versions in mn.GRID.items():

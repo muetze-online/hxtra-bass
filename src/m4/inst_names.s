@@ -170,6 +170,9 @@ nu_put:                             @ (instrument, NAME_MAX characters): a new n
     strb r2, [r3]
     strb r2, [r3, #1]               @ in_edited: before the text, so a save meanwhile does not take the old names back
     bl put_name
+    adr r3, in_named
+    movs r2, #1
+    strb r2, [r3, #1]               @ and after it: a save in between took the mark with the old name
     ldr r3, =UNSAVED
     movs r2, #1
     strb r2, [r3]                   @ the save worker writes the main store, and in_save the names before it
@@ -224,6 +227,7 @@ put_name:                           @ (instrument, NAME_MAX characters): its tex
 .thumb_func
 in_loaded:                          @ after the boot's load of the main store
     push {r3, lr}
+    movs r0, #1
     bl decode
     pop {r3, pc}
 
@@ -233,7 +237,7 @@ in_save:                            @ before the save worker writes the main sto
     adr r4, in_named
     ldrb r0, [r4, #1]
     cbnz r0, 1f
-    bl decode                       @ nothing renamed since the last save: the records' names, if they are a set
+    bl decode                       @ (0) nothing renamed since the last save: the records' names, if they are a set
     cbnz r0, 2f
     ldrb r0, [r4]
     cbz r0, 2f                      @ never named: the records stay the stock ones
@@ -245,6 +249,7 @@ in_save:                            @ before the save worker writes the main sto
 .thumb_func
 in_restored:                        @ after HX Edit's Global Settings write: the names it brought, at once
     push {r3, lr}
+    movs r0, #1
     bl decode
     cbz r0, 1f                      @ no set of names: the unit keeps its own
     adr r1, in_named
@@ -318,9 +323,10 @@ encode:                             @ the names to the records
     add sp, #64
     pop {r4-r8, pc}
 
-decode:                             @ -> r0 1 when the records hold a set of names, which are the texts then
+decode:                             @ (over a rename not saved yet, too) -> r0 1 when the records hold a set of names, which are the texts then
     push {r4-r8, lr}
-    sub sp, #72
+    sub sp, #80
+    str r0, [sp, #72]
     mov r4, sp
     ldr r5, =RECORDS_FIRST
     movs r6, #RECORD_COUNT
@@ -354,7 +360,14 @@ decode:                             @ -> r0 1 when the records hold a set of nam
     bne 4b
     cmp r0, r4
     bne 8f
-    movs r6, #0
+    mrs r4, primask                 @ no rename comes between the look at its mark and the last text (a few microseconds)
+    cpsid i
+    ldr r0, [sp, #72]
+    cbnz r0, 3f
+    adr r1, in_named
+    ldrb r0, [r1, #1]
+    cbnz r0, 7f                     @ renamed since in_save looked: that name counts, in_save writes it
+3:  movs r6, #0
     mov r5, sp
 5:  add r8, sp, #64
     movs r7, #0
@@ -371,12 +384,14 @@ decode:                             @ -> r0 1 when the records hold a set of nam
     adds r6, #1
     cmp r6, #INSTRUMENTS
     blo 5b
+    msr primask, r4
     adr r1, in_named
     movs r0, #1
     strb r0, [r1]
     b 9f
+7:  msr primask, r4
 8:  movs r0, #0
-9:  add sp, #72
+9:  add sp, #80
     pop {r4-r8, pc}
 
 digit:                              @ (character) -> r0 its place in the editor's set, 0 (a space) when it has none; keeps r1

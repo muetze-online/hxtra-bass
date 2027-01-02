@@ -243,7 +243,7 @@ th { background: var(--surface); border-bottom: 6px solid var(--c); } .demos > .
 <tr><td><span class="disc"><span class="icon" style="--z:url(../docs/assets/icons/save-fix.svg)"></span></span></td><td><a class="name" href="#save-fix" data-i18n="save-fix.name">Save Fix</a></td><td data-i18n="save-fix.short">Corrects a stock bug that can save a preset so that it no longer loads. By muetze, now in HXtra too.</td><td class="units"><span>Stomp</span> <span class="un">XL</span> <span>Floor</span></td></tr>
 </tbody>
 </table></div>
-<p data-i18n="overview.labels" class="row">LoXtra's settings and block knobs have teal labels, so you can tell them from the stock ones at a glance. On the HX Stomp, Label Color (Global Settings &gt; Displays, beside Tap LED Color) picks another colour, or White for stock labels.</p>
+<p data-i18n="overview.labels" class="row">LoXtra's settings and block knobs have teal labels, so you can tell them from the stock ones at a glance. On the HX Stomp and the Helix Floor, Label Color (Global Settings &gt; Displays) picks another colour, or White for stock labels.</p>
 <p data-i18n="overview.where" class="row"><strong>Where the settings are:</strong> each card names the place in the Global Settings, for the HX Stomp and for the Helix Floor. The HX Stomp XL has the HX Stomp’s places unless the card says otherwise. The page numbers are those of a build with all features: with fewer features pages are left out, and the ones after them move up.</p>
 <p class="row small" id="demos" data-i18n="demos.note">Demos were recorded from a real HX Stomp's screen, along with its audio and button presses, then overlaid on a simulated HX Stomp. Those marked Helix Floor show a real Helix Floor's screen in a photo of one, with the footswitch rings drawn in. Those of LoXtra Edit show the program on a Mac.</p></section>
 <section id="helix-floor"><h2 class="band big" data-i18n="floor.name">The Helix Floor port, by muetze</h2>
@@ -976,7 +976,7 @@ th { background: var(--surface); border-bottom: 6px solid var(--c); } .demos > .
   <li data-i18n="io-meters.li2" class="row"><strong>Peaks:</strong> a bar jumps up at once and falls at 30 dB a second. There is no peak hold: every segment above the bar is dark.</li>
   <li data-i18n="io-meters.li3" class="row"><strong>With the <a href="#gr-meter">gain reduction meter</a></strong> at Middle with Mtr Size L or XL, the meters leave the Home screen to it. They also give way to its Number or GR Meter dB readout, and in the Edit view to its meter at Middle. With it at Left or Right, the number on that side gives way.</li>
   <li data-i18n="io-meters.li5" class="row"><strong>I/O Number</strong> shows each side's loudness beside its meter, in LUFS as ITU-R BS.1770 measures it (K-weighted, over the last 400 ms): Live, or the loudest of the last 10 seconds (Max 10s), which starts again when you change preset. Below −70 it shows --.-. In the Edit view the meters get shorter to make room. On the Home screen a number gives way to the EXP readout on its side.</li>
-  <li data-i18n="io-meters.li4" class="row"><strong>DSP memory:</strong> a box on the setup page: they take 363 words of the DSP's spare memory. Leave them out when a large combination doesn't fit. Not on the HX Stomp XL.</li>
+  <li data-i18n="io-meters.li4" class="row"><strong>DSP memory:</strong> a box on the setup page: they take 375 words of the DSP's spare memory. Leave them out when a large combination doesn't fit. Not on the HX Stomp XL.</li>
   </ul>
 <div class="row where"><h3 class="key" data-i18n="settings">Settings</h3><p class="text" data-i18n="io-meters.where"><b>HX Stomp:</b> Global Settings &gt; Meters, page 3<br><b>Helix Floor:</b> Global Settings &gt; Displays, page 4</p></div><div class="tbl"><table>
         <thead>
@@ -2270,7 +2270,7 @@ var LANGS = {
     "io-meters.li2": "<strong>Picos:</strong> una barra sube al instante y baja a 30 dB por segundo. No hay retención de picos: todos los segmentos por encima de la barra están apagados.",
     "io-meters.li3": "<strong>Con el <a href=\"#gr-meter\">medidor de reducción de ganancia</a></strong> en Middle con Mtr Size L o XL, los medidores le dejan la pantalla de inicio. También ceden el sitio a su lectura Number o GR Meter dB y, en la vista Edit, a su medidor en Middle. Con él en Left o Right, cede el sitio el número de ese lado.",
     "io-meters.li5": "<strong>I/O Number</strong> muestra la sonoridad de cada lado junto a su medidor, en LUFS como la mide ITU-R BS.1770 (ponderación K, en los últimos 400 ms): Live, o la más alta de los últimos 10 segundos (Max 10s), que vuelve a empezar al cambiar de preset. Por debajo de −70 muestra --.-. En la vista Edit los medidores se acortan para dejarle sitio. En la pantalla de inicio, un número cede su sitio a la lectura de EXP de su lado.",
-    "io-meters.li4": "<strong>Memoria DSP:</strong> los medidores son una casilla en la página de instalación y ocupan 363 palabras de la memoria libre del DSP. Déjalos fuera cuando una combinación grande no quepa. No en el HX Stomp XL.",
+    "io-meters.li4": "<strong>Memoria DSP:</strong> los medidores son una casilla en la página de instalación y ocupan 375 palabras de la memoria libre del DSP. Déjalos fuera cuando una combinación grande no quepa. No en el HX Stomp XL.",
     "io-meters.what2": "La sonoridad junto a cada medidor, donde se muestran los medidores: Live, o la más alta de los últimos 10 segundos. Off no muestra ninguna.",
     "dsp-usage-display.p1": "<strong>Muestra cuánto DSP ocupan los bloques.</strong> Ves lo que necesita un bloque antes de añadirlo y cuánto está ya en uso.",
     "dsp-usage-display.pt1": "<strong>En la vista Edit</strong> cada bloque muestra su parte del DSP en porcentaje, y la esquina superior derecha el total, p. ej. <code>47/75</code>.",
@@ -2657,7 +2657,7 @@ var LANGS = {
     "transient-shaper.pt2": "<strong>El bloque propio de Line 6,</strong> con su código y sus controles. Lo encuentras en Dynamics, al final de las listas mono y estéreo.",
     "save-fix.name": "Save Fix",
     "save-fix.short": "Corrige un fallo del firmware original que puede guardar un preset de modo que ya no se carga. De muetze, ahora también en HXtra.",
-    "overview.labels": "Los ajustes y los controles de bloque de LoXtra tienen etiquetas de color verde azulado, para que los distingas de los originales de un vistazo. En el HX Stomp, Label Color (Global Settings &gt; Displays, junto a Tap LED Color) elige otro color, o White para las etiquetas originales.",
+    "overview.labels": "Los ajustes y los controles de bloque de LoXtra tienen etiquetas de color verde azulado, para que los distingas de los originales de un vistazo. En el HX Stomp y en la Helix Floor, Label Color (Global Settings &gt; Displays) elige otro color, o White para las etiquetas originales.",
     "overview.where": "<strong>Dónde están los ajustes:</strong> cada ficha indica el lugar en los Global Settings, para el HX Stomp y para el Helix Floor. El HX Stomp XL tiene los mismos lugares que el HX Stomp, salvo que la ficha diga otra cosa. Los números de página son los de un build con todas las funciones: con menos funciones se omiten páginas, y las siguientes suben.",
     "save-fix.floc": "Al guardar un preset, en el HX Stomp o desde HX Edit",
     "thanks.name": "Agradecimientos",
@@ -2962,7 +2962,7 @@ var LANGS = {
     "io-meters.li2": "<strong>Picos:</strong> uma barra sobe na hora e desce 30 dB por segundo. Não há retenção de pico: todos os segmentos acima da barra ficam apagados.",
     "io-meters.li3": "<strong>Com o <a href=\"#gr-meter\">medidor de redução de ganho</a></strong> em Middle com Mtr Size L ou XL, os medidores deixam a tela inicial para ele. Eles também dão lugar à leitura Number ou GR Meter dB dele e, na tela Edit, ao medidor dele em Middle. Com ele em Left ou Right, o número desse lado dá lugar.",
     "io-meters.li5": "<strong>I/O Number</strong> mostra a loudness de cada lado ao lado do seu medidor, em LUFS como a ITU-R BS.1770 a mede (ponderação K, nos últimos 400 ms): Live, ou a mais alta dos últimos 10 segundos (Max 10s), que recomeça quando você troca de preset. Abaixo de −70 mostra --.-. Na tela Edit os medidores ficam mais curtos para dar espaço. Na tela inicial, um número dá lugar à leitura de EXP do seu lado.",
-    "io-meters.li4": "<strong>Memória do DSP:</strong> os medidores são uma caixa de seleção na página de instalação e usam 363 palavras da memória livre do DSP. Deixe-os de fora quando uma combinação grande não couber. Não no HX Stomp XL.",
+    "io-meters.li4": "<strong>Memória do DSP:</strong> os medidores são uma caixa de seleção na página de instalação e usam 375 palavras da memória livre do DSP. Deixe-os de fora quando uma combinação grande não couber. Não no HX Stomp XL.",
     "io-meters.what2": "A loudness ao lado de cada medidor, onde os medidores aparecem: Live, ou a mais alta dos últimos 10 segundos. Off não mostra nenhuma.",
     "dsp-usage-display.p1": "<strong>Mostra quanto de DSP os blocos usam.</strong> Você vê o que um bloco precisa antes de adicioná-lo, e quanto já está em uso.",
     "dsp-usage-display.pt1": "<strong>Na tela Edit</strong> cada bloco mostra a sua parte do DSP em porcentagem, e o canto superior direito o total, p. ex. <code>47/75</code>.",
@@ -3349,7 +3349,7 @@ var LANGS = {
     "transient-shaper.pt2": "<strong>O próprio bloco da Line 6,</strong> com código e controles. Você o encontra em Dynamics, no fim das listas mono e estéreo.",
     "save-fix.name": "Save Fix",
     "save-fix.short": "Corrige um bug do firmware original que pode salvar um preset de modo que ele não carregue mais. Por muetze, agora também no HXtra.",
-    "overview.labels": "Os ajustes e os knobs de bloco do LoXtra têm rótulos em verde-azulado, para você distingui-los dos originais num relance. No HX Stomp, Label Color (Global Settings &gt; Displays, ao lado de Tap LED Color) escolhe outra cor, ou White para os rótulos originais.",
+    "overview.labels": "Os ajustes e os knobs de bloco do LoXtra têm rótulos em verde-azulado, para você distingui-los dos originais num relance. No HX Stomp e na Helix Floor, Label Color (Global Settings &gt; Displays) escolhe outra cor, ou White para os rótulos originais.",
     "overview.where": "<strong>Onde ficam os ajustes:</strong> cada card indica o lugar nos Global Settings, para o HX Stomp e para o Helix Floor. O HX Stomp XL tem os mesmos lugares do HX Stomp, a menos que o card diga outra coisa. Os números de página são os de um build com todos os recursos: com menos recursos, páginas ficam de fora, e as seguintes sobem.",
     "save-fix.floc": "Ao salvar um preset, no HX Stomp ou pelo HX Edit",
     "thanks.name": "Agradecimentos",
@@ -3654,7 +3654,7 @@ var LANGS = {
     "io-meters.li2": "<strong>Crêtes :</strong> une barre monte aussitôt et redescend de 30 dB par seconde. Pas de maintien de crête : tous les segments au-dessus de la barre sont éteints.",
     "io-meters.li3": "<strong>Avec l'<a href=\"#gr-meter\">indicateur de réduction de gain</a></strong> en Middle avec Mtr Size L ou XL, les indicateurs lui laissent l'écran d'accueil. Ils cèdent aussi la place à son affichage Number ou GR Meter dB et, dans la vue Edit, à son indicateur en Middle. Avec lui en Left ou Right, le nombre de ce côté cède la place.",
     "io-meters.li5": "<strong>I/O Number</strong> affiche la sonie de chaque côté à côté de son indicateur, en LUFS telle que la mesure l'UIT-R BS.1770 (pondération K, sur les 400 dernières ms) : Live, ou la plus forte des 10 dernières secondes (Max 10s), qui repart de zéro quand vous changez de preset. En dessous de −70, il affiche --.-. Dans la vue Edit, les indicateurs raccourcissent pour lui laisser la place. Sur l'écran d'accueil, un nombre cède la place à EXP Display de son côté.",
-    "io-meters.li4": "<strong>Mémoire du DSP :</strong> une case sur la page d'installation : ils prennent 363 mots de la mémoire libre du DSP. Laissez-les de côté quand une grosse combinaison ne tient pas. Pas sur le HX Stomp XL.",
+    "io-meters.li4": "<strong>Mémoire du DSP :</strong> une case sur la page d'installation : ils prennent 375 mots de la mémoire libre du DSP. Laissez-les de côté quand une grosse combinaison ne tient pas. Pas sur le HX Stomp XL.",
     "io-meters.what2": "La sonie à côté de chaque indicateur, là où les indicateurs s'affichent : Live, ou la plus forte des 10 dernières secondes. Off n'en affiche aucune.",
     "dsp-usage-display.p1": "<strong>Montre la part de DSP que prennent les blocs.</strong> Vous voyez ce qu'un bloc demande avant de l'ajouter, et ce qui est déjà utilisé.",
     "dsp-usage-display.pt1": "<strong>Dans la vue Edit,</strong> chaque bloc affiche sa part du DSP en pour cent, et le coin supérieur droit le total, par ex. <code>47/75</code>.",
@@ -4041,7 +4041,7 @@ var LANGS = {
     "transient-shaper.pt2": "<strong>Le bloc même de Line 6,</strong> code et réglages compris. Vous le trouvez sous Dynamics, à la fin des listes mono et stéréo.",
     "save-fix.name": "Save Fix",
     "save-fix.short": "Corrige un bug du firmware d'origine qui peut enregistrer un preset de telle sorte qu'il ne se charge plus. Par muetze, désormais aussi dans HXtra.",
-    "overview.labels": "Les réglages et les boutons de bloc de LoXtra ont des étiquettes bleu canard, pour les distinguer d'un coup d'œil de ceux d'origine. Sur le HX Stomp, Label Color (Global Settings &gt; Displays, à côté de Tap LED Color) choisit une autre couleur, ou White pour des étiquettes d'origine.",
+    "overview.labels": "Les réglages et les boutons de bloc de LoXtra ont des étiquettes bleu canard, pour les distinguer d'un coup d'œil de ceux d'origine. Sur le HX Stomp et le Helix Floor, Label Color (Global Settings &gt; Displays) choisit une autre couleur, ou White pour des étiquettes d'origine.",
     "overview.where": "<strong>Où se trouvent les réglages :</strong> chaque carte indique l'emplacement dans les Global Settings, pour le HX Stomp et pour le Helix Floor. Le HX Stomp XL a les emplacements du HX Stomp, sauf indication contraire sur la carte. Les numéros de page sont ceux d'un build avec toutes les fonctions : avec moins de fonctions, des pages sont omises et les suivantes remontent.",
     "save-fix.floc": "À l'enregistrement d'un preset, sur le HX Stomp ou depuis HX Edit",
     "thanks.name": "Remerciements",
@@ -4206,7 +4206,7 @@ var LANGS = {
     "virtual-footswitches.floc": "Bypass Assign &gt; MIDI In eines Blocks oder Controller Assign",
     "virtual-footswitches.where": "<b>HX Stomp:</b> Global Settings &gt; Footswitches, Seiten 4 und 5<br><b>HX Stomp XL:</b> Global Settings &gt; Footswitches, Seiten 7 und 8<br><b>Helix Floor:</b> Global Settings &gt; Footswitches, Seite 4",
     "overview.name": "Alle Funktionen auf einen Blick",
-    "overview.labels": "Die Einstellungen und Block-Regler von LoXtra haben petrolfarbene Beschriftungen, damit du sie auf einen Blick von den originalen unterscheidest. Am HX Stomp wählt Label Color (Global Settings &gt; Displays, neben Tap LED Color) eine andere Farbe, oder White für originale Beschriftungen.",
+    "overview.labels": "Die Einstellungen und Block-Regler von LoXtra haben petrolfarbene Beschriftungen, damit du sie auf einen Blick von den originalen unterscheidest. Am HX Stomp und am Helix Floor wählt Label Color (Global Settings &gt; Displays) eine andere Farbe, oder White für originale Beschriftungen.",
     "overview.where": "<strong>Wo die Einstellungen stehen:</strong> Jede Karte nennt den Ort in den Global Settings, für den HX Stomp und für den Helix Floor. Am HX Stomp XL gelten die Orte des HX Stomp, sofern die Karte nichts anderes nennt. Die Seitenzahlen gelten für einen Build mit allen Funktionen: Mit weniger Funktionen fallen Seiten weg, und die folgenden rücken auf.",
     "distortion-crossover.what5": "On hält die Lautheit über Mix und Gain etwa gleich, in jedem Preset. Off lässt die Verzerrung auf ihrem originalen Pegel.",
     "only.stomp": "nur HX Stomp und XL",
@@ -4268,7 +4268,7 @@ var LANGS = {
     "io-meters.li1": "<strong>Der Eingang</strong> ist das, was beim Input-Block von Pfad A ankommt, vor seinem Gate: der Gitarreneingang oder USB, je nach Wahl im Input-Block. <strong>Der Ausgang</strong> ist der Main-Ausgang, wie USB 1/2 ihn aufnehmen, vor dem Global EQ und dem Lautstärkeregler; der Regler bewegt ihn also nicht.",
     "io-meters.li2": "<strong>Spitzen:</strong> Ein Balken steigt sofort und fällt mit 30 dB pro Sekunde. Es gibt keinen Peak-Hold: Jedes Segment über dem Balken ist aus.",
     "io-meters.li3": "<strong>Mit der <a href=\"#gr-meter\">Gain-Reduction-Anzeige</a></strong> bei Middle mit Mtr Size L oder XL überlassen die Anzeigen ihr den Home-Bildschirm. Sie weichen auch ihrer Number- oder Show-dB-Anzeige und in der Edit-Ansicht ihrer Anzeige bei Middle. Steht sie bei Left oder Right, weicht die Zahl auf dieser Seite.",
-    "io-meters.li4": "<strong>DSP-Speicher:</strong> Sie sind ein Kästchen auf der Setup-Seite und belegen 363 Wörter des freien DSP-Speichers. Lass sie weg, wenn eine große Kombination nicht passt. Nicht am HX Stomp XL.",
+    "io-meters.li4": "<strong>DSP-Speicher:</strong> Sie sind ein Kästchen auf der Setup-Seite und belegen 375 Wörter des freien DSP-Speichers. Lass sie weg, wenn eine große Kombination nicht passt. Nicht am HX Stomp XL.",
     "io-meters.li5": "<strong>I/O Number</strong> zeigt die Lautheit jeder Seite neben ihrer Anzeige, in LUFS nach ITU-R BS.1770 (K-bewertet, über die letzten 400 ms): Live, oder die lauteste der letzten 10 Sekunden (Max 10s), die bei jedem Presetwechsel neu beginnt. Unter −70 steht --.-. In der Edit-Ansicht werden die Anzeigen kürzer, um Platz zu machen. Auf dem Home-Bildschirm weicht eine Zahl dem EXP Display auf ihrer Seite.",
     "io-meters.what1": "Wo die Anzeigen erscheinen: auf dem Home-Bildschirm, in der Edit-Ansicht oder in beiden. Off zeigt sie nirgends. Am Helix Floor: welchen Ausgang die Ausgangsanzeige zeigt.",
     "io-meters.what2": "Die Lautheit neben jeder Anzeige, dort, wo die Anzeigen erscheinen: Live, oder die lauteste der letzten 10 Sekunden. Off zeigt keine.",
@@ -5038,7 +5038,7 @@ var LANGS = {
     "io-meters.li2": "<strong>Picchi:</strong> una barra sale subito e scende di 30 dB al secondo. Nessun peak hold: ogni segmento sopra la barra è spento.",
     "io-meters.li3": "<strong>Con l'<a href=\"#gr-meter\">indicatore di riduzione del guadagno</a></strong> su Middle con Mtr Size L o XL, gli indicatori gli lasciano la schermata Home. Lasciano il posto anche alla sua lettura Number o GR Meter dB e, nella vista Edit, al suo indicatore su Middle. Con l'indicatore su Left o Right, lascia il posto il numero di quel lato.",
     "io-meters.li5": "<strong>I/O Number</strong> mostra la loudness di ciascun lato accanto al suo indicatore, in LUFS come la misura ITU-R BS.1770 (pesatura K, sugli ultimi 400 ms): Live, oppure la più alta degli ultimi 10 secondi (Max 10s), che riparte a ogni cambio di preset. Sotto −70 mostra --.-. Nella vista Edit gli indicatori si accorciano per fargli posto. Nella schermata Home un numero lascia il posto alla lettura EXP del suo lato.",
-    "io-meters.li4": "<strong>Memoria DSP:</strong> una casella nella pagina di installazione: occupano 363 parole della memoria libera del DSP. Lasciali fuori quando una combinazione grande non ci sta. Non sull'HX Stomp XL.",
+    "io-meters.li4": "<strong>Memoria DSP:</strong> una casella nella pagina di installazione: occupano 375 parole della memoria libera del DSP. Lasciali fuori quando una combinazione grande non ci sta. Non sull'HX Stomp XL.",
     "io-meters.what2": "La loudness accanto a ogni indicatore, dove compaiono gli indicatori: Live, oppure la più alta degli ultimi 10 secondi. Off non ne mostra nessuna.",
     "dsp-usage-display.p1": "<strong>Mostra quanto DSP occupano i blocchi.</strong> Vedi cosa richiede un blocco prima di aggiungerlo, e quanto è già in uso.",
     "dsp-usage-display.pt1": "<strong>Nella vista Edit</strong> ogni blocco mostra la sua quota di DSP in percentuale, e l'angolo in alto a destra il totale, p. es. <code>47/75</code>.",
@@ -5425,7 +5425,7 @@ var LANGS = {
     "transient-shaper.pt2": "<strong>Il blocco originale di Line 6,</strong> codice e controlli compresi. Lo trovi sotto Dynamics, in fondo agli elenchi mono e stereo.",
     "save-fix.name": "Save Fix",
     "save-fix.short": "Corregge un bug del firmware originale che può salvare un preset in modo che non si carichi più. Di muetze, ora anche in HXtra.",
-    "overview.labels": "Le impostazioni e le manopole dei blocchi di LoXtra hanno etichette color petrolio, così le distingui a colpo d'occhio da quelle originali. Sull'HX Stomp, Label Color (Global Settings &gt; Displays, accanto a Tap LED Color) sceglie un altro colore, oppure White per le etichette originali.",
+    "overview.labels": "Le impostazioni e le manopole dei blocchi di LoXtra hanno etichette color petrolio, così le distingui a colpo d'occhio da quelle originali. Sull'HX Stomp e sull'Helix Floor, Label Color (Global Settings &gt; Displays) sceglie un altro colore, oppure White per le etichette originali.",
     "overview.where": "<strong>Dove si trovano le impostazioni:</strong> ogni scheda indica la posizione nei Global Settings, per l'HX Stomp e per l'Helix Floor. L'HX Stomp XL ha le posizioni dell'HX Stomp, salvo diversa indicazione nella scheda. I numeri di pagina sono quelli di una build con tutte le funzioni: con meno funzioni alcune pagine vengono omesse e quelle successive salgono.",
     "save-fix.floc": "Al salvataggio di un preset, sull'HX Stomp o da HX Edit",
     "thanks.name": "Ringraziamenti",
@@ -5730,7 +5730,7 @@ var LANGS = {
     "io-meters.li2": "<strong>ピーク表示：</strong>バーはすぐに上がり、毎秒 30 dB で下がります。ピークホールドはなく、バーより上のセグメントはすべて消灯しています。",
     "io-meters.li3": "<strong><a href=\"#gr-meter\">ゲインリダクション・メーター</a>が Middle で Mtr Size L または XL のとき</strong>は、ホーム画面をメーターに譲ります。その Number または GR Meter dB の表示や、Edit 画面で Middle にあるメーターにも場所を譲ります。Left または Right のときは、その側の数値が表示されません。",
     "io-meters.li5": "<strong>I/O Number</strong> は各側のラウドネスをメーターの横に、ITU-R BS.1770 の測り方（K 特性、直近 400 ms）で LUFS 表示します。Live か、直近 10 秒で最も大きい値（Max 10s）を選べ、Max 10s はプリセットを切り替えるとやり直します。−70 未満では --.- と表示します。Edit 画面では場所を空けるためにメーターが短くなります。ホーム画面では、同じ側に EXP Display があるとその側の数値は表示されません。",
-    "io-meters.li4": "<strong>DSP メモリー：</strong>セットアップページのチェック項目で、DSP の空きメモリーを 363 ワード使います。大きな組み合わせが収まらない場合は外してください。HX Stomp XL では使えません。",
+    "io-meters.li4": "<strong>DSP メモリー：</strong>セットアップページのチェック項目で、DSP の空きメモリーを 375 ワード使います。大きな組み合わせが収まらない場合は外してください。HX Stomp XL では使えません。",
     "io-meters.what2": "メーターが表示される場所で、各メーターの横に出すラウドネス：Live か、直近 10 秒で最も大きい値。Off では表示しません。",
     "dsp-usage-display.p1": "<strong>ブロックが DSP をどれだけ使うかを表示します。</strong>ブロックを追加する前に必要な量がわかり、すでに使われている量も確認できます。",
     "dsp-usage-display.pt1": "<strong>Edit 画面では</strong>各ブロックに DSP 使用率がパーセントで表示され、右上に合計が出ます。例：<code>47/75</code>。",
@@ -6117,7 +6117,7 @@ var LANGS = {
     "transient-shaper.pt2": "<strong>Line 6 純正のブロックで、</strong>コードもノブもそのままです。Dynamics の中、モノとステレオの一覧の末尾にあります。",
     "save-fix.name": "Save Fix",
     "save-fix.short": "保存したプリセットが読み込めなくなることがある、純正のバグを修正します。muetze によるもので、今は HXtra にも入っています。",
-    "overview.labels": "LoXtra の設定とブロックのノブはラベルが青緑色なので、純正のものと一目で見分けられます。HX Stomp では、Label Color（Global Settings &gt; Displays、Tap LED Color の隣）で別の色を選べます。White にすると純正のラベルになります。",
+    "overview.labels": "LoXtra の設定とブロックのノブはラベルが青緑色なので、純正のものと一目で見分けられます。HX Stomp と Helix Floor では、Label Color（Global Settings &gt; Displays）で別の色を選べます。White にすると純正のラベルになります。",
     "overview.where": "<strong>設定の場所：</strong>各カードに、Global Settings 内の場所を HX Stomp と Helix Floor それぞれについて記載しています。HX Stomp XL は、カードに別の記載がない限り HX Stomp と同じ場所です。ページ番号はすべての機能を含むビルドのものです。機能が少ないとページが省かれ、その後のページが前に詰まります。",
     "save-fix.floc": "プリセットの保存（HX Stomp 本体または HX Edit から）",
     "thanks.name": "謝辞",
@@ -6422,7 +6422,7 @@ var LANGS = {
     "io-meters.li2": "<strong>峰值：</strong>表条立即上升，以每秒 30 dB 的速度回落。没有峰值保持：表条以上的各段都不亮。",
     "io-meters.li3": "<strong><a href=\"#gr-meter\">增益衰减表</a>在 Middle 且 Mtr Size 为 L 或 XL 时</strong>，电平表把主屏幕让给它。它们也会让位于它的 Number 或 GR Meter dB 读数，并在 Edit 界面中让位于位于 Middle 的增益衰减表。它在 Left 或 Right 时，该侧的数值让位。",
     "io-meters.li5": "<strong>I/O Number</strong> 在每个电平表旁显示该侧的响度，单位 LUFS，按 ITU-R BS.1770 测量（K 加权，最近 400 毫秒）：Live，或最近 10 秒内的最大值（Max 10s），切换预设时重新开始。低于 −70 时显示 --.-。在 Edit 界面中，电平表会变短来腾出位置。在主屏幕上，某一侧有 EXP 读数时，该侧的数值让位于它。",
-    "io-meters.li4": "<strong>DSP 内存：</strong>它们是安装页面上的一个复选框，占用 DSP 空闲内存中的 363 个字。当较大的功能组合放不下时，请不要勾选。HX Stomp XL 上不提供。",
+    "io-meters.li4": "<strong>DSP 内存：</strong>它们是安装页面上的一个复选框，占用 DSP 空闲内存中的 375 个字。当较大的功能组合放不下时，请不要勾选。HX Stomp XL 上不提供。",
     "io-meters.what2": "在电平表显示的地方，每个电平表旁的响度：Live，或最近 10 秒内的最大值。Off 则不显示。",
     "dsp-usage-display.p1": "<strong>显示模块占用了多少 DSP。</strong>添加模块之前就能看到它需要多少，以及已经用掉多少。",
     "dsp-usage-display.pt1": "<strong>在 Edit 界面中，</strong>每个模块以百分比显示其 DSP 占用，右上角显示总量，例如 <code>47/75</code>。",
@@ -6809,7 +6809,7 @@ var LANGS = {
     "transient-shaper.pt2": "<strong>Line 6 自己的模块，</strong>代码和旋钮一应俱全。你可以在 Dynamics 下找到它，位于单声道和立体声列表的末尾。",
     "save-fix.name": "Save Fix",
     "save-fix.short": "修正原厂固件的一个错误：它可能导致保存后的预设无法再加载。由 muetze 修复，现在 HXtra 中也有。",
-    "overview.labels": "LoXtra 的设置和模块旋钮使用蓝绿色标签，一眼就能与原厂的区分开。在 HX Stomp 上，可用 Label Color（Global Settings &gt; Displays，位于 Tap LED Color 旁）选择其他颜色，或选 White 使用原厂标签样式。",
+    "overview.labels": "LoXtra 的设置和模块旋钮使用蓝绿色标签，一眼就能与原厂的区分开。在 HX Stomp 和 Helix Floor 上，可用 Label Color（Global Settings &gt; Displays）选择其他颜色，或选 White 使用原厂标签样式。",
     "overview.where": "<strong>设置在哪里：</strong>每张卡片都分别标明 HX Stomp 和 Helix Floor 在 Global Settings 中的位置。除非卡片另有说明，HX Stomp XL 的位置与 HX Stomp 相同。页码以包含全部功能的构建为准：功能较少时，部分页面会省略，其后的页面依次前移。",
     "save-fix.floc": "保存预设时（在 HX Stomp 上或从 HX Edit）",
     "thanks.name": "致谢",
@@ -7114,7 +7114,7 @@ var LANGS = {
     "io-meters.li2": "<strong>피크:</strong> 막대는 즉시 올라가고 초당 30 dB로 내려갑니다. 피크 홀드는 없으며, 막대 위의 세그먼트는 모두 꺼져 있습니다.",
     "io-meters.li3": "<strong><a href=\"#gr-meter\">게인 리덕션 미터</a>가 Middle이고 Mtr Size가 L 또는 XL이면</strong> 미터들은 홈 화면을 그 미터에 내줍니다. 그 Number 또는 GR Meter dB 표시와, Edit 화면에서 Middle에 있는 미터에도 자리를 내줍니다. Left 또는 Right에 있으면 그쪽 숫자가 자리를 내줍니다.",
     "io-meters.li5": "<strong>I/O Number</strong>는 각 쪽의 라우드니스를 미터 옆에 ITU-R BS.1770 방식(K 가중, 최근 400ms)의 LUFS로 표시합니다. Live 또는 최근 10초 중 가장 큰 값(Max 10s)을 고를 수 있으며, Max 10s는 프리셋을 바꾸면 다시 시작합니다. −70 미만에서는 --.-로 표시합니다. Edit 화면에서는 자리를 만들기 위해 미터가 짧아집니다. 홈 화면에서는 같은 쪽에 EXP Display가 있으면 그쪽 숫자가 자리를 내줍니다.",
-    "io-meters.li4": "<strong>DSP 메모리:</strong> 설치 페이지의 체크 항목이며, DSP의 여유 메모리에서 363워드를 씁니다. 큰 조합이 들어가지 않으면 빼세요. HX Stomp XL에서는 지원하지 않습니다.",
+    "io-meters.li4": "<strong>DSP 메모리:</strong> 설치 페이지의 체크 항목이며, DSP의 여유 메모리에서 375워드를 씁니다. 큰 조합이 들어가지 않으면 빼세요. HX Stomp XL에서는 지원하지 않습니다.",
     "io-meters.what2": "미터가 표시되는 곳에서 각 미터 옆에 나타나는 라우드니스: Live 또는 최근 10초 중 가장 큰 값. Off면 표시하지 않습니다.",
     "dsp-usage-display.p1": "<strong>블록이 DSP를 얼마나 쓰는지 보여 줍니다.</strong> 블록을 추가하기 전에 필요한 양을, 그리고 이미 사용 중인 양을 볼 수 있습니다.",
     "dsp-usage-display.pt1": "<strong>Edit 화면에서는</strong> 블록마다 DSP 비율이 퍼센트로 나오고, 오른쪽 위에 합계가 표시됩니다. 예: <code>47/75</code>.",
@@ -7501,7 +7501,7 @@ var LANGS = {
     "transient-shaper.pt2": "<strong>Line 6 자체 블록으로,</strong> 코드와 노브까지 그대로입니다. Dynamics 아래, 모노와 스테레오 목록의 끝에서 찾을 수 있습니다.",
     "save-fix.name": "Save Fix",
     "save-fix.short": "프리셋이 다시는 불러와지지 않게 저장될 수 있는 순정 버그를 고칩니다. muetze가 만들었고 이제 HXtra에도 있습니다.",
-    "overview.labels": "LoXtra의 설정과 블록 노브에는 청록색 라벨이 붙어 있어 순정 라벨과 한눈에 구분할 수 있습니다. HX Stomp에서는 Label Color(Global Settings &gt; Displays, Tap LED Color 옆)로 다른 색을 고르거나, 순정 라벨처럼 보이게 White를 고를 수 있습니다.",
+    "overview.labels": "LoXtra의 설정과 블록 노브에는 청록색 라벨이 붙어 있어 순정 라벨과 한눈에 구분할 수 있습니다. HX Stomp와 Helix Floor에서는 Label Color(Global Settings &gt; Displays)로 다른 색을 고르거나, 순정 라벨처럼 보이게 White를 고를 수 있습니다.",
     "overview.where": "<strong>설정 위치:</strong> 각 카드에는 HX Stomp와 Helix Floor의 Global Settings 안에서의 위치가 적혀 있습니다. 카드에 다른 설명이 없으면 HX Stomp XL은 HX Stomp와 위치가 같습니다. 페이지 번호는 모든 기능을 넣은 빌드 기준입니다. 기능이 적으면 페이지가 빠지고 뒤의 페이지가 앞으로 당겨집니다.",
     "save-fix.floc": "프리셋 저장 시 (HX Stomp에서 또는 HX Edit에서)",
     "thanks.name": "감사의 말",
@@ -7806,7 +7806,7 @@ var LANGS = {
     "io-meters.li2": "<strong>Піки:</strong> смуга підскакує миттєво й спадає зі швидкістю 30 dB за секунду. Утримання піків немає: кожен сегмент над смугою темний.",
     "io-meters.li3": "<strong>З <a href=\"#gr-meter\">індикатором зменшення підсилення</a></strong> в положенні Middle з Mtr Size L або XL індикатори рівня віддають йому головний екран. Вони також поступаються його показу Number або GR Meter dB, а в екрані Edit — його індикатору в положенні Middle. Коли він у положенні Left або Right, поступається число з цього боку.",
     "io-meters.li5": "<strong>I/O Number</strong> показує гучність кожної сторони поруч з її індикатором, у LUFS за вимірюванням ITU-R BS.1770 (з K-зважуванням, за останні 400 ms): Live або найбільшу за останні 10 секунд (Max 10s), відлік якої починається знову, коли ви змінюєте пресет. Нижче −70 показується --.-. В екрані Edit індикатори коротшають, щоб звільнити місце. На головному екрані число поступається показу EXP зі свого боку.",
-    "io-meters.li4": "<strong>Пам’ять DSP:</strong> прапорець на сторінці налаштування: індикатори займають 363 слова вільної пам’яті DSP. Не вмикайте їх, якщо велика комбінація не вміщується. Немає на HX Stomp XL.",
+    "io-meters.li4": "<strong>Пам’ять DSP:</strong> прапорець на сторінці налаштування: індикатори займають 375 слів вільної пам’яті DSP. Не вмикайте їх, якщо велика комбінація не вміщується. Немає на HX Stomp XL.",
     "io-meters.what2": "Гучність поруч із кожним індикатором, там, де видно індикатори: Live або найбільша за останні 10 секунд. Off нічого не показує.",
     "dsp-usage-display.p1": "<strong>Показує, скільки DSP займають блоки.</strong> Ви бачите, скільки потрібно блоку, ще до того, як додасте його, і скільки вже зайнято.",
     "dsp-usage-display.pt1": "<strong>В екрані Edit</strong> кожен блок показує свою частку DSP у відсотках, а у верхньому правому куті — суму, наприклад <code>47/75</code>.",
@@ -8193,7 +8193,7 @@ var LANGS = {
     "transient-shaper.pt2": "<strong>Власний блок Line 6,</strong> разом із кодом і ручками. Ви знайдете його в Dynamics, у кінці переліків моно та стерео.",
     "save-fix.name": "Save Fix",
     "save-fix.short": "Виправляє помилку стокової прошивки, через яку пресет може зберегтися так, що більше не завантажується. Автор — muetze, тепер також у HXtra.",
-    "overview.labels": "Налаштування LoXtra та ручки блоків мають бірюзові підписи, тож ви з першого погляду відрізните їх від стокових. На HX Stomp параметр Label Color (Global Settings &gt; Displays, поруч із Tap LED Color) дає змогу вибрати інший колір або White для стокових підписів.",
+    "overview.labels": "Налаштування LoXtra та ручки блоків мають бірюзові підписи, тож ви з першого погляду відрізните їх від стокових. На HX Stomp і Helix Floor параметр Label Color (Global Settings &gt; Displays) дає змогу вибрати інший колір або White для стокових підписів.",
     "overview.where": "<strong>Де розташовані налаштування:</strong> кожна картка вказує місце в Global Settings для HX Stomp і для Helix Floor. HX Stomp XL має ті самі місця, що й HX Stomp, якщо в картці не сказано інакше. Номери сторінок відповідають збірці з усіма функціями: з меншою кількістю функцій деякі сторінки випадають, а наступні зсуваються вперед.",
     "save-fix.floc": "Збереження пресета на HX Stomp або з HX Edit",
     "thanks.name": "Подяки",

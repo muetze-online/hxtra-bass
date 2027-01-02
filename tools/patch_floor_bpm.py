@@ -25,7 +25,7 @@ bpm_else), then draws the dot, and the text by the firmware's own text function.
 Tempo Select (14) is Global, else Preset BPM (16); GET_VALUE gives an external clock's tempo for both. Ring colours map to the
 screen's through the pairs of tools/features/tap_color.py (LEDS and TEXTS, rainbow()), the build writes them.
 
-Before 2026-12-24 the feature had one setting, the spare ID 130 (Off, Small, Large), which is free again. After dsp_meter (paint). The
+Before 2026-12-24 the feature had one setting, the spare ID 130 (Off, Small, Large), now a container (floor_setting_ids). After dsp_meter (paint). The
 module sits in the unused Entry 2 copy right under Tap LED Color's window (a bl's reach from the beat task), the colour pairs behind segment 0 or in the Unbound base's hole (add_code).
 Checked 2026-12-24: tests/test_floor_bpm.py (emulator, on the built images of both bases). On a unit 2026-12-28 (NAM base, started
 from RAM): path 1's input icon stays whole on a change from no split to a split path 1, in XL, L and M."""
@@ -111,7 +111,6 @@ def patch(l6ia_bytes, log=print):
     before_paint = struct.unpack('<I', rd(PAINT_LIT, 4))[0]
     if before_paint != PAINT:                   # the DSP meter's dm_paint: its module's bytes there
         dm_code, dm_sym = m4asm.assemble_module(dm.SRC)
-        dm_code = dm.hxtras(dm_code, dm_sym)
         at = (before_paint & ~1) - dm_sym['dm_paint']
         if not before_paint & 1 or rd(at, len(dm_code)) != dm_code:
             raise SystemExit(f"patch_floor_bpm.py: the home view's paint is neither stock nor the DSP meter's: {before_paint:#x}")

@@ -16,7 +16,7 @@ Resources (unit):
   mirror   x  the editor's command registrations (patch_floor_mirror): 1 free, 0 where the base has its own screen mirror
 The first four are read from the image; block3, m4 and mirror come from the base's pin (floor_overlay.BASES), measured there.
 Not a resource here: the M4 modules in the unused Entry 2 copy (tap_color, bpm, tuner, breathing_line, preset_color,
-save_fix, blocks_off, menu, label_color, long_press's, click's and gr's jumps). Each has a fixed window at the copy's top, the same on both bases (Unbound's tables
+save_fix, blocks_off, menu, label_color's for the parameters, its, long_press's, click's and gr's jumps). Each has a fixed window at the copy's top, the same on both bases (Unbound's tables
 take 0x28001000..0x2800e810 of the copy, the rest is stock, checked 2026-12-22), above the relocated tables' room (kit_patch_amp
 FLOOR_E0.TABLES_TOP; tests/test_floor_transient_shaper.py checks every window lies above it).
 
@@ -86,9 +86,8 @@ NEEDS = {
     'exp_display': dict(m4=1_300),
     # the screen mirror with input and live poke (patch_floor_mirror): its code behind segment 0 of Entry 0
     'screen_mirror': dict(m4=1_572, mirror=1),
-    # DSP Usage (patch_floor_dsp_meter, Unbound's meter): its code behind segment 0 of Entry 0; measured 2026-12-21 on the
-    # stock base
-    'dsp_meter': dict(m4=1_988),
+    # DSP Usage (patch_floor_dsp_meter): its code behind segment 0 of Entry 0; measured 2027-01-02
+    'dsp_meter': dict(m4=1_888),
     # BPM Display (patch_floor_bpm): its ring colours' table behind segment 0 of Entry 0; measured 2026-12-24 on both bases
     'bpm': dict(m4=420),
     # Long Press and the looper's footswitch (patch_floor_long_press, patch_floor_looper): their code behind segment 0 of Entry 0; measured
@@ -98,10 +97,12 @@ NEEDS = {
     # Instrument Level (patch_floor_inst_level): its code behind segment 0 of Entry 0; measured 2027-01-01 on both bases
     'inst_level': dict(m4=2_468),
     # the settings' pages (patch_floor_menu): their texts, tables and titles behind segment 0 of Entry 0, 16 B a choice: every setting
-    # of 2026-12-31 with virtual_test makes 2 704 B, the rest is for more
+    # of 2027-01-02 with virtual_test makes 2 876 B, the rest is for more
     'menu': dict(m4=3_000),
-    # virtual settings (patch_floor_virtual): the engine and 40 B a setting, for up to 28 of them; 25 take 1 876 B (2026-12-27)
-    'virtual': dict(m4=2_000),
+    # virtual settings (patch_floor_virtual): the engine and 40 B a setting, for up to 30 of them; the features' 27 and virtual_test's 2 take 2 036 B (2027-01-02)
+    'virtual': dict(m4=2_100),
+    # Label Color (patch_floor_label_color): the settings' half behind segment 0 of Entry 0; measured 2027-01-02 on both bases
+    'label_color': dict(m4=148),
     # Edit Keep (patch_floor_edit_keep): its code and its 32 notes (3 968 B) behind segment 0 of Entry 0; measured 2026-12-31 on
     # both bases
     'edit_keep': dict(m4=4_808),
@@ -118,12 +119,13 @@ NEEDS = {
     # the FX Loop gate (patch_floor_gate): DSP code in Block 3 and its LDR blocks, three knobs on twelve models in Entry 4
     # (alone with the string section's copy, SHARED), their blobs rewritten in Entry 5; measured 2026-12-17 on the stock base
     # (Entry 4 after di_blend +4 736 B, after click +4 584 B); Entry 2 since the sync with bass 2026-12-17: its zeroed data
-    # as a zero-fill LDR block (patch_amp.pack_init_l32), 252 B less
-    'fx_gate': dict(entry2=980, meta=109_840, db=46_392, block3=291),
+    # as a zero-fill LDR block (patch_amp.pack_init_l32); entry2 and block3 measured 2027-01-02, its registry row changed in place
+    'fx_gate': dict(entry2=1_128, meta=109_840, db=46_392, block3=350),
     # Input Sidechain (patch_floor_sidechain): DSP code in Block 3 and its LDR blocks, one knob on two models in Entry 4 (alone with
     # the string section's copy, SHARED), their blobs rewritten in Entry 5; measured 2026-12-17 on the stock base (Entry 4 after
-    # di_blend +620 B); Entry 2 since the sync with bass 2026-12-17: zeroed data as a zero-fill LDR block, 396 B less
-    'gate_sidechain': dict(entry2=1_224, meta=105_720, db=4_576, block3=366),
+    # di_blend +620 B); Entry 2 since the sync with bass 2026-12-17: zeroed data as a zero-fill LDR block;
+    # entry2 and block3 measured 2027-01-02, its registry rows changed in place
+    'gate_sidechain': dict(entry2=1_104, meta=105_720, db=4_576, block3=370),
     # the GR Meter (patch_floor_gr): its code behind segment 0 of Entry 0, three knobs on fourteen models in Entry 4 (alone with the
     # string section's copy, SHARED) and their blobs rewritten in Entry 5; measured 2026-12-20 on the stock base (Entry 4 alone
     # +115 876 B, after dist_mix +116 196 B, after di_blend, fx_gate or gate_sidechain +10 776 B). No DSP code;
@@ -132,12 +134,12 @@ NEEDS = {
 }
 
 # Beside the Unbound base's NAM (tools/floor_sharc.py): the DSP code in DDR2 instead of Block 3, with an on-chip guard's flag and
-# LDR block; measured 2026-12-23
+# LDR block; measured 2026-12-23, fx_gate and gate_sidechain 2027-01-02. All of them together leave 4 B of Entry 2's partition
 NAM_NEEDS = {
     'di_blend': dict(entry2=2_520, block3=0),
     'click': dict(entry2=908, block3=0),
-    'fx_gate': dict(entry2=1_036, block3=0),
-    'gate_sidechain': dict(entry2=1_284, block3=0),
+    'fx_gate': dict(entry2=1_200, block3=0),
+    'gate_sidechain': dict(entry2=1_160, block3=0),
     'overload_guard': dict(entry2=28, block3=0),        # its code over dead stock code (floor_sharc.DEAD)
     'io_meter': dict(entry2=0, block3=0),               # likewise, its registry rows changed in place
 }

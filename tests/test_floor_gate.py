@@ -110,7 +110,7 @@ def test_block3_order(images):
     n_dm, n_pm = fg.dsp_size()
     assert c_top == block3.pm_at(d_dm) and g_pm + n_pm <= c_pm and g_pm % 2 == 0
     assert g_dm + n_dm == block3.nw(g_pm) and g_dm >= fd.BLOCK3[0]
-    assert fg.cost() == block3.nw(c_pm) - g_dm == 291
+    assert fg.cost() == block3.nw(c_pm) - g_dm == 350
 
 
 def test_needs(images):
@@ -336,6 +336,21 @@ def test_each_reader_its_own_knobs(dsp):
     for _ in range(300):
         a, b = dsp.block(hiss(rng), RETURN_BUS, INST), dsp.block(hiss(rng), RETURN_BUS + 1, INST + 8)
     assert db(a) < -100 and db(b) > -46
+
+
+@pytest.mark.parametrize('known', [False, True], ids=['two_new_readers', 'one_the_table_knows'])
+def test_a_full_table_gates_both_sides_of_a_new_stereo_block(dsp, known):
+    """Eight readers of presets before hold the table; then a stereo block's knobs arrive, its left reader at the address of the
+    first of them or new: both sides are gated."""
+    rng = random.Random(6)
+    for k in range(8):
+        dsp.knobs(False, -30.0, 0.1, inst=INST + 0x20 + 8 * k)
+    left, right = INST + (0x20 if known else 0x80), INST + 0x88
+    dsp.knobs(True, -30.0, 0.1, inst=left)
+    dsp.knobs(True, -30.0, 0.1, inst=right)
+    for _ in range(300):
+        a, b = dsp.block(hiss(rng), RETURN_BUS, left), dsp.block(hiss(rng), RETURN_BUS + 1, right)
+    assert db(a) < -100 and db(b) < -100
 
 
 def test_other_pids_go_to_the_stock_control_function(dsp):

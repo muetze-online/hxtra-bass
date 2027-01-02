@@ -261,7 +261,7 @@ Ideas and HX Stomp versions by wisemandenny and the HXtra contributors, from [HX
 
 </div>
 
-LoXtra's settings and block knobs have teal labels, so you can tell them from the stock ones at a glance. On the HX Stomp, Label Color (Global Settings > Displays, beside Tap LED Color) picks another colour, or White for stock labels.
+LoXtra's settings and block knobs have teal labels, so you can tell them from the stock ones at a glance. On the HX Stomp and the Helix Floor, Label Color (Global Settings > Displays) picks another colour, or White for stock labels.
 
 The page numbers named with the features are those of a build with all features: with fewer features pages are left out, and the ones after them move up. The HX Stomp XL has the HX Stomp's places unless another is named.
 
@@ -330,7 +330,7 @@ The page numbers named with the features are those of a build with all features:
 - **I/O Number** (Off, Live, Max 10s; on the Helix Floor **I/O Meter Number**): each side's loudness beside its meter, in LUFS as ITU-R BS.1770 measures it (K-weighted, over the last 400 ms). Live, or the loudest of the last 10 seconds, which starts again when you change preset; below −70 it shows --.-. In the Edit view the meters get shorter to make room; on the Home screen a number gives way to the EXP readout on its side. Off to start with.
 - Input is what reaches path A's Input block, before its gate; output is the Main output as USB 1/2 record it, before Global EQ and the volume knob.
 - With the gain reduction meter at Middle with Mtr Size L or XL, the meters leave the Home screen to it. They also give way to its Number or GR Meter dB readout, and in the Edit view to its meter at Middle; with it at Left or Right, the number on that side gives way.
-- HX Stomp only. A DSP box on the setup page: they take 363 words of the DSP's spare memory, so leave them out when a large set beside 2 NAM A2 Lite blocks doesn't fit.
+- HX Stomp only. A DSP box on the setup page: they take 375 words of the DSP's spare memory, so leave them out when a large set beside 2 NAM A2 Lite blocks doesn't fit.
 
 <a href="https://muetze-online.github.io/loxtra/web/features.html#io-meters"><img src="docs/assets/icons/watch-demo.svg" width="124" height="28" alt="Watch demo"></a>
 

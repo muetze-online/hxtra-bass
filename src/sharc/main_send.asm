@@ -105,7 +105,7 @@ a_call:
     NOP;
     CALL ORIG_2AAA;
     I1 = DM(S_I1);
-    RTS;
+    RTS (LR);                           // as the stock process code returns
 
 ENTRY_2AAC:                             // I0 the instance (DM(0, I0) its channel: USB n is n - 1), I1 its 16-sample input
     DM(S_I1) = I1;
@@ -170,4 +170,4 @@ u_call:
     I1 = DM(S_IN);
     CALL ORIG_2AAC;
     I1 = DM(S_I1);
-    RTS;
+    RTS (LR);                           // as the stock process code returns
