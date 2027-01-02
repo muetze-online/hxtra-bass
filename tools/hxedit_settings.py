@@ -4,13 +4,14 @@ and values the unit's own menu shows, HXtra's included, and a backup of all of t
 
 HX Edit has the commands for it (editor service 0x19, one setting; 0x55 and 0x56, all of them) but no window. So the copy gets one:
 src/hxedit/settings_window.m, a small library built with the Mac's own compiler while patching (build), loaded by a load command in
-HX Edit's program (add_load), and hxtra_settings.json in HX Edit's resources, which names the settings (catalog).
+HX Edit's program (add_load); the setup page, which has no compiler, brings the library built for it (.github/workflows/pages.yml), and hxtra_settings.json in HX Edit's resources, which names the settings (catalog).
 
 The catalog comes from the image alone. Its menu functions run in an emulator (m4run.py) and say which setting sits on which page,
 its label, its range, its default and the text of each value; for HXtra's virtual settings also which bits of which record hold a
 value (_fields finds them by trying). So this file holds no names of settings, and a copy shows what its image has.
 
-Mac only: a Windows copy gets no window. Without the compiler the copy is made without it, and hxedit_patch says so.
+Mac only: a Windows copy gets no window. Without the compiler, on the page without the library, the copy is made without it, and
+hxedit_patch says so.
 
     python3 tools/hxedit_settings.py IMAGE.hxf             the catalog as text
     python3 tools/hxedit_settings.py IMAGE.hxf --json      as the copy gets it
@@ -20,6 +21,7 @@ import dataclasses
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -31,6 +33,7 @@ import usb_commands
 _HERE = os.path.dirname(os.path.abspath(__file__))
 SOURCE = os.path.join(_HERE, '..', 'src', 'hxedit', 'settings_window.m')
 CATALOG, LIBRARY = 'hxtra_settings.json', 'libhxtrasettings.dylib'
+READY = os.path.join(_HERE, '..', LIBRARY)     # the library built before, for the setup page (web/firmware-worker.js puts it there)
 LOAD = '@executable_path/' + LIBRARY            # beside the program, as HX Edit's own libusb is
 MIN_MACOS = '10.15'                             # HX Edit 3.82's own LSMinimumSystemVersion
 
@@ -488,7 +491,12 @@ def catalog(image):
 
 # ---------------------------------------------------------------- the window in the copy
 def build(out):
-    """Compile settings_window.m to the library OUT for both of the Mac's codes."""
+    """Compile settings_window.m to the library OUT for both of the Mac's codes. In the browser: copy the one the page brings."""
+    if sys.platform == 'emscripten':
+        if not os.path.isfile(READY):
+            raise SettingsError('this page comes without the library for it')
+        shutil.copyfile(READY, out)
+        return
     if sys.platform != 'darwin' or subprocess.run(['xcode-select', '-p'], capture_output=True).returncode:
         raise SettingsError('no compiler here: "xcode-select --install" gets Apple\'s command line tools')
     r = subprocess.run(['clang', '-dynamiclib', '-arch', 'arm64', '-arch', 'x86_64', f'-mmacosx-version-min={MIN_MACOS}', '-O1', '-fobjc-arc',

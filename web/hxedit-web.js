@@ -5,7 +5,8 @@
 //   Install LoXtra Edit Stomp/          the copy's name says its unit (hxedit_patch.copy_name), so each unit's copy is its own
 //     Install LoXtra Edit Stomp.command double-clicked once (macOS asks first: Privacy & Security > Open Anyway)
 //     files/Contents/…                  the patched files, with HX Edit's program (Contents/MacOS/HX Edit) for a build whose
-//                                       More Blocks takes both block rows or whose instruments have names
+//                                       More Blocks takes both block rows or whose instruments have names, and for
+//                                       the window Global Settings, with its library beside it (tools/hxedit_settings.py)
 //     icon.js                           draws the copy's icon on the Mac (tools/hxedit_icon.js)
 //
 // The script asks for a folder (suggested /Applications), copies HX Edit to LoXtra Edit Stomp.app there, lays the files into the copy, gives it its icon,

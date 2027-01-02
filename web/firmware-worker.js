@@ -151,6 +151,8 @@ var SOURCES = [
   "tools/hxedit_globals.py",
   "tools/hxedit_irnames.py",
   "tools/hxedit_snaps.py",
+  "tools/hxedit_settings.py",
+  "tools/m4run.py",
   "tools/kit_patch_amp.py",
   "tools/sharc/entry4_blob.py",
   "tools/sharc/pmap.py",
@@ -228,6 +230,10 @@ var SOURCES = [
 ];
 // The release's M4 code for the features (tools/m4cache.py); a page from a checkout has none, and offers no features.
 var CACHE = { HX_Stomp: "m4cache.json", HX_Stomp_XL: "m4cache-xl.json" };
+
+// The window Global Settings of a Mac copy of HX Edit (tools/hxedit_settings.py), compiled by .github/workflows/pages.yml; a page from a
+// checkout has none, and its copies are made without the window.
+var LIBRARY = "libhxtrasettings.dylib";
 
 // One command of build.py: run a script as __main__ with argv, its folder on sys.path as `python script.py` has it.
 var DRIVER = [
@@ -614,11 +620,18 @@ var HXEDIT = [
   "    return b[i:j].decode('utf-16-le', 'replace').strip()",
 ].join("\n");
 
+async function loadLibrary(p) {
+  var r = await fetch(new URL("../" + LIBRARY, self.location.href).href, { cache: "no-cache" });
+  if (r.ok) p.FS.writeFile("/repo/" + LIBRARY, new Uint8Array(await r.arrayBuffer()));
+  else if (r.status !== 404) throw new Error("Could not load " + LIBRARY + " (" + r.status + ").");
+}
+
 async function hxedit(m) {
   var of = 3;
   progress(1, of, "Loading the build tools (about 15 MB, once)…");
   var p = await boot();
   await p.loadPackage("msgpack");
+  if (!m.hxedit.files["HX Edit.exe"]) await loadLibrary(p);
   p.runPython(HXEDIT);
   progress(2, of, "Patching HX Edit's catalog…");
   var app = m.hxedit.files["HX Edit.exe"] ? "/hxe/HX Edit" : "/hxe/HX Edit.app";   // Windows: HX Edit's folder

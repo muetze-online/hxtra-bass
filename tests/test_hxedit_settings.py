@@ -733,6 +733,25 @@ def test_copy_without_a_window_says_why(tmp_path):
     assert 'on a Mac' in hxedit_patch.patch_settings(str(win), 'image.hxf')
 
 
+@pytest.mark.parametrize('ready', [True, False])
+def test_the_setup_page_brings_the_library(copy, monkeypatch, tmp_path, ready):
+    """In the browser there is no compiler: the copy gets the library the page has, or is left as it was."""
+    app, program, res = copy
+    monkeypatch.undo()
+    monkeypatch.setattr(hs, 'catalog', lambda image: a_catalog(True))
+    monkeypatch.setattr(sys, 'platform', 'emscripten')
+    monkeypatch.setattr(hs, 'READY', str(tmp_path / 'ready'))
+    if ready:
+        (tmp_path / 'ready').write_bytes(b'from the page')
+    before = files(app)
+    told = hxedit_patch.patch_settings(app, 'image.hxf')
+    after = files(app)
+    if ready:
+        assert told == 'shown' and after['Contents/MacOS/' + hs.LIBRARY] == b'from the page' and hs.installed(program, res)
+    else:
+        assert told == 'this page comes without the library for it' and after == before
+
+
 # ---------------------------------------------------------------- the window put into a copy
 @pytest.fixture
 def copy(tmp_path, monkeypatch):
