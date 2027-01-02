@@ -564,7 +564,7 @@ BROWSER = 0x28900000
 LEVEL, COUNT, ITEM, COST = 0x28df0280, 0x28e0edcc, 0x28e01204, 0x28e01d50
 ITEMS = 0x28a00000
 MODELS = 2
-NAMES_X = 60
+NAMES_X = 64
 ICON_W = 28
 
 
@@ -815,7 +815,7 @@ def test_build_chains_the_browser_handler_after_the_browser_paint():
     read, _ = built({'HX_DSP_METER': '1'})
     browser = chained_after(read, dsp_meter.BROWSER_PAINT_LIT, dsp_meter.BROWSER_PAINT)
     assert read(browser, 6) == bytes.fromhex('2de9 f041 86b0')   # push.w {r4-r8,lr}; sub sp,#24: browser's prologue
-    assert read(dsp_meter.NAMES_X, 2) == bytes([NAMES_X, 0x23])   # movs r3, #60
+    assert read(dsp_meter.NAMES_X, 2) == bytes([NAMES_X, 0x23])   # movs r3, #64
 
 
 @pytest.mark.firmware

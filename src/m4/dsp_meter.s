@@ -197,7 +197,7 @@ xl_slots_done:
 .equ MODELS, 2                      @ the browser's list level that shows models (0x28dc3424 fills it)
 .equ ROWS, 5
 .equ PITCH, 40
-.equ NAMES_X, 60                    @ where dsp_meter.py moves the names (stock 44) to make room for the labels
+.equ NAMES_X, 64                    @ where dsp_meter.py moves the names (stock 44) to make room for the labels
 .equ LABEL_TOP, 187                 @ the first row's 3x5 digits, centred on its icon (y 194 down)
 .equ LABEL_SCALE, 2
 .equ LABEL_BOTTOM, 174              @ the first row's big digits' lowest row, on the same middle

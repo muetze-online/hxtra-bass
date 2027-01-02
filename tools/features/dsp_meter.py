@@ -28,7 +28,7 @@ EDIT_PAINT_LIT, EDIT_PAINT = 0x28d96da0, 0x28dc27f9     # the Edit view top half
 BROWSER_PAINT_LIT, BROWSER_PAINT = 0x28d96df0, 0x28dc4dd1   # the model browser's paint function, as registered
 XL_EDIT_PAINT_LIT, XL_EDIT_PAINT = 0x28d99a38, 0x28dc5939
 NAMES_X = 0x28d90f72                # the browser constructor's movs r3, #44: its name list's x
-NAMES_X_STOCK, NAMES_X_LABELLED = bytes([44, 0x23]), bytes([60, 0x23])     # room for the labels browser draws
+NAMES_X_STOCK, NAMES_X_LABELLED = bytes([44, 0x23]), bytes([64, 0x23])     # room for the labels browser draws
 
 STOMP = types.SimpleNamespace(dsp_ptr=0x28449e78, dsp_lock=0x28e07845, dsp_unlock=0x28e0785d,
                                         slot_model=0x2812c590, widget_lock=0x28e24971, widget_unlock=0x28e24ae9,
