@@ -492,6 +492,44 @@ def test_each_models_stock_writes_survive_renumbered(full, name):
     assert new == stock
 
 
+def _heard(l6, name, reports):
+    """[(path, type, output)] of the members whose outputs the model's listening nodes (op 0x2) take."""
+    m, w4 = _model(l6, name), _w4(l6)
+    blob = pt.Blob(eb.blob(w4, m['blob_index']))
+    types = {tuple(c['path']): c['type'] for c in reports['chain']}
+    return [(blob.path(blob.pm[o]), types[blob.path(blob.pm[o])], blob.pm[o + 1]) for o in blob.listener_keys()]
+
+
+@pytest.mark.firmware
+def test_every_listening_node_still_hears_its_stock_member(full):
+    """Horizon Drive's gate opens on what its follower 0x23a4 reports. Its path stayed (7,) when the stock root went
+    down to slot S: that is the outer low-pass, which reports nothing, and the gate never worked (2027-01-02)."""
+    stock, new, plans, reports = full
+    heard = {n: (_heard(stock, n, reports[n][0]), _heard(new, n, reports[n][1])) for n in PATCHED}
+    assert {n for n, (a, _) in heard.items() if a} == {'HD2_DistHorizonDriveMono'}
+    for n, (a, b) in heard.items():
+        assert plans[n]['group'] == 'mix' or not a, n
+        assert b == [((pdist.S, *p), t, o) for p, t, o in a], n
+    assert heard['HD2_DistHorizonDriveMono'][1] == [((pdist.S, 7), '0x23a4', 1)]
+
+
+@pytest.mark.firmware
+def test_every_stock_listeners_path_is_relocated():
+    """What Blob.listener_keys rests on: in stock each op 0x2 node's second word is a relocated path of the blob."""
+    w4, seen = _w4(firmware.stock()), 0
+    for i in range(1, len(eb.directory(w4))):
+        b = eb.blob(w4, i)
+        if not b or b[0] != 3:
+            continue
+        blob = pt.Blob(b)
+        n = sum(blob.pm[blob.pm[b] + 10 * k + 3] == 2 for b in blob.maps() for k in range(blob.pm[b + 18]))
+        keys = list(blob.listener_keys())
+        assert len(keys) == n and all(blob.pm[o - 1] == 1 for o in keys), i
+        assert {blob.pm[o] for o in keys} <= {p for p, _ in blob.sub} | {r[0] for r in blob.pins}, i
+        seen += n
+    assert seen == 136
+
+
 @pytest.mark.firmware
 @pytest.mark.parametrize('name', PATCHED)
 def test_each_models_composite_keeps_its_connections(full, name):
